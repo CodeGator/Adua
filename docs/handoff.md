@@ -1,28 +1,26 @@
 # Handoff
 
-Written 2026-11-27, after releasing 0.12.0 and starting `version-0.13.0`; last updated
-2026-11-28. Read this first, then
-`docs/gp8-feature-gaps.md` (what is left to build) and
-`docs/ai-design.md` (the AI rules and ideas).
+Written 2026-11-27 after releasing 0.12.0; last updated 2026-11-28, as 0.13.0 was being released.
+Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
+(the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.12.0, published 2026-11-27 (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.12.0),
-  from PR #23: the Contributors tab, shaded buttons in Chords & Scales and the README's pictures of
-  that tool. MSI and portable zip, unsigned. The MSI was never installed by hand; only the
-  checksums were checked (they match). v0.11.0, published the same day, brought the drumkit view,
-  Audio Note Settings, Guitar Pro files keeping more through saving, the **Claude Code** AI
-  provider, **Suggest Chords** in chord charts and an AI Assistant that **only answers** (see "The
-  AI features" below).
-- **Working branch:** `version-0.13.0`, made from `main` after the release, version bumped to
-  0.13.0. Pushed to GitHub on 2026-11-27. The commits of 2026-11-28 (see "The start screen's
-  Back link") and this update of the handoff had not been pushed when it was written.
-- **Branches on GitHub:** `main`, `release` and `version-0.13.0`.
-- **Tests:** `cargo test --release` passes in full (297 passed on 2026-11-28, 7 ignored live
-  tests that need a model, a key or a Claude Code sign-in; `cargo test --release --workspace`
-  adds the 9 of `xtask`, not rerun that day). In a debug build (`cargo test`) three `dock` tests fail ("Dropped TexturesDelta with 1
-  unapplied deltas", from `epaint`); seen 2026-11-27 before any change that day. `cargo clippy`
-  gives 11 style warnings.
+- **Being released:** v0.13.0, from `version-0.13.0`: **Back** on the start screen; numbered
+  notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices; the drum view finished;
+  clefs; `.gp` pitches no longer an octave low; the rest of the track panel (transposition, MIDI
+  Settings, sounds and banks, Stringed); room for notes far off a staff.
+- **Released before:** v0.12.0, published 2026-11-27
+  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.12.0), from PR #23: the Contributors
+  tab, shaded buttons in Chords & Scales and the README's pictures of that tool. MSI and portable
+  zip, unsigned. The MSI was never installed by hand; only the checksums were checked. v0.11.0,
+  published the same day, brought the drumkit view, Audio Note Settings, Guitar Pro files keeping
+  more through saving, the **Claude Code** AI provider, **Suggest Chords** in chord charts and an
+  AI Assistant that **only answers** (see "The AI features" below).
+- **Tests:** `cargo test --release --workspace` passes (2026-11-28): 321 in the app, 7 more ignored
+  live tests that need a model, a key or a Claude Code sign-in, and the 9 of `xtask`. In a debug
+  build (`cargo test`) three `dock` tests fail ("Dropped TexturesDelta with 1 unapplied deltas",
+  from `epaint`); seen 2026-11-27, not rechecked. `cargo clippy` gave 11 style warnings then.
 
 ## The start screen's Back link (2026-11-28, for 0.13.0)
 
@@ -83,10 +81,18 @@ is chosen (with the split view it fits the upper view). Custom is a box with up 
 GP8's box is not wanted (owner). Chord charts keep their own zoom. The owner tried it
 (2026-11-28): all good but Custom, changed since.
 
-The owner also pointed out what GP8's TRACK settings have that ours lack; see
-`docs/track-panel-design.md` (approved 2026-11-28; stage 1, transposition, built and checked
-by the owner in GP8 the same day; stage 2, MIDI Settings, built and checked in GP8 the same day; stage 3, the sound row, built and
-checked there; stage 4, Stringed, built and checked there, which finishes it).
+## The rest of the track panel (2026-11-28, for 0.13.0)
+
+The owner pointed out what GP8's TRACK settings had that ours lacked. All four stages in
+`docs/track-panel-design.md` are built, each checked by the owner in GP8: **transposition** (More;
+changes the notation only), **MIDI Settings** (each track now has two channels, notes whose pitch
+moves on the second), **the sound row** (any General MIDI sound, bank and label; the instrument
+list moved under the track's name) and **Stringed**. That document says what GP8 saves for each and
+which behaviour is our own choice. Left out: several sounds on a track, RSE, saved sound presets
+and the speaker button (it forces a sound; it isn't a preview). Differences seen: GP8 doesn't
+show "Force 11-16" as on after reopening, even from its own file; ours does. Not heard by the owner:
+the new MIDI channels, and Stringed off. Transposing instruments (trumpet, saxophone) now show
+written notes. Notes far above or below a staff now get room on their line of music.
 
 ## Clefs (started 2026-11-28, for 0.13.0; the owner asked for clef support)
 
@@ -193,7 +199,8 @@ GuitarCraft);
 GP8's icons for these instruments differ from ours; GP8
 offered no string ensemble, so ours is written as a violin with that sound.
 
-**Step 2, track settings (2026-11-27; checked by the owner in GP8: saved copies sound the same,
+**Step 2, track settings (2026-11-27, before the model held transposition, sounds, MIDI channels
+and Stringed, see "The rest of the track panel"; checked by the owner in GP8: saved copies sound the same,
 and differ only in layout, as expected until step 4).** A track keeps what
 its file had (`KeptTrack` in `gpkeep.rs`): sound engine, sounds and effects, MIDI channels,
 instrument set and notation, transposition, the tuning under a keyboard or orchestral staff, and
@@ -325,7 +332,11 @@ there unless that changes.
 **Claude Code** (`src/app/aicode.rs`, details and limits in `docs/ai-design.md` > "Claude Code")
 is how Claude answers now: the owner's own `claude` program and plan. Live answers were seen
 through `claude_code_answers_live` in about 4 seconds for two questions, and the owner asked it a
-question in the panel. Before a release, check Anthropic's current terms.
+question in the panel. **Terms checked 2026-11-28** (https://code.claude.com/docs/en/legal-and-compliance,
+undated): **unclear for us**. It lets an end user sign in to the unmodified program with their own
+subscription, but also says third-party developers may not "route requests through Free, Pro, Max,
+or Ultra plan credentials on behalf of their users", and doesn't say whether starting the user's
+own program counts. The owner was told as 0.13.0 was released. Check again before a release.
 
 ## Known problems and things not checked
 
@@ -343,8 +354,7 @@ question in the panel. Before a release, check Anthropic's current terms.
   the tab with "1=G"; the default dynamic (mf) is no longer shown at the start of a track (GP8
   stores MF on every beat and shows none). Open: GP8 shows **no chord names** (G, D, ...) though
   the file defines them with ShowName on; no file saved by GP8 has chord names, so we have never
-  checked our encoding. Ask the owner to add a chord in GP8, save it as a fixture in
-  `tests/fixtures/gp8/`, and compare. Same for the numbered lane (a GP8 file with it on shows
+  checked our encoding (see "What to do next"). Same for the numbered lane (a GP8 file with it on shows
   where GP8 stores it). Also open: the owner's running window showed a `*` (file modified) right
   after opening; a fresh command-line open didn't; the mixer (volume/pan/mute/solo, EQ, track
   visibility) sets `dirty` directly (`bottom.rs`), so a touch there is the likely cause, not
@@ -365,19 +375,28 @@ question in the panel. Before a release, check Anthropic's current terms.
   of the staff, or a second example (other pitches), before changing the rule.
 - **MIDI:** input has never been tried with a real keyboard; real-time recording isn't built.
   (The sample's slide that couldn't be heard now plays on its track's second channel; not yet
-  heard by the owner.)
+  heard by the owner.) The owner has no MIDI device; GP8 plays through Windows' own synthesizer.
 - The GP8 guide doesn't state the Windows shortcuts for the Action list and Expression text; we
   use Ctrl+Alt+E and Ctrl+Shift+E by analogy with its Mac ones.
 
 ## What to do next
 
-1. **Hear from the owner** about Suggest Chords in real use.
+1. **Chord names in GP8** (the owner agreed 2026-11-28, then put the release first). Nothing
+   changed yet. Have the owner open a copy of `samples/Morning Walk.gp` in GP8
+   (`shots/Chord check.gp` was made for it), picture bars 5-8 (ours has G, D, Em there), click the
+   first note of bar 1, press A, picture the chord window as it opens, add a C, picture bars 1-3
+   and save. Compare its chord encoding with ours (`diagram_xml` in `gpifwrite.rs`).
 2. **Still missing from Guitar Pro 8** (see the gap list): instrument change automation, Design
    mode, and importing TablEdit and Power Tab. File password protection was decided against.
+3. **Waiting on the owner:** the drum stick/brush stroke types (proposed to leave out) and own
+   sounds for the percussion that shares one noise; Suggest Chords in real use.
+4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
+   "rit." over bar 12 in GP8's numbers-only picture.
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.13.0` now). When it is
+- **Never commit or push to `main`.** Work on the version branch (`version-0.14.0` after this
+  release). When it is
   ready: pull request into `main` with a merge commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
   workflow to draft the release, check the checksums, publish it. Then delete the merged branch
@@ -395,7 +414,7 @@ question in the panel. Before a release, check Anthropic's current terms.
   `main`'s README; a change wanted there before a release goes by a pull request of its own.
 - **The user guide** (`GUIDE` in `src/app/tools.rs`, Help > User Guide): the owner first asked to
   delete it (the app is too young), then kept it because the AI Assistant answers from it. **Keep it
-  up to date** when a feature changes; it was last brought up to date for 0.11.0.
+  up to date** when a feature changes; 0.13.0's features were added as they were built.
 - **Keep the AI panel simple.** The owner dislikes controls they have to reason about and anything
   that spends room on setup details. Decide in code; put settings in Preferences.
 - **Don't edit files in `%APPDATA%\GuitarCraft` by hand** without the person's say-so (the tool

@@ -604,6 +604,8 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 let semitones = (number("Chromatic") + 12 * number("Octave")).clamp(-48, 48);
                 tr.set_transposition(semitones as i8);
             }
+            // An empty element when on.
+            tr.stringed = child(t, "UseOneChannelPerString").is_some();
             // The sound the track starts with.
             if let Some(el) = t.descendants().find(|d| d.has_tag_name("Sound") && child(*d, "MIDI").is_some()) {
                 let midi = child(el, "MIDI");

@@ -402,13 +402,18 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         let drum = t.instrument == Instrument::Drums;
         // What was read with the track goes back in its place (see `gpkeep.rs`).
         let kept = t.kept.as_deref();
-        let one_channel = kept.and_then(|k| k.one_channel(t)).unwrap_or("");
+        // "Stringed", which only stringed instruments show here; others keep what their file had.
+        let stringed = match t.has_strings() {
+            true if t.stringed => "<UseOneChannelPerString />",
+            true => "",
+            false => kept.and_then(|k| k.one_channel(t)).unwrap_or(""),
+        };
         let track_lines = kept
             .and_then(|k| k.bars_per_line(t))
             .unwrap_or("<SystemsDefautLayout>3</SystemsDefautLayout><SystemsLayout>1</SystemsLayout>");
         let _ = write!(
             x,
-            "<Track id=\"{k}\"><Name>{}</Name><ShortName>{}</ShortName><Color>{} {} {}</Color>{track_lines}<PalmMute>{}</PalmMute><AutoAccentuation>{}</AutoAccentuation>{}{}<PlayingStyle>{}</PlayingStyle>{one_channel}<IconId>{}</IconId>",
+            "<Track id=\"{k}\"><Name>{}</Name><ShortName>{}</ShortName><Color>{} {} {}</Color>{track_lines}<PalmMute>{}</PalmMute><AutoAccentuation>{}</AutoAccentuation>{}{}<PlayingStyle>{}</PlayingStyle>{stringed}<IconId>{}</IconId>",
             cdata(&t.name),
             cdata(&t.short_name),
             t.color[0],
@@ -1901,6 +1906,18 @@ mod tests {
         // A new instrument has its own sound.
         song.tracks[0].set_instrument(Instrument::CleanGuitar);
         assert_eq!(song.tracks[0].patch, None);
+    }
+
+    /// From the owner's check in Guitar Pro 8: "Stringed" on is an empty element in the track.
+    #[test]
+    fn the_stringed_switch_is_kept() {
+        let mut song = Song::demo();
+        song.tracks[1].stringed = false;
+        let xml = gpif_xml(&song);
+        assert_eq!(xml.matches("<UseOneChannelPerString />").count(), 1);
+        assert!(xml.contains("</PlayingStyle><UseOneChannelPerString /><IconId>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!((back.tracks[0].stringed, back.tracks[1].stringed), (true, false));
     }
 
     #[test]

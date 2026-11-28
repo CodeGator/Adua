@@ -43,7 +43,18 @@ a track and no changes of sound played, it would do nothing here, so it is left 
 value is kept) unless the owner wants it. Our choices: the instrument list moved up under the
 track's name; the built-in sound plays the nearest of its own to the sound chosen; the label is
 kept but not drawn on the score; a stringed track read from a file is now the instrument its
-instrument set says, whatever its sound. Stage 4 is not started.
+instrument set says, whatever its sound. Stage 4 is covered below.
+
+**Stage 4 is built** (2026-11-28; `Track::stringed`). **Checked by the owner in GP8** the same day:
+the switches set here (off on the guitar, on on the bass) showed the same there. This finishes the
+four stages. From the owner's check beforehand: the switch has no tooltip, starts on in a new score and was off in a file of ours;
+switching it on changed nothing visible, and no difference was heard in three bars of let ring. It
+is saved as an empty `<UseOneChannelPerString />` element in the track when on (before `IconId`).
+In ours, on a stringed instrument: on, a note (let ring too) ends when another starts on its
+string, in MIDI output as well as the built-in sound; off, it rings on until the same pitch sounds
+again. A new track starts with it on; a file without the element opens with it off, as in GP8. The
+guide's sorting of a beat's notes by string or by pitch isn't done. Greyed for other instruments,
+whose value from a file is kept. The sample files were made again (`--convert demo`).
 
 ## The problem
 
@@ -139,7 +150,6 @@ Each is checked by the owner in Guitar Pro 8 and committed on its own.
 
 - Whether a change of transposition changes playback, and how it shows on each kind of staff,
   numbered notation included: try it in Guitar Pro 8 before stage 1.
-- How "Stringed" is saved: needs a file with it on.
 - When GP8 shows a sound's label on the score, if ever: not with one sound on the track. (Its
   family and Guitar sound names match ours: the owner's picture, 2026-11-28.)
 

@@ -98,6 +98,8 @@ pub struct NoteEvent {
     pub track: usize,
     pub string: u8,
     pub fret: u8,
+    /// Its track has "Stringed" off: it ends an earlier note of its pitch, not of its string.
+    pub rings_over: bool,
     /// 0 bend up, 1 bend and release, 2 pre-bend, 3 pre-bend and release.
     pub bend_shape: u8,
     /// Starting pitch offset (semitones) that glides to the note.
@@ -230,10 +232,12 @@ impl PlayerState {
                     && self.events[self.next_ev].start <= self.pos
                 {
                     let e = self.events[self.next_ev].clone();
-                    // Cut a previous note on the same string of the same track.
+                    // Cut a previous note on the same string of the same track, or with
+                    // "Stringed" off, of the same pitch.
                     if e.timbre != Timbre::ClickHigh && e.timbre != Timbre::ClickLow {
                         for v in &mut self.voices {
-                            if v.track == e.track && v.string == e.string && !v.click && v.t < v.len
+                            let same = if e.rings_over { v.pitch() == e.freq } else { v.string == e.string };
+                            if v.track == e.track && same && !v.click && v.t < v.len
                             {
                                 v.len = v.t;
                             }
@@ -558,6 +562,7 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         fret: n.fret,
         bend_shape: 0,
         slide_in: 0.0,
+        rings_over: false,
         wide_vibrato: false,
         fade_in: false,
         midi: MidiNote::of(track, if n.harmonic { p + 12.0 } else { p }),
@@ -602,6 +607,7 @@ pub fn build_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
         }
     }
     sch.events.sort_by_key(|e| e.start);
+    end_at_the_next_on_the_string(song, &mut sch.events);
     let channels = crate::midi::playing(&song.tracks);
     for e in &mut sch.events {
         let moves = e.moves();
@@ -610,6 +616,24 @@ pub fn build_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
         }
     }
     sch
+}
+
+/// On a stringed instrument with "Stringed" on, a note (let ring too) lasts no longer than to
+/// the next one on its string. `events` are in order of start.
+fn end_at_the_next_on_the_string(song: &Song, events: &mut [NoteEvent]) {
+    let mut next = std::collections::HashMap::new();
+    for e in events.iter_mut().rev() {
+        let held = song.tracks.get(e.track).is_some_and(|t| t.kind() == crate::model::InstrumentType::Stringed && t.stringed);
+        // The metronome's clicks are on no string.
+        if !held || matches!(e.timbre, Timbre::ClickHigh | Timbre::ClickLow) {
+            continue;
+        }
+        if let Some(start) = next.insert((e.track, e.string), e.start)
+            && start > e.start
+        {
+            e.len = e.len.min(start - e.start);
+        }
+    }
 }
 
 fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
@@ -825,6 +849,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                         track: ti,
                         string: n.string,
                         fret: n.fret,
+                        rings_over: track.rings_over(),
                         bend_shape: n.bend_kind,
                         slide_in: if n.slide_in { -4.0 } else { 0.0 },
                         wide_vibrato: n.wide_vibrato,
@@ -936,6 +961,7 @@ fn click(at: u64, strong: bool, sr: f32) -> NoteEvent {
         fret: 0,
         bend_shape: 0,
         slide_in: 0.0,
+        rings_over: false,
         wide_vibrato: false,
         fade_in: false,
         midi: None,
@@ -1243,6 +1269,30 @@ mod midi_schedule_tests {
         // The guitar has channels 1 and 2, so the bass starts on 3.
         assert_eq!(of(2).channel, 2);
         assert!(ev.iter().all(|e| e.midi.is_some()), "every note has a MIDI form");
+    }
+
+    #[test]
+    fn stringed_ends_a_ringing_note_at_the_next_on_its_string() {
+        // Two let-ring eighth notes on one string, then one on another.
+        let mut t = Track::of_instrument(Instrument::SteelGuitar, "G");
+        let note = |string: u8, fret: u8| {
+            let mut n = Note::new(string, fret);
+            n.let_ring = true;
+            Beat { notes: vec![n], ..Beat::rest(Dur::Eighth) }
+        };
+        t.bars = vec![Bar::new(vec![note(0, 1), note(0, 3), note(1, 1)])];
+        let mut s = Song::new_blank();
+        s.master = vec![MasterBar::default()];
+        s.tracks = vec![t];
+        let lengths = |s: &Song| {
+            let ev = build_schedule(s, 44100.0, &opts()).events;
+            (ev[1].start - ev[0].start, ev[0].len, ev[1].len, ev[0].rings_over)
+        };
+        let (apart, first, second, over) = lengths(&s);
+        assert!(!over && first == apart && second > apart, "{apart} {first} {second}");
+        s.tracks[0].stringed = false;
+        let (apart, first, _, over) = lengths(&s);
+        assert!(over && first > apart * 4, "{apart} {first}");
     }
 
     #[test]

@@ -1275,6 +1275,9 @@ pub struct Track {
     pub show_num: bool,
     /// Two staves joined by a brace (keyboards only).
     pub grand_staff: bool,
+    /// Guitar Pro's "Stringed" switch (stringed instruments): a note stops when another starts on
+    /// its string. Off, notes ring on until the same pitch sounds again.
+    pub stringed: bool,
     /// The track's transposition where it isn't the instrument's usual one: semitones from a
     /// written note to the one that sounds (see `transposition`).
     pub transpose: Option<i8>,
@@ -1331,6 +1334,7 @@ impl Default for Track {
             show_tab: true,
             show_num: false,
             grand_staff: false,
+            stringed: true,
             transpose: None,
             midi: None,
             patch: None,
@@ -1413,6 +1417,10 @@ impl Track {
         }
         let c = own.unwrap_or_else(|| self.usual_bar_clef());
         Clef::Set { sign: c.sign, shift: self.written_shift() as i8, ottava: c.ottava }
+    }
+    /// Notes ring past others on their string: a stringed instrument with "Stringed" off.
+    pub fn rings_over(&self) -> bool {
+        self.kind() == InstrumentType::Stringed && !self.stringed
     }
     fn usual_patch(&self) -> Patch {
         Patch { program: self.instrument.midi_program(), ..Patch::default() }

@@ -518,6 +518,14 @@ impl App {
                         field_label(ui, "Auto brush:");
                         changed |= toggle_switch(ui, &mut t.auto_brush);
                         ui.end_row();
+                        field_label(ui, "Stringed:");
+                        let strings = t.kind() == InstrumentType::Stringed;
+                        let mut off = false;
+                        ui.add_enabled_ui(strings, |ui| changed |= toggle_switch(ui, if strings { &mut t.stringed } else { &mut off }))
+                            .response
+                            .on_hover_text("A note stops when another starts on its string. Off: notes ring on until the same pitch sounds again.")
+                            .on_disabled_hover_text("Only stringed instruments");
+                        ui.end_row();
                     });
                 heading(ui, "MIDI SETTINGS");
                 changed |= midi_rows(ui, &mut self.song.tracks, ti);

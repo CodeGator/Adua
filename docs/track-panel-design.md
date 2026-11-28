@@ -1,0 +1,100 @@
+# The rest of Guitar Pro 8's track panel: design
+
+Status: proposed 2026-11-28. **Nothing is built.** The owner pointed out the gap and asked for
+this write-up; they haven't yet agreed the stages, their order or what is left out.
+
+## The problem
+
+Guitar Pro 8's TRACK settings (the Inspector's TRACK tab) have controls ours lack. From the
+owner's pictures of Guitar Pro 8.1.5 (a steel guitar, MIDI sound engine):
+
+| Section | Guitar Pro 8 | GuitarCraft today |
+|---|---|---|
+| Information | Colour, icon, name, short name | The same |
+| Musical Notation | Notation buttons, one staff or grand staff | The same |
+| | Tuning as "E A D G B E", play button | Tuning with octave numbers, play button |
+| | **More** / **Less**: "Transposition tonality", with "C played as" (C) and "Octave" (One octave lower) | Missing |
+| Sounds | **RSE** / **MIDI** switch, **+**, **A** | An instrument list only |
+| | The sound: "1. [25] - Acoustic Guitar...", a **⋮** menu, a preview (speaker) button | The instrument list shows "1. Acoustic Steel Guitar" |
+| | Bank: "MSB: 0 - LSB: 0" | Missing |
+| Interpretation | Playing style, palm mute, accentuation, auto let ring, auto brush | The same |
+| | **Stringed** switch | Missing |
+| MIDI Settings | Port, 1st channel, 2nd channel, **Force 11-16** with an information button | Missing |
+
+The **⋮** menu has Rename, Move up, Move down, Remove, Copy, Paste and Save as User Sound
+Preset. With one sound on the track, all but Copy and Save were greyed out.
+
+## What GuitarCraft keeps today
+
+A `.gp` file's own values survive saving (`src/gpkeep.rs`, `KeptTrack`) while the track keeps
+its instrument: `Transpose`, `Sounds`, `MidiConnection`, `AudioEngineState`,
+`UseOneChannelPerString` and the changes of sound (`Automations`). They are stored as the file's
+own XML: the model doesn't hold them, so they can't be shown or changed. Each control built here
+needs a field in `Track`, read from and written to `.gp`, and saved in `.gc`; the kept XML must
+then give way to the field once it is changed here.
+
+From a file saved by Guitar Pro 8 (the demo's steel guitar):
+
+```
+<Transpose><Chromatic>0</Chromatic><Octave>-1</Octave></Transpose>
+<MidiConnection><Port>0</Port><PrimaryChannel>0</PrimaryChannel>
+  <SecondaryChannel>1</SecondaryChannel>
+  <ForeOneChannelPerString>false</ForeOneChannelPerString></MidiConnection>
+<Sounds><Sound><Name/><Label/><Path>Stringed/Acoustic Guitars/Steel Guitar</Path>
+  <Role>Factory</Role><MIDI><LSB>0</LSB><MSB>0</MSB><Program>25</Program></MIDI>...</Sound></Sounds>
+```
+
+For MIDI output GuitarCraft assigns channels itself: one for each track in turn, drums on 10
+(`midi::channel_for`), and it opens one output device.
+
+## What the guide says
+
+- [Transposition](https://www.guitar-pro.com/docs/gp8/score/track-settings/tonality-transposition):
+  the first list picks "the note heard for a C displayed"; the octave is the same, one or two
+  lower, or one or two higher. The notation adjusts. It doesn't say whether playback changes.
+- [MIDI](https://www.guitar-pro.com/docs/gp8/audio/midi): up to four ports; by default two
+  channels a track, so that effects don't disturb other notes (it doesn't name the "2nd channel"
+  as the effects one); "force 11-16" uses one MIDI channel per string; percussion is on channel
+  10; tracks sharing channels on a port share their instrument, volume and pan. MSB and LSB (0 to
+  127) choose a bank on the MIDI device.
+- [Sounds](https://www.guitar-pro.com/docs/gp8/audio/soundsetup/sound-settings): **+** adds a
+  sound from the library, **A** opens the sound automations, and the three dots rename, move,
+  delete, copy, paste or save a sound.
+- [Interpretation](https://www.guitar-pro.com/docs/gp8/score/track-settings/track-interpretation):
+  "Stringed Instrument" mode sorts a beat's notes by string (otherwise by pitch), lets notes of
+  the same pitch sound together, and stops a note ringing past another on its string.
+
+## Proposed stages
+
+Each is checked by the owner in Guitar Pro 8 and committed on its own.
+
+1. **More / Less.** The two transposition choices, read and written as `Transpose`, and the
+   notation following them. The tuning written without octave numbers.
+2. **MIDI Settings.** Port, both channels and Force 11-16, read and written, and used by MIDI
+   output. We would keep the port number but send every port to the one output chosen in
+   Preferences.
+3. **The sound row.** Number and name, MSB and LSB, and the preview button, for one sound.
+4. **Stringed.** The switch and its effect on playback.
+
+## Proposed to leave out
+
+- **Several sounds on a track** (**+**, **A**, and Rename, Move, Remove, Copy and Paste): this
+  is instrument change automation, listed on its own in `gp8-feature-gaps.md`.
+- **RSE** (recorded sound banks) and **Save as User Sound Preset** (saved sound presets): both
+  "probably never" in `gp8-feature-gaps.md`.
+
+## Open points
+
+- Whether a change of transposition changes playback, and how it shows on each kind of staff,
+  numbered notation included: try it in Guitar Pro 8 before stage 1.
+- How "Force 11-16" is saved. `ForeOneChannelPerString` and `UseOneChannelPerString` are both
+  candidates; compare a file saved with it on. The information button's text isn't known.
+- How "Stringed" is saved: needs a file with it on.
+- The choices in the "C played as", "Octave", Port, channel and bank lists haven't been seen.
+
+## Testing
+
+For each stage, fixtures saved by Guitar Pro 8 with one setting changed (in
+`tests/fixtures/gp8/`, listed in its README); a test that we read it and write it back; the
+check that saving an opened file loses nothing new (`gpkeep.rs`); and the owner opening a file of
+ours in Guitar Pro 8.

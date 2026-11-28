@@ -341,8 +341,8 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             }
         }
         if beat.is_rest() {
-            // A 0 in the numbered lane (each voice has its own).
-            if g.num {
+            // A 0 in the numbered lane, which shows voice 1.
+            if g.num && c.voice == 0 {
                 draw_num_beat(p, c, beat, bj, x, &groups);
             }
             if c.multi && c.voice > 0 && !g.std {
@@ -456,7 +456,7 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         if g.tab {
             draw_tab_beat(p, c, beat, bj, x);
         }
-        if g.num {
+        if g.num && c.voice == 0 {
             draw_num_beat(p, c, beat, bj, x, &groups);
         }
     }
@@ -479,18 +479,27 @@ pub fn jianpu_tonic(key: i8) -> &'static str {
 }
 
 /// Numbered (jianpu) notation of a pitch: the scale degree (1 to 7) counted from the key's
-/// tonic (a minor key uses its relative major, so its tonic is 6), a sharp (1) or flat (-1),
-/// and the octave: 0 is the one starting at the tonic at or above middle C, dots go above or below.
-pub fn jianpu_degree(pitch: i32, key: i8) -> (u8, i8, i32) {
-    const SHARPS: [(u8, i8); 12] =
-        [(1, 0), (1, 1), (2, 0), (2, 1), (3, 0), (4, 0), (4, 1), (5, 0), (5, 1), (6, 0), (6, 1), (7, 0)];
-    const FLATS: [(u8, i8); 12] =
-        [(1, 0), (2, -1), (2, 0), (3, -1), (3, 0), (4, 0), (5, -1), (5, 0), (6, -1), (6, 0), (7, -1), (7, 0)];
+/// tonic (a minor key uses its relative major, so its tonic is 6), sharps (1, 2) or flats (-1,
+/// -2) against the key, and the octave: 0 is the one starting at the tonic at or above middle C,
+/// dots go above or below. The number follows the letter the note is written with, as in Guitar
+/// Pro 8: an F natural in G major is a flat 7. `spell` is the note's own choice of letter.
+pub fn jianpu_degree(pitch: i32, spell: u8, key: i8) -> (u8, i8, i32) {
+    // A note of the key, left to spell itself, is a plain number.
+    if spell == 0
+        && let Some(degree) = (1..=7).find(|&d| (pitch - jianpu_pitch(d, key, 0)).rem_euclid(12) == 0)
+    {
+        return (degree, 0, (pitch - jianpu_pitch(degree, key, 0)).div_euclid(12));
+    }
     let tonic = (key as i32 * 7).rem_euclid(12);
-    let rel = pitch - (60 + tonic);
-    let semi = rel.rem_euclid(12) as usize;
-    let (d, a) = if key < 0 { FLATS[semi] } else { SHARPS[semi] };
-    (d, a, rel.div_euclid(12))
+    // The tonic's letter: a fifth up for each sharp, from C.
+    let tonic_letter = (key as i32 * 4).rem_euclid(7);
+    let (written, alter) = note_spelling(pitch, spell, key);
+    let letter = written.rem_euclid(7);
+    let degree = (letter - tonic_letter).rem_euclid(7) as u8 + 1;
+    let accidental = alter - key_alter(key, letter);
+    // The octave is that of the number without its sharp or flat.
+    let octave = (pitch - accidental as i32 - (60 + tonic)).div_euclid(12);
+    (degree, accidental, octave)
 }
 
 /// The pitch of a number (1 to 7) in a key and octave: `jianpu_degree` the other way round.
@@ -502,7 +511,7 @@ pub fn jianpu_pitch(degree: u8, key: i8, octave: i32) -> i32 {
 /// One beat in the numbered lane, as Guitar Pro 8 draws it: the degree of the note on the beat's
 /// lowest string (a chord shows one digit only), a 0 for a rest, underlines for eighths and shorter, dashes for
 /// half and whole notes, a dot for a dotted one, a small digit for a grace note, an arc over a
-/// slur (hammer-on or legato) and a curved bracket over a tuplet. A tie draws nothing.
+/// slur (hammer-on or legato) or a tie, and a curved bracket over a tuplet.
 fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups: &[Vec<usize>]) {
     let g = &c.g;
     let z = c.z;
@@ -510,9 +519,7 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     let key = c.song.master[c.bi].key;
     let font = egui::FontId::proportional(13.0 * z);
     let small = egui::FontId::proportional(8.5 * z);
-    // Each voice has its own lane.
-    let lane_top = c.y0 + g.num_top + c.voice as f32 * g.num_lane;
-    let base = lane_top + g.num_base;
+    let base = c.y0 + g.num_y();
     let under = beat.dur.index().saturating_sub(2);
     let ytop = base + 8.5 * z;
     // With no staff or tab to carry them, accents and trills go over the digit.
@@ -531,18 +538,19 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
             p.text(Pos2::new(x, base), Align2::CENTER_CENTER, "0", font.clone(), c.ink);
         }
         Some(n) => {
-            let (d, acc, oct) = jianpu_degree(track.pitch(n) as i32, key);
+            let (d, acc, oct) = jianpu_degree(track.pitch(n) as i32, n.spell, key);
+            let sign = |a: i8| if a > 0 { "#".repeat(a as usize) } else { "b".repeat(a.unsigned_abs() as usize) };
             if let Some(f) = n.grace {
                 // A grace note: a small digit just before. Its underline runs into the beat's own.
                 let gp = track.pitch(&Note { fret: f, grace: None, ..n.clone() }) as i32;
-                let (gd, gacc, _) = jianpu_degree(gp, key);
+                let (gd, gacc, _) = jianpu_degree(gp, 0, key);
                 let gx = x - 11.0 * z;
                 p.text(Pos2::new(gx, base), Align2::CENTER_CENTER, gd.to_string(), egui::FontId::proportional(9.0 * z), c.ink);
                 if gacc != 0 {
                     p.text(
                         Pos2::new(gx - 5.0 * z, base - 2.0 * z),
                         Align2::CENTER_CENTER,
-                        if gacc > 0 { "#" } else { "b" },
+                        sign(gacc),
                         egui::FontId::proportional(6.5 * z),
                         c.ink,
                     );
@@ -555,10 +563,22 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
                 p.text(
                     Pos2::new(x - 6.5 * z, base - 2.0 * z),
                     Align2::CENTER_CENTER,
-                    if acc > 0 { "#" } else { "b" },
+                    sign(acc),
                     small.clone(),
                     c.ink,
                 );
+            }
+            // A tie: an arc from this number to the tied one, which is written again.
+            if let Some((nx, to)) = next_note_x(c, bj, n.string)
+                && to.tie
+            {
+                let (a, b) = (Pos2::new(x, base - 9.0 * z), Pos2::new(nx, base - 9.0 * z));
+                p.add(QuadraticBezierShape::from_points_stroke(
+                    [a, Pos2::new((a.x + b.x) * 0.5, a.y - 9.0 * z), b],
+                    false,
+                    Color32::TRANSPARENT,
+                    PStroke::new(0.9 * z, c.ink),
+                ));
             }
             let dots = oct.unsigned_abs() as usize;
             for i in 0..dots {
@@ -750,7 +770,7 @@ pub fn repeat_dots(p: &Painter, g: &Geom, y0: f32, x: f32, z: f32, ink: Color32)
         p.circle_filled(Pos2::new(x, y0 + mid + g.ts * 0.5), 1.7 * z, ink);
     }
     if g.num_only() {
-        let mid = y0 + g.num_y(0);
+        let mid = y0 + g.num_y();
         p.circle_filled(Pos2::new(x, mid - 5.0 * z), 1.7 * z, ink);
         p.circle_filled(Pos2::new(x, mid + 5.0 * z), 1.7 * z, ink);
     }

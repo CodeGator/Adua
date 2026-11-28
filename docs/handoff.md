@@ -52,10 +52,24 @@ a rest, the order of further octaves, Down doing nothing, and a rest with no not
 owner tried it in GuitarCraft (2026-11-28): their screenshot at 200% shows the expected digits and
 dots after typing in bars 1 and 3.
 
-Open: GP8's screenshot shows no "rit." over bar 12
-where ours does (not known why); the comparisons listed under "Jianpu" below (extra voices, busy
-scores, dynamics, repeats), and the triplet stems. In the lane under a staff, low notes' stems can
-run into the digits (bar 3 of Morning Walk).
+**Compared with the check file** (`--convert demo:numbers`, the owner's GP8 pictures,
+2026-11-28) and fixed: numbers follow the written letter (an F natural in G major is a flat 7);
+a bar repeat sign is drawn in the numbered lane too; the lane moves down for a track's low notes;
+`.gp` files mark both ends of a tie (only the second was marked, and GP8 drew no curve; the
+owner's GP8 now draws it, and also an arc over the two tied numbers, which we draw too. The old
+note below that a tie draws nothing in the lane came from our faulty files). The stylesheet now
+says whether dynamics are hidden (`StandardNotation/hideDynamics`); GP8 showed none until it did,
+and now shows p and f (the owner, 2026-11-28). **The owner's GP8 draws notes at sounding pitch**, an octave under ours, in its
+own files too (likely its concert tonality setting, not confirmed), so staff pictures from it
+don't compare directly; that probably explains the triplet stems below. GP8 hides no notes under
+a repeat sign if a file has them (ours does; its own files have none there).
+
+**One row, voice 1 only** (compared with GP8 2026-11-28: with voice 2 chosen, its row stayed
+voice 1's, greyed). Ours by choice, not seen in GP8: numbers typed in numbers-only view while
+another voice is chosen are refused.
+
+Open: GP8 shows no "rit." over bar 12 where its numbers-only file was pictured (it does in the
+check file).
 
 ## Zoom (2026-11-28, for 0.13.0)
 
@@ -67,10 +81,8 @@ is chosen (with the split view it fits the upper view). Custom is a box with up 
 GP8's box is not wanted (owner). Chord charts keep their own zoom. The owner tried it
 (2026-11-28): all good but Custom, changed since.
 
-The owner also pointed out what GP8's TRACK settings have that ours lack (their picture): the
-More button, the list of sounds with number, preview, bank, + and A, the RSE/MIDI switch, the
-Stringed switch and MIDI Settings (port, two channels, Force 11-16); GP8 also writes the tuning
-without octave numbers. Not started.
+The owner also pointed out what GP8's TRACK settings have that ours lack; see
+`docs/track-panel-design.md` (not started).
 
 ## Drumkit view (2026-11-27, in 0.11.0)
 

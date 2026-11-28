@@ -70,6 +70,9 @@ exist under another name. Check before starting work on one, and tick items off 
       Added 2026-11-20: the knob on the Master row (EQ column); follows the selected track;
       double-click to reset. Not saved with the song (how Guitar Pro 8 treats it is unchecked).
 - [ ] **Instrument (sound) change automation** partway through a song.
+- [ ] **The rest of the track panel** (pointed out by the owner 2026-11-28): transposition
+      under More, MIDI Settings, the sound row with its bank and preview, and the Stringed switch.
+      Design, not yet agreed: `track-panel-design.md`.
 - [x] **Multi-bar rests** (Ctrl+R, Bar > Multirest): added 2026-11-22. A setting of each track:
       when that track is shown alone, runs of empty bars show as one bar with a thick rest and
       their number. The guide says little, so the joining rules are ours: bars join while they are
@@ -97,7 +100,8 @@ exist under another name. Check before starting work on one, and tick items off 
       does); a tie draws nothing; a hammer-on or legato draws an arc over the digit and the next
       note's span; a tuplet is a curved bracket with the number, just above the digits; a grace
       note is a small digit whose underline runs into the beat's own; bar lines run through the
-      lane (heavier at a repeat or the end); one lane per voice in use (not compared with GP8).
+      lane (heavier at a repeat or the end); one row, for voice 1 only, greyed while another voice
+      is edited (compared with GP8 2026-11-28).
       Check it with `--show numbers` or `tests/fixtures/Morning Walk - numbered check.gp`.
       2026-11-28: read from and written to .gp files (Guitar Pro 8 keeps it as the value 8 in
       each track's staves in `Content/PartConfiguration`; fixtures `gp8/Morning Walk - jianpu

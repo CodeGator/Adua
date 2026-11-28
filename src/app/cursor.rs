@@ -103,6 +103,11 @@ impl App {
     /// keeps the octave of the note it replaces (on a rest, of the note before); where that
     /// can't be played, the octave with one dot below. 0 makes a rest.
     pub(super) fn num_digit(&mut self, d: u8) {
+        if self.voice != 0 {
+            // Another voice's notes wouldn't show.
+            self.refuse("Numbered notation shows voice 1 only.".to_string());
+            return;
+        }
         if d > 7 {
             self.refuse("Numbered notation uses 1 to 7, and 0 for a rest.".to_string());
             return;
@@ -124,7 +129,7 @@ impl App {
                 beats[..end].iter().rev().find_map(|b| shown(b).map(|n| (n, bi)))
             })
         };
-        let octave_of = |n: &Note, bi: usize| score::jianpu_degree(track.pitch(n) as i32, self.song.master[bi].key).2;
+        let octave_of = |n: &Note, bi: usize| score::jianpu_degree(track.pitch(n) as i32, n.spell, self.song.master[bi].key).2;
         let kept = match &old {
             Some(n) => Some(octave_of(n, self.bar)),
             None => before().map(|(n, bi)| octave_of(&n, bi)),

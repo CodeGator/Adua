@@ -1134,6 +1134,14 @@ fn numbers_typed_in_numbered_notation_make_the_notes_guitar_pro_makes() {
     type_digit(&mut r, Key::Num5, "5");
     let t = &r.app.song.tracks[0];
     assert_eq!(t.pitch(&t.bars[8].beats[1].notes[0]), 50);
+    // Only voice 1 shows, as in Guitar Pro 8: another voice takes no numbers.
+    r.app.set_voice(1);
+    r.frames(2);
+    let song = r.app.song.clone();
+    type_digit(&mut r, Key::Num5, "5");
+    assert!(r.app.song == song);
+    r.app.set_voice(0);
+    r.frames(2);
     // Up and Down do nothing here.
     let before = r.app.string;
     r.key(Key::ArrowUp, Modifiers::NONE);

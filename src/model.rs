@@ -1740,12 +1740,47 @@ impl Song {
         map
     }
 
-    /// Bar 2 of the first track changed to show the numbered lane's extras, for checking it
-    /// against Guitar Pro 8: a tie, a grace note, a three-note chord and a triplet (the bar
-    /// keeps its length). Also turns the numbered lane on for every track.
+    /// The demo's first track changed to show what the numbered lane must cope with, for
+    /// checking it against Guitar Pro 8: in bar 2 a tie, a grace note, a three-note chord and a
+    /// triplet; in bar 3 sixteenths, a sharp and a high note; in bar 5 changes of dynamic; in
+    /// bar 6 a second voice; and bar 11 a repeat of bar 10 (every bar keeps its length). Also
+    /// turns the numbered lane on for every track.
     pub fn numbers_check(&mut self) {
         for t in self.tracks.iter_mut() {
             t.show_num = true;
+        }
+        if let Some(t) = self.tracks.first_mut() {
+            // Bar 3: the first eighth as two sixteenths, the second a semitone up; a high last note.
+            if let Some(bar) = t.bars.get_mut(2)
+                && let Some(first) = bar.beats.first().cloned()
+            {
+                let mut a = first;
+                a.dur = Dur::Sixteenth;
+                let mut b = a.clone();
+                for n in &mut b.notes {
+                    n.fret += 1;
+                    n.let_ring = false;
+                }
+                bar.beats.splice(0..1, [a, b]);
+                if let Some(n) = bar.beats.last_mut().and_then(|x| x.notes.first_mut()) {
+                    (n.string, n.fret) = (0, 12);
+                }
+            }
+            // Bar 5: soft, then loud.
+            if let Some(bar) = t.bars.get_mut(4) {
+                for (j, beat) in bar.beats.iter_mut().enumerate() {
+                    beat.dynamic = if j < 3 { Dynamic::P } else { Dynamic::F };
+                }
+            }
+            // Bar 6: two half notes in a second voice.
+            if let Some(bar) = t.bars.get_mut(5) {
+                let half = |fret: u8| Beat { notes: vec![Note::new(5, fret)], ..Beat::rest(Dur::Half) };
+                *bar.voice_mut(1) = vec![half(3), half(0)];
+            }
+            // Bar 11: the repeat sign for bar 10.
+            if let Some(bar) = t.bars.get_mut(10) {
+                bar.simile = 1;
+            }
         }
         let Some(t) = self.tracks.first_mut() else { return };
         let strings = t.strings().max(1) as u8;

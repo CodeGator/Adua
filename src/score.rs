@@ -55,11 +55,10 @@ pub struct Geom {
     /// Numbered (jianpu) notation: a lane between the notation staff and the tablature.
     pub num: bool,
     pub num_top: f32,
-    /// Height of one numbered lane (one per voice in use, each tall enough for the track's
-    /// biggest chord and, if it has tuplets, their numbers) and where its digits sit in it.
+    /// Height of the numbered lane (there is one, for voice 1, as in Guitar Pro 8; taller if it
+    /// has tuplets) and where its digits sit in it.
     pub num_lane: f32,
     pub num_base: f32,
-    pub num_lanes: usize,
     pub bottom: f32,
     /// Keyboards: a second (bass clef) staff joined by a brace.
     pub grand: bool,
@@ -67,20 +66,29 @@ pub struct Geom {
     pub clef: Clef,
 }
 
-/// What a track's numbered lanes must hold: how many voices are in use (one lane each) and whether
-/// any beat is a tuplet (its bracket needs room above the digits).
-fn num_extent(track: &Track) -> (usize, bool) {
-    let (mut lanes, mut tuplets) = (1, false);
+/// Whether the numbered lane has a tuplet to show, whose number needs room above the digits.
+fn num_has_tuplets(track: &Track) -> bool {
+    track.bars.iter().any(|b| b.beats.iter().any(|x| x.tuplet > 0))
+}
+
+/// How far the track's lowest note is written under its (lowest) staff, in half-spaces.
+fn lowest_below_staff(track: &Track, st: &Stylesheet) -> i32 {
+    let mut lowest = 0;
     for bar in &track.bars {
         for v in 0..VOICES {
-            if !bar.voice_used(v) {
-                continue;
+            for beat in bar.voice(v) {
+                for n in &beat.notes {
+                    let mut pos = note_staff_pos(track, beat, 0, n, st.capo_affects_std);
+                    // On a grand staff the notes below middle C are on the lower staff.
+                    if track.grand() {
+                        pos = if pos <= -3 { pos + 12 } else { 0 };
+                    }
+                    lowest = lowest.min(pos);
+                }
             }
-            lanes = lanes.max(v + 1);
-            tuplets |= bar.voice(v).iter().any(|b| b.tuplet > 0);
         }
     }
-    (lanes, tuplets)
+    -lowest
 }
 
 /// Whether a track shows numbered (jianpu) notation. Drums have none.
@@ -133,17 +141,22 @@ impl Geom {
         // Numbered (jianpu) lanes go between the notation staff and the tablature, as in Guitar Pro 8.
         let num = has_numbered(track) && notation != Notation::TabOnly;
         let num_only = num && !std && !tab;
-        // Under a staff it starts inside the gap (where dynamics go), which is roomier than GP8's.
-        // Alone, it has room above for the marks over the digits.
-        let num_top = if num_only { y + 16.0 * z } else { y - 18.0 * z };
-        let (mut num_lane, mut num_base, mut num_lanes) = (34.0 * z, 13.0 * z, 1);
+        // Under a staff it starts inside the gap (where dynamics go), which is roomier than GP8's,
+        // and lower where the track's low notes and their marks need the room. Alone, it has room
+        // above for the marks over the digits.
+        let num_top = if num_only {
+            y + 16.0 * z
+        } else {
+            let low = if num && std { lowest_below_staff(track, st) } else { 0 };
+            y - 18.0 * z + (low as f32 * ls * 0.5 - 8.0 * z).clamp(0.0, 40.0 * z)
+        };
+        let (mut num_lane, mut num_base) = (34.0 * z, 13.0 * z);
         if num {
-            let (lanes, tuplets) = num_extent(track);
-            let pad = if tuplets { 12.0 * z } else { 0.0 };
+            let pad = if num_has_tuplets(track) { 12.0 * z } else { 0.0 };
             num_lane = 34.0 * z + pad;
             num_base = 13.0 * z + pad;
-            num_lanes = lanes;
-            y = num_top + num_lane * lanes as f32;
+            // Room under it for low numbers' dots, clear of "let ring" and the like.
+            y = num_top + num_lane + if num_only { 0.0 } else { 7.0 * z };
         }
         let mut lane_top = y;
         let mut tab_top = lane_top + 18.0 * z;
@@ -177,7 +190,6 @@ impl Geom {
             num_top,
             num_lane,
             num_base,
-            num_lanes,
             bottom: y + if lyrics_below { 20.0 } else { 4.0 } * z,
             grand,
             std2_top,
@@ -209,14 +221,14 @@ impl Geom {
     pub fn num_only(&self) -> bool {
         self.num && !self.std && !self.tab
     }
-    /// Where the digits of a voice's numbered lane sit.
-    pub fn num_y(&self, voice: usize) -> f32 {
-        self.num_top + voice as f32 * self.num_lane + self.num_base
+    /// Where the digits of the numbered lane sit.
+    pub fn num_y(&self) -> f32 {
+        self.num_top + self.num_base
     }
     /// Top and bottom staff lines of this track.
     pub fn staff_span(&self) -> (f32, f32) {
         if self.num_only() {
-            return (self.num_top, self.num_top + self.num_lane * self.num_lanes as f32);
+            return (self.num_top, self.num_top + self.num_lane);
         }
         let top = if self.std { self.std_top } else { self.tab_top };
         let bottom = if self.tab {
@@ -1980,13 +1992,13 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                     );
                 }
             }
-            // The numbered lanes get the bar line too (heavier at a repeat or the song's end).
+            // The numbered lane gets the bar line too (heavier at a repeat or the song's end).
             if g.num {
                 let heavy = mb.repeat_close > 0 || bi + 1 == song.bar_count();
                 // Joins the staff above to the tablature below, so the bar line runs unbroken.
                 let low = if g.grand { g.std2_top } else { g.std_top };
                 let a = if g.std { y0 + low + 4.0 * g.ls } else { y0 + g.num_top };
-                let b = if g.tab { y0 + g.tab_top } else { y0 + g.num_top + g.num_lane * g.num_lanes as f32 };
+                let b = if g.tab { y0 + g.tab_top } else { y0 + g.num_top + g.num_lane };
                 let w = if heavy { 2.5 * z } else { line.width };
                 p.line_segment([Pos2::new(ex, a), Pos2::new(ex, b)], PStroke::new(w, INK));
             }
@@ -2074,7 +2086,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 let tx = hx + 8.0 * z - if time_first && mb.repeat_open { 10.0 * z } else { 0.0 };
                 if g.num_only() {
                     for (n, dy) in [(mb.num, -6.5), (mb.den, 7.0)] {
-                        p.text(Pos2::new(tx, y0 + g.num_y(0) + dy * z), Align2::CENTER_CENTER, n.to_string(), bold(14.0 * z), INK);
+                        p.text(Pos2::new(tx, y0 + g.num_y() + dy * z), Align2::CENTER_CENTER, n.to_string(), bold(14.0 * z), INK);
                     }
                 }
                 let common = st.common_time_c && matches!((mb.num, mb.den), (4, 4) | (2, 2));
@@ -2154,7 +2166,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                     mids.push((y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5, g.ts * 0.8));
                 }
                 if g.num_only() {
-                    mids.push((y0 + g.num_y(0), 7.0 * z));
+                    mids.push((y0 + g.num_y(), 7.0 * z));
                 }
                 let (lx, rx) = (bx + 12.0 * z, ex - 12.0 * z);
                 for (my, sp) in &mids {
@@ -2193,8 +2205,9 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         g.ts * 0.8,
                     ));
                 }
-                if g.num_only() {
-                    mids.push((y0 + g.num_y(0), 7.0 * z));
+                // The numbered lane shows the sign too, as in Guitar Pro 8.
+                if g.num {
+                    mids.push((y0 + g.num_y(), 7.0 * z));
                 }
                 for (my, sp) in mids {
                     for s in 0..bar.simile {
@@ -2307,7 +2320,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         disc(cg.string_y((n.string as usize).min(cg.strings - 1)));
                     }
                     if cg.num_only() {
-                        disc(cg.num_y(dc.voice));
+                        disc(cg.num_y());
                     }
                 }
             }
@@ -2375,7 +2388,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
             };
             match dc.cursor_std {
                 // Numbered notation alone: the box is on the beat's digit.
-                _ if cg.num_only() => yellow(Rect::from_center_size(Pos2::new(x, y0 + cg.num_y(dc.voice)), Vec2::new(13.0 * z, 16.0 * z))),
+                _ if cg.num_only() => yellow(Rect::from_center_size(Pos2::new(x, y0 + cg.num_y()), Vec2::new(13.0 * z, 16.0 * z))),
                 Some(pos) if cg.std => {
                     yellow(std_box(pos));
                     if cg.tab
@@ -2688,15 +2701,27 @@ mod jianpu_tests {
 
     #[test]
     fn degrees_follow_the_key() {
-        assert_eq!(jianpu_degree(60, 0), (1, 0, 0), "middle C in C is 1");
-        assert_eq!(jianpu_degree(67, 0), (5, 0, 0));
-        assert_eq!(jianpu_degree(72, 0), (1, 0, 1), "an octave up: a dot above");
-        assert_eq!(jianpu_degree(59, 0), (7, 0, -1), "just under the tonic: 7 with a dot below");
-        assert_eq!(jianpu_degree(61, 0), (1, 1, 0), "C sharp is a sharp 1");
-        assert_eq!(jianpu_degree(67, 1), (1, 0, 0), "G in G major (one sharp) is 1");
-        assert_eq!(jianpu_degree(66, 1), (7, 0, -1));
-        assert_eq!(jianpu_degree(65, -1), (1, 0, 0), "F in F major (one flat) is 1");
-        assert_eq!(jianpu_degree(70, -1), (4, 0, 0), "B flat in F major is 4");
-        assert_eq!(jianpu_degree(63, -3), (1, 0, 0), "E flat in E flat major is 1");
+        let of = |pitch, key| jianpu_degree(pitch, 0, key);
+        assert_eq!(of(60, 0), (1, 0, 0), "middle C in C is 1");
+        assert_eq!(of(67, 0), (5, 0, 0));
+        assert_eq!(of(72, 0), (1, 0, 1), "an octave up: a dot above");
+        assert_eq!(of(59, 0), (7, 0, -1), "just under the tonic: 7 with a dot below");
+        assert_eq!(of(61, 0), (1, 1, 0), "C sharp is a sharp 1");
+        assert_eq!(of(67, 1), (1, 0, 0), "G in G major (one sharp) is 1");
+        assert_eq!(of(66, 1), (7, 0, -1));
+        assert_eq!(of(65, -1), (1, 0, 0), "F in F major (one flat) is 1");
+        assert_eq!(of(70, -1), (4, 0, 0), "B flat in F major is 4");
+        assert_eq!(of(63, -3), (1, 0, 0), "E flat in E flat major is 1");
+        // As in the owner's pictures of Guitar Pro 8: the low F natural in G major is a flat 7
+        // three octaves down, and the A sharp a sharp 2.
+        assert_eq!(of(41, 1), (7, -1, -3));
+        assert_eq!(of(58, 1), (2, 1, -1));
+        // Every key's own notes carry no sign.
+        for key in -7..=7i8 {
+            for degree in 1..=7u8 {
+                let pitch = super::draw::jianpu_pitch(degree, key, 0);
+                assert_eq!(of(pitch, key), (degree, 0, 0), "key {key}");
+            }
+        }
     }
 }

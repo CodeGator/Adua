@@ -204,6 +204,8 @@ struct Ids {
     nbars: usize,
     /// The beat about to be written is slurred from the one before it (legato).
     legato_dest: bool,
+    /// The strings whose notes on the beat about to be written are tied to the next beat.
+    tie_origins: Vec<u8>,
     /// Seconds from the start of the song to the beat about to be written (for timers).
     beat_secs: u32,
     /// The track being written has a kit kept from its file: its sounds in order.
@@ -606,6 +608,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         nvoices: 0,
         nbars: 0,
         legato_dest: false,
+        tie_origins: vec![],
         kit: None,
         written_shift: None,
         beat_secs: 0,
@@ -700,6 +703,9 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                             let before = bar.beat_start(v, j);
                             ids.beat_secs = seconds_at(song, bi, before);
                         }
+                        // The strings tied on from this beat: Guitar Pro marks both ends of a tie.
+                        let next = bar.voice(v).get(j + 1).or_else(|| t.bars.get(bi + 1).and_then(|b| b.voice(v).first()));
+                        ids.tie_origins = next.map(|b| b.notes.iter().filter(|n| n.tie).map(|n| n.string).collect()).unwrap_or_default();
                         beat_ids.push(write_beat_ex(
                             &mut ids,
                             t,
@@ -711,6 +717,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                             false,
                             strings,
                         ));
+                        ids.tie_origins.clear();
                     }
                     let vid = ids.nvoices;
                     ids.nvoices += 1;
@@ -1143,8 +1150,9 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
             if n.wide_vibrato { "Wide" } else { "Slight" }
         );
     }
-    if n.tie {
-        x.push_str("<Tie origin=\"false\" destination=\"true\"/>");
+    let tied_on = ids.tie_origins.contains(&n.string);
+    if n.tie || tied_on {
+        let _ = write!(x, "<Tie origin=\"{tied_on}\" destination=\"{}\"/>", n.tie);
     }
     if n.trill > 0 {
         let _ = write!(
@@ -1696,6 +1704,18 @@ mod tests {
         // A .gpx file is the older format: the track shows its notation there.
         let old = crate::gpif::import_gpx(&crate::gpx::export_gpx(&song)).unwrap();
         assert!(!old.tracks[0].show_num);
+    }
+
+    #[test]
+    fn both_ends_of_a_tie_are_marked() {
+        // Bar 2 of the check song ties its second note to its first.
+        let mut song = Song::demo();
+        song.numbers_check();
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Tie origin=\"true\" destination=\"false\"/>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        let ties = |s: &Song| s.tracks[0].bars[1].beats.iter().map(|b| b.notes.iter().any(|n| n.tie)).collect::<Vec<_>>();
+        assert_eq!(ties(&back), ties(&song));
     }
 
     #[test]

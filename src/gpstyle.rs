@@ -83,6 +83,7 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
     put("System/codaSplitWidth", V::F(st.coda_space));
     put("Global/drawArpeggioArrow", V::B(st.arpeggio_arrow));
     put("Global/ShowTupletBracket", V::B(st.tuplet_brackets));
+    put("StandardNotation/hideDynamics", V::B(st.hide_dynamics));
     put("Global/ScaleDiagramGridSpacing", V::F(st.scale_grid));
     put("Global/LeftFingeringScaleValue", V::F(st.lh_scale));
     put("Global/RightFingeringScaleValue", V::F(st.rh_scale));
@@ -342,6 +343,7 @@ pub fn apply(map: &HashMap<String, V>, st: &mut Stylesheet) {
     flag(&mut st.coda_space_on, b("System/codaSplit"));
     flag(&mut st.arpeggio_arrow, b("Global/drawArpeggioArrow"));
     flag(&mut st.tuplet_brackets, b("Global/ShowTupletBracket"));
+    flag(&mut st.hide_dynamics, b("StandardNotation/hideDynamics"));
     flag(&mut st.lines_over_rests, b("Global/LetRing/extendOverRests"));
     if let Some(x) = u8v("Global/TuningPosition", 1) {
         st.tuning_pos = x;

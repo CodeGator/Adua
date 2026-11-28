@@ -211,8 +211,6 @@ struct Ids {
     beat_secs: u32,
     /// The track being written has a kit kept from its file: its sounds in order.
     kit: Option<Kit>,
-    /// Semitones from sounding to written pitch kept from the track's file.
-    written_shift: Option<i32>,
 }
 
 impl Ids {
@@ -419,16 +417,14 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
             x.push_str("<Element><Name>Pitched</Name><Type>pitched</Type><SoundbankName/><Articulations><Articulation><Name/><StaffLine>0</StaffLine><Noteheads>noteheadBlack noteheadHalf noteheadWhole</Noteheads><TechniquePlacement>outside</TechniquePlacement><TechniqueSymbol></TechniqueSymbol><InputMidiNumbers/><OutputRSESound/><OutputMidiNumber>0</OutputMidiNumber></Articulation></Articulations></Element>");
             x.push_str("</Elements></InstrumentSet>");
         }
-        match kept.and_then(|k| k.transpose(t)) {
-            Some(element) => x.push_str(element),
-            None => {
-                let _ = write!(
-                    x,
-                    "<Transpose><Chromatic>0</Chromatic><Octave>{}</Octave></Transpose>",
-                    if t.clef().shift() != 0 { -1 } else { 0 }
-                );
-            }
-        }
+        // Whole octaves and the rest, as Guitar Pro 8 splits them (both rounding to zero).
+        let semitones = t.transposition() as i32;
+        let _ = write!(
+            x,
+            "<Transpose><Chromatic>{}</Chromatic><Octave>{}</Octave></Transpose>",
+            semitones % 12,
+            semitones / 12
+        );
         let (prog, primary, secondary) = if drum {
             (0, 9, 9)
         } else {
@@ -611,18 +607,17 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         legato_dest: false,
         tie_origins: vec![],
         kit: None,
-        written_shift: None,
         beat_secs: 0,
     };
     let mut master = String::from("<MasterBars>\n");
     let track_chords: Vec<Vec<&String>> = song.tracks.iter().map(|t| chord_names(t, o)).collect();
-    // For each track, the drum kit and the transposition kept from its file.
-    let from_file: Vec<(Option<Kit>, Option<i32>)> = song
+    // For each track, the drum kit kept from its file.
+    let from_file: Vec<Option<Kit>> = song
         .tracks
         .iter()
         .map(|t| {
             let kept = t.kept.as_deref();
-            (kept.and_then(|k| k.kit(t)).map(<[_]>::to_vec), kept.and_then(|k| k.written_shift(t)))
+            kept.and_then(|k| k.kit(t)).map(<[_]>::to_vec)
         })
         .collect();
     for (bi, mb) in song.master.iter().enumerate() {
@@ -639,7 +634,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                 };
                 vec![(None, clef)]
             };
-            (ids.kit, ids.written_shift) = from_file[ti].clone();
+            ids.kit = from_file[ti].clone();
             for (low, clef) in staves {
                 let strings = tunings.get((low == Some(true)) as usize).map(Vec::as_slice);
                 let bar = &t.bars[bi];
@@ -1173,7 +1168,7 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
         );
     }
     x.push_str("<Properties>");
-    let written = pitch + ids.written_shift.unwrap_or_else(|| t.clef().shift());
+    let written = pitch + t.written_shift();
     let (step, accd, oct) = pitch_parts(pitch);
     let (wstep, waccd, woct) = pitch_parts(written);
     // A drum note is drawn from its place in the kit, not from these.
@@ -1824,6 +1819,43 @@ mod tests {
         let back = crate::gpif::parse_gpif(&xml).unwrap();
         let t = &back.tracks[0];
         assert_eq!(t.pitch(&t.bars[0].beats[0].notes[0]), 60);
+    }
+
+    /// A transposition as Guitar Pro 8 keeps it (from the owner's check: "C played as" B flat on
+    /// a guitar saved -2 semitones and no octaves, and wrote the notes a whole step up).
+    #[test]
+    fn transposition_changes_what_is_written_and_not_what_sounds() {
+        let mut song = Song::demo();
+        assert!(gpif_xml(&song).contains("<Transpose><Chromatic>0</Chromatic><Octave>-1</Octave></Transpose>"));
+        song.tracks[0].set_transposition(-2);
+        let t = &song.tracks[0];
+        // G major sounds; A major is written, three sharps.
+        assert_eq!(written_key(song.master[0].key, t.written_shift()), 3);
+        let beat = &t.bars[0].beats[0];
+        let n = &beat.notes[0];
+        assert_eq!(t.pitch(n), 43);
+        assert_eq!(crate::score::written_name(t, t.clef_at(0), beat, song.master[0].key, n), "A 2");
+        // A click on that place gives the same sounding pitch.
+        let place = crate::score::note_staff_pos(t, t.clef_at(0), beat, song.master[0].key, n, false);
+        assert_eq!(crate::score::staff_pos_pitch(t.clef_at(0), song.master[0].key, 0, place), 43);
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Transpose><Chromatic>-2</Chromatic><Octave>0</Octave></Transpose>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!((back.tracks[0].transposition(), back.tracks[1].transpose), (-2, None));
+        // Fourteen under is one octave and two; the usual one is not a setting of the track.
+        song.tracks[0].set_transposition(-14);
+        assert!(gpif_xml(&song).contains("<Chromatic>-2</Chromatic><Octave>-1</Octave>"));
+        song.tracks[0].set_transposition(-12);
+        assert_eq!(song.tracks[0].transpose, None);
+    }
+
+    #[test]
+    fn written_keys() {
+        assert_eq!(written_key(1, 12), 1);
+        assert_eq!(written_key(1, 2), 3);
+        assert_eq!(written_key(0, 9), 3, "an alto saxophone: A for C");
+        assert_eq!(written_key(0, 6), 6);
+        assert_eq!(written_key(-1, 7), 0);
     }
 
     #[test]

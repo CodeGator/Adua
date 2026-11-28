@@ -585,6 +585,12 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 .map(|n| text(Some(n)) != "false")
                 .unwrap_or(false);
             let style = text(child(t, "PlayingStyle"));
+            // The semitones from written to sounding pitch.
+            if let Some(el) = child(t, "Transpose") {
+                let number = |tag: &str| text(child(el, tag)).trim().parse::<i32>().unwrap_or(0);
+                let semitones = (number("Chromatic") + 12 * number("Octave")).clamp(-48, 48);
+                tr.set_transposition(semitones as i8);
+            }
             tr.playing_style = PLAYING_STYLES
                 .iter()
                 .position(|p| p.1 == style)

@@ -140,7 +140,7 @@ impl App {
                             // The note's line or space, and its sharp or flat against the key.
                             let place = score::note_staff_pos(before, old, beat, key, n, capo_std);
                             let letter = (place + old.bottom()).rem_euclid(7);
-                            let sign = score::written_alter(before, old, beat, key, n).unwrap_or(0) - score::key_alter(key, letter);
+                            let sign = score::written_alter(before, old, beat, key, n).unwrap_or(0) - score::key_alter(written_key(key, old.shift()), letter);
                             let capo = if capo_std { 0 } else { before.capo_at(n.string as usize) as i32 };
                             let pitch = score::staff_pos_pitch(new, key, beat.ottava, place) + sign as i32 + capo;
                             // On its own string if it can be, otherwise the free one with the
@@ -212,16 +212,17 @@ impl App {
                 beats[..end].iter().rev().find_map(|b| shown(b).map(|n| (n, bi)))
             })
         };
-        let octave_of = |n: &Note, bi: usize| score::jianpu_degree(track.pitch(n) as i32, n.spell, self.song.master[bi].key).2;
+        // Numbers and their octaves are of the written note, in the written key.
+        let shift = track.written_shift();
+        let octave_of = |n: &Note, bi: usize| score::jianpu_degree(track.pitch(n) as i32 + shift, n.spell, written_key(self.song.master[bi].key, shift)).2;
         let kept = match &old {
             Some(n) => Some(octave_of(n, self.bar)),
             None => before().map(|(n, bi)| octave_of(&n, bi)),
         };
-        // Then the octave a guitar writes without dots (one under in sounding pitch), then the
-        // octaves further from it.
-        let key = self.key_here();
-        let found = kept.into_iter().chain([-1, -2, 0, -3, 1, -4, 2, -5, 3]).find_map(|octave| {
-            let pitch = score::jianpu_pitch(d, key, octave);
+        // Then the octave written without dots, then the octaves further from it.
+        let key = written_key(self.key_here(), shift);
+        let found = kept.into_iter().chain([0, -1, 1, -2, 2, -3, 3, -4, 4]).find_map(|octave| {
+            let pitch = score::jianpu_pitch(d, key, octave) - shift;
             (0..track.strings())
                 .map(|s| (s, pitch - track.tuning[s] as i32 - track.capo_at(s) as i32))
                 .filter(|&(_, fret)| (0..=track.frets as i32).contains(&fret))

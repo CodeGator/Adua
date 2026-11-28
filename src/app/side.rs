@@ -414,7 +414,7 @@ impl App {
                             .tuning
                             .iter()
                             .rev()
-                            .map(|&n| super::tuning::named(n, t.tuning_flat))
+                            .map(|&n| pitch_name(n, t.tuning_flat))
                             .collect::<Vec<_>>()
                             .join(" ");
                         let label = if t.capo > 0 {
@@ -435,6 +435,17 @@ impl App {
                             .clicked()
                         {
                             play_tune = true;
+                        }
+                    });
+                }
+                if kind != InstrumentType::Drums {
+                    if self.show_transposition {
+                        changed |= transposition_rows(ui, t);
+                    }
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                        let label = if self.show_transposition { "Less \u{25B4}" } else { "More \u{25BE}" };
+                        if ui.button(label).on_hover_text("Transposition tonality").clicked() {
+                            self.show_transposition = !self.show_transposition;
                         }
                     });
                 }
@@ -521,6 +532,40 @@ impl App {
             self.total_secs = self.song_seconds();
         }
     }
+}
+
+/// The note a written C sounds as, in the order Guitar Pro lists them.
+const PLAYED_AS: [&str; 12] = ["C", "D\u{266D}", "D", "E\u{266D}", "E", "F", "G\u{266D}", "G", "A\u{266D}", "A", "B\u{266D}", "B"];
+/// And the octave it sounds in, counting from the written C.
+const PLAYED_OCTAVE: [(i32, &str); 5] = [(2, "Two octaves higher"), (1, "One octave higher"), (0, "Same octave"), (-1, "One octave lower"), (-2, "Two octaves lower")];
+
+/// More > Transposition tonality, as in Guitar Pro 8. Returns whether it was changed.
+fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
+    let now = t.transposition() as i32;
+    let (mut note, mut octave) = (now.rem_euclid(12), now.div_euclid(12));
+    ui.label("Transposition tonality");
+    ui.horizontal(|ui| {
+        field_label(ui, "C played as:");
+        egui::ComboBox::from_id_salt("played-as").width(60.0).selected_text(PLAYED_AS[note as usize]).show_ui(ui, |ui| {
+            for (i, name) in PLAYED_AS.iter().enumerate() {
+                ui.selectable_value(&mut note, i as i32, *name);
+            }
+        });
+    });
+    ui.horizontal(|ui| {
+        field_label(ui, "Octave:");
+        let shown = PLAYED_OCTAVE.iter().find(|o| o.0 == octave).map_or("", |o| o.1);
+        egui::ComboBox::from_id_salt("played-octave").width(150.0).selected_text(shown).show_ui(ui, |ui| {
+            for (value, name) in PLAYED_OCTAVE {
+                ui.selectable_value(&mut octave, value, name);
+            }
+        });
+    });
+    let new = note + 12 * octave;
+    if new != now {
+        t.set_transposition(new as i8);
+    }
+    new != now
 }
 
 /// A small on/off switch with a label, like the original's settings toggles.

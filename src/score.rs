@@ -120,6 +120,16 @@ fn lowest_below_staff(track: &Track, st: &Stylesheet) -> i32 {
     -lowest
 }
 
+/// The most signs any of these tracks' staves needs for a key: the room a key signature takes.
+fn key_signs(song: &Song, tis: &[usize], key: i8) -> usize {
+    tis.iter()
+        .map(|&t| &song.tracks[t])
+        .filter(|t| t.clef() != Clef::Percussion)
+        .map(|t| written_key(key, t.written_shift()).unsigned_abs() as usize)
+        .max()
+        .unwrap_or(0)
+}
+
 /// Whether a track shows numbered (jianpu) notation. Drums have none.
 pub fn has_numbered(t: &Track) -> bool {
     t.show_num && t.clef() != Clef::Percussion
@@ -916,7 +926,7 @@ pub fn layout_ex(
         prev_sig = (mb.num, mb.den);
         let key_changed = mb.key != prev_key;
         prev_key = mb.key;
-        let kn = mb.key.unsigned_abs() as usize;
+        let kn = key_signs(song, &tis, mb.key);
         let (onsets, widths) = if run > 1 {
             (vec![0], vec![70.0 * z])
         } else {
@@ -2098,12 +2108,14 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                     // In the clef's column at the start of a system, so the key and the repeat sign stay clear.
                     Pos2::new(if at_start { bx + 3.0 * z } else { hx - 4.0 * z }, y0 + g.num_top + g.num_base),
                     Align2::LEFT_CENTER,
-                    format!("1={}", draw::jianpu_tonic(mb.key)),
+                    format!("1={}", draw::jianpu_tonic(written_key(mb.key, track.written_shift()))),
                     bold(11.0 * z),
                     INK,
                 );
             }
-            if bl.key_shown && mb.key != 0 {
+            let on_line: Vec<usize> = sys.blocks.iter().map(|b| b.ti).collect();
+            let signs = key_signs(song, &on_line, mb.key);
+            if bl.key_shown && signs > 0 {
                 // In the middle of a line, only where this staff's clef or the key changes.
                 let here = track.clef_at(bi);
                 let again = kbar == 0 || bi == 0 || song.master[bi - 1].key != mb.key || here != track.clef_at(bi - 1);
@@ -2111,8 +2123,9 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                     if cl == Clef::Percussion {
                         continue;
                     }
-                    let glyph = if mb.key > 0 { "\u{266F}" } else { "\u{266D}" };
-                    for (i, &pos) in draw::key_positions_on(mb.key, cl.sign()).iter().enumerate() {
+                    let wkey = written_key(mb.key, cl.shift());
+                    let glyph = if wkey > 0 { "\u{266F}" } else { "\u{266D}" };
+                    for (i, &pos) in draw::key_positions_on(wkey, cl.sign()).iter().enumerate() {
                         let yy = y0 + st + 4.0 * g.ls - pos as f32 * g.ls * 0.5;
                         p.text(
                             Pos2::new(hx + 5.0 * z + i as f32 * 9.0 * z, yy),
@@ -2123,7 +2136,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         );
                     }
                 }
-                hx += mb.key.unsigned_abs() as f32 * 9.0 * z + 6.0 * z;
+                hx += signs as f32 * 9.0 * z + 6.0 * z;
             }
             // With numbered notation alone, Guitar Pro 8 has the time signature before the
             // repeat sign.
@@ -2543,10 +2556,12 @@ pub fn hit_test(
                         // Same order and widths as drawn: clef, key signature, repeat sign, time signature.
                         let z = lay.z;
                         let mb = &song.master[bl.bar];
+                        let on_line: Vec<usize> = sys.blocks.iter().map(|b| b.ti).collect();
+                        let signs = key_signs(song, &on_line, mb.key);
                         let clef_end = bl.x + 4.0 * z + if bl.clef { 28.0 * z } else { 0.0 };
                         let key_end = clef_end
-                            + if bl.key_shown && mb.key != 0 {
-                                mb.key.unsigned_abs() as f32 * 9.0 * z + 6.0 * z
+                            + if bl.key_shown && signs > 0 {
+                                signs as f32 * 9.0 * z + 6.0 * z
                             } else {
                                 0.0
                             };

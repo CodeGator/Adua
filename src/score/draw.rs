@@ -516,7 +516,7 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     let g = &c.g;
     let z = c.z;
     let track = &c.song.tracks[c.ti];
-    let key = c.song.master[c.bi].key;
+    let key = written_key(c.song.master[c.bi].key, track.written_shift());
     let font = egui::FontId::proportional(13.0 * z);
     let small = egui::FontId::proportional(8.5 * z);
     let base = c.y0 + g.num_y();
@@ -540,7 +540,7 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
         Some(n) => {
             // The number and its dots are of the note as written (a guitar's an octave above the
             // sound), as in Guitar Pro 8.
-            let written = |n: &Note| track.pitch(n) as i32 + track.clef().shift();
+            let written = |n: &Note| track.pitch(n) as i32 + track.written_shift();
             let (d, acc, oct) = jianpu_degree(written(n), n.spell, key);
             let sign = |a: i8| if a > 0 { "#".repeat(a as usize) } else { "b".repeat(a.unsigned_abs() as usize) };
             if let Some(f) = n.grace {
@@ -831,7 +831,8 @@ pub fn clef(p: &Painter, pos: Pos2, g: &Geom, cl: Clef, music_font: bool, ink: C
     }
     // The instrument's own octave (guitars and basses sound an octave under what is written).
     let under = match cl {
-        Clef::Set { shift, .. } => shift != 0,
+        // An 8 only where the transposition is an octave or more.
+        Clef::Set { shift, .. } => shift >= 12,
         _ => cl.shift() != 0,
     };
     // A C clef is centred on the line of middle C.
@@ -1093,6 +1094,7 @@ fn std_positions<'a>(
     capo_std: bool,
 ) -> Vec<(i32, i8, &'a Note)> {
     let bottom = cl.bottom();
+    let key = written_key(key, cl.shift());
     beat.notes
         .iter()
         .map(|n| {
@@ -1123,6 +1125,7 @@ fn std_positions<'a>(
 /// usual rule: an accidental holds for the rest of the bar on its line or space, so a
 /// repeat is not marked again and a return to the key's pitch gets a natural sign.
 fn bar_accidentals(track: &Track, cl: Clef, bar: &Bar, key: i8, capo_std: bool, bj: usize) -> Vec<i8> {
+    let key = written_key(key, cl.shift());
     let mut held: std::collections::HashMap<i32, i8> = std::collections::HashMap::new();
     let mut out = Vec::new();
     for beat in bar.beats.iter().take(bj + 1) {
@@ -2293,6 +2296,7 @@ pub fn staff_pos_pitch(cl: Clef, key: i8, ottava: i8, pos: i32) -> i32 {
     if cl == Clef::Percussion {
         return drum_at_pos(pos) as i32;
     }
+    let key = written_key(key, cl.shift());
     let d = pos + cl.bottom();
     let letter = d.rem_euclid(7);
     let oct = d.div_euclid(7);
@@ -2318,7 +2322,7 @@ pub fn written_name(track: &Track, cl: Clef, beat: &Beat, key: i8, n: &Note) -> 
         return drum_name(track.pitch(n)).to_string();
     }
     let pitch = track.pitch(n) as i32 + cl.shift() - 12 * beat.ottava as i32;
-    let (d, alter) = note_spelling(pitch, n.spell, key);
+    let (d, alter) = note_spelling(pitch, n.spell, written_key(key, cl.shift()));
     format!(
         "{}{} {}",
         LETTERS[d.rem_euclid(7) as usize],
@@ -2334,7 +2338,7 @@ pub fn written_alter(track: &Track, cl: Clef, beat: &Beat, key: i8, n: &Note) ->
         return None;
     }
     let pitch = track.pitch(n) as i32 + cl.shift() - 12 * beat.ottava as i32;
-    Some(note_spelling(pitch, n.spell, key).1)
+    Some(note_spelling(pitch, n.spell, written_key(key, cl.shift())).1)
 }
 
 /// Written name of a line or space of the notation staff, with the key signature applied.
@@ -2342,6 +2346,7 @@ pub fn staff_pos_name(cl: Clef, key: i8, pos: i32) -> String {
     if cl == Clef::Percussion {
         return drum_name(drum_at_pos(pos)).to_string();
     }
+    let key = written_key(key, cl.shift());
     let d = pos + cl.bottom();
     let letter = d.rem_euclid(7);
     format!(

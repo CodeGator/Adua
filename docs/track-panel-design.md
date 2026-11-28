@@ -1,8 +1,15 @@
 # The rest of Guitar Pro 8's track panel: design
 
 Status: 2026-11-28. The owner pointed out the gap, asked for this write-up and **approved the
-stages, their order and what is left out** (headings below still say "proposed"). Stage 1 is
-being started; nothing is built yet.
+stages, their order and what is left out** (headings below still say "proposed"). **Stage 1 is
+built** (`Track::transpose`, `written_key`, More/Less in `side.rs`; the notation, the key
+signature on each staff, numbered notation and `.gp` files follow it; the tuning is written
+without octave numbers). Files with transposing instruments (trumpet, saxophone) now show their
+written notes, where they showed the sounding ones. Drums and grand staves ignore it. **Checked
+by the owner (2026-11-28):** a file saved here with "C played as" B flat showed the same in GP8
+(three sharps, the notes a step higher, the tab unchanged), and its bass showed in the right
+place. Seen then: very low notes in our score run into "let ring" and the tablature (staves
+don't make room for them, except on drum tracks). Stages 2 to 4 are not started.
 
 ## The problem
 

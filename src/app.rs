@@ -250,6 +250,8 @@ pub struct App {
     /// The clef window: the clef chosen, and whether the notes keep their pitch.
     pop_clef: BarClef,
     pop_transpose: bool,
+    /// The track settings show the transposition (More).
+    show_transposition: bool,
     pop_text: String,
     pop_until_next: bool,
     goto_open: bool,
@@ -445,6 +447,7 @@ impl App {
             pop_note: Note::default(),
             pop_clef: BarClef { sign: ClefSign::G2, ottava: 0 },
             pop_transpose: true,
+            show_transposition: false,
             pop_text: String::new(),
             pop_until_next: true,
             goto_open: false,
@@ -524,6 +527,10 @@ impl App {
                 "bar" => app.open_popup(popups::Popup::TimeSig),
                 "key" => app.open_popup(popups::Popup::KeySig),
                 "clef" => app.open_popup(popups::Popup::Clef),
+                "transposition" => {
+                    app.inspector = InspectorTab::Track;
+                    app.show_transposition = true;
+                }
                 "single" => app.single_track = true,
                 // Preferences, on a given tab: prefs, prefs1 ... prefs4.
                 p if p.starts_with("prefs") => {

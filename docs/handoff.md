@@ -84,7 +84,8 @@ GP8's box is not wanted (owner). Chord charts keep their own zoom. The owner tri
 (2026-11-28): all good but Custom, changed since.
 
 The owner also pointed out what GP8's TRACK settings have that ours lack; see
-`docs/track-panel-design.md` (not started).
+`docs/track-panel-design.md` (approved 2026-11-28; stage 1, transposition, built and checked
+by the owner in GP8 the same day).
 
 ## Clefs (started 2026-11-28, for 0.13.0; the owner asked for clef support)
 

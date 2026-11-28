@@ -786,6 +786,17 @@ pub struct BarClef {
     pub ottava: i8,
 }
 
+/// The key signature a part is written in: the song's key moved by the semitones from sounding
+/// to written pitch (whole octaves leave it as it is).
+pub fn written_key(key: i8, shift: i32) -> i8 {
+    if shift.rem_euclid(12) == 0 {
+        return key;
+    }
+    let k = (key as i32 + 7 * shift).rem_euclid(12);
+    // Whichever of the two spellings has fewer signs; six goes the way the song's key does.
+    (if k > 6 || (k == 6 && key < 0) { k - 12 } else { k }) as i8
+}
+
 impl Clef {
     /// Semitones added to the sounding pitch to get the written one.
     pub fn shift(self) -> i32 {
@@ -1241,6 +1252,9 @@ pub struct Track {
     pub show_num: bool,
     /// Two staves joined by a brace (keyboards only).
     pub grand_staff: bool,
+    /// The track's transposition where it isn't the instrument's usual one: semitones from a
+    /// written note to the one that sounds (see `transposition`).
+    pub transpose: Option<i8>,
     /// A capo over only some strings: its fret (0 = none) and the strings it
     /// covers (bit 0 = string 1, the highest).
     pub partial_capo: u8,
@@ -1287,6 +1301,7 @@ impl Default for Track {
             show_tab: true,
             show_num: false,
             grand_staff: false,
+            transpose: None,
             partial_capo: 0,
             partial_capo_strings: 0,
             auto_brush: false,
@@ -1353,15 +1368,36 @@ impl Track {
     pub fn clef(&self) -> Clef {
         self.instrument.clef()
     }
-    /// The clef a bar's notes are written in. Drums and grand staves keep their own.
+    /// The clef a bar's notes are written in, with the track's transposition. Drums and grand
+    /// staves keep their own.
     pub fn clef_at(&self, bar: usize) -> Clef {
         let usual = self.clef();
-        match self.bars.get(bar).and_then(|b| b.clef) {
-            Some(c) if usual != Clef::Percussion && !self.grand() && c != self.usual_bar_clef() => {
-                Clef::Set { sign: c.sign, shift: usual.shift() as i8, ottava: c.ottava }
-            }
-            _ => usual,
+        if usual == Clef::Percussion || self.grand() {
+            return usual;
         }
+        let own = self.bars.get(bar).and_then(|b| b.clef).filter(|&c| c != self.usual_bar_clef());
+        if own.is_none() && self.transpose.is_none() {
+            return usual;
+        }
+        let c = own.unwrap_or_else(|| self.usual_bar_clef());
+        Clef::Set { sign: c.sign, shift: self.written_shift() as i8, ottava: c.ottava }
+    }
+    /// The instrument's usual transposition: a guitar or bass sounds an octave under what is
+    /// written.
+    pub fn usual_transposition(&self) -> i8 {
+        -(self.clef().shift() as i8)
+    }
+    /// Semitones from a written note to the one that sounds, as Guitar Pro counts them
+    /// ("C played as" B flat, one octave lower, is -2).
+    pub fn transposition(&self) -> i8 {
+        self.transpose.unwrap_or_else(|| self.usual_transposition())
+    }
+    pub fn set_transposition(&mut self, semitones: i8) {
+        self.transpose = (semitones != self.usual_transposition()).then_some(semitones);
+    }
+    /// Semitones from a sounding note to the written one.
+    pub fn written_shift(&self) -> i32 {
+        -(self.transposition() as i32)
     }
     /// The instrument's usual clef, as a bar's.
     pub fn usual_bar_clef(&self) -> BarClef {
@@ -1393,6 +1429,9 @@ impl Track {
     /// Changes the instrument. Moving between stringed and other instruments
     /// changes the strings, keeping every note's pitch.
     pub fn set_instrument(&mut self, i: Instrument) {
+        if i != self.instrument {
+            self.transpose = None;
+        }
         let was = self.has_strings();
         let old_tuning = self.tuning.clone();
         let old_capo = self.capo;

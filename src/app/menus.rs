@@ -792,6 +792,10 @@ impl App {
             self.open_chord_scales(super::chordscales::Mode::Scales);
             ui.close();
         }
+        if item(ui, "Circle of Fifths...", "").clicked() {
+            self.open_circle();
+            ui.close();
+        }
         // On the start screen only the song-free tools work.
         let song = !self.show_home;
         if item_if(ui, song, "Transpose...", "") {

@@ -1277,6 +1277,60 @@ fn the_start_screens_menu_windows_show_there() {
 }
 
 #[test]
+fn the_circle_of_fifths_reads_and_sets_the_key_at_the_cursor() {
+    let shown = |r: &Rig| r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Circle of Fifths"))));
+    // On the start screen it opens on C, with nothing to use in a song.
+    let mut r = Rig::new();
+    r.app.open_circle();
+    r.frames(3);
+    assert!(shown(&r).is_some() && r.app.circle.key == 0);
+    // On a score it opens on the key at the cursor.
+    let mut r = on_the_demo();
+    r.app.bar = 4;
+    r.app.beat = 0;
+    let (key, minor) = (r.app.song.master[4].key, r.app.song.master[4].key_minor);
+    r.app.circle.key = -3;
+    r.app.open_circle();
+    r.frames(3);
+    assert_eq!((r.app.circle.key, r.app.circle.minor), (key, minor));
+    let window = shown(&r).expect("the window shows");
+    // Resting the pointer on a chord pops up its diagram.
+    let content = window.left_bottom() + Vec2::new((window.width() - 968.0) * 0.5, -(window.width() - 968.0) * 0.5 - 584.0);
+    let popup = |r: &Rig| r.ctx.memory(|m| m.areas().visible_layer_ids().iter().any(|l| l.order == egui::Order::Tooltip));
+    assert!(!popup(&r));
+    r.frame(vec![Event::PointerMoved(content + Vec2::new(564.0 + 27.0, 213.0))]);
+    r.frames(30);
+    assert!(popup(&r), "the chord's diagram shows");
+    // A click on the wheel's D, then on Set bar 5.
+    let song = r.app.song.clone();
+    let wheel = content + Vec2::new(268.0, 270.0);
+    r.click(wheel.x + 226.0 * 60f32.to_radians().sin(), wheel.y - 226.0 * 60f32.to_radians().cos());
+    assert_eq!((r.app.circle.key, r.app.circle.minor), (2, false));
+    r.click(content.x + 564.0 + 305.0, content.y + 527.0);
+    assert!(r.app.song.master[4..].iter().all(|m| m.key == 2 && !m.key_minor), "from the cursor's bar on");
+    assert!(r.app.song.master[..4].iter().zip(&song.master[..4]).all(|(a, b)| a.key == b.key));
+    assert!(r.app.song.tracks == song.tracks, "the notes stay as they are");
+    // One undo step.
+    r.app.do_undo();
+    assert!(r.app.song == song);
+    // Put the chosen chord (D) on the beat.
+    r.click(content.x + 564.0 + 100.0, content.y + 527.0);
+    assert_eq!(r.app.cur_beat().chord.as_deref(), Some("D"));
+    r.app.do_undo();
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(!r.app.circle.open);
+}
+
+#[test]
+fn escape_closes_chords_and_scales() {
+    let mut r = on_the_demo();
+    r.app.open_chord_scales(chordscales::Mode::Chords);
+    r.frames(3);
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(!r.app.cs.open);
+}
+
+#[test]
 fn the_user_guide_shows_over_a_chord_chart() {
     let mut r = Rig::new();
     r.app.request(Pending::NewChart);

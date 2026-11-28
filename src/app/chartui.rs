@@ -516,6 +516,10 @@ impl App {
                     self.open_chord_scales(super::chordscales::Mode::Chords);
                     ui.close();
                 }
+                if item(ui, true, "Circle of Fifths...", "") {
+                    self.open_circle();
+                    ui.close();
+                }
             });
             ui.menu_button("Help", |ui| {
                 if ui.button("Chord chart help").clicked() {

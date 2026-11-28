@@ -167,6 +167,94 @@ pub fn scale_intervals(iv: &[u8]) -> Vec<String> {
     iv.iter().map(|&s| SEMITONE_LABELS[s as usize % 12].to_string()).collect()
 }
 
+// ----- keys, for the circle of fifths
+//
+// A key is its signature (sharps above 0, flats below) and major or minor.
+// Unlike the lists above, which spell by pitch, these spell by the signature,
+// so G♭ major has a C♭ and C♯ major an E♯.
+
+/// A key signature kept within seven sharps or flats, by its other spelling.
+pub fn wrap_key(key: i32) -> i8 {
+    (if key > 7 { key - 12 } else if key < -7 { key + 12 } else { key }) as i8
+}
+
+/// Where a key sits on the circle of fifths: 0 is C, going clockwise.
+pub fn circle_place(key: i8) -> usize {
+    (key as i32).rem_euclid(12) as usize
+}
+
+/// The key signatures at a place on the circle: one, or two where keys that
+/// sound the same are written differently (the usual one first).
+pub fn keys_at(place: usize) -> &'static [i8] {
+    const KEYS: [&[i8]; 12] = [&[0], &[1], &[2], &[3], &[4], &[5, -7], &[6, -6], &[-5, 7], &[-4], &[-3], &[-2], &[-1]];
+    KEYS[place % 12]
+}
+
+/// The seven notes of a key from its tonic (the major or natural minor scale),
+/// each as a pitch class and its name, one letter to each degree.
+pub fn key_scale(key: i8, minor: bool) -> [(u8, String); 7] {
+    // A fifth up is four letters up; the relative minor starts on the sixth note.
+    let first = ((key as i32 * 4).rem_euclid(7) as usize + if minor { 5 } else { 0 }) % 7;
+    let tonic = (key as i32 * 7 + if minor { 9 } else { 0 }).rem_euclid(12) as u8;
+    let steps = SCALES[minor as usize].iv;
+    std::array::from_fn(|d| {
+        let (letter, natural) = LETTERS[(first + d) % 7];
+        let pc = (tonic + steps[d]) % 12;
+        let sign = match (pc + 12 - natural) % 12 {
+            1 => "\u{266F}",
+            11 => "\u{266D}",
+            _ => "",
+        };
+        (pc, format!("{letter}{sign}"))
+    })
+}
+
+/// The sharped or flatted notes of a key signature, in the order they are written.
+pub fn signature_notes(key: i8) -> Vec<String> {
+    let (order, sign) = if key >= 0 { ("FCGDAEB", '\u{266F}') } else { ("BEADGCF", '\u{266D}') };
+    order.chars().take(key.unsigned_abs() as usize).map(|c| format!("{c}{sign}")).collect()
+}
+
+/// One of the seven chords of a key.
+pub struct KeyChord {
+    /// Its root, as a pitch class, and its entry in CHORDS.
+    pub root: u8,
+    pub kind: usize,
+    /// "IV", "ii", "vii°".
+    pub numeral: &'static str,
+    /// As shown ("C♯°") and as written on a beat ("C#dim").
+    pub shown: String,
+    pub written: String,
+}
+
+/// The chords on the notes of a key, as triads or sevenths, from the tonic's.
+pub fn key_chords(key: i8, minor: bool, sevenths: bool) -> [KeyChord; 7] {
+    // Of the major key; the minor key has the same chords starting on the sixth.
+    const TRIADS: [&str; 7] = ["", "m", "m", "", "", "m", "dim"];
+    const SEVENTHS: [&str; 7] = ["maj7", "m7", "m7", "maj7", "7", "m7", "m7b5"];
+    const MAJOR: [[&str; 7]; 2] = [
+        ["I", "ii", "iii", "IV", "V", "vi", "vii\u{00B0}"],
+        ["I", "ii", "iii", "IV", "V", "vi", "vii\u{00F8}"],
+    ];
+    const MINOR: [[&str; 7]; 2] = [
+        ["i", "ii\u{00B0}", "III", "iv", "v", "VI", "VII"],
+        ["i", "ii\u{00F8}", "III", "iv", "v", "VI", "VII"],
+    ];
+    let scale = key_scale(key, minor);
+    std::array::from_fn(|d| {
+        let suffix = if sevenths { SEVENTHS } else { TRIADS }[(d + if minor { 5 } else { 0 }) % 7];
+        let (root, name) = &scale[d];
+        let kind = CHORDS.iter().position(|c| c.suffix == suffix).unwrap_or(0);
+        let shown = match suffix {
+            "dim" => format!("{name}\u{00B0}"),
+            "m7b5" => format!("{name}m7\u{266D}5"),
+            s => format!("{name}{s}"),
+        };
+        let numeral = if minor { MINOR } else { MAJOR }[sevenths as usize][d];
+        KeyChord { root: *root, kind, numeral, shown, written: format!("{}{suffix}", ascii(name)) }
+    })
+}
+
 // ----- chord types
 
 pub struct ChordKind {
@@ -424,6 +512,59 @@ pub fn position_name(start: u8) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_are_spelled_by_their_signature() {
+        let names = |key: i8, minor: bool| key_scale(key, minor).map(|n| n.1).join(" ");
+        assert_eq!(names(0, false), "C D E F G A B");
+        assert_eq!(names(2, false), "D E F\u{266F} G A B C\u{266F}");
+        assert_eq!(names(2, true), "B C\u{266F} D E F\u{266F} G A");
+        // The keys that sound alike are written differently.
+        assert_eq!(names(6, false), "F\u{266F} G\u{266F} A\u{266F} B C\u{266F} D\u{266F} E\u{266F}");
+        assert_eq!(names(-6, false), "G\u{266D} A\u{266D} B\u{266D} C\u{266D} D\u{266D} E\u{266D} F");
+        assert_eq!(names(7, false), "C\u{266F} D\u{266F} E\u{266F} F\u{266F} G\u{266F} A\u{266F} B\u{266F}");
+        // Every key: seven letters, the pitches of its scale, and the signature's signs.
+        for key in -7i8..=7 {
+            for minor in [false, true] {
+                let scale = key_scale(key, minor);
+                let mut letters: Vec<char> = scale.iter().filter_map(|n| n.1.chars().next()).collect();
+                letters.sort();
+                assert_eq!(letters, vec!['A', 'B', 'C', 'D', 'E', 'F', 'G'], "{key} {minor}");
+                let mut signed: Vec<String> = scale.iter().map(|n| n.1.clone()).filter(|n| n.chars().count() > 1).collect();
+                let mut want = signature_notes(key);
+                signed.sort();
+                want.sort();
+                assert_eq!(signed, want, "{key} {minor}");
+                let tonic = scale[0].0;
+                for (note, step) in scale.iter().zip(SCALES[minor as usize].iv) {
+                    assert_eq!(note.0, (tonic + step) % 12);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn the_circle_holds_every_key_once() {
+        let all: Vec<i8> = (0..12).flat_map(|p| keys_at(p).iter().copied()).collect();
+        assert_eq!(all.len(), 15);
+        for key in -7i8..=7 {
+            assert!(all.contains(&key));
+            assert!(keys_at(circle_place(key)).contains(&key), "{key}");
+        }
+        assert_eq!((wrap_key(8), wrap_key(-8), wrap_key(3)), (-4, 4, 3));
+    }
+
+    #[test]
+    fn a_keys_chords() {
+        let chords = |key: i8, minor: bool, sevenths: bool| key_chords(key, minor, sevenths).map(|c| format!("{} {}", c.numeral, c.written)).join(", ");
+        assert_eq!(chords(2, false, false), "I D, ii Em, iii F#m, IV G, V A, vi Bm, vii\u{00B0} C#dim");
+        assert_eq!(chords(2, true, false), "i Bm, ii\u{00B0} C#dim, III D, iv Em, v F#m, VI G, VII A");
+        assert_eq!(chords(0, false, true), "I Cmaj7, ii Dm7, iii Em7, IV Fmaj7, V G7, vi Am7, vii\u{00F8} Bm7b5");
+        assert_eq!(key_chords(7, false, false)[2].written, "E#m");
+        // Each is the chord type it says, on the right root.
+        let c = &key_chords(0, false, true)[6];
+        assert_eq!((c.root, CHORDS[c.kind].suffix, c.shown.as_str()), (11, "m7b5", "Bm7\u{266D}5"));
+    }
 
     #[test]
     fn scales_are_spelled_one_letter_per_degree() {

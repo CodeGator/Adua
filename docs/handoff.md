@@ -1,13 +1,20 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-28, as 0.14.0 was being released.
+Written 2026-11-27; last updated 2026-11-28, after releasing 0.14.0 and starting
+`version-0.15.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Being released:** v0.14.0, from `version-0.14.0`: **Tools > Circle of Fifths**; Esc no longer
-  locks up the app in Chords & Scales; scales and arpeggios play one note at a time.
+- **Released:** v0.14.0, published 2026-11-28
+  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.14.0), from PR #25: **Tools > Circle of
+  Fifths**; Esc no longer locks up the app in Chords & Scales; scales and arpeggios play one note
+  at a time. MSI and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums
+  were checked (they match).
+- **Working branch:** `version-0.15.0`, made from `main` after the release, version bumped to
+  0.15.0. **Not yet pushed to GitHub** when this was written. `version-0.14.0` is deleted.
+- **Branches on GitHub:** `main` and `release`.
 - **Released before:** v0.13.0, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
   start screen; numbered notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices;
@@ -416,7 +423,7 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.14.0` now). When it is
+- **Never commit or push to `main`.** Work on the version branch (`version-0.15.0` now). When it is
   ready: pull request into `main` with a merge commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
   workflow to draft the release, check the checksums, publish it. Then delete the merged branch

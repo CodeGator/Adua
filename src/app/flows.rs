@@ -565,6 +565,10 @@ fn back_on_the_start_screen_returns_to_the_open_score_or_chart() {
     assert!(back_link_at(&r).is_none());
     press(&mut r, Key::B, Modifiers::COMMAND);
     assert!(r.app.show_home);
+    // Esc does nothing there.
+    press(&mut r, Key::Escape, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.show_home && r.app.tabs.is_empty());
     // A chord chart: Ctrl+B shows the start screen, and the link goes back to the chart.
     r.app.request(Pending::NewChart);
     r.frames(3);
@@ -575,6 +579,10 @@ fn back_on_the_start_screen_returns_to_the_open_score_or_chart() {
     r.click(at.x, at.y);
     r.frames(2);
     assert!(!r.app.show_home && r.app.chart.is_some());
+    // Nor does Esc leave the start screen with a file open.
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    press(&mut r, Key::Escape, Modifiers::NONE);
+    assert!(r.app.show_home);
     // A score opened next is the one gone back to.
     r.app.request(Pending::Demo);
     r.frames(2);

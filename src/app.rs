@@ -57,7 +57,6 @@ use crate::audio::{self, Audio, ScheduleOptions, TimelineBar};
 use crate::fileio;
 use crate::model::*;
 use crate::score::Notation;
-use egui::Key;
 use std::path::PathBuf;
 use widgets::sanitize;
 
@@ -2044,11 +2043,7 @@ impl App {
                 ..
             } = ev
             {
-                // Esc leaves the start screen; other keys come from the shortcut list.
-                if key == Key::Escape && !modifiers.any() {
-                    self.show_home = false;
-                    continue;
-                }
+                // Esc does nothing here, as in Guitar Pro 8.
                 let b = shortcuts::Binding::of(key, modifiers);
                 match shortcuts::find(shortcuts::Place::Home, &b) {
                     Some(shortcuts::Act::New) => self.request(Pending::New),

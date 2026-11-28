@@ -409,7 +409,14 @@ pub(crate) fn kit_sounds(track: Node) -> Vec<Option<u8>> {
         .into_iter()
         .flat_map(|s| s.descendants())
         .filter(|a| a.has_tag_name("Articulation"))
-        .map(|a| first(a, "InputMidiNumbers").or_else(|| first(a, "OutputMidiNumber")))
+        .map(|a| {
+            // The Tinkle Bell has the Jingle Bell's number: its element's name tells it apart.
+            let element = a.ancestors().find(|n| n.has_tag_name("Element"));
+            if element.is_some_and(|e| text(child(e, "Name")) == "Tinkle Bell") {
+                return Some(crate::drums::TINKLE_BELL);
+            }
+            first(a, "InputMidiNumbers").or_else(|| first(a, "OutputMidiNumber"))
+        })
         .collect()
 }
 

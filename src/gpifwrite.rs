@@ -167,7 +167,7 @@ fn write_drum_kit(x: &mut String) {
             let _ = write!(
                 x,
                 "<Articulation><Name>{}</Name><StaffLine>{line}</StaffLine><Noteheads>{}</Noteheads><TechniquePlacement>{}</TechniquePlacement><TechniqueSymbol>{}</TechniqueSymbol><InputMidiNumbers>{}</InputMidiNumbers><OutputRSESound>{}</OutputRSESound><OutputMidiNumber>{output}</OutputMidiNumber></Articulation>",
-                a.name, a.heads, a.place, a.symbol, a.midi, a.rse
+                a.name, a.heads, a.place, a.symbol, crate::drums::file_number(a.midi), a.rse
             );
         }
         x.push_str("</Articulations></Element>");
@@ -1179,7 +1179,8 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
     );
     let _ = write!(
         x,
-        "<Property name=\"Midi\"><Number>{pitch}</Number></Property>"
+        "<Property name=\"Midi\"><Number>{}</Number></Property>",
+        if t.instrument == Instrument::Drums { i32::from(crate::drums::file_number(pitch as u8)) } else { pitch }
     );
     if let Some((string, fret)) = place {
         let _ = write!(x, "<Property name=\"String\"><String>{string}</String></Property><Property name=\"Fret\"><Fret>{fret}</Fret></Property>");
@@ -1662,35 +1663,28 @@ mod tests {
         }
     }
 
-    /// Numbered notation as Guitar Pro 8 keeps it: the demo song saved with it off, on for the
-    /// guitar, and shown alone on the guitar.
+    /// Numbered notation as Guitar Pro 8 keeps it. The expected bytes are those of the demo song
+    /// saved by Guitar Pro 8.1.5 with it on for the guitar, and shown alone there.
     #[test]
     fn numbered_notation_read_and_written_like_guitar_pro() {
         use crate::score::{Notation, staves};
-        let part = |data: &[u8]| {
-            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).unwrap();
-            let mut v = vec![];
-            std::io::Read::read_to_end(&mut zip.by_name("Content/PartConfiguration").unwrap(), &mut v).unwrap();
-            v
-        };
-        for (file, num, guitar) in [("off", false, (true, true)), ("on", true, (true, true)), ("only", true, (false, false))] {
-            let data = crate::fixture(&format!("gp8/Morning Walk - jianpu {file}.gp"));
-            let mut song = crate::gpif::import_gp(&data).unwrap();
-            let check = |s: &Song| {
-                assert_eq!((s.tracks[0].show_num, staves(&s.tracks[0], Notation::Both)), (num, guitar), "{file}");
-                assert_eq!((s.tracks[1].show_num, staves(&s.tracks[1], Notation::Both)), (false, (true, true)), "{file}: the bass");
-            };
-            check(&song);
+        for (num, guitar, flags) in [(false, (true, true), 0x03), (true, (true, true), 0x0b), (true, (false, false), 0x08)] {
+            let mut song = Song::demo();
+            let t = &mut song.tracks[0];
+            (t.show_num, t.show_std, t.show_tab) = (num, guitar.0, guitar.1);
+            // The view of both tracks, then each track's own; the last four bytes say which view
+            // was open, which we don't set.
+            let part = [0, 0, 0, 3, 0, 0, 0, 0, 2, flags, 3, 0, 0, 0, 0, 1, flags, 0, 0, 0, 0, 1, 3];
+            assert_eq!(part_configuration(&song)[..part.len()], part);
             // The revision Guitar Pro 8 needs to see before it shows numbered notation.
-            assert_eq!(gpif_xml(&song).contains("<GPRevision required=\"12026\""), num, "{file}");
-            // The last four bytes say which view was open, which we don't set.
-            let theirs = part(&data);
-            let ours = part_configuration(&song);
-            assert_eq!(ours[..ours.len() - 4], theirs[..theirs.len() - 4], "{file}");
-            // Saved again, with the views kept from the file and without them.
-            check(&crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap());
-            song.forget_kept();
-            check(&crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap());
+            assert_eq!(gpif_xml(&song).contains("<GPRevision required=\"12026\""), num);
+            // Saved, read, and saved again with what was kept from the file.
+            let mut back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+            for _ in 0..2 {
+                assert_eq!((back.tracks[0].show_num, staves(&back.tracks[0], Notation::Both)), (num, guitar));
+                assert_eq!((back.tracks[1].show_num, staves(&back.tracks[1], Notation::Both)), (false, (true, true)), "the bass");
+                back = crate::gpif::import_gp(&export_gp(&back).unwrap()).unwrap();
+            }
         }
         // Switched on here, and on a track without strings, alone.
         let mut song = Song::new_blank();
@@ -1716,6 +1710,29 @@ mod tests {
         let back = crate::gpif::parse_gpif(&xml).unwrap();
         let ties = |s: &Song| s.tracks[0].bars[1].beats.iter().map(|b| b.notes.iter().any(|n| n.tie)).collect::<Vec<_>>();
         assert_eq!(ties(&back), ties(&song));
+    }
+
+    #[test]
+    fn the_tinkle_bell_is_kept_apart_from_the_jingle_bell() {
+        use crate::drums::TINKLE_BELL;
+        let mut drums = crate::model::Track::of_instrument(Instrument::Drums, "Drums");
+        let strings = drums.tuning.clone();
+        let hit = |s: usize, p: u8| Note::new(s as u8, p - strings[s]);
+        drums.bars = vec![Bar::new(vec![
+            Beat { notes: vec![hit(0, TINKLE_BELL)], ..Beat::rest(Dur::Half) },
+            Beat { notes: vec![hit(0, 83)], ..Beat::rest(Dur::Half) },
+        ])];
+        let mut song = Song::new_blank();
+        song.master = vec![MasterBar::default()];
+        song.tracks = vec![drums];
+        let xml = gpif_xml(&song);
+        // Both are number 83 in the file, as in Guitar Pro 8's kit.
+        assert_eq!(xml.matches("<InputMidiNumbers>83</InputMidiNumbers>").count(), 2);
+        assert!(!xml.contains("<InputMidiNumbers>88</InputMidiNumbers>") && !xml.contains("<Number>88</Number>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        let t = &back.tracks[0];
+        let pitches: Vec<u8> = t.bars[0].beats.iter().map(|b| t.pitch(&b.notes[0])).collect();
+        assert_eq!(pitches, [TINKLE_BELL, 83]);
     }
 
     #[test]

@@ -23,9 +23,6 @@ Pro stores that change.
 | `Morning Walk - fingering.gp` | Left- and right-hand fingering | `gpifwrite::fingering_written_like_guitar_pro` |
 | `Morning Walk - audio note settings.gp` | Audio Note Settings on the first five notes of the guitar: duration 50%; offset 5 ticks; velocity +6 dB; -6 dB; duration 200% with +3 dB | `gpifwrite::audio_note_settings_read_and_written_like_guitar_pro` |
 | `Morning Walk - timer.gp` | A timer at the start of the song | `gpifwrite::timer_written_like_guitar_pro` |
-| `Morning Walk - jianpu off.gp` | The demo song from `samples/`, saved without numbered notation; baseline for the next two | `gpifwrite::numbered_notation_read_and_written_like_guitar_pro` |
-| `Morning Walk - jianpu on.gp` | Numbered notation (jianpu) added to the guitar | same |
-| `Morning Walk - jianpu only.gp` | Numbered notation alone on the guitar | same |
 | `Morning Walk - bar repeats.gp` | A bar repeated on its own (repeat signs with a count) | `gpifwrite::single_bar_repeat_like_guitar_pro` |
 | `Morning Walk - track eq default.gp` | Track EQ on, every knob at its default | `gpifwrite::track_equalizer_read_and_written_like_guitar_pro` |
 | `Morning Walk - track eq max.gp` | Track EQ on, every knob fully right | same |
@@ -122,4 +119,3 @@ Not read by any test. Open each in both programs and compare.
 | File | What it holds | Made with |
 |---|---|---|
 | `Morning Walk.gp` | The demo song, as GuitarCraft saves it. | `guitarcraft --convert demo "tests/fixtures/Morning Walk.gp"` |
-| `Morning Walk - numbered check.gp` | The demo with numbered notation on and the Steel Guitar changed. Bar 2: beat 2 tied to beat 1, a grace note on beat 3, a three-note chord on beat 4, a triplet on beats 5 to 7 (and one more eighth to keep the bar full). Bar 3: two sixteenths, the second a sharp, and a high last note. Bar 5: p, then f. Bar 6: a second voice. Bar 11: a repeat of bar 10. | `guitarcraft --convert demo:numbers "tests/fixtures/Morning Walk - numbered check.gp"` |

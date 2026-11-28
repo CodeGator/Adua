@@ -66,8 +66,9 @@ impl App {
     /// Up/down in the notation: one line or space at a time.
     pub(super) fn std_step(&mut self, dir: i32) {
         if let Some(p) = self.std_cursor {
-            let low = if self.tr().grand() { -20 } else { -8 };
-            self.std_cursor = Some((p + dir).clamp(low, 16));
+            let drums = self.tr().clef() == Clef::Percussion;
+            let (low, high) = if drums { (-32, 34) } else if self.tr().grand() { (-20, 16) } else { (-8, 16) };
+            self.std_cursor = Some((p + dir).clamp(low, high));
             self.last_digit = None;
         }
     }

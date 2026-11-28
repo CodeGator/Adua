@@ -50,9 +50,12 @@ exist under another name. Check before starting work on one, and tick items off 
       gear settings. The score uses the same staff positions and noteheads. Saving writes Guitar
       Pro's own kit definition (`src/gpkit.rs`, read from a Guitar Pro 7 file). Checked with
       Guitar Pro 8 (2026-11-27): it opens, plays and re-saves a drum track of ours unchanged but
-      for six bongo names. Not done:
-      hand percussion far off the staff (shown mid-staff), the bow and golpe signs, and the
-      stick/brush stroke types in the guide.
+      for six bongo names. 2026-11-28, from the owner's GP8 pictures of `gp8/Drum check.gp`: hand
+      percussion is written at its own height far off the staff (each line of music makes the
+      room it needs), stems reach back to the middle line and follow the height of their
+      notes, and the bow and golpe signs are drawn. Added the Tinkle Bell of a GP8 drum track
+      and one sign across the bar line for a two-bar repeat. Not done: the stick/brush stroke types in
+      the guide.
 - [~] **MIDI capture**: note entry from a MIDI keyboard, beat by beat; choice of MIDI input and
       output devices. Started 2026-11-22, plan in `midi-design.md`: output devices, MIDI
       playback, bends and chords on playback work (tried by hand with Morning Walk.gp); slides
@@ -102,10 +105,10 @@ exist under another name. Check before starting work on one, and tick items off 
       note is a small digit whose underline runs into the beat's own; bar lines run through the
       lane (heavier at a repeat or the end); one row, for voice 1 only, greyed while another voice
       is edited (compared with GP8 2026-11-28).
-      Check it with `--show numbers` or `tests/fixtures/Morning Walk - numbered check.gp`.
+      Check it with `--show numbers`, or make a check file with `--convert demo:numbers <path>`.
       2026-11-28: read from and written to .gp files (Guitar Pro 8 keeps it as the value 8 in
-      each track's staves in `Content/PartConfiguration`; fixtures `gp8/Morning Walk - jianpu
-      off/on/only.gp`), and numbered notation can be shown alone, matched by picture to a GP8
+      each track's staves in `Content/PartConfiguration`; learned from files
+      saved in GP8, not kept in the repository), and numbered notation can be shown alone, matched by picture to a GP8
       screenshot of all 12 bars. Rests now draw their 0. Guitar Pro 8 shows it from a file of
       ours only when the file's `GPRevision` requires 12026 (checked in GP8). Not done: .gpx and .gp5 (older formats); drums have none (Guitar Pro 8 has
       none either).

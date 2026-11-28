@@ -686,6 +686,15 @@ pub fn notehead(p: &Painter, c: Pos2, z: f32, filled: bool, ink: Color32) {
     }
 }
 
+/// The sign for a tap on the body: a small star.
+fn golpe_sign(p: &Painter, c: Pos2, z: f32, ink: Color32) {
+    for k in 0..3 {
+        let (sn, cs) = (k as f32 * std::f32::consts::PI / 3.0).sin_cos();
+        let d = Vec2::new(sn, cs) * 3.5 * z;
+        p.line_segment([c - d, c + d], PStroke::new(1.0 * z, ink));
+    }
+}
+
 /// The head of a drum note. Heads with a filled shape are hollow on half and whole notes.
 pub fn drum_head(p: &Painter, c: Pos2, z: f32, head: DrumHead, filled: bool, ink: Color32) {
     let at = |x: f32, y: f32| c + Vec2::new(x, y) * z;
@@ -698,6 +707,7 @@ pub fn drum_head(p: &Painter, c: Pos2, z: f32, head: DrumHead, filled: bool, ink
     };
     match head {
         DrumHead::Normal => notehead(p, c, z, filled, ink),
+        DrumHead::Null => {}
         DrumHead::Cross => cross(3.5, 1.3),
         DrumHead::Diamond => {
             p.add(Shape::closed_line(vec![at(-4.0, 0.0), at(0.0, -3.8), at(4.0, 0.0), at(0.0, 3.8)], PStroke::new(1.2 * z, ink)));
@@ -746,6 +756,21 @@ pub fn drum_note(p: &Painter, c: Pos2, z: f32, sound: u8, head: DrumHead, filled
         Some(DrumSign::Choke) => {
             p.circle_filled(at(0.0, -7.5), 1.4 * z, ink);
         }
+        Some(DrumSign::UpBow) => {
+            // A V over the head, or under it.
+            let y = if drum_sign_below(sound) { 8.0 } else { -15.0 };
+            p.line_segment([at(-3.0, y), at(0.0, y + 7.0)], s);
+            p.line_segment([at(0.0, y + 7.0), at(3.0, y)], s);
+        }
+        Some(DrumSign::DownBow) => {
+            // A bracket open downwards, its top heavy.
+            p.line_segment([at(-3.5, -14.0), at(-3.5, -8.0)], s);
+            p.line_segment([at(3.5, -14.0), at(3.5, -8.0)], s);
+            p.line_segment([at(-3.5, -13.0), at(3.5, -13.0)], PStroke::new(2.4 * z, ink));
+        }
+        // The thumb's is drawn under the staff, with the beat.
+        Some(DrumSign::Golpe) if !drum_sign_below(sound) => golpe_sign(p, at(0.0, -8.0), z, ink),
+        Some(DrumSign::Golpe) => {}
         Some(DrumSign::Muted) => {
             for side in [-1.0, 1.0] {
                 p.add(QuadraticBezierShape::from_points_stroke(
@@ -1141,7 +1166,6 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
             None => stem_up_of(&pos.iter().map(|(a, b, n)| (*a, *b, n)).collect::<Vec<_>>()),
         }
     };
-    let up = if perc && !c.multi { true } else { up };
     let up = match beat.fx.stem {
         1 => true,
         2 => false,
@@ -1310,6 +1334,14 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     } else {
         (ypos(maxp), ypos(minp) + stem_len)
     };
+    // A drum stem reaches back to the middle line from far off the staff.
+    if perc {
+        to = if up { to.min(ypos(4)) } else { to.max(ypos(4)) };
+        // The thumb's golpe is marked under the staff.
+        if beat.notes.iter().any(|n| track.pitch(n) == 124) {
+            golpe_sign(p, Pos2::new(x, ypos(0) + 16.0 * z), z, c.ink);
+        }
+    }
     if let Some(gr) = group {
         let mut extreme = to;
         for &j in gr {

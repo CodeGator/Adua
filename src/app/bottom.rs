@@ -994,7 +994,7 @@ Right brings the selected track ({name}) forward by                          tur
                         let o = lay.page_origin(sys.page, left, rect.top());
                         let target = Rect::from_min_max(
                             Pos2::new(o.x + bl.x - 12.0, o.y + sys.y - 24.0 * lay.z),
-                            Pos2::new(o.x + bl.x + bl.w + 12.0, o.y + sys.y + lay.sys_h),
+                            Pos2::new(o.x + bl.x + bl.w + 12.0, o.y + sys.y + sys.h),
                         );
                         let fully = clip.contains_rect(target);
                         let new_line = self.follow_sys != Some(si);

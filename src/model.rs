@@ -971,7 +971,7 @@ pub const PLAYING_STYLES: [(&str, &str); 5] = [
     ("Bass Slap", "BassSlap"),
 ];
 
-pub use crate::drums::{drum_at_pos, drum_name, drum_sign, drum_sound, drum_staff_pos, DrumHead, DrumSign};
+pub use crate::drums::{drum_at_pos, drum_name, drum_sign, drum_sign_below, drum_sound, drum_staff_pos, DrumHead, DrumSign};
 
 /// Standard guitar tuning, highest string first: E4 B3 G3 D3 A2 E2 (MIDI note numbers).
 pub const STANDARD_GUITAR: [u8; 6] = [64, 59, 55, 50, 45, 40];

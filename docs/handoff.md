@@ -38,7 +38,7 @@ and has not reported on it.
 
 The owner isn't familiar with this GP8 feature: **give them GP8 steps one at a time.** Done:
 `.gp` files carry the setting (value 8 beside 1 notation and 2 tablature in
-`Content/PartConfiguration`, from three files the owner saved in GP8 8.1.5, now fixtures), and it
+`Content/PartConfiguration`, from three files the owner saved in GP8 8.1.5), and it
 can be shown alone (`Geom::num_only` in `score.rs`), compared by picture with the owner's GP8
 screenshot. GP8 ignores the setting unless the file's `GPRevision` requires 12026, so we write
 that when a track has it; the owner opened two copies of a file of ours raised that way, and both
@@ -51,6 +51,9 @@ played, the one-dot-below octave. Up does nothing there. Ours by choice, not see
 a rest, the order of further octaves, Down doing nothing, and a rest with no note before. The
 owner tried it in GuitarCraft (2026-11-28): their screenshot at 200% shows the expected digits and
 dots after typing in bars 1 and 3.
+
+**No numbered notation files are kept in the repository** (owner, 2026-11-28); make the check
+file again when wanted.
 
 **Compared with the check file** (`--convert demo:numbers`, the owner's GP8 pictures,
 2026-11-28) and fixed: numbers follow the written letter (an F natural in G major is a flat 7);
@@ -102,9 +105,25 @@ writes `String` and `Fret` on drum notes; it doesn't need them from us. The owne
 two don't sound exactly alike but generally play the same: ours are synthesized, and timbales,
 agogo, whistles, guiro, cuica, castanets, surdo and the other sounds without a voice in
 `synth.rs` share one plain noise. Not seen: a drum track created in GP8 itself (its picture has
-"Tinkle Bell", which this kit lacks; it has an orchestral snare, 121, instead). Sounds Guitar Pro
-writes far off the staff (much of the hand percussion) show as a cross mid-staff. Picture check:
+"Tinkle Bell", which this kit lacks; it has an orchestral snare, 121, instead). Picture check:
 `--show band,drums`.
+
+**Finishing the drum view (2026-11-28, for 0.13.0), from the owner's GP8 pictures of bars 13-32
+of `gp8/Drum check.gp`:** sounds far off the staff are written at their own height (`drum_room`
+in `score.rs` makes room on the lines of music that need it; each `SysLay` now has its own track
+places and height), drum stems reach the middle line, drum stems, single or beamed, follow the
+height of their notes as on other tracks (bars 1-8 pictured too), and the bow and golpe signs
+are drawn. Compared by picture of ours. A two-bar repeat has one sign across the bar line, as
+in the owner's picture. **GP8.1.5's own kit** (a new drum track the owner saved) is ours but for
+the **Tinkle Bell**, added as sound 88 (`drums::TINKLE_BELL`; the file and the view call it 83,
+like the Jingle Bell, and its element's name tells them apart); it lacks our orchestral snare
+(121, from the GP7 file, kept) and plays the shaker as MIDI 82 where we use 54 (left as it is).
+**Checked in GP8
+(2026-11-28):** a file of ours with the added bell opened without a warning, and the copy GP8
+saved kept all 96 sounds, every note and both bells apart (it renamed only the six bongo
+articulations, as before). Its drum view lights both rows for either bell. Open: the
+stick/brush stroke type (proposed to leave out with RSE; the owner hasn't said), and own sounds
+for the percussion that shares one noise.
 
 **Drum sound fixed (2026-11-27):** we wrote the kit's sound as "Midi/Drum Kit", which GP8 replaced
 with an Acoustic Piano when it saved our file. It is now `Drums/Drums/Drumkit` with MSB 0 and the
@@ -297,8 +316,7 @@ question in the panel. Before a release, check Anthropic's current terms.
   digit (lowest string), tie = nothing, hammer-on/legato = arc, tuplet = curved bracket, grace
   underline joined, lane between staff and tab with "1=G". Code: `draw_num_beat` in
   `score/draw.rs`, `num_extent` and the `num_*` fields of `Geom` in `score.rs`. Check with
-  `--show numbers` or `tests/fixtures/Morning Walk - numbered check.gp` (make it again with
-  `guitarcraft --convert demo:numbers <path>`). Not compared with GP8: extra voices, a busy
+  `--show numbers`, or a check file made with `guitarcraft --convert demo:numbers <path>`. Not compared with GP8: extra voices, a busy
   score, dynamics under the staff touching the lane, repeat bars. Still open: drums (GP8 has none
   either), and `.gpx`/`.gp5` files don't carry the setting (`.gp` does since 2026-11-28, see
   "Numbered notation, finishing it"). No drawing tests yet.

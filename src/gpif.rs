@@ -548,7 +548,20 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 } else {
                     name.clone()
                 },
-                instrument: Instrument::from_midi_program(program.clamp(0, 127) as u8),
+                // A stringed instrument is the one its instrument set says, whatever its sound.
+                instrument: match inst_type.as_str() {
+                    "steelguitar" => Instrument::SteelGuitar,
+                    "nylonguitar" => Instrument::NylonGuitar,
+                    "electricguitar" => match program {
+                        29 => Instrument::OverdriveGuitar,
+                        30 | 31 => Instrument::DistortionGuitar,
+                        _ => Instrument::CleanGuitar,
+                    },
+                    "electricbass" => Instrument::Bass,
+                    "ukulele" => Instrument::Ukulele,
+                    "banjo" => Instrument::Banjo,
+                    _ => Instrument::from_midi_program(program.clamp(0, 127) as u8),
+                },
                 tuning: tuning.clone(),
                 capo,
                 color: TRACK_COLORS[k % TRACK_COLORS.len()],
@@ -590,6 +603,15 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 let number = |tag: &str| text(child(el, tag)).trim().parse::<i32>().unwrap_or(0);
                 let semitones = (number("Chromatic") + 12 * number("Octave")).clamp(-48, 48);
                 tr.set_transposition(semitones as i8);
+            }
+            // The sound the track starts with.
+            if let Some(el) = t.descendants().find(|d| d.has_tag_name("Sound") && child(*d, "MIDI").is_some()) {
+                let midi = child(el, "MIDI");
+                let number = |tag: &str| midi.map(|m| text(child(m, tag))).and_then(|x| x.trim().parse::<u8>().ok()).unwrap_or(0).min(127);
+                let patch = Patch { program: number("Program"), msb: number("MSB"), lsb: number("LSB"), label: text(child(el, "Label")) };
+                // Our own files name the sound where no label was chosen.
+                let ours = text(child(el, "Path")).starts_with("Midi/") && patch.label == text(child(el, "Name"));
+                tr.set_patch(if ours { Patch { label: String::new(), ..patch } } else { patch });
             }
             if let Some(el) = child(t, "MidiConnection") {
                 let number = |tag: &str, most: u8| text(child(el, tag)).trim().parse::<u8>().unwrap_or(0).min(most);

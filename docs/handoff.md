@@ -85,7 +85,8 @@ GP8's box is not wanted (owner). Chord charts keep their own zoom. The owner tri
 
 The owner also pointed out what GP8's TRACK settings have that ours lack; see
 `docs/track-panel-design.md` (approved 2026-11-28; stage 1, transposition, built and checked
-by the owner in GP8 the same day; stage 2, MIDI Settings, built and checked in GP8 the same day).
+by the owner in GP8 the same day; stage 2, MIDI Settings, built and checked in GP8 the same day; stage 3, the sound row, built and
+checked there).
 
 ## Clefs (started 2026-11-28, for 0.13.0; the owner asked for clef support)
 

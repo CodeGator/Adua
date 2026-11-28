@@ -311,6 +311,31 @@ impl App {
                         .on_hover_text("Short name beside the staves")
                         .changed();
                 });
+                ui.horizontal(|ui| {
+                    field_label(ui, "Instrument:");
+                    egui::ComboBox::from_id_salt("inst")
+                        .width(fw - 90.0)
+                        .selected_text(t.instrument.name())
+                        .show_ui(ui, |ui| {
+                            for k in InstrumentType::ALL {
+                                ui.label(
+                                    RichText::new(k.name().to_uppercase())
+                                        .small()
+                                        .color(Color32::from_gray(140)),
+                                );
+                                for i in k.instruments() {
+                                    if ui
+                                        .selectable_label(t.instrument == i, format!("   {}", i.name()))
+                                        .clicked()
+                                        && t.instrument != i
+                                    {
+                                        t.set_instrument(i);
+                                        changed = true;
+                                    }
+                                }
+                            }
+                        });
+                });
                 heading(ui, "MUSICAL NOTATION");
                 let kind = t.kind();
                 ui.horizontal(|ui| {
@@ -453,28 +478,7 @@ impl App {
                     super::actions::refit_track(t, &old_tuning, old_capo);
                 }
                 heading(ui, "SOUNDS");
-                egui::ComboBox::from_id_salt("inst")
-                    .width(fw - 10.0)
-                    .selected_text(format!("{}. {}", ti + 1, t.instrument.name()))
-                    .show_ui(ui, |ui| {
-                        for k in InstrumentType::ALL {
-                            ui.label(
-                                RichText::new(k.name().to_uppercase())
-                                    .small()
-                                    .color(Color32::from_gray(140)),
-                            );
-                            for i in k.instruments() {
-                                if ui
-                                    .selectable_label(t.instrument == i, format!("   {}", i.name()))
-                                    .clicked()
-                                    && t.instrument != i
-                                {
-                                    t.set_instrument(i);
-                                    changed = true;
-                                }
-                            }
-                        }
-                    });
+                changed |= sound_rows(ui, t, fw, &mut self.show_bank);
                 heading(ui, "INTERPRETATION");
                 egui::Grid::new("interp")
                     .num_columns(2)
@@ -568,6 +572,57 @@ fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
         t.set_transposition(new as i8);
     }
     new != now
+}
+
+/// The track's sound, as in Guitar Pro 8: chosen by family, with its bank and score label under
+/// the second row. Returns whether it was changed.
+fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> bool {
+    if t.kind() == InstrumentType::Drums {
+        ui.add_enabled(false, egui::Button::new("1. Drum Kit").min_size(Vec2::new(width - 10.0, 0.0)))
+            .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
+        return false;
+    }
+    let was = t.patch();
+    let mut new = was.clone();
+    let title = format!("1. [{}] - {}  \u{25BE}", new.program, crate::gm::name(new.program));
+    ui.menu_button(title, |ui| {
+        for (f, family) in crate::gm::FAMILIES.iter().enumerate() {
+            let first = f as u8 * 8;
+            ui.menu_button(format!("[{:03}-{:03}] {family}", first, first as u16 + 8), |ui| {
+                for program in first..=first + 7 {
+                    if ui.selectable_label(new.program == program, format!("{program:03} - {}", crate::gm::name(program))).clicked() {
+                        new.program = program;
+                        // The label belongs to the sound it was typed for.
+                        new.label.clear();
+                        ui.close();
+                    }
+                }
+            });
+        }
+    });
+    let arrow = if *show_bank { "\u{25B4}" } else { "\u{25BE}" };
+    let bank = format!("MSB: {} - LSB: {}  {arrow}", new.msb, new.lsb);
+    if ui.add(egui::Button::new(bank).min_size(Vec2::new(width - 10.0, 0.0))).on_hover_text("Bank and score label").clicked() {
+        *show_bank = !*show_bank;
+    }
+    if *show_bank {
+        field_label(ui, "Displayed label on score");
+        ui.add(egui::TextEdit::singleline(&mut new.label).desired_width(width - 20.0));
+        field_label(ui, "Bank");
+        for (label, number) in [("MSB:", &mut new.msb), ("LSB:", &mut new.lsb)] {
+            ui.horizontal(|ui| {
+                field_label(ui, label);
+                if let (Some(n), _, _) = super::audionotes::spin_box(ui, label, *number as i32, 0..=127, number.to_string()) {
+                    *number = n as u8;
+                }
+            });
+        }
+    }
+    if new == was {
+        return false;
+    }
+    t.set_patch(new);
+    true
 }
 
 /// What a track's channel list says beside a channel of its port.

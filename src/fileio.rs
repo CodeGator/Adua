@@ -245,7 +245,13 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
         let channels = channels[ti];
         let mut ev: Vec<(u32, Vec<u8>)> = vec![(0, meta(0x03, tr.name.as_bytes()))];
         for ch in channels.all(tr.tuning.len()) {
-            ev.push((0, vec![0xC0 | ch, tr.instrument.midi_program()]));
+            let patch = tr.patch();
+            let [msb, lsb, program] = crate::midi::sound_messages(ch, &patch);
+            // The bank only where one is chosen, so other files stay as they were.
+            if (patch.msb, patch.lsb) != (0, 0) {
+                ev.extend([(0, msb), (0, lsb)]);
+            }
+            ev.push((0, program));
             ev.push((
                 0,
                 vec![0xB0 | ch, 7, (tr.volume.clamp(0.0, 1.0) * 127.0) as u8],

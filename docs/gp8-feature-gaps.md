@@ -79,8 +79,8 @@ exist under another name. Check before starting work on one, and tick items off 
 - [ ] **Instrument (sound) change automation** partway through a song.
 - [ ] **The rest of the track panel** (pointed out by the owner 2026-11-28): transposition
       under More, MIDI Settings, the sound row with its bank and preview, and the Stringed switch.
-      Design, approved 2026-11-28: `track-panel-design.md`. Stages 1 (transposition) and 2 (MIDI
-      Settings) built.
+      Design, approved 2026-11-28: `track-panel-design.md`. Stages 1 (transposition), 2 (MIDI
+      Settings) and 3 (the sound row) built.
 - [x] **Multi-bar rests** (Ctrl+R, Bar > Multirest): added 2026-11-22. A setting of each track:
       when that track is shown alone, runs of empty bars show as one bar with a thick rest and
       their number. The guide says little, so the joining rules are ours: bars join while they are

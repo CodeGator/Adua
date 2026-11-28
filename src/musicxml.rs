@@ -212,7 +212,7 @@ pub fn export_musicxml(song: &Song) -> String {
             let _ = writeln!(
                 x,
                 "      <midi-instrument id=\"{id}-I1\"><midi-channel>{ch}</midi-channel><midi-program>{}</midi-program><volume>{:.0}</volume><pan>{:.0}</pan></midi-instrument>",
-                tr.instrument.midi_program() as u32 + 1,
+                tr.program() as u32 + 1,
                 tr.volume.clamp(0.0, 1.0) * 100.0,
                 tr.pan.clamp(-1.0, 1.0) * 90.0
             );

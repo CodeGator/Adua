@@ -162,7 +162,7 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
         let prog = if t.instrument == Instrument::Drums {
             0
         } else {
-            t.instrument.midi_program() as i32
+            t.program() as i32
         };
         let (a, b) = chans[k];
         table[a] = (prog, vol, bal);

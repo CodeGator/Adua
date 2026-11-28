@@ -28,7 +28,22 @@ GP8's as far as we know: notes with bends, slides or vibrato play on the 2nd cha
 goes to the one output, moving channels apart where two ports use the same ones (and giving up the
 second channels if more than 15 are wanted); new and duplicated tracks take the next two free
 channels. MIDI export uses the same channels (it writes no bends, so only the first). Stages 3 and
-4 are not started.
+4 are covered below.
+
+**Stage 3 is built** (2026-11-28; `Track::patch`, `gm.rs`, `sound_rows` in `side.rs`). **Checked
+by the owner in GP8** the same day: sounds chosen here showed there, in a file of ours and in one
+GP8 had saved, and so did the label, in its box and nowhere on the score. From the owner's check:
+the sound list is the sixteen General MIDI
+families ("[024-032] Guitar") with a submenu each; under the sound, "MSB: 0 - LSB: 0" opens
+"Displayed label on score", "Bank", MSB and LSB. Choosing sound 27 changes the sound only, not the
+track's name, icon or notation, and is saved as `Program` in the sound's `MIDI` element (GP8 left
+`Name` and `Label` empty). **The speaker button is not a preview:** its tooltip is "Click to force
+this sound. It will ignore other sounds and automations", saved as `ForcedSound`. With one sound on
+a track and no changes of sound played, it would do nothing here, so it is left out (a file's
+value is kept) unless the owner wants it. Our choices: the instrument list moved up under the
+track's name; the built-in sound plays the nearest of its own to the sound chosen; the label is
+kept but not drawn on the score; a stringed track read from a file is now the instrument its
+instrument set says, whatever its sound. Stage 4 is not started.
 
 ## The problem
 
@@ -109,7 +124,8 @@ Each is checked by the owner in Guitar Pro 8 and committed on its own.
 2. **MIDI Settings.** Port, both channels and Force 11-16, read and written, and used by MIDI
    output. We would keep the port number but send every port to the one output chosen in
    Preferences.
-3. **The sound row.** Number and name, MSB and LSB, and the preview button, for one sound.
+3. **The sound row.** Number and name, MSB and LSB, and the speaker button (since found not to be a
+   preview, see above), for one sound.
 4. **Stringed.** The switch and its effect on playback.
 
 ## Proposed to leave out
@@ -124,7 +140,8 @@ Each is checked by the owner in Guitar Pro 8 and committed on its own.
 - Whether a change of transposition changes playback, and how it shows on each kind of staff,
   numbered notation included: try it in Guitar Pro 8 before stage 1.
 - How "Stringed" is saved: needs a file with it on.
-- The choices in the bank lists haven't been seen.
+- When GP8 shows a sound's label on the score, if ever: not with one sound on the track. (Its
+  family and Guitar sound names match ours: the owner's picture, 2026-11-28.)
 
 ## Testing
 

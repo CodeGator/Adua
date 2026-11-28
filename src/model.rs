@@ -1217,6 +1217,17 @@ pub struct MidiSetup {
     pub per_string: bool,
 }
 
+/// A track's MIDI sound: the program (from 0), its bank, and the label Guitar Pro shows on the
+/// score for it.
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Patch {
+    pub program: u8,
+    pub msb: u8,
+    pub lsb: u8,
+    pub label: String,
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Track {
@@ -1271,6 +1282,9 @@ pub struct Track {
     /// `midi::connections`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub midi: Option<MidiSetup>,
+    /// The track's sound where it isn't the instrument's usual one (see `patch`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub patch: Option<Patch>,
     /// A capo over only some strings: its fret (0 = none) and the strings it
     /// covers (bit 0 = string 1, the highest).
     pub partial_capo: u8,
@@ -1319,6 +1333,7 @@ impl Default for Track {
             grand_staff: false,
             transpose: None,
             midi: None,
+            patch: None,
             partial_capo: 0,
             partial_capo_strings: 0,
             auto_brush: false,
@@ -1399,6 +1414,20 @@ impl Track {
         let c = own.unwrap_or_else(|| self.usual_bar_clef());
         Clef::Set { sign: c.sign, shift: self.written_shift() as i8, ottava: c.ottava }
     }
+    fn usual_patch(&self) -> Patch {
+        Patch { program: self.instrument.midi_program(), ..Patch::default() }
+    }
+    /// The sound the track plays with.
+    pub fn patch(&self) -> Patch {
+        self.patch.clone().unwrap_or_else(|| self.usual_patch())
+    }
+    pub fn set_patch(&mut self, patch: Patch) {
+        self.patch = (patch != self.usual_patch()).then_some(patch);
+    }
+    /// Its MIDI program.
+    pub fn program(&self) -> u8 {
+        self.patch.as_ref().map_or_else(|| self.instrument.midi_program(), |p| p.program)
+    }
     /// The instrument's usual transposition: a guitar or bass sounds an octave under what is
     /// written.
     pub fn usual_transposition(&self) -> i8 {
@@ -1448,6 +1477,7 @@ impl Track {
     pub fn set_instrument(&mut self, i: Instrument) {
         if i != self.instrument {
             self.transpose = None;
+            self.patch = None;
         }
         // Drums have a channel of their own.
         if (i == Instrument::Drums) != (self.instrument == Instrument::Drums) {

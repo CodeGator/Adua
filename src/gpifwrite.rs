@@ -77,6 +77,31 @@ fn pitch_parts(p: i32) -> (&'static str, &'static str, i32) {
     (s, a, p.div_euclid(12))
 }
 
+/// A kept list of sounds with the first one's program, bank and label as they are now.
+fn with_sound(element: &str, patch: &Patch) -> String {
+    let mut out = element.to_string();
+    // Only inside the first sound, which ends where its own element does.
+    let end = out.find("</Sound>").unwrap_or(out.len());
+    let mut set = |tag: &str, value: String, end: &mut usize| {
+        let (open, close, empty) = (format!("<{tag}>"), format!("</{tag}>"), format!("<{tag} />"));
+        let span = match out[..*end].find(&open) {
+            Some(a) => out[a..*end].find(&close).map(|b| (a, a + b + close.len())),
+            None => out[..*end].find(&empty).map(|a| (a, a + empty.len())),
+        };
+        if let Some((a, b)) = span {
+            let new = format!("{open}{value}{close}");
+            *end = *end + new.len() - (b - a);
+            out.replace_range(a..b, &new);
+        }
+    };
+    let mut end = end;
+    set("Label", cdata(&patch.label), &mut end);
+    set("Program", patch.program.to_string(), &mut end);
+    set("MSB", patch.msb.to_string(), &mut end);
+    set("LSB", patch.lsb.to_string(), &mut end);
+    out
+}
+
 /// Guitar Pro's name for its drum kit sound.
 const DRUM_SOUND: &str = "Drums/Drums/Drumkit";
 
@@ -425,7 +450,6 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
             semitones % 12,
             semitones / 12
         );
-        let prog = if drum { 0 } else { t.instrument.midi_program() };
         match kept.and_then(|k| k.mixer(t)) {
             Some(element) => x.push_str(&element),
             None => {
@@ -452,11 +476,15 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
             format!("<RSE><SoundbankPatch>{patch}</SoundbankPatch><Pickups><OverloudPosition>0</OverloudPosition><Volumes>1 1</Volumes><Tones>1 1</Tones></Pickups></RSE>")
         };
         match kept.and_then(|k| k.sounds(t)) {
-            Some(element) => x.push_str(element),
+            Some(element) => x.push_str(&with_sound(element, &t.patch())),
             None => {
+                let chosen = t.patch();
+                let program = if drum { 0 } else { chosen.program };
+                let shown = if chosen.label.is_empty() && sound.starts_with("Midi/") { sound_name.to_string() } else { chosen.label.clone() };
+                let (msb, lsb, shown) = (chosen.msb, chosen.lsb, cdata(&shown));
                 let _ = write!(
                     x,
-                    "<Sounds><Sound><Name>{sound_name}</Name><Label>{sound_name}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>0</LSB><MSB>0</MSB><Program>{prog}</Program></MIDI>{patch}</Sound></Sounds>"
+                    "<Sounds><Sound><Name>{sound_name}</Name><Label>{shown}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>{lsb}</LSB><MSB>{msb}</MSB><Program>{program}</Program></MIDI>{patch}</Sound></Sounds>"
                 );
             }
         }
@@ -1850,6 +1878,29 @@ mod tests {
         // And in our own files.
         let own: Song = serde_json::from_str(&serde_json::to_string(&song).unwrap()).unwrap();
         assert_eq!(own.tracks[1].midi, song.tracks[1].midi);
+    }
+
+    /// From the owner's check in Guitar Pro 8: sound 27 with bank 1 and 2 chosen on the steel
+    /// guitar, which stays a steel guitar.
+    #[test]
+    fn the_sound_and_its_bank_are_kept() {
+        let mut song = Song::demo();
+        let chosen = Patch { program: 27, msb: 1, lsb: 2, label: "Lead".into() };
+        song.tracks[0].set_patch(chosen.clone());
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<MIDI><LSB>2</LSB><MSB>1</MSB><Program>27</Program></MIDI>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!((back.tracks[0].instrument, back.tracks[0].patch()), (Instrument::SteelGuitar, chosen));
+        assert_eq!(back.tracks[1].patch, None, "the bass has its usual sound");
+        let midi = crate::fileio::export_midi(&song);
+        assert!(midi.windows(3).any(|w| w == [0xB0, 0, 1]) && midi.windows(2).any(|w| w == [0xC0, 27]));
+        // A list of sounds kept from a file: the first takes the choice, the rest stay.
+        let two = "<Sounds><Sound><Name><![CDATA[]]></Name><Label><![CDATA[]]></Label><Path>A</Path><MIDI><LSB>0</LSB><MSB>0</MSB><Program>25</Program></MIDI></Sound><Sound><Label>B</Label><MIDI><LSB>0</LSB><MSB>0</MSB><Program>30</Program></MIDI></Sound></Sounds>";
+        let changed = with_sound(two, &Patch { program: 27, msb: 1, lsb: 2, label: "Lead".into() });
+        assert!(changed.contains("<Label><![CDATA[Lead]]></Label><Path>A</Path><MIDI><LSB>2</LSB><MSB>1</MSB><Program>27</Program></MIDI></Sound><Sound><Label>B</Label><MIDI><LSB>0</LSB><MSB>0</MSB><Program>30</Program></MIDI>"), "{changed}");
+        // A new instrument has its own sound.
+        song.tracks[0].set_instrument(Instrument::CleanGuitar);
+        assert_eq!(song.tracks[0].patch, None);
     }
 
     #[test]

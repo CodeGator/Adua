@@ -252,6 +252,8 @@ pub struct App {
     pop_transpose: bool,
     /// The track settings show the transposition (More).
     show_transposition: bool,
+    /// The track settings show the sound's bank and score label.
+    show_bank: bool,
     pop_text: String,
     pop_until_next: bool,
     goto_open: bool,
@@ -448,6 +450,7 @@ impl App {
             pop_clef: BarClef { sign: ClefSign::G2, ottava: 0 },
             pop_transpose: true,
             show_transposition: false,
+            show_bank: false,
             pop_text: String::new(),
             pop_until_next: true,
             goto_open: false,
@@ -525,6 +528,7 @@ impl App {
                 "popout" => app.pop_out(dock::Pane::Palette),
                 "track" => app.inspector = InspectorTab::Track,
                 // The track settings without the track list under them, to see all of them.
+                "bank" => app.show_bank = true,
                 "midi" => {
                     app.inspector = InspectorTab::Track;
                     app.hide_panel(dock::Pane::Tracks);
@@ -1027,7 +1031,7 @@ impl App {
             let channels = crate::midi::playing(&self.song.tracks)[self.track];
             self.midi.preview_note(
                 channels.of(n.string, false),
-                t.instrument.midi_program(),
+                &t.patch(),
                 t.sound(n),
                 (0.8 * t.volume.max(0.3) * 127.0) as u8,
                 600,

@@ -31,6 +31,16 @@ pub enum Timbre {
 }
 
 impl Timbre {
+    /// The built-in sound of a track: its instrument's, or where another sound is chosen, that
+    /// of the nearest instrument to it.
+    pub fn of_track(t: &Track) -> Timbre {
+        if t.instrument != Instrument::Drums && t.program() != t.instrument.midi_program() {
+            Timbre::of(Instrument::from_midi_program(t.program()))
+        } else {
+            Timbre::of(t.instrument)
+        }
+    }
+
     pub fn of(i: Instrument) -> Timbre {
         match i {
             Instrument::SteelGuitar => Timbre::Steel,
@@ -121,7 +131,7 @@ impl MidiNote {
         Some(MidiNote {
             pitch: pitch.round().clamp(0.0, 127.0) as u8,
             channel: 0,
-            program: track.instrument.midi_program(),
+            program: track.program(),
         })
     }
 }
@@ -538,7 +548,7 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         vibrato: false,
         vel: 0.8 * track.volume.max(0.3),
         pan: track.pan,
-        timbre: Timbre::of(track.instrument),
+        timbre: Timbre::of_track(track),
         muted: n.palm_mute,
         dead: n.dead,
         harmonic: n.harmonic,
@@ -807,7 +817,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                         vibrato: n.vibrato || n.wide_vibrato,
                         vel,
                         pan: track.pan,
-                        timbre: Timbre::of(track.instrument),
+                        timbre: Timbre::of_track(track),
                         muted: n.palm_mute || track.palm_mute >= 0.5,
                         dead: n.dead,
                         harmonic: n.harmonic || n.pinch_harmonic,

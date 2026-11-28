@@ -4,7 +4,7 @@
 //! The output belongs to a thread of its own. The audio thread (which must never wait) and the
 //! screen only drop `MidiCmd`s into a bounded channel; the MIDI thread sends them when due.
 
-use crate::model::{InstrumentType, MidiSetup, Track};
+use crate::model::{InstrumentType, MidiSetup, Patch, Track};
 use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -149,6 +149,11 @@ pub fn playing(tracks: &[Track]) -> Vec<Playing> {
             Playing { channel: at(m.channel), effects: at(effects), per_string: m.per_string }
         })
         .collect()
+}
+
+/// What chooses a sound on a channel: the bank (controllers 0 and 32), then the program.
+pub fn sound_messages(ch: u8, patch: &Patch) -> [Vec<u8>; 3] {
+    [vec![0xB0 | ch, 0, patch.msb & 127], vec![0xB0 | ch, 32, patch.lsb & 127], vec![0xC0 | ch, patch.program & 127]]
 }
 
 /// The names of the MIDI output ports connected now.
@@ -510,13 +515,15 @@ impl Midi {
 
     /// Plays one note for a moment (clicking a note in the score): the instrument is chosen,
     /// the note starts now and stops by itself after `ms` milliseconds.
-    pub fn preview_note(&self, channel: u8, program: u8, pitch: u8, velocity: u8, ms: u64) {
+    pub fn preview_note(&self, channel: u8, patch: &Patch, pitch: u8, velocity: u8, ms: u64) {
         let Some(tx) = &self.output else {
             return;
         };
         let ch = channel & 15;
         if ch != DRUM_CHANNEL {
-            let _ = tx.try_send(MidiCmd::Raw(vec![0xC0 | ch, program & 127]));
+            for message in sound_messages(ch, patch) {
+                let _ = tx.try_send(MidiCmd::Raw(message));
+            }
         }
         let _ = tx.try_send(MidiCmd::Note {
             ch,
@@ -537,7 +544,9 @@ impl Midi {
         for (t, p) in tracks.iter().zip(&channels) {
           for ch in p.all(t.tuning.len()) {
             if ch != DRUM_CHANNEL {
-                let _ = tx.try_send(MidiCmd::Raw(vec![0xC0 | ch, t.instrument.midi_program() & 127]));
+                for message in sound_messages(ch, &t.patch()) {
+                    let _ = tx.try_send(MidiCmd::Raw(message));
+                }
             }
             // The note velocities already carry each track's volume, so the channel volume
             // stays at a fixed, comfortable level.
@@ -568,7 +577,7 @@ mod tests {
         assert!(m.set_output(Some("no such port")).is_err());
         assert!(m.set_input(Some("no such port")).is_err());
         assert_eq!(m.activity(), 0);
-        m.preview_note(0, 0, 60, 90, 100); // no output open: nothing happens
+        m.preview_note(0, &Patch::default(), 60, 90, 100); // no output open: nothing happens
         assert!(m.sender().is_none());
     }
 

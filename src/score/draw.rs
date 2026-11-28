@@ -538,11 +538,14 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
             p.text(Pos2::new(x, base), Align2::CENTER_CENTER, "0", font.clone(), c.ink);
         }
         Some(n) => {
-            let (d, acc, oct) = jianpu_degree(track.pitch(n) as i32, n.spell, key);
+            // The number and its dots are of the note as written (a guitar's an octave above the
+            // sound), as in Guitar Pro 8.
+            let written = |n: &Note| track.pitch(n) as i32 + track.clef().shift();
+            let (d, acc, oct) = jianpu_degree(written(n), n.spell, key);
             let sign = |a: i8| if a > 0 { "#".repeat(a as usize) } else { "b".repeat(a.unsigned_abs() as usize) };
             if let Some(f) = n.grace {
                 // A grace note: a small digit just before. Its underline runs into the beat's own.
-                let gp = track.pitch(&Note { fret: f, grace: None, ..n.clone() }) as i32;
+                let gp = written(&Note { fret: f, grace: None, ..n.clone() });
                 let (gd, gacc, _) = jianpu_degree(gp, 0, key);
                 let gx = x - 11.0 * z;
                 p.text(Pos2::new(gx, base), Align2::CENTER_CENTER, gd.to_string(), egui::FontId::proportional(9.0 * z), c.ink);

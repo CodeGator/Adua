@@ -47,7 +47,7 @@ showed numbers only (2026-11-28). Fixed: rests drew no 0.
 **Typing in numbers alone** (`num_digit` in `cursor.rs`, from two files the owner typed in and
 saved in GP8): 1 to 7 is that note of the key, replacing the whole beat, on the lowest fret; the
 octave is that of the note replaced (on a rest, of the note before), and where that can't be
-played, the one-dot-below octave. Up does nothing there. Ours by choice, not seen in GP8: 0 makes
+played, the octave written without dots. Up does nothing there. Ours by choice, not seen in GP8: 0 makes
 a rest, the order of further octaves, Down doing nothing, and a rest with no note before. The
 owner tried it in GuitarCraft (2026-11-28): their screenshot at 200% shows the expected digits and
 dots after typing in bars 1 and 3.
@@ -62,9 +62,8 @@ a bar repeat sign is drawn in the numbered lane too; the lane moves down for a t
 owner's GP8 now draws it, and also an arc over the two tied numbers, which we draw too. The old
 note below that a tie draws nothing in the lane came from our faulty files). The stylesheet now
 says whether dynamics are hidden (`StandardNotation/hideDynamics`); GP8 showed none until it did,
-and now shows p and f (the owner, 2026-11-28). **The owner's GP8 draws notes at sounding pitch**, an octave under ours, in its
-own files too (likely its concert tonality setting, not confirmed), so staff pictures from it
-don't compare directly; that probably explains the triplet stems below. GP8 hides no notes under
+and now shows p and f (the owner, 2026-11-28). (GP8 drew our guitar notes an octave low, which
+was our bug: see "Guitar Pro files had every pitch an octave low".) GP8 hides no notes under
 a repeat sign if a file has them (ours does; its own files have none there).
 
 **One row, voice 1 only** (compared with GP8 2026-11-28: with voice 2 chosen, its row stayed
@@ -103,9 +102,26 @@ keeps frets and sound and writes the notes an octave lower, as ours. Not explain
 owner's first check file only the change at bar 9 moved the pitches, though bars 3 and 7 were
 also to be set with Transpose off, and under that 8va GP8 stored pitches an octave above the
 frets. **Checked (2026-11-28):** the owner set a bass clef from bar 3 and a treble 8va from bar
-5 in GuitarCraft; GP8 showed both clefs from the saved file with the tab unchanged. The owner's
-GP8 draws notes an octave under ours
-(sounding pitch, see the numbered notation notes).
+5 in GuitarCraft; GP8 showed both clefs from the saved file with the tab unchanged. The pitches under the 8va are
+explained by "Guitar Pro files had every pitch an octave low": GP8 rewrote the notes it moved
+correctly, while ours stayed an octave low.
+
+## Guitar Pro files had every pitch an octave low (found and fixed 2026-11-28)
+
+A GP8 file numbers middle C as **C5**; we wrote C4 in `ConcertPitch` and `TransposedPitch`
+(keyboards and orchestra were already right). GP8 plays from string and fret, so it sounded
+right, but it draws from these pitches: our guitars and basses showed an octave low, and files
+GP8 saved from ours kept the wrong values. Found when a new guitar file made in GP8 showed its
+open high E in the top space. Fixed in `gpifwrite.rs`; files saved by older versions are put
+right by opening and saving them here. Both sample `.gp` files were remade. **This undermines
+earlier staff comparisons with GP8**, and explains what had been put down to GP8 showing sounding
+pitch, and probably the triplet stems below. 
+**Likely also wrong: numbered notation's octave dots.** They were matched to GP8 reading our low
+files; on a correct file GP8 probably shows one dot fewer under guitar notes than we do (GP8
+showed one dot on notes it wrote itself, where ours showed two). **Confirmed and fixed the same
+day:** the owner's GP8 drew the corrected sample in the right place with one dot under its first
+number, so numbers and dots now come from the written pitch. GP8 also shows **mf** at the start
+of that file now that dynamics aren't hidden; we show no default mf (not yet changed).
 
 ## Drumkit view (2026-11-27, in 0.11.0)
 

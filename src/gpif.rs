@@ -1108,7 +1108,8 @@ fn read_beat(
                         _ => 0,
                     };
                     let oct = text(child(pt, "Octave")).parse::<i32>().ok()?;
-                    Some((oct + 1) * 12 + step + acc)
+                    // Middle C is C5 in a Guitar Pro file.
+                    Some(oct * 12 + step + acc)
                 });
             let Some(pitch) = pitch else { continue };
             if beat.notes.len() >= nstr {

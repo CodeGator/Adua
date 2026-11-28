@@ -1,7 +1,8 @@
 # The rest of Guitar Pro 8's track panel: design
 
-Status: proposed 2026-11-28. **Nothing is built.** The owner pointed out the gap and asked for
-this write-up; they haven't yet agreed the stages, their order or what is left out.
+Status: 2026-11-28. The owner pointed out the gap, asked for this write-up and **approved the
+stages, their order and what is left out** (headings below still say "proposed"). Stage 1 is
+being started; nothing is built yet.
 
 ## The problem
 
@@ -63,6 +64,15 @@ For MIDI output GuitarCraft assigns channels itself: one for each track in turn,
 - [Interpretation](https://www.guitar-pro.com/docs/gp8/score/track-settings/track-interpretation):
   "Stringed Instrument" mode sorts a beat's notes by string (otherwise by pitch), lets notes of
   the same pitch sound together, and stops a note ringing past another on its string.
+
+## What the owner's check of transposition showed (2026-11-28)
+
+Choosing "C played as" B flat on a guitar changed only the written notation: the sound and the tab
+stayed, the notes were written a whole step higher, and the key signature went from one sharp to
+three. GP8 saved `Chromatic -2, Octave 0`: the two lists are one amount, the semitones from
+written to sounding being `Chromatic + 12 * Octave`; "C played as" is that amount's note and
+"Octave" its octave, rounding down (-2 is B flat, one octave lower; -12 is C, one octave lower).
+The lists: C to B in flats; two octaves higher to two octaves lower.
 
 ## Proposed stages
 

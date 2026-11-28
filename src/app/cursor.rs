@@ -183,7 +183,8 @@ impl App {
     /// A digit in numbered notation shown alone, as Guitar Pro 8 takes it: 1 to 7 is that note
     /// of the key, in place of whatever the beat held, on the string with the lowest fret. It
     /// keeps the octave of the note it replaces (on a rest, of the note before); where that
-    /// can't be played, the octave with one dot below. 0 makes a rest.
+    /// can't be played, the octave written without dots (for a guitar, from the G on the
+    /// second line of its staff up). 0 makes a rest.
     pub(super) fn num_digit(&mut self, d: u8) {
         if self.voice != 0 {
             // Another voice's notes wouldn't show.
@@ -216,7 +217,8 @@ impl App {
             Some(n) => Some(octave_of(n, self.bar)),
             None => before().map(|(n, bi)| octave_of(&n, bi)),
         };
-        // Then one dot below, then the octaves further from it.
+        // Then the octave a guitar writes without dots (one under in sounding pitch), then the
+        // octaves further from it.
         let key = self.key_here();
         let found = kept.into_iter().chain([-1, -2, 0, -3, 1, -4, 2, -5, 3]).find_map(|octave| {
             let pitch = score::jianpu_pitch(d, key, octave);

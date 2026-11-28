@@ -56,7 +56,8 @@ pub fn inst_type(i: Instrument) -> (&'static str, &'static str) {
     }
 }
 
-/// Pitch as step letter, accidental and octave (middle C = C4).
+/// Pitch as step letter, accidental and octave, numbered as in a Guitar Pro file, where middle
+/// C is C5: an octave higher than the usual C4.
 fn pitch_parts(p: i32) -> (&'static str, &'static str, i32) {
     const N: [(&str, &str); 12] = [
         ("C", ""),
@@ -73,7 +74,7 @@ fn pitch_parts(p: i32) -> (&'static str, &'static str, i32) {
         ("B", ""),
     ];
     let (s, a) = N[p.rem_euclid(12) as usize];
-    (s, a, p.div_euclid(12) - 1)
+    (s, a, p.div_euclid(12))
 }
 
 /// Guitar Pro's name for its drum kit sound.
@@ -1175,9 +1176,9 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
     let written = pitch + ids.written_shift.unwrap_or_else(|| t.clef().shift());
     let (step, accd, oct) = pitch_parts(pitch);
     let (wstep, waccd, woct) = pitch_parts(written);
-    // Guitar Pro numbers the octaves of these instruments one higher.
-    let raise = crate::gpinstr::pitched(t.instrument).is_some() as i32;
-    let (oct, woct) = (oct + raise, woct + raise);
+    // A drum note is drawn from its place in the kit, not from these.
+    let lower = (t.instrument == Instrument::Drums) as i32;
+    let (oct, woct) = (oct - lower, woct - lower);
     let _ = key;
     let _ = write!(
         x,
@@ -1795,6 +1796,34 @@ mod tests {
         assert_eq!(at(&t), -9);
         // And a click gives back the pitch written there.
         assert_eq!(crate::score::staff_pos_pitch(t.clef_at(0), 0, 0, -9), t.pitch(&c) as i32);
+    }
+
+    /// Guitar Pro draws the staff from these pitches, numbering middle C as C5. The expected ones
+    /// are those of a new guitar file made in Guitar Pro 8.1.5, with the open top string.
+    #[test]
+    fn pitches_are_numbered_as_guitar_pro_numbers_them() {
+        let mut song = Song::demo();
+        song.tracks[0].bars[0].beats[0].notes = vec![Note::new(0, 0)];
+        let xml = gpif_xml(&song);
+        let e = |name: &str, octave: u8| format!("<Property name=\"{name}\"><Pitch><Step>E</Step><Accidental></Accidental><Octave>{octave}</Octave></Pitch></Property>");
+        assert!(xml.contains(&(e("ConcertPitch", 5) + &e("TransposedPitch", 6))));
+        assert!(xml.contains("<Property name=\"Midi\"><Number>64</Number></Property>"));
+        // A file that gives a note without strings only as a written pitch.
+        let mut song = Song::new_blank();
+        song.tracks = vec![crate::model::Track::of_instrument(Instrument::Piano, "Piano")];
+        song.normalize();
+        song.tracks[0].bars[0].beats[0] = Beat { notes: vec![Note::new(0, 60)], ..Beat::rest(Dur::Whole) };
+        let mut xml = without_midi(&gpif_xml(&song));
+        for tag in ["<InstrumentArticulation>0</InstrumentArticulation>"] {
+            xml = xml.replace(tag, "");
+        }
+        while let Some(a) = xml.find("<Property name=\"String\">") {
+            let z = a + xml[a..].find("</Property>").expect("closed") + "</Property>".len();
+            xml.replace_range(a..z, "");
+        }
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        let t = &back.tracks[0];
+        assert_eq!(t.pitch(&t.bars[0].beats[0].notes[0]), 60);
     }
 
     #[test]

@@ -60,7 +60,7 @@ pub struct Geom {
     pub num_lane: f32,
     pub num_base: f32,
     pub bottom: f32,
-    /// Extra room above the staff for drum sounds written far over it, on this line of music.
+    /// Extra room above the staff for notes written far over it, on this line of music.
     pub headroom: f32,
     /// Keyboards: a second (bass clef) staff joined by a brace.
     pub grand: bool,
@@ -71,6 +71,32 @@ pub struct Geom {
 /// Whether the numbered lane has a tuplet to show, whose number needs room above the digits.
 fn num_has_tuplets(track: &Track) -> bool {
     track.bars.iter().any(|b| b.beats.iter().any(|x| x.tuplet > 0))
+}
+
+/// The room a track needs above and below its notation staff in these bars, in half-spaces, for
+/// notes written far off it.
+fn staff_room(track: &Track, bars: &[usize], st: &Stylesheet) -> (i32, i32) {
+    if track.clef() == Clef::Percussion {
+        return drum_room(track, bars);
+    }
+    // What fits without extra room: two ledger lines above, three below.
+    let (mut high, mut low) = (12, -6);
+    for &bi in bars {
+        let Some(bar) = track.bars.get(bi) else { continue };
+        for beat in (0..VOICES).flat_map(|v| bar.voice(v)) {
+            for n in &beat.notes {
+                let pos = note_staff_pos(track, track.clef_at(bi), beat, 0, n, st.capo_affects_std);
+                // On a grand staff the notes below middle C are on the lower staff.
+                match (track.grand(), pos <= -3) {
+                    (true, true) => low = low.min(pos + 12),
+                    (true, false) => high = high.max(pos),
+                    (false, _) => (high, low) = (high.max(pos), low.min(pos)),
+                }
+            }
+        }
+    }
+    // The numbered lane under a staff makes its own room below.
+    (high - 12, if has_numbered(track) { 0 } else { -6 - low })
 }
 
 /// The room a drum track needs above and below its staff in these bars, in half-spaces: some
@@ -158,7 +184,7 @@ impl Geom {
         lyrics: bool,
         diagrams: f32,
         st: &Stylesheet,
-        // Room wanted above and below the staff for drum sounds far off it.
+        // Room wanted above and below the staff for notes written far off it.
         room: (f32, f32),
     ) -> Geom {
         let strings = track.strings();
@@ -851,7 +877,7 @@ pub fn layout_ex(
             } else {
                 0.0
             };
-            let (above, below) = drum_room(t, bars);
+            let (above, below) = if staves(t, notation).0 { staff_room(t, bars, st) } else { (0, 0) };
             // Half a staff space.
             let half = 7.5 * z * 0.5;
             let room = (above as f32 * half, below as f32 * half);
@@ -2627,8 +2653,8 @@ pub fn hit_test(
                 } else {
                     let pos = ((bottom - ry) / (g.ls * 0.5)).round() as i32;
                     let pos = if g.grand { pos.max(-2) } else { pos };
-                    // Drum sounds can be written far off the staff.
-                    let reach = if g.clef == Clef::Percussion { -32..=34 } else { -8..=16 };
+                    // Notes can be written far off the staff, drum sounds furthest.
+                    let reach = if g.clef == Clef::Percussion { -32..=34 } else { -20..=22 };
                     if reach.contains(&pos) && ry < g.lane_top {
                         hit = Some(Hit::Std(pos));
                     }
@@ -2643,6 +2669,34 @@ pub fn hit_test(
 #[cfg(test)]
 mod hit_tests {
     use super::*;
+
+    #[test]
+    fn a_line_of_music_makes_room_for_very_low_and_very_high_notes() {
+        // Eight bars of one middle note each, but for a very low one in bar 1.
+        let mut song = Song::new_blank();
+        song.master = vec![MasterBar { line_break: false, ..MasterBar::default() }; 8];
+        song.master[3].line_break = true;
+        let mut t = Track::default();
+        let one = |s: u8, f: u8| Bar::new(vec![Beat { notes: vec![Note::new(s, f)], ..Beat::rest(Dur::Whole) }]);
+        t.bars = (0..8).map(|_| one(0, 3)).collect();
+        t.bars[0] = one(5, 0);
+        // Written a step higher instead of an octave, the low E is far under the staff.
+        t.set_transposition(-2);
+        t.bars[4] = one(0, 20);
+        song.tracks = vec![t];
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let g = |bar: usize| lay.systems[lay.bar_pos[bar].0].blocks[0].g;
+        let gap = |bar: usize| g(bar).tab_top - g(bar).std_top;
+        assert!(gap(0) > gap(4) + 15.0, "room under the low note: {} and {}", gap(0), gap(4));
+        // Its place is clear of the marks under the staff.
+        let low = note_staff_pos(&song.tracks[0], song.tracks[0].clef_at(0), &song.tracks[0].bars[0].beats[0], 0, &song.tracks[0].bars[0].beats[0].notes[0], false);
+        assert!(g(0).pos_y(low) < g(0).lane_top);
+        // Back an octave higher than written, bar 5's note needs room over the staff.
+        song.tracks[0].transpose = None;
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let g = |bar: usize| lay.systems[lay.bar_pos[bar].0].blocks[0].g;
+        assert!(g(4).headroom > 0.0 && g(0).headroom == 0.0);
+    }
 
     #[test]
     fn a_line_of_music_makes_room_for_drum_sounds_far_off_the_staff() {

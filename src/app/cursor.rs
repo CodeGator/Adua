@@ -68,7 +68,7 @@ impl App {
     pub(super) fn std_step(&mut self, dir: i32) {
         if let Some(p) = self.std_cursor {
             let drums = self.tr().clef() == Clef::Percussion;
-            let (low, high) = if drums { (-32, 34) } else if self.tr().grand() { (-20, 16) } else { (-8, 16) };
+            let (low, high) = if drums { (-32, 34) } else { (-20, 22) };
             self.std_cursor = Some((p + dir).clamp(low, high));
             self.last_digit = None;
         }

@@ -8,8 +8,9 @@ without octave numbers). Files with transposing instruments (trumpet, saxophone)
 written notes, where they showed the sounding ones. Drums and grand staves ignore it. **Checked
 by the owner (2026-11-28):** a file saved here with "C played as" B flat showed the same in GP8
 (three sharps, the notes a step higher, the tab unchanged), and its bass showed in the right
-place. Seen then: very low notes in our score run into "let ring" and the tablature (staves
-don't make room for them, except on drum tracks). Stages 2 to 4 are not started.
+place. Very low notes then ran into "let ring"
+and the tablature; fixed the same day (`staff_room` in `score.rs`: each line of music makes room
+for notes far above or below a staff, as it did for drums). Stages 2 to 4 are not started.
 
 ## The problem
 

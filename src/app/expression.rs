@@ -1,7 +1,7 @@
 //! Expression Text (Ctrl+Shift+E, or ">" in the command palette): type a short term and put
 //! it on the score at the cursor. Dynamics (ff), chord names (G maj, Am7), key signatures
-//! (G maj, E min), octave signs (8va), directions (Coda, D.S. al Fine) and, for anything
-//! else, free text above the beat.
+//! (G maj, E min), octave signs (8va), clefs (bass clef, C3), directions (Coda, D.S. al Fine)
+//! and, for anything else, free text above the beat.
 
 use super::App;
 use crate::model::*;
@@ -13,6 +13,7 @@ pub enum Entry {
     Chord(String),
     Key(i8, bool),
     Octave(i8),
+    Clef(ClefSign),
     Target(u8),
     Jump(u8),
     Text(String),
@@ -33,6 +34,10 @@ impl Entry {
                 }
             }
             Entry::Octave(v) => octave_name(*v).to_string(),
+            Entry::Clef(sign) => {
+                let (code, name) = super::popups::clef_name(*sign).split_once("  ").unwrap_or_default();
+                format!("{name} clef ({code})")
+            }
             Entry::Target(t) => TARGET_NAMES[*t as usize].to_string(),
             Entry::Jump(j) => JUMP_NAMES[*j as usize].to_string(),
             Entry::Text(t) => format!("\u{201C}{t}\u{201D}"),
@@ -46,6 +51,7 @@ impl Entry {
             Entry::Chord(_) => "Set chord",
             Entry::Key(..) => "Set key signature",
             Entry::Octave(_) => "Set octave sign",
+            Entry::Clef(_) => "Set clef",
             Entry::Target(_) => "Set direction at the start of the bar",
             Entry::Jump(_) => "Set direction at the end of the bar",
             Entry::Text(_) => "Set text",
@@ -61,6 +67,7 @@ impl Entry {
                 m.key_minor = minor;
             }),
             Entry::Octave(v) => app.beat_edit(move |b| b.ottava = v),
+            Entry::Clef(sign) => app.change_clef(BarClef { sign, ottava: 0 }, true),
             Entry::Target(t) => app.bar_edit(move |m| m.direction_target = t),
             Entry::Jump(j) => app.bar_edit(move |m| m.direction_jump = j),
             Entry::Text(t) => app.beat_edit(move |b| b.text = Some(t.clone())),
@@ -133,6 +140,7 @@ pub fn catalog() -> Vec<Entry> {
     let mut out: Vec<Entry> = ROOTS.iter().map(|r| Entry::Chord(r.to_string())).collect();
     out.extend(Dynamic::ALL.iter().map(|d| Entry::Dynamic(*d)));
     out.extend([1, 2, -1, -2].map(Entry::Octave));
+    out.extend(ClefSign::ALL.map(Entry::Clef));
     for minor in [false, true] {
         out.extend((-7..=7i8).map(|k| Entry::Key(k, minor)));
     }
@@ -205,6 +213,15 @@ mod tests {
         assert_eq!(entries("Bbm7")[0], Entry::Chord("Bbm7".into()));
         assert_eq!(entries("F#")[0], Entry::Chord("F#".into()));
         assert!(entries("Bb maj").contains(&Entry::Key(-2, false)));
+    }
+
+    #[test]
+    fn clefs_by_name_or_letters() {
+        assert_eq!(entries("bass clef")[0], Entry::Clef(ClefSign::F4));
+        assert_eq!(entries("treble")[0], Entry::Clef(ClefSign::G2));
+        assert!(entries("c3").contains(&Entry::Clef(ClefSign::C3)));
+        assert!(entries("tenor").contains(&Entry::Clef(ClefSign::C4)));
+        assert_eq!(Entry::Clef(ClefSign::C3).name(), "Alto clef (C3)");
     }
 
     #[test]

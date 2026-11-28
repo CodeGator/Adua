@@ -87,6 +87,26 @@ GP8's box is not wanted (owner). Chord charts keep their own zoom. The owner tri
 The owner also pointed out what GP8's TRACK settings have that ours lack; see
 `docs/track-panel-design.md` (not started).
 
+## Clefs (started 2026-11-28, for 0.13.0; the owner asked for clef support)
+
+Before this, a clef changed in Guitar Pro was ignored and lost on saving. **Stage 1, built:** a
+bar can have its own clef (`Bar::clef`, `Track::clef_at` and `set_clef` in `model.rs`): treble,
+bass, alto or tenor, with 8va, 15ma, 8vb or 15mb. GP8 keeps `<Clef>` (G2, F4, C3, C4) and
+`<Ottavia>` on every bar of a track, a change running until the next one; read and written so.
+A clef is drawn where it changes, with the key signature again; new bars carry on in the last
+clef. Drums and grand staves keep their own (a grand staff's clef changes are still lost), and
+MusicXML export writes only the instrument's clef. **Stage 2, built:** a clef window like
+GP8's (`popups.rs`; clef, octave sign, Transpose, on as it opens) from the palette and a click on
+a clef, and clefs in Expression text; `change_clef` in `cursor.rs` (with Transpose off, a note
+that can't be played in its place stays as it was). The owner's test: an 8va with Transpose on
+keeps frets and sound and writes the notes an octave lower, as ours. Not explained: in the
+owner's first check file only the change at bar 9 moved the pitches, though bars 3 and 7 were
+also to be set with Transpose off, and under that 8va GP8 stored pitches an octave above the
+frets. **Checked (2026-11-28):** the owner set a bass clef from bar 3 and a treble 8va from bar
+5 in GuitarCraft; GP8 showed both clefs from the saved file with the tab unchanged. The owner's
+GP8 draws notes an octave under ours
+(sounding pitch, see the numbered notation notes).
+
 ## Drumkit view (2026-11-27, in 0.11.0)
 
 Built from the owner's picture of Guitar Pro 8 (`src/app/drumview.rs`; names, numbers, staff

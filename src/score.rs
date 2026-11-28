@@ -4,7 +4,7 @@
 mod draw;
 pub use draw::{
     draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
-    written_alter, written_name, drum_note, jianpu_degree, jianpu_pitch,
+    written_alter, written_name, drum_note, key_alter, jianpu_degree, jianpu_pitch,
 };
 
 use crate::model::*;
@@ -103,11 +103,11 @@ fn drum_room(track: &Track, bars: &[usize]) -> (i32, i32) {
 /// How far the track's lowest note is written under its (lowest) staff, in half-spaces.
 fn lowest_below_staff(track: &Track, st: &Stylesheet) -> i32 {
     let mut lowest = 0;
-    for bar in &track.bars {
+    for (bi, bar) in track.bars.iter().enumerate() {
         for v in 0..VOICES {
             for beat in bar.voice(v) {
                 for n in &beat.notes {
-                    let mut pos = note_staff_pos(track, beat, 0, n, st.capo_affects_std);
+                    let mut pos = note_staff_pos(track, track.clef_at(bi), beat, 0, n, st.capo_affects_std);
                     // On a grand staff the notes below middle C are on the lower staff.
                     if track.grand() {
                         pos = if pos <= -3 { pos + 12 } else { 0 };
@@ -237,6 +237,16 @@ impl Geom {
         } else {
             self.std_top + 4.0 * self.ls - pos as f32 * self.ls * 0.5
         }
+    }
+    /// The notation staves with the clefs of one bar (`clef_at`); a grand staff keeps its own.
+    pub fn std_staves_in(&self, clef: Clef) -> Vec<(f32, Clef)> {
+        let mut v = self.std_staves();
+        if !self.grand {
+            for s in &mut v {
+                s.1 = clef;
+            }
+        }
+        v
     }
     /// Top of each notation staff with its clef.
     pub fn std_staves(&self) -> Vec<(f32, Clef)> {
@@ -915,9 +925,11 @@ pub fn layout_ex(
         let sum: f32 = widths.iter().sum();
         let sys_start = cur_g.is_empty();
         let first_system = groups.is_empty();
-        let clef = sys_start && (st.clef_each_system || first_system);
+        let clef_changed = bi > 0 && tis.iter().any(|&t| song.tracks[t].clef_at(bi) != song.tracks[t].clef_at(bi - 1));
+        let clef = clef_changed || sys_start && (st.clef_each_system || first_system);
         let time_here = time || (sys_start && st.time_each_system);
-        let keys_here = if sys_start || key_changed { kn } else { 0 };
+        // The key signature is written again after a change of clef.
+        let keys_here = if sys_start || key_changed || clef_changed { kn } else { 0 };
         let w = head_w(clef, time_here, mb.repeat_open, keys_here) + sum + 8.0 * z;
         let room = if first_system {
             content_w - indent_px
@@ -926,7 +938,7 @@ pub fn layout_ex(
         };
         if !cur_g.is_empty() && used + w > room {
             groups.push(std::mem::take(&mut cur_g));
-            let clef = st.clef_each_system;
+            let clef = clef_changed || st.clef_each_system;
             let time = time || st.time_each_system;
             let head = head_w(clef, time, mb.repeat_open, kn);
             used = head + sum + 8.0 * z;
@@ -2048,17 +2060,21 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
             }
             let mut hx = bx + 4.0 * z;
             if bl.clef {
-                for (st, cl) in g.std_staves() {
+                // In the middle of a line, only the staves whose clef changes show it.
+                let here = track.clef_at(bi);
+                let redraw = kbar == 0 || (bi > 0 && here != track.clef_at(bi - 1));
+                for (st, cl) in g.std_staves_in(here).into_iter().filter(|_| redraw) {
                     clef(
                         p,
-                        Pos2::new(hx + 10.0 * z, y0 + st),
+                        // A clef in the middle of a line stands clear of the bar line.
+                        Pos2::new(hx + if kbar == 0 { 10.0 } else { 15.0 } * z, y0 + st),
                         &g,
                         cl,
                         dc.music_font,
                         INK,
                     );
                 }
-                if g.tab {
+                if g.tab && kbar == 0 {
                     let mid = y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5;
                     let sp = ((g.strings as f32 - 1.0) * g.ts / 3.2).min(13.0 * z);
                     for (i, ch) in ["T", "A", "B"].iter().enumerate() {
@@ -2071,15 +2087,16 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         );
                     }
                 }
-                hx += 28.0 * z;
+                hx += if kbar == 0 { 28.0 } else { 32.0 } * z;
             }
             // The numbered lane says which note is 1: "1=G".
             // Alone, Guitar Pro 8 says it at the start and where the key changes, not on every line.
             let new_key = bi == 0 || song.master[bi - 1].key != mb.key;
-            if g.num && (bl.clef || bl.key_shown) && (!g.num_only() || new_key) {
+            let at_start = bl.clef && kbar == 0;
+            if g.num && (at_start || bl.key_shown) && (!g.num_only() || new_key) {
                 p.text(
                     // In the clef's column at the start of a system, so the key and the repeat sign stay clear.
-                    Pos2::new(if bl.clef { bx + 3.0 * z } else { hx - 4.0 * z }, y0 + g.num_top + g.num_base),
+                    Pos2::new(if at_start { bx + 3.0 * z } else { hx - 4.0 * z }, y0 + g.num_top + g.num_base),
                     Align2::LEFT_CENTER,
                     format!("1={}", draw::jianpu_tonic(mb.key)),
                     bold(11.0 * z),
@@ -2087,13 +2104,15 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 );
             }
             if bl.key_shown && mb.key != 0 {
-                for (st, cl) in g.std_staves() {
+                // In the middle of a line, only where this staff's clef or the key changes.
+                let here = track.clef_at(bi);
+                let again = kbar == 0 || bi == 0 || song.master[bi - 1].key != mb.key || here != track.clef_at(bi - 1);
+                for (st, cl) in g.std_staves_in(here).into_iter().filter(|_| again) {
                     if cl == Clef::Percussion {
                         continue;
                     }
                     let glyph = if mb.key > 0 { "\u{266F}" } else { "\u{266D}" };
-                    for (i, pos) in draw::key_positions(mb.key).iter().enumerate() {
-                        let pos = if cl.is_bass() { pos - 2 } else { *pos };
+                    for (i, &pos) in draw::key_positions_on(mb.key, cl.sign()).iter().enumerate() {
                         let yy = y0 + st + 4.0 * g.ls - pos as f32 * g.ls * 0.5;
                         p.text(
                             Pos2::new(hx + 5.0 * z + i as f32 * 9.0 * z, yy),
@@ -2363,7 +2382,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         p.circle_filled(Pos2::new(o.x + bx, y0 + y), 10.0 * z, Color32::from_rgba_unmultiplied(60, 120, 235, 70));
                     };
                     if cg.std {
-                        let pos = draw::note_staff_pos(track, beat, song.master[bl.bar].key, n, song.style.capo_affects_std);
+                        let pos = draw::note_staff_pos(track, track.clef_at(bl.bar), beat, song.master[bl.bar].key, n, song.style.capo_affects_std);
                         disc(cg.pos_y(pos));
                     }
                     if cg.tab {
@@ -2445,6 +2464,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         && let Some(n) = beat.notes.iter().find(|n| {
                             draw::note_staff_pos(
                                 track,
+                                track.clef_at(dc.cursor.0),
                                 beat,
                                 key,
                                 n,
@@ -2462,6 +2482,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                     {
                         grey(std_box(draw::note_staff_pos(
                             track,
+                            track.clef_at(dc.cursor.0),
                             beat,
                             key,
                             n,

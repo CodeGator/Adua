@@ -911,8 +911,9 @@ Right brings the selected track ({name}) forward by                          tur
                         match s {
                             Some(score::Hit::Tempo) => self.open_automations(b),
                             Some(score::Hit::Head(part)) => {
-                                // Clef: no clef choice yet, so nothing opens.
-                                if part == 1 {
+                                if part == 0 {
+                                    self.open_popup(super::popups::Popup::Clef);
+                                } else if part == 1 {
                                     self.open_popup(super::popups::Popup::KeySig);
                                 } else if part == 2 {
                                     self.open_popup(super::popups::Popup::TimeSig);

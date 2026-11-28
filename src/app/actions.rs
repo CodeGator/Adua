@@ -143,7 +143,10 @@ impl App {
                 s.tracks[t].bars[b].beats.remove(j);
             });
         } else {
-            self.edit(|s, t, b, _, _| s.tracks[t].bars[b] = Bar::empty());
+            self.edit(|s, t, b, _, _| {
+                let clef = s.tracks[t].bars[b].clef;
+                s.tracks[t].bars[b] = Bar { clef, ..Bar::empty() };
+            });
         }
     }
 
@@ -847,7 +850,7 @@ impl App {
                     if only.is_some_and(|o| o != n.string) {
                         continue;
                     }
-                    let Some(now) = crate::score::written_alter(&track, &snapshot, key, n) else { continue };
+                    let Some(now) = crate::score::written_alter(&track, track.clef_at(bi), &snapshot, key, n) else { continue };
                     if !f(n, now) {
                         stuck_ref.set(stuck_ref.get() + 1);
                     }

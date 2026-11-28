@@ -432,6 +432,9 @@ pub struct Bar {
     /// A repeat sign standing for the previous bar (1) or two bars (2).
     #[serde(default)]
     pub simile: u8,
+    /// The clef from this bar's first note, where it isn't the instrument's usual one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clef: Option<BarClef>,
     /// What the bar holds in the Guitar Pro file it was read from that the app doesn't use, to be
     /// written back (see `gpkeep.rs`). It moves with the bar.
     #[serde(skip)]
@@ -443,6 +446,7 @@ impl Bar {
         Bar {
             beats,
             simile: 0,
+            clef: None,
             voices: vec![],
             kept: None,
         }
@@ -743,6 +747,43 @@ pub enum Clef {
     Treble,
     Bass,
     Percussion,
+    /// A clef set on a bar: its sign, the instrument's transposition (semitones from sounding
+    /// to written) and its octave sign.
+    Set { sign: ClefSign, shift: i8, ottava: i8 },
+}
+
+/// The signs a clef can be, named as in a Guitar Pro file by letter and line.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum ClefSign {
+    /// Treble.
+    G2,
+    /// Bass.
+    F4,
+    /// Alto: middle C on the middle line.
+    C3,
+    /// Tenor: middle C on the second line from the top.
+    C4,
+}
+
+impl ClefSign {
+    pub const ALL: [ClefSign; 4] = [ClefSign::G2, ClefSign::F4, ClefSign::C3, ClefSign::C4];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ClefSign::G2 => "G2",
+            ClefSign::F4 => "F4",
+            ClefSign::C3 => "C3",
+            ClefSign::C4 => "C4",
+        }
+    }
+}
+
+/// A bar's clef where it isn't the instrument's usual one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct BarClef {
+    pub sign: ClefSign,
+    /// The octave sign on the clef: 1 8va, 2 15ma, -1 8vb, -2 15mb, 0 none.
+    pub ottava: i8,
 }
 
 impl Clef {
@@ -750,18 +791,30 @@ impl Clef {
     pub fn shift(self) -> i32 {
         match self {
             Clef::Treble8 | Clef::Bass8 => 12,
+            // Under an 8va the notes are written an octave lower than they sound.
+            Clef::Set { shift, ottava, .. } => shift as i32 - 12 * ottava as i32,
             _ => 0,
+        }
+    }
+    /// The sign drawn (drums have their own).
+    pub fn sign(self) -> ClefSign {
+        match self {
+            Clef::Bass | Clef::Bass8 => ClefSign::F4,
+            Clef::Set { sign, .. } => sign,
+            _ => ClefSign::G2,
         }
     }
     /// Diatonic step number of the bottom line (E4 for treble, G2 for bass).
     pub fn bottom(self) -> i32 {
-        match self {
-            Clef::Bass | Clef::Bass8 => 2 * 7 + 4,
-            _ => 4 * 7 + 2,
+        match self.sign() {
+            ClefSign::G2 => 4 * 7 + 2,
+            ClefSign::F4 => 2 * 7 + 4,
+            ClefSign::C3 => 3 * 7 + 3,
+            ClefSign::C4 => 3 * 7 + 1,
         }
     }
     pub fn is_bass(self) -> bool {
-        matches!(self, Clef::Bass | Clef::Bass8)
+        self.sign() == ClefSign::F4
     }
 }
 
@@ -1300,6 +1353,29 @@ impl Track {
     pub fn clef(&self) -> Clef {
         self.instrument.clef()
     }
+    /// The clef a bar's notes are written in. Drums and grand staves keep their own.
+    pub fn clef_at(&self, bar: usize) -> Clef {
+        let usual = self.clef();
+        match self.bars.get(bar).and_then(|b| b.clef) {
+            Some(c) if usual != Clef::Percussion && !self.grand() && c != self.usual_bar_clef() => {
+                Clef::Set { sign: c.sign, shift: usual.shift() as i8, ottava: c.ottava }
+            }
+            _ => usual,
+        }
+    }
+    /// The instrument's usual clef, as a bar's.
+    pub fn usual_bar_clef(&self) -> BarClef {
+        BarClef { sign: self.clef().sign(), ottava: 0 }
+    }
+    /// Sets the clef from a bar on, up to the next change.
+    pub fn set_clef(&mut self, from: usize, clef: BarClef) {
+        let usual = self.usual_bar_clef();
+        let Some(old) = self.bars.get(from).map(|b| b.clef) else { return };
+        let new = (clef != usual).then_some(clef);
+        for bar in self.bars[from..].iter_mut().take_while(|b| b.clef == old) {
+            bar.clef = new;
+        }
+    }
     /// A new track of an instrument, with its usual tuning and staves.
     pub fn of_instrument(i: Instrument, name: &str) -> Track {
         Track {
@@ -1515,7 +1591,9 @@ impl Song {
             if t.tuning.is_empty() {
                 t.tuning = STANDARD_GUITAR.to_vec();
             }
-            t.bars.resize_with(n, Bar::empty);
+            // New bars carry on in the last one's clef.
+            let clef = t.bars.last().and_then(|b| b.clef);
+            t.bars.resize_with(n, || Bar { clef, ..Bar::empty() });
             for b in &mut t.bars {
                 if b.beats.is_empty() {
                     b.beats.push(Beat::rest(Dur::Whole));
@@ -1998,6 +2076,7 @@ impl Song {
                     Bar {
                         voices: vec![],
                         simile: 0,
+                        clef: None,
                         kept: None,
                         beats: vec![Beat {
                             dur: Dur::Whole,
@@ -2009,6 +2088,7 @@ impl Song {
                     Bar {
                         voices: vec![],
                         simile: 0,
+                        clef: None,
                         kept: None,
                         beats: vec![
                             Beat {
@@ -2027,6 +2107,7 @@ impl Song {
                     Bar {
                         voices: vec![],
                         simile: 0,
+                        clef: None,
                         kept: None,
                         beats: vec![
                             q(vec![n(s, f)]),

@@ -732,9 +732,19 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                 let settings = bar.kept.as_deref().and_then(|k| k.settings((low == Some(true)) as usize)).unwrap_or("");
                 let id = ids.nbars;
                 ids.nbars += 1;
+                // The bar's own clef and its octave sign (drums and grand staves keep theirs).
+                let own = bar.clef.filter(|_| low.is_none() && t.clef() != Clef::Percussion);
+                let clef = own.map_or(clef, |c| c.sign.name());
+                let ottavia = match own.map_or(0, |c| c.ottava) {
+                    1 => "<Ottavia>8va</Ottavia>",
+                    2 => "<Ottavia>15ma</Ottavia>",
+                    -1 => "<Ottavia>8vb</Ottavia>",
+                    -2 => "<Ottavia>15mb</Ottavia>",
+                    _ => "",
+                };
                 let _ = writeln!(
                     ids.bars,
-                    "<Bar id=\"{id}\"><Clef>{clef}</Clef>{simile}<Voices>{}</Voices>{settings}</Bar>",
+                    "<Bar id=\"{id}\"><Clef>{clef}</Clef>{ottavia}{simile}<Voices>{}</Voices>{settings}</Bar>",
                     vids.join(" ")
                 );
                 bar_ids.push(id.to_string());
@@ -1733,6 +1743,58 @@ mod tests {
         let t = &back.tracks[0];
         let pitches: Vec<u8> = t.bars[0].beats.iter().map(|b| t.pitch(&b.notes[0])).collect();
         assert_eq!(pitches, [TINKLE_BELL, 83]);
+    }
+
+    /// Clefs as Guitar Pro 8 keeps them: on every bar of a track, with the octave sign beside.
+    #[test]
+    fn clefs_are_kept_on_their_bars() {
+        let mut song = Song::demo();
+        let t = &mut song.tracks[0];
+        let clef = |sign, ottava| BarClef { sign, ottava };
+        // Bass from bar 3, alto from bar 5, treble with an 8va from bar 9.
+        t.set_clef(2, clef(ClefSign::F4, 0));
+        t.set_clef(4, clef(ClefSign::C3, 0));
+        t.set_clef(8, clef(ClefSign::G2, 1));
+        let of = |t: &Track| t.bars.iter().map(|b| b.clef.map(|c| (c.sign, c.ottava))).collect::<Vec<_>>();
+        let (bass, alto, high) = (Some((ClefSign::F4, 0)), Some((ClefSign::C3, 0)), Some((ClefSign::G2, 1)));
+        assert_eq!(of(&song.tracks[0]), [None, None, bass, bass, alto, alto, alto, alto, high, high, high, high]);
+        let xml = gpif_xml(&song);
+        for element in ["<Clef>F4</Clef>", "<Clef>C3</Clef>", "<Clef>G2</Clef><Ottavia>8va</Ottavia>"] {
+            assert!(xml.contains(element), "{element}");
+        }
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!(of(&back.tracks[0]), of(&song.tracks[0]));
+        // The bass keeps its usual clef, which isn't a clef of the bar's own.
+        assert!(back.tracks[1].bars.iter().all(|b| b.clef.is_none()));
+        // Back to the usual clef from bar 5, up to the next change.
+        let mut t = song.tracks[0].clone();
+        t.set_clef(4, t.usual_bar_clef());
+        assert_eq!(of(&t), [None, None, bass, bass, None, None, None, None, high, high, high, high]);
+        // A bar added at the end carries on in the last clef.
+        song.master.push(MasterBar::default());
+        song.normalize();
+        assert_eq!(song.tracks[0].bars.last().unwrap().clef, Some(clef(ClefSign::G2, 1)));
+    }
+
+    /// Where notes stand in each clef. A guitar is written an octave above the sound.
+    #[test]
+    fn notes_stand_where_their_clef_puts_them() {
+        let mut t = crate::model::Track::default();
+        t.bars = vec![Bar::empty()];
+        // Middle C written: it sounds an octave lower (fret 3 of the A string).
+        let c = Note::new(4, 3);
+        let beat = Beat { notes: vec![c.clone()], ..Beat::rest(Dur::Quarter) };
+        let at = |t: &Track| crate::score::note_staff_pos(t, t.clef_at(0), &beat, 0, &c, false);
+        // Staff positions count half-spaces up from the bottom line.
+        for (sign, pos) in [(ClefSign::G2, -2), (ClefSign::F4, 10), (ClefSign::C3, 4), (ClefSign::C4, 6)] {
+            t.set_clef(0, BarClef { sign, ottava: 0 });
+            assert_eq!(at(&t), pos, "{sign:?}");
+        }
+        // Under an 8va the note is written an octave lower.
+        t.set_clef(0, BarClef { sign: ClefSign::G2, ottava: 1 });
+        assert_eq!(at(&t), -9);
+        // And a click gives back the pitch written there.
+        assert_eq!(crate::score::staff_pos_pitch(t.clef_at(0), 0, 0, -9), t.pitch(&c) as i32);
     }
 
     #[test]

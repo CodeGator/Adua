@@ -42,7 +42,7 @@ exist under another name. Check before starting work on one, and tick items off 
       a key signature (G maj, E min), an octave sign (8va), a direction (Coda, D.S. al Fine) or,
       failing those, text above the beat; chord and key both show for "G maj". The guide gives no
       preset list and its Windows shortcuts aren't stated (we use Ctrl+Alt+E and Ctrl+Shift+E by
-      analogy with the Mac ones). Not tried by hand in the running app. Not done: clefs.
+      analogy with the Mac ones). Not tried by hand in the running app. Clefs added 2026-11-28.
 - [x] **Drum view** (View > Panels > Show Drumkit View, the drum toolbar button, or Ctrl+F6 on a
       drum track): added 2026-11-27 from the owner's picture of Guitar Pro 8 and its online guide
       (`src/app/drumview.rs`, the kit table in `src/drums.rs`): the staff with 24 sounds, the
@@ -72,6 +72,10 @@ exist under another name. Check before starting work on one, and tick items off 
 - [x] **Focus / Unfocus knob** in the mixer: turns the selected track up and the others down.
       Added 2026-11-20: the knob on the Master row (EQ column); follows the selected track;
       double-click to reset. Not saved with the song (how Guitar Pro 8 treats it is unchecked).
+- [~] **Clefs** (treble, bass, alto, tenor, with octave signs, changing on any bar): started
+      2026-11-28. Read from and written to .gp files, drawn, chosen in a clef window like GP8's
+      (palette button or a click on the clef, with Transpose) and by name in Expression text.
+      Not done: clefs of grand staves, MusicXML export.
 - [ ] **Instrument (sound) change automation** partway through a song.
 - [ ] **The rest of the track panel** (pointed out by the owner 2026-11-28): transposition
       under More, MIDI Settings, the sound row with its bank and preview, and the Stringed switch.

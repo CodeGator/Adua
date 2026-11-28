@@ -677,7 +677,7 @@ fn sharps_and_flats_change_the_note_and_leave_the_key_signature_alone() {
     };
     let alter = |r: &Rig| {
         let b = r.app.cur_beat().clone();
-        crate::score::written_alter(r.app.tr(), &b, key, &b.notes[0]).unwrap()
+        crate::score::written_alter(r.app.tr(), r.app.tr().clef(), &b, key, &b.notes[0]).unwrap()
     };
     let (p0, a0) = (pitch(&r), alter(&r) as i32);
     let natural = p0 - a0;
@@ -712,7 +712,7 @@ fn swapping_the_accidental_keeps_the_pitch_and_flips_the_sign() {
     let read = |r: &Rig| {
         let b = r.app.cur_beat().clone();
         let n = &b.notes[0];
-        (r.app.tr().pitch(n) as i32, n.fret, crate::score::written_alter(r.app.tr(), &b, key, n).unwrap())
+        (r.app.tr().pitch(n) as i32, n.fret, crate::score::written_alter(r.app.tr(), r.app.tr().clef(), &b, key, n).unwrap())
     };
     r.app.set_accidental(1);
     r.frames(1);
@@ -745,7 +745,7 @@ fn double_sharps_and_flats_move_the_note_two_semitones_on_the_same_line() {
     let read = |r: &Rig| {
         let b = r.app.cur_beat().clone();
         let n = &b.notes[0];
-        (r.app.tr().pitch(n) as i32, crate::score::written_alter(r.app.tr(), &b, key, n).unwrap(), crate::score::written_name(r.app.tr(), &b, key, n))
+        (r.app.tr().pitch(n) as i32, crate::score::written_alter(r.app.tr(), r.app.tr().clef(), &b, key, n).unwrap(), crate::score::written_name(r.app.tr(), r.app.tr().clef(), &b, key, n))
     };
     r.app.set_accidental(0);
     r.frames(1);
@@ -1201,6 +1201,59 @@ fn the_zoom_fits_the_window_or_takes_a_set_size() {
     r.key(Key::Escape, Modifiers::NONE);
     r.frames(2);
     assert!(r.app.zoom_custom.is_none() && r.app.zoom == 1.35);
+}
+
+#[test]
+fn the_clef_window_changes_the_clef_with_or_without_moving_the_notes() {
+    let mut r = on_the_demo();
+    r.app.bar = 2;
+    r.app.beat = 0;
+    let pitches = |r: &Rig, bar: usize| {
+        let t = &r.app.song.tracks[0];
+        t.bars[bar].beats.iter().map(|b| b.notes.iter().map(|n| t.pitch(n)).collect::<Vec<_>>()).collect::<Vec<_>>()
+    };
+    let places = |r: &Rig, bar: usize| {
+        let t = &r.app.song.tracks[0];
+        let key = r.app.song.master[bar].key;
+        t.bars[bar].beats.iter().map(|b| b.notes.iter().map(|n| crate::score::note_staff_pos(t, t.clef_at(bar), b, key, n, false)).collect::<Vec<_>>()).collect::<Vec<_>>()
+    };
+    let (sound, seen) = (pitches(&r, 2), places(&r, 2));
+    // Transpose on (as the window opens): the notes keep their pitch.
+    r.app.open_popup(super::popups::Popup::Clef);
+    r.frames(2);
+    assert!(r.app.pop_transpose);
+    r.app.pop_clef.sign = ClefSign::F4;
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    let clef = Some(BarClef { sign: ClefSign::F4, ottava: 0 });
+    assert!(r.app.song.tracks[0].bars[2..].iter().all(|b| b.clef == clef));
+    assert!(r.app.song.tracks[0].bars[..2].iter().all(|b| b.clef.is_none()));
+    assert_eq!(pitches(&r, 2), sound);
+    assert_ne!(places(&r, 2), seen);
+    // One undo step.
+    r.app.do_undo();
+    assert!(r.app.song.tracks[0].bars.iter().all(|b| b.clef.is_none()));
+    // Transpose off: the notes stay where they are written and sound different: under an 8va,
+    // an octave higher.
+    r.app.change_clef(BarClef { sign: ClefSign::G2, ottava: 1 }, false);
+    r.frames(2);
+    assert_eq!(places(&r, 2), seen);
+    let higher: Vec<Vec<u8>> = sound.iter().map(|b| b.iter().map(|p| p + 12).collect()).collect();
+    assert_eq!(pitches(&r, 2), higher);
+    r.app.do_undo();
+    // A place too low for the instrument in the new clef: that note stays as it was.
+    r.app.change_clef(BarClef { sign: ClefSign::C4, ottava: 0 }, false);
+    r.frames(2);
+    assert_eq!(pitches(&r, 2)[0], sound[0]);
+    assert!(r.app.status.contains("couldn't be played"), "{}", r.app.status);
+    r.app.do_undo();
+    // Escape leaves the clef alone.
+    let song = r.app.song.clone();
+    r.app.open_popup(super::popups::Popup::Clef);
+    r.app.pop_clef.sign = ClefSign::C3;
+    r.key(Key::Escape, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.song == song && r.app.popup.is_none());
 }
 
 /// The menus on the start screen offer these windows, which need no song on show.

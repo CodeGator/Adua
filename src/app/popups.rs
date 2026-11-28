@@ -3,6 +3,7 @@
 //! the menus, the palette, shortcuts or by clicking on the score.
 
 use super::App;
+use crate::model::{BarClef, ClefSign};
 use egui::{Align2, Key, RichText, Vec2};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -19,6 +20,7 @@ pub enum Popup {
     Grace,
     ArpeggioUp,
     ArpeggioDown,
+    Clef,
 }
 
 impl Popup {
@@ -35,6 +37,7 @@ impl Popup {
             Popup::Trill => "Trill",
             Popup::Grace => "Grace Note",
             Popup::ArpeggioUp | Popup::ArpeggioDown => "Arpeggio",
+            Popup::Clef => "Clef",
         }
     }
     fn needs_note(self) -> bool {
@@ -103,6 +106,15 @@ impl App {
             Popup::Grace if note.grace.is_none() => note.grace = Some(note.fret.saturating_sub(2)),
             _ => {}
         }
+        if kind == Popup::Clef {
+            if let Some(why) = self.clef_refusal() {
+                self.refuse(why);
+                return;
+            }
+            let t = self.tr();
+            self.pop_clef = t.bars[self.bar].clef.unwrap_or_else(|| t.usual_bar_clef());
+            self.pop_transpose = true;
+        }
         let mut mb = self.song.master[self.bar].clone();
         if kind == Popup::Tempo && self.bar == 0 && mb.tempo.is_none() {
             mb.tempo = Some(self.song.tempo);
@@ -158,6 +170,11 @@ impl App {
                         ui.label(RichText::new(format!("Bar {bar_no}")).weak());
                         time_sig_body(ui, &mut self.pop_bar.num, &mut self.pop_bar.den);
                         ui.checkbox(&mut self.pop_until_next, "Until the next change");
+                    }
+                    Popup::Clef => {
+                        ui.label(RichText::new("CLEF").strong().size(16.0));
+                        ui.label(RichText::new(format!("From bar {bar_no} to the next change")).weak());
+                        clef_body(ui, &mut self.pop_clef, &mut self.pop_transpose, self.music_font);
                     }
                     Popup::KeySig => {
                         ui.label(RichText::new("KEY SIGNATURE").strong().size(16.0));
@@ -463,6 +480,7 @@ impl App {
             }),
             // Handled above.
             Popup::ArpeggioUp | Popup::ArpeggioDown => {}
+            Popup::Clef => self.change_clef(self.pop_clef, self.pop_transpose),
             Popup::Bend | Popup::Trill | Popup::Grace => {
                 let s = note.string;
                 self.edit(move |so, t, b, j, _| {
@@ -480,6 +498,71 @@ impl App {
             }
         }
     }
+}
+
+/// A clef's name with the letters Guitar Pro gives it.
+pub(super) fn clef_name(sign: ClefSign) -> &'static str {
+    match sign {
+        ClefSign::G2 => "G2  Treble",
+        ClefSign::F4 => "F4  Bass",
+        ClefSign::C3 => "C3  Alto",
+        ClefSign::C4 => "C4  Tenor",
+    }
+}
+
+/// The octave signs a clef can carry, as Guitar Pro lists them.
+const CLEF_OCTAVES: [(i8, &str); 5] = [(0, "Regular"), (1, "8va"), (2, "15ma"), (-1, "8vb"), (-2, "15mb")];
+
+/// The clef window's controls, laid out as Guitar Pro 8's: the clef on a staff, the clef, its
+/// octave sign, and Transpose.
+fn clef_body(ui: &mut egui::Ui, clef: &mut BarClef, transpose: &mut bool, music_font: bool) {
+    let (r, _) = ui.allocate_exact_size(Vec2::new(220.0, 100.0), egui::Sense::hover());
+    let p = ui.painter();
+    let ink = egui::Color32::from_gray(235);
+    let ls = 10.0;
+    let top = r.center().y - 2.0 * ls;
+    for line in 0..5 {
+        let y = top + line as f32 * ls;
+        p.line_segment([egui::pos2(r.left() + 60.0, y), egui::pos2(r.right() - 60.0, y)], egui::Stroke::new(1.0, egui::Color32::from_gray(150)));
+    }
+    // The glyph, and the line (from the top) it is centred on.
+    let (glyph, letter, line, size) = match clef.sign {
+        ClefSign::G2 => ("\u{1D11E}", "G", 2.2, 5.6),
+        ClefSign::F4 => ("\u{1D122}", "F", 1.0, 4.2),
+        ClefSign::C3 => ("\u{1D121}", "C", 2.0, 4.2),
+        ClefSign::C4 => ("\u{1D121}", "C", 1.0, 4.2),
+    };
+    let family = egui::FontFamily::Name(if music_font { "music" } else { "bold" }.into());
+    let at = egui::pos2(r.center().x, top + line * ls);
+    p.text(at, Align2::CENTER_CENTER, if music_font { glyph } else { letter }, egui::FontId::new(ls * size, family), ink);
+    if clef.ottava != 0 {
+        let y = if clef.ottava > 0 { top - 22.0 } else { top + 4.0 * ls + 22.0 };
+        let label = if clef.ottava.abs() == 1 { "8" } else { "15" };
+        p.text(egui::pos2(r.center().x, y), Align2::CENTER_CENTER, label, egui::FontId::proportional(14.0), ink);
+    }
+    egui::Grid::new("clefg").num_columns(2).spacing(Vec2::new(10.0, 8.0)).show(ui, |ui| {
+        ui.label("Clef:");
+        egui::ComboBox::from_id_salt("clef-sign").width(120.0).selected_text(clef_name(clef.sign)).show_ui(ui, |ui| {
+            for sign in ClefSign::ALL {
+                ui.selectable_value(&mut clef.sign, sign, clef_name(sign));
+            }
+        });
+        ui.end_row();
+        ui.label("Octave:");
+        let now = CLEF_OCTAVES.iter().find(|o| o.0 == clef.ottava).map_or("Regular", |o| o.1);
+        egui::ComboBox::from_id_salt("clef-octave").width(120.0).selected_text(now).show_ui(ui, |ui| {
+            for (value, name) in CLEF_OCTAVES {
+                ui.selectable_value(&mut clef.ottava, value, name);
+            }
+        });
+        ui.end_row();
+        ui.label("Transpose:");
+        // The switch writes On or Off beside itself.
+        ui.horizontal(|ui| super::stylesheet::switch_of(ui, transpose, Vec2::new(34.0, 18.0)))
+        .response
+        .on_hover_text("On: the notes keep their pitch and move on the staff. Off: they keep their places and change pitch.");
+        ui.end_row();
+    });
 }
 
 /// "G (#)", "Bb (bb)", "F#m (######)": the key's tonic and its accidentals, like the original's list.

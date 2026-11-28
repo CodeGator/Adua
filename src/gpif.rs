@@ -819,6 +819,19 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                     .and_then(|id| bars_idx.get(id))
                 {
                     crate::gpkeep::read_bar(*bn, xml, 0, &mut bar);
+                    // A clef other than the instrument's usual one.
+                    let track = &tracks[ti];
+                    let sign = ClefSign::ALL.into_iter().find(|s| s.name() == text(child(*bn, "Clef")));
+                    let ottava = match text(child(*bn, "Ottavia")).as_str() {
+                        "8va" => 1,
+                        "15ma" => 2,
+                        "8vb" => -1,
+                        "15mb" => -2,
+                        _ => 0,
+                    };
+                    bar.clef = sign
+                        .map(|sign| BarClef { sign, ottava })
+                        .filter(|c| track.clef() != Clef::Percussion && !track.grand() && *c != track.usual_bar_clef());
                     // The sign for "repeat the previous bar" (or the previous two).
                     bar.simile = match text(child(*bn, "SimileMark")).as_str() {
                         "Simple" => 1,

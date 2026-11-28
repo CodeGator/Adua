@@ -247,6 +247,9 @@ pub struct App {
     pop_bar: MasterBar,
     pop_beat: Beat,
     pop_note: Note,
+    /// The clef window: the clef chosen, and whether the notes keep their pitch.
+    pop_clef: BarClef,
+    pop_transpose: bool,
     pop_text: String,
     pop_until_next: bool,
     goto_open: bool,
@@ -440,6 +443,8 @@ impl App {
             pop_bar: MasterBar::default(),
             pop_beat: Beat::default(),
             pop_note: Note::default(),
+            pop_clef: BarClef { sign: ClefSign::G2, ottava: 0 },
+            pop_transpose: true,
             pop_text: String::new(),
             pop_until_next: true,
             goto_open: false,
@@ -518,6 +523,7 @@ impl App {
                 "track" => app.inspector = InspectorTab::Track,
                 "bar" => app.open_popup(popups::Popup::TimeSig),
                 "key" => app.open_popup(popups::Popup::KeySig),
+                "clef" => app.open_popup(popups::Popup::Clef),
                 "single" => app.single_track = true,
                 // Preferences, on a given tab: prefs, prefs1 ... prefs4.
                 p if p.starts_with("prefs") => {
@@ -1368,7 +1374,8 @@ impl App {
             mb.tempo = None;
             s.master.insert(at, mb);
             for t in &mut s.tracks {
-                t.bars.insert(at, Bar::empty());
+                let clef = t.bars.get(at.saturating_sub(1)).and_then(|b| b.clef);
+                t.bars.insert(at, Bar { clef, ..Bar::empty() });
             }
         });
         self.goto_bar(at);

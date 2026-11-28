@@ -14,6 +14,7 @@ impl App {
     pub(super) fn staff_pos_of(&self, n: &Note) -> i32 {
         score::note_staff_pos(
             self.tr(),
+            self.tr().clef_at(self.bar),
             self.cur_beat(),
             self.key_here(),
             n,
@@ -91,6 +92,86 @@ impl App {
                     self.enter_std();
                 }
             }
+        }
+    }
+
+    /// Why the current track's clef can't be changed, if it can't.
+    pub(super) fn clef_refusal(&self) -> Option<&'static str> {
+        if self.tr().clef() == Clef::Percussion {
+            Some("A drum track keeps its own clef.")
+        } else if self.tr().grand() {
+            Some("A track with two staves keeps its clefs.")
+        } else {
+            None
+        }
+    }
+
+    /// Sets the clef from the current bar to the next change. With `transpose` the notes keep
+    /// their pitch; without it they keep their places on the staff and take the pitch the new
+    /// clef gives those places.
+    pub(super) fn change_clef(&mut self, clef: BarClef, transpose: bool) {
+        if let Some(why) = self.clef_refusal() {
+            self.refuse(why);
+            return;
+        }
+        let mut after = self.tr().clone();
+        after.set_clef(self.bar, clef);
+        if after.bars.iter().zip(&self.tr().bars).all(|(a, b)| a.clef == b.clef) {
+            return;
+        }
+        let mut stuck = 0;
+        if !transpose {
+            let before = self.tr();
+            let capo_std = self.song.style.capo_affects_std;
+            for bi in self.bar..after.bars.len() {
+                let (old, new) = (before.clef_at(bi), after.clef_at(bi));
+                if old == new {
+                    continue;
+                }
+                let key = self.song.master[bi].key;
+                for v in 0..VOICES {
+                    if v > 0 && !after.bars[bi].voice_used(v) {
+                        continue;
+                    }
+                    for (j, beat) in before.bars[bi].voice(v).iter().enumerate() {
+                        let mut notes = beat.notes.clone();
+                        for k in 0..notes.len() {
+                            let n = &beat.notes[k];
+                            // The note's line or space, and its sharp or flat against the key.
+                            let place = score::note_staff_pos(before, old, beat, key, n, capo_std);
+                            let letter = (place + old.bottom()).rem_euclid(7);
+                            let sign = score::written_alter(before, old, beat, key, n).unwrap_or(0) - score::key_alter(key, letter);
+                            let capo = if capo_std { 0 } else { before.capo_at(n.string as usize) as i32 };
+                            let pitch = score::staff_pos_pitch(new, key, beat.ottava, place) + sign as i32 + capo;
+                            // On its own string if it can be, otherwise the free one with the
+                            // lowest fret.
+                            let fret = |s: usize| pitch - before.tuning[s] as i32 - before.capo_at(s) as i32;
+                            let fits = |s: usize| (0..=before.frets as i32).contains(&fret(s));
+                            let free = |s: usize| notes.iter().enumerate().all(|(i, o)| i == k || o.string as usize != s);
+                            let string = Some(n.string as usize)
+                                .filter(|&s| fits(s) && free(s))
+                                .or_else(|| (0..before.strings()).filter(|&s| fits(s) && free(s)).min_by_key(|&s| fret(s)));
+                            match string {
+                                Some(s) => {
+                                    notes[k].string = s as u8;
+                                    notes[k].fret = fret(s) as u8;
+                                    notes[k].spell = 0;
+                                }
+                                None => stuck += 1,
+                            }
+                        }
+                        after.bars[bi].voice_mut(v)[j].notes = notes;
+                    }
+                }
+            }
+        }
+        self.snapshot();
+        self.song.tracks[self.track] = after;
+        self.song.normalize();
+        self.clamp_cursor();
+        self.std_cursor = None;
+        if stuck > 0 {
+            self.refuse(format!("{stuck} note(s) couldn't be played in the new clef and were left as they were."));
         }
     }
 
@@ -173,7 +254,7 @@ impl App {
             .as_ref()
             .map(|n| track.pitch(n) as i32)
             .unwrap_or_else(|| {
-                score::staff_pos_pitch(&track, self.key_here(), self.cur_beat().ottava, pos)
+                score::staff_pos_pitch(track.clef_at(self.bar), self.key_here(), self.cur_beat().ottava, pos)
             });
         let fret_on = |s: usize| pitch - track.tuning[s] as i32 - track.capo_at(s) as i32;
         let fits = |s: usize| (0..=track.frets as i32).contains(&fret_on(s));
@@ -283,12 +364,12 @@ impl App {
         let key = self.key_here();
         match self.std_cursor {
             Some(pos) => Some(match self.note_at_std() {
-                Some(n) => score::written_name(track, beat, key, &n),
-                None => score::staff_pos_name(track, key, pos),
+                Some(n) => score::written_name(track, track.clef_at(self.bar), beat, key, &n),
+                None => score::staff_pos_name(track.clef_at(self.bar), key, pos),
             }),
             None => beat
                 .note_on(self.string as u8)
-                .map(|n| score::written_name(track, beat, key, n)),
+                .map(|n| score::written_name(track, track.clef_at(self.bar), beat, key, n)),
         }
     }
 }

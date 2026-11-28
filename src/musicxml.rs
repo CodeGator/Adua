@@ -147,7 +147,8 @@ fn clef_xml(tr: &Track) -> &'static str {
     match tr.clef() {
         Clef::Treble8 => "<clef><sign>G</sign><line>2</line><clef-octave-change>-1</clef-octave-change></clef>",
         Clef::Bass8 => "<clef><sign>F</sign><line>4</line><clef-octave-change>-1</clef-octave-change></clef>",
-        Clef::Treble => "<clef><sign>G</sign><line>2</line></clef>",
+        // A track's own clef is never one set on a bar.
+        Clef::Treble | Clef::Set { .. } => "<clef><sign>G</sign><line>2</line></clef>",
         Clef::Bass => "<clef><sign>F</sign><line>4</line></clef>",
         Clef::Percussion => "<clef><sign>percussion</sign></clef>",
     }

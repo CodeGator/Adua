@@ -21,6 +21,7 @@ mod chartsuggest;
 mod chartui;
 mod chartxpose;
 mod chordscales;
+mod circle;
 mod dock;
 mod expression;
 mod dockui;
@@ -210,6 +211,7 @@ pub struct App {
     chord_ed: chordedit::ChordEd,
     /// The Chords & Scales tool.
     cs: chordscales::ChordScales,
+    circle: circle::Circle,
     lyrics_open: bool,
     lyrics_snap: bool,
     cmd_open: bool,
@@ -413,6 +415,7 @@ impl App {
             chord_open: false,
             chord_ed: Default::default(),
             cs: Default::default(),
+            circle: Default::default(),
             lyrics_open: false,
             lyrics_snap: false,
             cmd_open: false,
@@ -837,6 +840,13 @@ impl App {
                     t.bars[1].simile = 1;
                     app.song.tracks[1].bars[1].simile = 1;
                     app.song.master[2].free_time = true;
+                }
+                // The Circle of Fifths, on D major with its V chord chosen.
+                "circle" => {
+                    app.open_circle();
+                    app.circle.key = 2;
+                    app.circle.minor = false;
+                    app.circle.chord = 4;
                 }
                 "scales" => app.open_chord_scales(chordscales::Mode::Scales),
                 "arpeggios" => {

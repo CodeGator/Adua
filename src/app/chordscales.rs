@@ -147,7 +147,7 @@ impl ChordScales {
         }
     }
 
-    fn goto_chord(&mut self, root: u8, kind: usize) {
+    pub(super) fn goto_chord(&mut self, root: u8, kind: usize) {
         self.mode = Mode::Chords;
         self.identify = false;
         self.related = false;
@@ -157,7 +157,7 @@ impl ChordScales {
         self.scroll = true;
     }
 
-    fn goto_scale(&mut self, root: u8, scale: usize) {
+    pub(super) fn goto_scale(&mut self, root: u8, scale: usize) {
         self.mode = Mode::Scales;
         self.identify = false;
         self.related = false;
@@ -777,7 +777,7 @@ impl ChordScales {
     }
 
     /// The notes of the scale or arpeggio, going up from the root to its octave.
-    fn pattern_notes(&self, tuning: &[i32; 6]) -> Vec<(f32, u8, u8)> {
+    pub(super) fn pattern_notes(&self, tuning: &[i32; 6]) -> Vec<(f32, u8, u8)> {
         let low = tuning[0];
         let base = low + (self.root as i32 - low).rem_euclid(12);
         let mut iv = self.pattern();
@@ -891,8 +891,20 @@ impl ChordScales {
     }
 }
 
+/// How long the preview note starting at `start` sounds, in seconds. In a run
+/// (a scale, an arpeggio) it stops short of the next note, so each is heard by
+/// itself; the notes of a strum, and the last note, ring on.
+fn preview_secs(notes: &[(f32, u8, u8)], start: f32) -> f32 {
+    const RING: f32 = 1.3;
+    /// Notes closer together than this are one strum.
+    const STRUM: f32 = 0.1;
+    let next = notes.iter().map(|n| n.0).filter(|&t| t > start).fold(f32::INFINITY, f32::min);
+    let gap = next - start;
+    if gap > STRUM && gap.is_finite() { gap * 0.85 } else { RING }
+}
+
 /// A fingering's notes as a strum, low string first.
-fn chord_notes_to_play(f: &[i8; 6]) -> Vec<(f32, u8, u8)> {
+pub(super) fn chord_notes_to_play(f: &[i8; 6]) -> Vec<(f32, u8, u8)> {
     (0..6).filter(|&s| f[s] >= 0).enumerate().map(|(i, s)| (i as f32 * 0.045, (5 - s) as u8, f[s] as u8)).collect()
 }
 
@@ -932,7 +944,7 @@ impl App {
             .default_pos(screen.center())
             .constrain(true)
             .show(ctx, |ui| cs.ui(ui, &env, &mut act));
-        cs.open = open && !ctx.input(|i| i.key_pressed(egui::Key::Escape) && !ctx.egui_wants_keyboard_input());
+        cs.open = open && !super::widgets::escape_pressed(ctx);
         self.cs = cs;
         match act {
             Some(Act::Play(notes, tuning)) => self.play_cs(&notes, &tuning),
@@ -975,14 +987,14 @@ impl App {
             for &(t, s, f) in notes {
                 let mut ev = crate::audio::note_preview(&tr, ti, &Note::new(s, f), sr);
                 ev.start = (t * sr) as u64;
-                ev.len = (sr * 1.3) as u64;
+                ev.len = (sr * preview_secs(notes, t)) as u64;
                 st.preview.push(ev);
             }
         }
     }
 
     /// Puts a chord on the beat under the cursor: its name and diagram, and its notes on an empty beat.
-    fn put_chord(&mut self, name: String, frets: [i8; 6]) {
+    pub(super) fn put_chord(&mut self, name: String, frets: [i8; 6]) {
         let tr = self.tr();
         if !tr.has_strings() || tr.strings() != 6 {
             self.refuse("Chords are put on beats of a six-string track.");
@@ -1054,6 +1066,20 @@ mod tests {
         cs.picks[4] = Some(0);
         let found = cs.found(&tuning);
         assert_eq!(theory::chord_name(found[0].root, found[0].kind, Some(found[0].bass)), "E/G#");
+    }
+
+    #[test]
+    fn a_runs_notes_stop_before_the_next_and_a_strum_rings() {
+        let tuning = TUNINGS[0].1;
+        let cs = ChordScales { mode: Mode::Scales, root: 2, scale: 0, ..Default::default() };
+        let run = cs.pattern_notes(&tuning);
+        for pair in run.windows(2) {
+            let secs = preview_secs(&run, pair[0].0);
+            assert!(secs > 0.1 && pair[0].0 + secs < pair[1].0, "{secs}");
+        }
+        assert_eq!(preview_secs(&run, run[run.len() - 1].0), 1.3, "the last note rings");
+        let strum = chord_notes_to_play(&[-1, 3, 2, 0, 1, 0]);
+        assert!(strum.iter().all(|n| preview_secs(&strum, n.0) == 1.3));
     }
 
     #[test]

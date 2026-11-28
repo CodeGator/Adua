@@ -146,6 +146,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         ("lyrics: Lyrics editor", |a| a.lyrics_open = true),
         ("transpose: Transpose", |a| a.transpose_open = true),
         ("scales: Chords & Scales", |a| a.open_chord_scales(super::chordscales::Mode::Scales)),
+        ("circle: Circle of Fifths", |a| a.open_circle()),
         ("section: Name this section", |a| a.edit_section()),
         ("go-to: Go to a bar", |a| a.goto_open = true),
         ("check-bars: Check bar duration", |a| a.check_bar_duration()),
@@ -214,7 +215,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 27] = [
+const GUIDE: [(&str, &str); 28] = [
     (
         "The main screen",
         "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
@@ -306,6 +307,10 @@ const GUIDE: [(&str, &str); 27] = [
     (
         "Chords and scales",
         "Tools \u{25B8} Chords & Scales builds and identifies chords, scales and arpeggios on a fretboard, in a choice of tunings or that of the current track. On the Scales, Arpeggios and Chords tabs choose a root and a type: the notes show as names or intervals, over the whole neck or one position; chords list playable fingerings with finger numbers. Matching Chords lists the chords built on a scale, Matching Scales the scales that fit a chord, and Scales in the bar the scales holding every note you have selected. Put on beat names the beat under the cursor and shows the chord's diagram (an empty beat gets the notes too) on a six-string track. On main fretboard shows the notes under the score. With Identify, click one note on each string you play to name the chord.",
+    ),
+    (
+        "Circle of fifths",
+        "Tools \u{25B8} Circle of Fifths shows every key on a wheel: major keys on the outer ring and their relative minors on the inner one, each a fifth above its neighbour going clockwise. Click a key to see its signature, scale and seven chords; the shaded block around it holds the chords that belong to it, numbered from the key's own. Where two keys sound the same (F\u{266F} and G\u{266D} major), click the chosen one again for the other spelling. Play hears the scale, and clicking a chord strums it (with Auto-strum off, click it twice). Rest the pointer on a chord to see its diagram: the fingering that is played and put on the beat. Nearby keys lists the keys a fifth up and down and the parallel major or minor. The scale and the chosen chord open in Chords & Scales. With a score showing, an orange outline marks the key at the cursor; Put on beat adds the chord to the beat under the cursor on a six-string track, and Set bar changes the key signature from that bar to the next change, leaving the notes as they are.",
     ),
     (
         "Chord charts",

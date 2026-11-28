@@ -1,26 +1,47 @@
 # Handoff
 
-Written 2026-11-27 after releasing 0.12.0; last updated 2026-11-28, as 0.13.0 was being released.
+Written 2026-11-27; last updated 2026-11-28, as 0.14.0 was being released.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Being released:** v0.13.0, from `version-0.13.0`: **Back** on the start screen; numbered
-  notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices; the drum view finished;
-  clefs; `.gp` pitches no longer an octave low; the rest of the track panel (transposition, MIDI
-  Settings, sounds and banks, Stringed); room for notes far off a staff.
-- **Released before:** v0.12.0, published 2026-11-27
+- **Being released:** v0.14.0, from `version-0.14.0`: **Tools > Circle of Fifths**; Esc no longer
+  locks up the app in Chords & Scales; scales and arpeggios play one note at a time.
+- **Released before:** v0.13.0, published 2026-11-28
+  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
+  start screen; numbered notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices;
+  the drum view finished; clefs; `.gp` pitches no longer an octave low; the rest of the track panel
+  (transposition, MIDI Settings, sounds and banks, Stringed); room for notes far off a staff. MSI
+  and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums were checked
+  (they match).
+- **Released earlier:** v0.12.0, published 2026-11-27
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.12.0), from PR #23: the Contributors
   tab, shaded buttons in Chords & Scales and the README's pictures of that tool. MSI and portable
   zip, unsigned. The MSI was never installed by hand; only the checksums were checked. v0.11.0,
   published the same day, brought the drumkit view, Audio Note Settings, Guitar Pro files keeping
   more through saving, the **Claude Code** AI provider, **Suggest Chords** in chord charts and an
   AI Assistant that **only answers** (see "The AI features" below).
-- **Tests:** `cargo test --release --workspace` passes (2026-11-28): 321 in the app, 7 more ignored
+- **Tests:** `cargo test --release --workspace` passes (2026-11-28): 332 in the app, 7 more ignored
   live tests that need a model, a key or a Claude Code sign-in, and the 9 of `xtask`. In a debug
   build (`cargo test`) three `dock` tests fail ("Dropped TexturesDelta with 1 unapplied deltas",
-  from `epaint`); seen 2026-11-27, not rechecked. `cargo clippy` gave 11 style warnings then.
+  from `epaint`); seen 2026-11-27, not rechecked. `cargo clippy --all-targets` gives 12 style
+  warnings in the app (2026-11-28), and 2 more in its tests.
+
+## Circle of Fifths (2026-11-28, for 0.14.0; the owner's idea)
+
+`src/app/circle.rs`, with the key spelling in `theory.rs` ("keys, for the circle of fifths"). Built
+from a mock-up the owner approved. Keys are spelled by their signature (E♯, C♭); **Chords &
+Scales still spells by pitch**, so a G♭ major scale opened there shows as F♯. Choices of ours:
+**Set bar** changes the key up to the next key change and leaves the notes; vii° is not marked on
+the wheel; the song buttons are greyed on the start screen and in chord charts. Resting the pointer
+on a chord shows its diagram (the chord window's, `paint_fingering`). `--show circle` pictures it.
+
+**Two bugs found while building it.** Asking egui anything from inside `ctx.input(..)` deadlocks:
+Esc with Chords & Scales open locked up every release from 0.3.0 to 0.13.0. Use
+`widgets::escape_pressed`. A test that hangs with almost no CPU is probably this. And preview
+notes all rang for 1.3 seconds, so scales ran together (`preview_secs` in `chordscales.rs`). The
+owner has not reported on how the new playback sounds.
 
 ## The start screen's Back link (2026-11-28, for 0.13.0)
 
@@ -395,8 +416,7 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.14.0` after this
-  release). When it is
+- **Never commit or push to `main`.** Work on the version branch (`version-0.14.0` now). When it is
   ready: pull request into `main` with a merge commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
   workflow to draft the release, check the checksums, publish it. Then delete the merged branch

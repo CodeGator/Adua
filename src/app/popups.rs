@@ -447,17 +447,7 @@ impl App {
                     i += 1;
                 }
             }),
-            Popup::KeySig => self.edit(move |s, _, _, _, _| {
-                let old = (s.master[bar].key, s.master[bar].key_minor);
-                let mut i = bar;
-                while i < s.master.len()
-                    && (i == bar || (until && (s.master[i].key, s.master[i].key_minor) == old))
-                {
-                    s.master[i].key = mb.key;
-                    s.master[i].key_minor = mb.key_minor;
-                    i += 1;
-                }
-            }),
+            Popup::KeySig => self.edit(move |s, _, _, _, _| set_key(s, bar, mb.key, mb.key_minor, until)),
             Popup::Section => {
                 self.bar_edit(move |m| m.marker = if text.is_empty() { None } else { Some(text) })
             }
@@ -497,6 +487,18 @@ impl App {
                 });
             }
         }
+    }
+}
+
+/// Sets a bar's key signature, and with `until` that of the bars after it that
+/// were in the same key.
+pub(super) fn set_key(s: &mut crate::model::Song, bar: usize, key: i8, minor: bool, until: bool) {
+    let old = (s.master[bar].key, s.master[bar].key_minor);
+    let mut i = bar;
+    while i < s.master.len() && (i == bar || (until && (s.master[i].key, s.master[i].key_minor) == old)) {
+        s.master[i].key = key;
+        s.master[i].key_minor = minor;
+        i += 1;
     }
 }
 

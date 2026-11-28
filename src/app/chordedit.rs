@@ -354,9 +354,11 @@ fn base_fret(f: &[i8; 6]) -> i8 {
     if max <= 5 { 1 } else { played.iter().copied().min().unwrap_or(1) }
 }
 
-/// Draws a fingering with its first string at `left` and its top fret line at `top`.
+/// Draws a fingering with its first string at `left` and its top fret line at `top`. With
+/// `big` (the tuning, the root and whether to mark it), finger numbers and note names are
+/// written too; the names come from `spelled` where it has the note, else with sharps.
 #[allow(clippy::too_many_arguments)]
-fn paint_fingering(
+pub(super) fn paint_fingering(
     p: &egui::Painter,
     left: f32,
     top: f32,
@@ -365,6 +367,7 @@ fn paint_fingering(
     f: &[i8; 6],
     ink: Color32,
     big: Option<(&[i32; 6], i32, bool)>,
+    spelled: &[(u8, String)],
 ) {
     let base = base_fret(f);
     let line = Stroke::new(if big.is_some() { 1.2 } else { 0.8 }, ink);
@@ -419,7 +422,8 @@ fn paint_fingering(
             && fr >= 0
         {
             let pc = (t[s] + fr as i32).rem_euclid(12) as u8;
-            p.text(Pos2::new(x, top + 5.0 * fh + 10.0), Align2::CENTER_TOP, theory::note_name(pc, false), FontId::new(14.0, FontFamily::Name("serif".into())), ink);
+            let name = spelled.iter().find(|n| n.0 == pc).map_or_else(|| theory::note_name(pc, false), |n| n.1.clone());
+            p.text(Pos2::new(x, top + 5.0 * fh + 10.0), Align2::CENTER_TOP, name, FontId::new(14.0, FontFamily::Name("serif".into())), ink);
         }
     }
 }
@@ -698,7 +702,7 @@ impl App {
                             p.text(Pos2::new(area.center().x, area.top() + 12.0), Align2::CENTER_TOP, &ed.name, FontId::new(32.0, FontFamily::Name("serif-bold".into())), Color32::BLACK);
                         }
                         match ed.frets() {
-                            Some(f) => paint_fingering(p, area.center().x - 2.5 * 33.0, area.top() + 86.0, 33.0, 27.0, &f, Color32::BLACK, Some((&tuning, root, ed.highlight_root))),
+                            Some(f) => paint_fingering(p, area.center().x - 2.5 * 33.0, area.top() + 86.0, 33.0, 27.0, &f, Color32::BLACK, Some((&tuning, root, ed.highlight_root)), &[]),
                             None => {
                                 p.text(area.center() + Vec2::new(0.0, 20.0), Align2::CENTER_CENTER, "No fingering for this chord.", FontId::proportional(13.0), Color32::from_gray(120));
                             }
@@ -729,7 +733,7 @@ impl App {
                                     p.rect_filled(cell, 2.0, Color32::from_gray(235));
                                 }
                                 let ink = if on { Color32::WHITE } else { Color32::BLACK };
-                                paint_fingering(p, cell.center().x - 2.5 * 10.0, cell.top() + 20.0, 10.0, 11.5, f, ink, None);
+                                paint_fingering(p, cell.center().x - 2.5 * 10.0, cell.top() + 20.0, 10.0, 11.5, f, ink, None, &[]);
                                 if resp.clicked() {
                                     ed.pick = k;
                                 }

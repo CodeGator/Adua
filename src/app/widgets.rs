@@ -23,6 +23,12 @@ pub fn sanitize(s: &str) -> String {
     }
 }
 
+/// Whether Esc was pressed to close a tool window (not to leave a text box).
+pub(super) fn escape_pressed(ctx: &egui::Context) -> bool {
+    // One question after the other: egui locks up when asked inside `input`.
+    ctx.input(|i| i.key_pressed(egui::Key::Escape)) && !ctx.egui_wants_keyboard_input()
+}
+
 pub type Icon = fn(&egui::Painter, Rect, Color32);
 
 pub fn icon_new(p: &egui::Painter, r: Rect, c: Color32) {

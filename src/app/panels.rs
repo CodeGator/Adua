@@ -487,6 +487,7 @@ impl App {
         // These need no song on show, so their menu items work on every screen.
         self.guide_window(ctx);
         self.tuner_window(ctx);
+        self.circle_window(ctx);
         self.batch_window(ctx);
     }
 

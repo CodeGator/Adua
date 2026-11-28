@@ -16,6 +16,7 @@ It is a clean-room clone of Guitar Pro 8, generated with [Craft Anything](https:
 - **Keep your existing songs:** open Guitar Pro, MusicXML, MIDI and text tab files, and save songs that Guitar Pro 8 opens, keeping most of the settings its files already have.
 - **Export and print** to Guitar Pro, MIDI, MusicXML, text tab, PDF, images and audio, and convert many files at once.
 - **Find chords and scales** on the fretboard, or click some notes and see what chord they make.
+- **See how keys relate** on the circle of fifths, with each key's signature, scale and chords.
 - **Make chord charts** from lyrics and chords, transpose them and print them.
 - **Arrange your workspace** with panels you can move, float or pop out into their own windows.
 - **Ask an assistant** (optional) about your music or about GuitarCraft, or for chords to go with your lyrics.

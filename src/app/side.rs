@@ -328,12 +328,12 @@ impl App {
                         .clicked()
                     {
                         t.show_tab = !t.show_tab;
-                        if !t.show_std && !t.show_tab {
+                        if !t.show_std && !t.show_tab && !t.show_num {
                             t.show_std = true;
                         }
                         changed = true;
                     }
-                    let std_on = !strings || t.show_std;
+                    let std_on = crate::score::staves(t, crate::score::Notation::Both).0;
                     if ui
                         .add(
                             egui::Button::selectable(std_on, "\u{2669}")
@@ -346,10 +346,10 @@ impl App {
                             "Standard notation"
                         })
                         .clicked()
-                        && strings
+                        && (strings || crate::score::has_numbered(t))
                     {
-                        t.show_std = !t.show_std;
-                        if !t.show_std && !t.show_tab {
+                        t.show_std = !std_on;
+                        if !t.show_std && !t.has_tab() && !t.show_num {
                             t.show_tab = true;
                         }
                         changed = true;
@@ -369,6 +369,10 @@ impl App {
                         .clicked()
                     {
                         t.show_num = !t.show_num;
+                        // One kind of notation always stays on.
+                        if !t.show_num && !t.show_std && !t.has_tab() {
+                            t.show_std = true;
+                        }
                         changed = true;
                     }
                     ui.add_space(4.0);

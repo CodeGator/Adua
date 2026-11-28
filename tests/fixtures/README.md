@@ -23,6 +23,9 @@ Pro stores that change.
 | `Morning Walk - fingering.gp` | Left- and right-hand fingering | `gpifwrite::fingering_written_like_guitar_pro` |
 | `Morning Walk - audio note settings.gp` | Audio Note Settings on the first five notes of the guitar: duration 50%; offset 5 ticks; velocity +6 dB; -6 dB; duration 200% with +3 dB | `gpifwrite::audio_note_settings_read_and_written_like_guitar_pro` |
 | `Morning Walk - timer.gp` | A timer at the start of the song | `gpifwrite::timer_written_like_guitar_pro` |
+| `Morning Walk - jianpu off.gp` | The demo song from `samples/`, saved without numbered notation; baseline for the next two | `gpifwrite::numbered_notation_read_and_written_like_guitar_pro` |
+| `Morning Walk - jianpu on.gp` | Numbered notation (jianpu) added to the guitar | same |
+| `Morning Walk - jianpu only.gp` | Numbered notation alone on the guitar | same |
 | `Morning Walk - bar repeats.gp` | A bar repeated on its own (repeat signs with a count) | `gpifwrite::single_bar_repeat_like_guitar_pro` |
 | `Morning Walk - track eq default.gp` | Track EQ on, every knob at its default | `gpifwrite::track_equalizer_read_and_written_like_guitar_pro` |
 | `Morning Walk - track eq max.gp` | Track EQ on, every knob fully right | same |

@@ -341,6 +341,10 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             }
         }
         if beat.is_rest() {
+            // A 0 in the numbered lane (each voice has its own).
+            if g.num {
+                draw_num_beat(p, c, beat, bj, x, &groups);
+            }
             if c.multi && c.voice > 0 && !g.std {
                 continue;
             }
@@ -462,7 +466,10 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         }
         draw_runs(p, c, bar);
     }
-    draw_let_ring(p, c, bar);
+    // Guitar Pro 8 writes no "let ring" over numbered notation shown alone.
+    if !g.num_only() {
+        draw_let_ring(p, c, bar);
+    }
 }
 
 /// The note numbered 1 in a key (a minor key uses its relative major), such as "G" for one sharp.
@@ -486,6 +493,12 @@ pub fn jianpu_degree(pitch: i32, key: i8) -> (u8, i8, i32) {
     (d, a, rel.div_euclid(12))
 }
 
+/// The pitch of a number (1 to 7) in a key and octave: `jianpu_degree` the other way round.
+pub fn jianpu_pitch(degree: u8, key: i8, octave: i32) -> i32 {
+    const STEPS: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+    60 + (key as i32 * 7).rem_euclid(12) + 12 * octave + STEPS[(degree.clamp(1, 7) - 1) as usize]
+}
+
 /// One beat in the numbered lane, as Guitar Pro 8 draws it: the degree of the note on the beat's
 /// lowest string (a chord shows one digit only), a 0 for a rest, underlines for eighths and shorter, dashes for
 /// half and whole notes, a dot for a dotted one, a small digit for a grace note, an arc over a
@@ -502,6 +515,15 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     let base = lane_top + g.num_base;
     let under = beat.dur.index().saturating_sub(2);
     let ytop = base + 8.5 * z;
+    // With no staff or tab to carry them, accents and trills go over the digit.
+    if g.num_only() {
+        if beat.notes.iter().any(|n| n.accent) {
+            p.text(Pos2::new(x, base - 19.0 * z), Align2::CENTER_CENTER, ">", bold(11.0 * z), c.ink);
+        }
+        if beat.notes.iter().any(|n| n.trill > 0) {
+            p.text(Pos2::new(x, base - 19.0 * z), Align2::CENTER_CENTER, "tr", serif_bi(11.0 * z), c.ink);
+        }
+    }
     let next_x = c.xs.get(bj + 1).map(|nx| c.o.x + nx);
     // A chord shows the note on its lowest string, which is the first one Guitar Pro 8 lists.
     match beat.notes.iter().max_by_key(|n| n.string) {
@@ -726,6 +748,11 @@ pub fn repeat_dots(p: &Painter, g: &Geom, y0: f32, x: f32, z: f32, ink: Color32)
         let mid = g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5;
         p.circle_filled(Pos2::new(x, y0 + mid - g.ts * 0.5), 1.7 * z, ink);
         p.circle_filled(Pos2::new(x, y0 + mid + g.ts * 0.5), 1.7 * z, ink);
+    }
+    if g.num_only() {
+        let mid = y0 + g.num_y(0);
+        p.circle_filled(Pos2::new(x, mid - 5.0 * z), 1.7 * z, ink);
+        p.circle_filled(Pos2::new(x, mid + 5.0 * z), 1.7 * z, ink);
     }
 }
 

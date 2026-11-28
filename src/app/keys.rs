@@ -144,7 +144,9 @@ impl App {
         if let Some(d) = digit
             && !(m.command || m.ctrl || m.alt || m.shift)
         {
-            if self.std_cursor.is_some() {
+            if self.numbers_only() {
+                self.num_digit(d);
+            } else if self.std_cursor.is_some() {
                 self.std_digit(d);
             } else {
                 self.type_digit(d, now);
@@ -220,6 +222,8 @@ impl App {
             // ----- Moving around -----
             MoveRight => self.move_right(false),
             MoveLeft => self.move_left(false),
+            // Numbered notation alone: nothing to move up or down, as in Guitar Pro 8.
+            StringUp | StringDown if self.numbers_only() => {}
             StringUp if self.std_cursor.is_some() => self.std_step(1),
             StringDown if self.std_cursor.is_some() => self.std_step(-1),
             StringUp => self.string = self.string.saturating_sub(1),

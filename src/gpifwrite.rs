@@ -298,7 +298,14 @@ pub fn gpif_xml(song: &Song) -> String {
 
 pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     let mut x = String::with_capacity(256 * 1024);
-    x.push_str("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<GPIF>\n<GPVersion>7</GPVersion>\n<GPRevision required=\"12021\" recommended=\"12023\">12025</GPRevision>\n<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>\n");
+    // Guitar Pro 8 shows numbered notation only in a file that requires revision 12026 (with an
+    // older number it opens the file and ignores the setting).
+    let revision = if song.tracks.iter().any(crate::score::has_numbered) {
+        "<GPRevision required=\"12026\" recommended=\"12026\">12026</GPRevision>"
+    } else {
+        "<GPRevision required=\"12021\" recommended=\"12023\">12025</GPRevision>"
+    };
+    let _ = write!(x, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<GPIF>\n<GPVersion>7</GPVersion>\n{revision}\n<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>\n");
     // Song information. What was kept from an opened file goes back in its place.
     let kept = song.kept.as_deref();
     let page_text = |tag: &str| match kept.and_then(|k| k.page_text(tag, song)) {
@@ -1237,14 +1244,15 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
 }
 
 /// Which staves each track shows, for Guitar Pro's part settings: one view of
-/// all tracks, then one view per track. Each track: 1 notation, 2 tablature.
+/// all tracks, then one view per track. Each track: 1 notation, 2 tablature, 8 numbered
+/// notation.
 pub(crate) fn part_configuration(song: &Song) -> Vec<u8> {
     let flags: Vec<u8> = song
         .tracks
         .iter()
         .map(|t| {
             let (std, tab) = crate::score::staves(t, crate::score::Notation::Both);
-            (if std { 1 } else { 0 }) | (if tab { 2 } else { 0 })
+            (if std { 1 } else { 0 }) | (if tab { 2 } else { 0 }) | (if crate::score::has_numbered(t) { 8 } else { 0 })
         })
         .collect();
     let mut b = vec![];
@@ -1307,7 +1315,8 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, String> {
         let staves_of = |k: usize| -> Vec<(usize, usize)> {
             let (std, tab) = crate::score::staves(&song.tracks[k], crate::score::Notation::Both);
             let mut v = vec![];
-            if std {
+            // Numbered notation alone takes the notation staff's place in a view.
+            if std || !tab {
                 v.push((k, 0));
             }
             if tab {
@@ -1643,6 +1652,50 @@ mod tests {
             let gp = crate::gpif::import_gp(&data).unwrap();
             assert!(gp.master[5].repeat_open && gp.master[5].repeat_close == 4);
         }
+    }
+
+    /// Numbered notation as Guitar Pro 8 keeps it: the demo song saved with it off, on for the
+    /// guitar, and shown alone on the guitar.
+    #[test]
+    fn numbered_notation_read_and_written_like_guitar_pro() {
+        use crate::score::{Notation, staves};
+        let part = |data: &[u8]| {
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data)).unwrap();
+            let mut v = vec![];
+            std::io::Read::read_to_end(&mut zip.by_name("Content/PartConfiguration").unwrap(), &mut v).unwrap();
+            v
+        };
+        for (file, num, guitar) in [("off", false, (true, true)), ("on", true, (true, true)), ("only", true, (false, false))] {
+            let data = crate::fixture(&format!("gp8/Morning Walk - jianpu {file}.gp"));
+            let mut song = crate::gpif::import_gp(&data).unwrap();
+            let check = |s: &Song| {
+                assert_eq!((s.tracks[0].show_num, staves(&s.tracks[0], Notation::Both)), (num, guitar), "{file}");
+                assert_eq!((s.tracks[1].show_num, staves(&s.tracks[1], Notation::Both)), (false, (true, true)), "{file}: the bass");
+            };
+            check(&song);
+            // The revision Guitar Pro 8 needs to see before it shows numbered notation.
+            assert_eq!(gpif_xml(&song).contains("<GPRevision required=\"12026\""), num, "{file}");
+            // The last four bytes say which view was open, which we don't set.
+            let theirs = part(&data);
+            let ours = part_configuration(&song);
+            assert_eq!(ours[..ours.len() - 4], theirs[..theirs.len() - 4], "{file}");
+            // Saved again, with the views kept from the file and without them.
+            check(&crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap());
+            song.forget_kept();
+            check(&crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap());
+        }
+        // Switched on here, and on a track without strings, alone.
+        let mut song = Song::new_blank();
+        song.tracks = vec![crate::model::Track::of_instrument(Instrument::Piano, "Piano")];
+        song.normalize();
+        song.tracks[0].show_num = true;
+        song.tracks[0].show_std = false;
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert!(back.tracks[0].show_num);
+        assert_eq!(staves(&back.tracks[0], Notation::Both), (false, false));
+        // A .gpx file is the older format: the track shows its notation there.
+        let old = crate::gpif::import_gpx(&crate::gpx::export_gpx(&song)).unwrap();
+        assert!(!old.tracks[0].show_num);
     }
 
     #[test]

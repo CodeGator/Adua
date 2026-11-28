@@ -139,6 +139,10 @@ pub fn files(song: &Song) -> Vec<(&'static str, Vec<u8>)> {
     // Settings kept from a .gp file are for that format; a .gpx file is the older one.
     let mut older = song.clone();
     older.forget_kept();
+    // Nor has it numbered notation (Guitar Pro 8.1's).
+    for t in &mut older.tracks {
+        t.show_num = false;
+    }
     let song = &older;
     let xml = crate::gpifwrite::gpif_xml_with(song, crate::gpifwrite::GpOptions::safe(song));
     let misc = format!(

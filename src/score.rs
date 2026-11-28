@@ -4,7 +4,7 @@
 mod draw;
 pub use draw::{
     draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
-    written_alter, written_name, drum_note,
+    written_alter, written_name, drum_note, jianpu_degree, jianpu_pitch,
 };
 
 use crate::model::*;
@@ -83,12 +83,18 @@ fn num_extent(track: &Track) -> (usize, bool) {
     (lanes, tuplets)
 }
 
+/// Whether a track shows numbered (jianpu) notation. Drums have none.
+pub fn has_numbered(t: &Track) -> bool {
+    t.show_num && t.clef() != Clef::Percussion
+}
+
 /// Which staves a track shows (notation, tablature) for the chosen view. Only
-/// stringed instruments have tablature; other tracks always show their notation.
+/// stringed instruments have tablature; other tracks show their notation, unless
+/// numbered notation is shown instead. Neither: numbered notation alone.
 pub fn staves(t: &Track, notation: Notation) -> (bool, bool) {
     let tab_ok = t.has_tab();
     match notation {
-        Notation::Both => (t.show_std || !tab_ok, tab_ok),
+        Notation::Both => (t.show_std || (!tab_ok && !has_numbered(t)), tab_ok),
         Notation::TabOnly => (!tab_ok, tab_ok),
         Notation::StandardOnly => (true, false),
     }
@@ -125,9 +131,11 @@ impl Geom {
             }
         }
         // Numbered (jianpu) lanes go between the notation staff and the tablature, as in Guitar Pro 8.
-        let num = track.show_num && notation != Notation::TabOnly && track.clef() != Clef::Percussion;
-        // Starts inside the gap under the staff (where dynamics go), which is roomier than GP8's.
-        let num_top = y - 18.0 * z;
+        let num = has_numbered(track) && notation != Notation::TabOnly;
+        let num_only = num && !std && !tab;
+        // Under a staff it starts inside the gap (where dynamics go), which is roomier than GP8's.
+        // Alone, it has room above for the marks over the digits.
+        let num_top = if num_only { y + 16.0 * z } else { y - 18.0 * z };
         let (mut num_lane, mut num_base, mut num_lanes) = (34.0 * z, 13.0 * z, 1);
         if num {
             let (lanes, tuplets) = num_extent(track);
@@ -137,9 +145,16 @@ impl Geom {
             num_lanes = lanes;
             y = num_top + num_lane * lanes as f32;
         }
-        let lane_top = y;
-        let tab_top = lane_top + 18.0 * z;
+        let mut lane_top = y;
+        let mut tab_top = lane_top + 18.0 * z;
         let mut rhythm_top = tab_top;
+        if num_only {
+            // Marks go just above the digits; hairpins and dynamics under the lanes.
+            lane_top = num_top - 8.0 * z;
+            tab_top = num_top;
+            rhythm_top = y - 22.0 * z;
+            y += 12.0 * z;
+        }
         if tab {
             rhythm_top = tab_top + (strings as f32 - 1.0) * ts + 4.0 * z;
             let below = (0..VOICES).any(|v| tab_rhythm_pos(st, v, std) == 1);
@@ -190,8 +205,19 @@ impl Geom {
     pub fn string_y(&self, s: usize) -> f32 {
         self.tab_top + s as f32 * self.ts
     }
+    /// Numbered notation with no staff and no tablature.
+    pub fn num_only(&self) -> bool {
+        self.num && !self.std && !self.tab
+    }
+    /// Where the digits of a voice's numbered lane sit.
+    pub fn num_y(&self, voice: usize) -> f32 {
+        self.num_top + voice as f32 * self.num_lane + self.num_base
+    }
     /// Top and bottom staff lines of this track.
     pub fn staff_span(&self) -> (f32, f32) {
+        if self.num_only() {
+            return (self.num_top, self.num_top + self.num_lane * self.num_lanes as f32);
+        }
         let top = if self.std { self.std_top } else { self.tab_top };
         let bottom = if self.tab {
             self.string_y(self.strings - 1)
@@ -1922,6 +1948,9 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 if g.tab {
                     spans.push((y0 + g.tab_top, y0 + g.string_y(g.strings - 1)));
                 }
+                if g.num_only() {
+                    spans.push((top, bottom));
+                }
                 for (a, b) in spans {
                     p.add(egui::Shape::dashed_line(
                         &[Pos2::new(ex, a), Pos2::new(ex, b)],
@@ -1989,7 +2018,9 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 hx += 28.0 * z;
             }
             // The numbered lane says which note is 1: "1=G".
-            if g.num && (bl.clef || bl.key_shown) {
+            // Alone, Guitar Pro 8 says it at the start and where the key changes, not on every line.
+            let new_key = bi == 0 || song.master[bi - 1].key != mb.key;
+            if g.num && (bl.clef || bl.key_shown) && (!g.num_only() || new_key) {
                 p.text(
                     // In the clef's column at the start of a system, so the key and the repeat sign stay clear.
                     Pos2::new(if bl.clef { bx + 3.0 * z } else { hx - 4.0 * z }, y0 + g.num_top + g.num_base),
@@ -2019,8 +2050,11 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 }
                 hx += mb.key.unsigned_abs() as f32 * 9.0 * z + 6.0 * z;
             }
+            // With numbered notation alone, Guitar Pro 8 has the time signature before the
+            // repeat sign.
+            let time_first = g.num_only() && bl.time;
             if mb.repeat_open {
-                let lx = if kbar == 0 && !bl.clef { bx } else { hx };
+                let lx = if time_first { hx + 17.0 * z } else if kbar == 0 && !bl.clef { bx } else { hx };
                 p.line_segment(
                     [Pos2::new(lx, top), Pos2::new(lx, bottom)],
                     PStroke::new(3.0 * z, INK),
@@ -2036,7 +2070,13 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 hx += 10.0 * z;
             }
             if bl.time {
-                let tx = hx + 8.0 * z;
+                // The repeat sign moved hx on; a time signature before it stays where hx was.
+                let tx = hx + 8.0 * z - if time_first && mb.repeat_open { 10.0 * z } else { 0.0 };
+                if g.num_only() {
+                    for (n, dy) in [(mb.num, -6.5), (mb.den, 7.0)] {
+                        p.text(Pos2::new(tx, y0 + g.num_y(0) + dy * z), Align2::CENTER_CENTER, n.to_string(), bold(14.0 * z), INK);
+                    }
+                }
                 let common = st.common_time_c && matches!((mb.num, mb.den), (4, 4) | (2, 2));
                 for (sy, _) in g.std_staves() {
                     if common {
@@ -2113,6 +2153,9 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 if g.tab {
                     mids.push((y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5, g.ts * 0.8));
                 }
+                if g.num_only() {
+                    mids.push((y0 + g.num_y(0), 7.0 * z));
+                }
                 let (lx, rx) = (bx + 12.0 * z, ex - 12.0 * z);
                 for (my, sp) in &mids {
                     p.rect_filled(Rect::from_min_max(Pos2::new(lx, my - sp * 0.5), Pos2::new(rx, my + sp * 0.5)), 0.0, INK);
@@ -2149,6 +2192,9 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5,
                         g.ts * 0.8,
                     ));
+                }
+                if g.num_only() {
+                    mids.push((y0 + g.num_y(0), 7.0 * z));
                 }
                 for (my, sp) in mids {
                     for s in 0..bar.simile {
@@ -2260,6 +2306,9 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                     if cg.tab {
                         disc(cg.string_y((n.string as usize).min(cg.strings - 1)));
                     }
+                    if cg.num_only() {
+                        disc(cg.num_y(dc.voice));
+                    }
                 }
             }
         }
@@ -2325,6 +2374,8 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 Rect::from_center_size(Pos2::new(x, std_y(pos)), Vec2::new(14.0 * z, cg.ls * 1.25))
             };
             match dc.cursor_std {
+                // Numbered notation alone: the box is on the beat's digit.
+                _ if cg.num_only() => yellow(Rect::from_center_size(Pos2::new(x, y0 + cg.num_y(dc.voice)), Vec2::new(13.0 * z, 16.0 * z))),
                 Some(pos) if cg.std => {
                     yellow(std_box(pos));
                     if cg.tab
@@ -2415,7 +2466,7 @@ pub fn hit_test(
                             } else {
                                 0.0
                             };
-                        let time_start = key_end + if mb.repeat_open { 10.0 * z } else { 0.0 };
+                        let time_start = key_end + if mb.repeat_open && !g.num_only() { 10.0 * z } else { 0.0 };
                         let part = if rel.x >= clef_end && rel.x < key_end {
                             1
                         } else if bl.time && rel.x >= time_start {

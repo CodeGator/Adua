@@ -27,7 +27,7 @@ exist under another name. Check before starting work on one, and tick items off 
       notation (standard + tab, standard only, tab only; stringed tracks only) and copy chord
       diagrams (off strips them from beat and all-track copies; scale diagrams don't exist
       yet). Bars playback never reaches are also shown in red (added 2026-11-22, uses `Song::play_order`).
-      Tried by hand in the running app (confirmed 2026-11-23). Language option removed 2026-11-22 (no plans for other languages). Greyed out for now: MIDI output and input.
+      Tried by hand in the running app (confirmed 2026-11-23). Language option removed 2026-11-22 (no plans for other languages). MIDI output and input can be chosen there (see MIDI capture below).
 - [x] **Audio Note Settings** (Shift+F, Note menu): added 2026-11-27 (`src/app/audionotes.rs`):
       duration, offset, relative velocity and Reset, for the note or selection, with the changed
       notes ringed in the score; stored as Guitar Pro 8 does (a file it saved is a fixture) and
@@ -98,9 +98,13 @@ exist under another name. Check before starting work on one, and tick items off 
       note's span; a tuplet is a curved bracket with the number, just above the digits; a grace
       note is a small digit whose underline runs into the beat's own; bar lines run through the
       lane (heavier at a repeat or the end); one lane per voice in use (not compared with GP8).
-      Check it with `--show numbers` or `tests/fixtures/Morning Walk - numbered check.gp`. Not
-      done: a numbered-only view; drums have none (Guitar Pro 8 has none either); not read from
-      or written to .gp/.gpx/.gp5 files (not known how Guitar Pro 8 stores it).
+      Check it with `--show numbers` or `tests/fixtures/Morning Walk - numbered check.gp`.
+      2026-11-28: read from and written to .gp files (Guitar Pro 8 keeps it as the value 8 in
+      each track's staves in `Content/PartConfiguration`; fixtures `gp8/Morning Walk - jianpu
+      off/on/only.gp`), and numbered notation can be shown alone, matched by picture to a GP8
+      screenshot of all 12 bars. Rests now draw their 0. Guitar Pro 8 shows it from a file of
+      ours only when the file's `GPRevision` requires 12026 (checked in GP8). Not done: .gpx and .gp5 (older formats); drums have none (Guitar Pro 8 has
+      none either).
 - [ ] **Import TablEdit and Power Tab**: menu items exist but are greyed out (formats not
       publicly documented).
 

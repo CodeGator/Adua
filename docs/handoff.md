@@ -1,6 +1,7 @@
 # Handoff
 
-Written 2026-11-27, after releasing 0.12.0 and starting `version-0.13.0`. Read this first, then
+Written 2026-11-27, after releasing 0.12.0 and starting `version-0.13.0`; last updated
+2026-11-28. Read this first, then
 `docs/gp8-feature-gaps.md` (what is left to build) and
 `docs/ai-design.md` (the AI rules and ideas).
 
@@ -14,14 +15,47 @@ Written 2026-11-27, after releasing 0.12.0 and starting `version-0.13.0`. Read t
   provider, **Suggest Chords** in chord charts and an AI Assistant that **only answers** (see "The
   AI features" below).
 - **Working branch:** `version-0.13.0`, made from `main` after the release, version bumped to
-  0.13.0. Pushed to GitHub on 2026-11-27. No 0.13.0 work yet beyond the version bump and this
-  handoff.
+  0.13.0. Pushed to GitHub on 2026-11-27. The commits of 2026-11-28 (see "The start screen's
+  Back link") and this update of the handoff had not been pushed when it was written.
 - **Branches on GitHub:** `main`, `release` and `version-0.13.0`.
-- **Tests:** `cargo test --release` passes in full (296 passed, 7 ignored live tests that need a
-  model, a key or a Claude Code sign-in; `cargo test --release --workspace` adds the 9 of `xtask`).
-  In a debug build (`cargo test`) three `dock` tests fail ("Dropped TexturesDelta with 1
+- **Tests:** `cargo test --release` passes in full (297 passed on 2026-11-28, 7 ignored live
+  tests that need a model, a key or a Claude Code sign-in; `cargo test --release --workspace`
+  adds the 9 of `xtask`, not rerun that day). In a debug build (`cargo test`) three `dock` tests fail ("Dropped TexturesDelta with 1
   unapplied deltas", from `epaint`); seen 2026-11-27 before any change that day. `cargo clippy`
   gives 11 style warnings.
+
+## The start screen's Back link (2026-11-28, for 0.13.0)
+
+From the owner's picture of Guitar Pro 8's "Back to Scores": while a score or chord chart is open,
+the start screen has **Back** at its top left, returning to the file last shown (`back_link` in
+`home.rs`, `back_from_home` in `tabs.rs`). It says only "Back", since either kind may be open
+(owner). Ctrl+B (`Act::Browse`, now `Global`) goes both ways, from charts too. **Esc does nothing
+on the start screen:** GP8 has no Esc action there (owner), and ours showed an empty score when
+nothing was open. A picture check with a file open showed the link; the owner was asked to try it
+and has not reported on it.
+
+## Numbered notation, finishing it (started 2026-11-28, for 0.13.0)
+
+The owner isn't familiar with this GP8 feature: **give them GP8 steps one at a time.** Done:
+`.gp` files carry the setting (value 8 beside 1 notation and 2 tablature in
+`Content/PartConfiguration`, from three files the owner saved in GP8 8.1.5, now fixtures), and it
+can be shown alone (`Geom::num_only` in `score.rs`), compared by picture with the owner's GP8
+screenshot. GP8 ignores the setting unless the file's `GPRevision` requires 12026, so we write
+that when a track has it; the owner opened two copies of a file of ours raised that way, and both
+showed numbers only (2026-11-28). Fixed: rests drew no 0.
+
+**Typing in numbers alone** (`num_digit` in `cursor.rs`, from two files the owner typed in and
+saved in GP8): 1 to 7 is that note of the key, replacing the whole beat, on the lowest fret; the
+octave is that of the note replaced (on a rest, of the note before), and where that can't be
+played, the one-dot-below octave. Up does nothing there. Ours by choice, not seen in GP8: 0 makes
+a rest, the order of further octaves, Down doing nothing, and a rest with no note before. The
+owner tried it in GuitarCraft (2026-11-28): their screenshot at 200% shows the expected digits and
+dots after typing in bars 1 and 3.
+
+Open: GP8's screenshot shows no "rit." over bar 12
+where ours does (not known why); the comparisons listed under "Jianpu" below (extra voices, busy
+scores, dynamics, repeats), and the triplet stems. In the lane under a staff, low notes' stems can
+run into the digits (bar 3 of Morning Walk).
 
 ## Drumkit view (2026-11-27, in 0.11.0)
 
@@ -239,8 +273,8 @@ question in the panel. Before a release, check Anthropic's current terms.
   `--show numbers` or `tests/fixtures/Morning Walk - numbered check.gp` (make it again with
   `guitarcraft --convert demo:numbers <path>`). Not compared with GP8: extra voices, a busy
   score, dynamics under the staff touching the lane, repeat bars. Still open: drums (GP8 has none
-  either), and `.gp`/`.gpx`/`.gp5` files don't carry the setting (needs a GP8 file with the lane
-  on, to see where GP8 stores it). No drawing tests yet.
+  either), and `.gpx`/`.gp5` files don't carry the setting (`.gp` does since 2026-11-28, see
+  "Numbered notation, finishing it"). No drawing tests yet.
 - **Stem direction on a triplet (open, 2026-11-23):** in measure 2 of the numbered check file the
   triplet group (staff positions 6, 3, 6; middle line is 4) has stems DOWN in ours (average above
   the middle, `stem_up_of` in `score/draw.rs`) and UP in GP8. A "farthest note" rule also says

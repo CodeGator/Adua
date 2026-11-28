@@ -1068,6 +1068,78 @@ fn the_audio_note_boxes_work_with_their_arrows_and_by_typing() {
     assert!(r.app.audio_notes.is_none());
 }
 
+/// Numbered notation shown alone draws and takes notes, on a stringed track and on one
+/// without strings.
+#[test]
+fn numbered_notation_alone_can_be_shown_and_edited() {
+    for instrument in [Instrument::SteelGuitar, Instrument::Piano] {
+        let mut r = on_the_demo();
+        let mut t = Track::of_instrument(instrument, "Alone");
+        t.show_std = false;
+        t.show_tab = false;
+        t.show_num = true;
+        r.app.song.tracks = vec![t];
+        r.app.song.normalize();
+        r.app.track = 0;
+        r.app.bar = 0;
+        r.app.beat = 0;
+        r.frames(3);
+        assert_eq!(crate::score::staves(&r.app.song.tracks[0], r.app.notation), (false, false));
+        type_digit(&mut r, Key::Num3, "3");
+        r.frames(2);
+        assert_eq!(note_count(&r), 1, "{instrument:?}");
+        // 0 makes it a rest.
+        type_digit(&mut r, Key::Num0, "0");
+        assert_eq!(note_count(&r), 0, "{instrument:?}");
+        type_digit(&mut r, Key::Num5, "5");
+        assert_eq!(note_count(&r), 1, "{instrument:?}");
+        for key in [Key::ArrowUp, Key::ArrowDown, Key::Tab, Key::ArrowRight, Key::Delete] {
+            r.key(key, Modifiers::NONE);
+        }
+        r.frames(2);
+    }
+}
+
+/// The typing the owner did in Guitar Pro 8, with the notes it made there.
+#[test]
+fn numbers_typed_in_numbered_notation_make_the_notes_guitar_pro_makes() {
+    let mut r = on_the_demo();
+    {
+        let t = &mut r.app.song.tracks[0];
+        (t.show_std, t.show_tab, t.show_num) = (false, false, true);
+    }
+    r.frames(2);
+    // (bar, beat, number typed, pitch Guitar Pro 8 wrote, its string from the top, its fret)
+    for (bar, beat, key, text, pitch, string, fret) in [
+        (0, 0, Key::Num5, "5", 50, 3, 0),  // a low G becomes the D above it
+        (2, 0, Key::Num1, "1", 55, 2, 0),  // a low E: that octave's G is too low
+        (5, 2, Key::Num1, "1", 55, 2, 0),  // F sharp becomes the G below
+        (7, 3, Key::Num3, "3", 59, 1, 0),  // a rest: the octave of the note before
+        (9, 0, Key::Num1, "1", 55, 2, 0),  // a low chord becomes one note
+    ] {
+        r.app.bar = bar;
+        r.app.beat = beat;
+        r.frames(2);
+        type_digit(&mut r, key, text);
+        let t = &r.app.song.tracks[0];
+        let notes = &t.bars[bar].beats[beat].notes;
+        assert_eq!(notes.len(), 1, "bar {}", bar + 1);
+        assert_eq!((t.pitch(&notes[0]), notes[0].string, notes[0].fret), (pitch, string, fret), "bar {}", bar + 1);
+    }
+    // A rest made after a note two octaves down takes its octave.
+    r.app.bar = 8;
+    r.app.beat = 1;
+    r.frames(2);
+    r.app.beat_edit(|b| b.notes.clear());
+    type_digit(&mut r, Key::Num5, "5");
+    let t = &r.app.song.tracks[0];
+    assert_eq!(t.pitch(&t.bars[8].beats[1].notes[0]), 50);
+    // Up and Down do nothing here.
+    let before = r.app.string;
+    r.key(Key::ArrowUp, Modifiers::NONE);
+    assert_eq!(r.app.string, before);
+}
+
 /// The menus on the start screen offer these windows, which need no song on show.
 #[test]
 fn the_start_screens_menu_windows_show_there() {

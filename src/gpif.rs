@@ -49,7 +49,7 @@ pub fn import_gp(data: &[u8]) -> Result<Song, String> {
     if let Some(x) = crate::extras::from_xml(&xml) {
         crate::extras::apply(&mut song, &x);
     }
-    // Which staves each track shows (notation, tablature).
+    // Which staves each track shows: 1 notation, 2 tablature, 8 numbered notation.
     let mut part = vec![];
     if let Ok(mut f) = zip.by_name("Content/PartConfiguration") {
         let _ = f.read_to_end(&mut part);
@@ -58,11 +58,15 @@ pub fn import_gp(data: &[u8]) -> Result<Song, String> {
         let n = i32::from_be_bytes([part[5], part[6], part[7], part[8]]).max(0) as usize;
         for (k, t) in song.tracks.iter_mut().enumerate().take(n) {
             if let Some(&f) = part.get(9 + k)
-                && t.has_strings()
-                && f & 3 != 0
+                && f & 11 != 0
             {
-                t.show_std = f & 1 != 0;
-                t.show_tab = f & 2 != 0;
+                t.show_num = f & 8 != 0;
+                if t.has_strings() {
+                    t.show_std = f & 1 != 0;
+                    t.show_tab = f & 2 != 0;
+                } else {
+                    t.show_std = f & 1 != 0 || !t.show_num;
+                }
             }
         }
         // Then each track's own view: a byte, a count of 1, and the staves it shows. The byte is 1

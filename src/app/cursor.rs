@@ -33,6 +33,14 @@ impl App {
 
     /// Keeps the cursor in a staff that is shown, and the string in step with the note under it.
     pub(super) fn fix_cursor_mode(&mut self) {
+        if self.numbers_only() {
+            // The cursor is on the beat's number: the note on the lowest string.
+            self.std_cursor = None;
+            if let Some(n) = self.cur_beat().notes.iter().max_by_key(|n| n.string) {
+                self.string = n.string as usize;
+            }
+            return;
+        }
         let (std, tab) = score::staves(self.tr(), self.notation);
         if !std {
             self.std_cursor = None;
@@ -83,6 +91,64 @@ impl App {
                 }
             }
         }
+    }
+
+    /// Whether the current track shows numbered notation alone.
+    pub(super) fn numbers_only(&self) -> bool {
+        score::has_numbered(self.tr()) && score::staves(self.tr(), self.notation) == (false, false)
+    }
+
+    /// A digit in numbered notation shown alone, as Guitar Pro 8 takes it: 1 to 7 is that note
+    /// of the key, in place of whatever the beat held, on the string with the lowest fret. It
+    /// keeps the octave of the note it replaces (on a rest, of the note before); where that
+    /// can't be played, the octave with one dot below. 0 makes a rest.
+    pub(super) fn num_digit(&mut self, d: u8) {
+        if d > 7 {
+            self.refuse("Numbered notation uses 1 to 7, and 0 for a rest.".to_string());
+            return;
+        }
+        if d == 0 {
+            if !self.cur_beat().is_rest() {
+                self.edit(|s, t, b, j, _| s.tracks[t].bars[b].beats[j].notes.clear());
+            }
+            return;
+        }
+        let track = self.tr();
+        // The number a beat shows, with the note it stands for.
+        let shown = |beat: &Beat| beat.notes.iter().max_by_key(|n| n.string).cloned();
+        let old = shown(self.cur_beat());
+        let before = || {
+            (0..=self.bar).rev().find_map(|bi| {
+                let beats = track.bars[bi].voice(self.voice);
+                let end = if bi == self.bar { self.beat.min(beats.len()) } else { beats.len() };
+                beats[..end].iter().rev().find_map(|b| shown(b).map(|n| (n, bi)))
+            })
+        };
+        let octave_of = |n: &Note, bi: usize| score::jianpu_degree(track.pitch(n) as i32, self.song.master[bi].key).2;
+        let kept = match &old {
+            Some(n) => Some(octave_of(n, self.bar)),
+            None => before().map(|(n, bi)| octave_of(&n, bi)),
+        };
+        // Then one dot below, then the octaves further from it.
+        let key = self.key_here();
+        let found = kept.into_iter().chain([-1, -2, 0, -3, 1, -4, 2, -5, 3]).find_map(|octave| {
+            let pitch = score::jianpu_pitch(d, key, octave);
+            (0..track.strings())
+                .map(|s| (s, pitch - track.tuning[s] as i32 - track.capo_at(s) as i32))
+                .filter(|&(_, fret)| (0..=track.frets as i32).contains(&fret))
+                .min_by_key(|&(_, fret)| fret)
+        });
+        let Some((string, fret)) = found else {
+            self.refuse("That note can't be played on this instrument.".to_string());
+            return;
+        };
+        let mut note = old.unwrap_or_else(|| Note::new(0, 0));
+        note.string = string as u8;
+        note.fret = fret as u8;
+        note.tie = false;
+        note.spell = 0;
+        self.edit(move |s, t, b, j, _| s.tracks[t].bars[b].beats[j].notes = vec![note]);
+        self.string = string;
     }
 
     /// A digit in the notation: put the note at the cursor's pitch on string 1-9 (0 = best string).

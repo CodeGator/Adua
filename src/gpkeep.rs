@@ -33,12 +33,12 @@ const SCORE_STYLE: &str = "Content/Stylesheets/score.gpss";
 #[derive(Debug, PartialEq, Default)]
 struct Shape {
     bars: usize,
-    tracks: Vec<(String, Instrument, [bool; 5])>,
+    tracks: Vec<(String, Instrument, [bool; 6])>,
 }
 
 fn shape(song: &Song) -> Shape {
     let track = |t: &Track| {
-        let shows = [t.visible, t.multirest, t.show_std, t.show_tab, t.grand()];
+        let shows = [t.visible, t.multirest, t.show_std, t.show_tab, t.show_num, t.grand()];
         (t.name.clone(), t.instrument, shows)
     };
     Shape { bars: song.bar_count(), tracks: song.tracks.iter().map(track).collect() }

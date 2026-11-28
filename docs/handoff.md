@@ -1,15 +1,22 @@
 # Handoff
 
-Written 2026-11-27 after releasing 0.12.0; last updated 2026-11-28, as 0.13.0 was being released.
+Written 2026-11-27; last updated 2026-11-28, after releasing 0.13.0 and starting
+`version-0.14.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Being released:** v0.13.0, from `version-0.13.0`: **Back** on the start screen; numbered
-  notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices; the drum view finished;
-  clefs; `.gp` pitches no longer an octave low; the rest of the track panel (transposition, MIDI
-  Settings, sounds and banks, Stringed); room for notes far off a staff.
+- **Released:** v0.13.0, published 2026-11-28
+  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
+  start screen; numbered notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices;
+  the drum view finished; clefs; `.gp` pitches no longer an octave low; the rest of the track panel
+  (transposition, MIDI Settings, sounds and banks, Stringed); room for notes far off a staff. MSI
+  and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums were checked
+  (they match).
+- **Working branch:** `version-0.14.0`, made from `main` after the release, version bumped to
+  0.14.0. **Not yet pushed to GitHub** when this was written. `version-0.13.0` is deleted.
+- **Branches on GitHub:** `main` and `release`.
 - **Released before:** v0.12.0, published 2026-11-27
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.12.0), from PR #23: the Contributors
   tab, shaded buttons in Chords & Scales and the README's pictures of that tool. MSI and portable
@@ -395,8 +402,7 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.14.0` after this
-  release). When it is
+- **Never commit or push to `main`.** Work on the version branch (`version-0.14.0` now). When it is
   ready: pull request into `main` with a merge commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
   workflow to draft the release, check the checksums, publish it. Then delete the merged branch

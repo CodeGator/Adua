@@ -41,7 +41,7 @@ pub fn split_grand(track: &Track, bar: &Bar, key: i8, capo_std: bool) -> (Bar, B
         let lows: Vec<bool> = beat
             .notes
             .iter()
-            .map(|n| note_staff_pos(track, beat, key, n, capo_std) <= -3)
+            .map(|n| note_staff_pos(track, track.clef(), beat, key, n, capo_std) <= -3)
             .collect();
         let mut k = 0;
         up.beats[j].notes.retain(|_| {
@@ -341,6 +341,10 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             }
         }
         if beat.is_rest() {
+            // A 0 in the numbered lane, which shows voice 1.
+            if g.num && c.voice == 0 {
+                draw_num_beat(p, c, beat, bj, x, &groups);
+            }
             if c.multi && c.voice > 0 && !g.std {
                 continue;
             }
@@ -418,7 +422,7 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             && (c.voice == 0 || !c.vbar_main_used)
             && !st.hide_dynamics
         {
-            let lowest = std_positions(track, beat, mb.key, c.song.style.capo_affects_std)
+            let lowest = std_positions(track, track.clef_at(c.bi), beat, mb.key, c.song.style.capo_affects_std)
                 .iter()
                 .map(|x| x.0)
                 .min()
@@ -452,7 +456,7 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         if g.tab {
             draw_tab_beat(p, c, beat, bj, x);
         }
-        if g.num {
+        if g.num && c.voice == 0 {
             draw_num_beat(p, c, beat, bj, x, &groups);
         }
     }
@@ -462,7 +466,10 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         }
         draw_runs(p, c, bar);
     }
-    draw_let_ring(p, c, bar);
+    // Guitar Pro 8 writes no "let ring" over numbered notation shown alone.
+    if !g.num_only() {
+        draw_let_ring(p, c, bar);
+    }
 }
 
 /// The note numbered 1 in a key (a minor key uses its relative major), such as "G" for one sharp.
@@ -472,36 +479,58 @@ pub fn jianpu_tonic(key: i8) -> &'static str {
 }
 
 /// Numbered (jianpu) notation of a pitch: the scale degree (1 to 7) counted from the key's
-/// tonic (a minor key uses its relative major, so its tonic is 6), a sharp (1) or flat (-1),
-/// and the octave: 0 is the one starting at the tonic at or above middle C, dots go above or below.
-pub fn jianpu_degree(pitch: i32, key: i8) -> (u8, i8, i32) {
-    const SHARPS: [(u8, i8); 12] =
-        [(1, 0), (1, 1), (2, 0), (2, 1), (3, 0), (4, 0), (4, 1), (5, 0), (5, 1), (6, 0), (6, 1), (7, 0)];
-    const FLATS: [(u8, i8); 12] =
-        [(1, 0), (2, -1), (2, 0), (3, -1), (3, 0), (4, 0), (5, -1), (5, 0), (6, -1), (6, 0), (7, -1), (7, 0)];
+/// tonic (a minor key uses its relative major, so its tonic is 6), sharps (1, 2) or flats (-1,
+/// -2) against the key, and the octave: 0 is the one starting at the tonic at or above middle C,
+/// dots go above or below. The number follows the letter the note is written with, as in Guitar
+/// Pro 8: an F natural in G major is a flat 7. `spell` is the note's own choice of letter.
+pub fn jianpu_degree(pitch: i32, spell: u8, key: i8) -> (u8, i8, i32) {
+    // A note of the key, left to spell itself, is a plain number.
+    if spell == 0
+        && let Some(degree) = (1..=7).find(|&d| (pitch - jianpu_pitch(d, key, 0)).rem_euclid(12) == 0)
+    {
+        return (degree, 0, (pitch - jianpu_pitch(degree, key, 0)).div_euclid(12));
+    }
     let tonic = (key as i32 * 7).rem_euclid(12);
-    let rel = pitch - (60 + tonic);
-    let semi = rel.rem_euclid(12) as usize;
-    let (d, a) = if key < 0 { FLATS[semi] } else { SHARPS[semi] };
-    (d, a, rel.div_euclid(12))
+    // The tonic's letter: a fifth up for each sharp, from C.
+    let tonic_letter = (key as i32 * 4).rem_euclid(7);
+    let (written, alter) = note_spelling(pitch, spell, key);
+    let letter = written.rem_euclid(7);
+    let degree = (letter - tonic_letter).rem_euclid(7) as u8 + 1;
+    let accidental = alter - key_alter(key, letter);
+    // The octave is that of the number without its sharp or flat.
+    let octave = (pitch - accidental as i32 - (60 + tonic)).div_euclid(12);
+    (degree, accidental, octave)
+}
+
+/// The pitch of a number (1 to 7) in a key and octave: `jianpu_degree` the other way round.
+pub fn jianpu_pitch(degree: u8, key: i8, octave: i32) -> i32 {
+    const STEPS: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
+    60 + (key as i32 * 7).rem_euclid(12) + 12 * octave + STEPS[(degree.clamp(1, 7) - 1) as usize]
 }
 
 /// One beat in the numbered lane, as Guitar Pro 8 draws it: the degree of the note on the beat's
 /// lowest string (a chord shows one digit only), a 0 for a rest, underlines for eighths and shorter, dashes for
 /// half and whole notes, a dot for a dotted one, a small digit for a grace note, an arc over a
-/// slur (hammer-on or legato) and a curved bracket over a tuplet. A tie draws nothing.
+/// slur (hammer-on or legato) or a tie, and a curved bracket over a tuplet.
 fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups: &[Vec<usize>]) {
     let g = &c.g;
     let z = c.z;
     let track = &c.song.tracks[c.ti];
-    let key = c.song.master[c.bi].key;
+    let key = written_key(c.song.master[c.bi].key, track.written_shift());
     let font = egui::FontId::proportional(13.0 * z);
     let small = egui::FontId::proportional(8.5 * z);
-    // Each voice has its own lane.
-    let lane_top = c.y0 + g.num_top + c.voice as f32 * g.num_lane;
-    let base = lane_top + g.num_base;
+    let base = c.y0 + g.num_y();
     let under = beat.dur.index().saturating_sub(2);
     let ytop = base + 8.5 * z;
+    // With no staff or tab to carry them, accents and trills go over the digit.
+    if g.num_only() {
+        if beat.notes.iter().any(|n| n.accent) {
+            p.text(Pos2::new(x, base - 19.0 * z), Align2::CENTER_CENTER, ">", bold(11.0 * z), c.ink);
+        }
+        if beat.notes.iter().any(|n| n.trill > 0) {
+            p.text(Pos2::new(x, base - 19.0 * z), Align2::CENTER_CENTER, "tr", serif_bi(11.0 * z), c.ink);
+        }
+    }
     let next_x = c.xs.get(bj + 1).map(|nx| c.o.x + nx);
     // A chord shows the note on its lowest string, which is the first one Guitar Pro 8 lists.
     match beat.notes.iter().max_by_key(|n| n.string) {
@@ -509,18 +538,22 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
             p.text(Pos2::new(x, base), Align2::CENTER_CENTER, "0", font.clone(), c.ink);
         }
         Some(n) => {
-            let (d, acc, oct) = jianpu_degree(track.pitch(n) as i32, key);
+            // The number and its dots are of the note as written (a guitar's an octave above the
+            // sound), as in Guitar Pro 8.
+            let written = |n: &Note| track.pitch(n) as i32 + track.written_shift();
+            let (d, acc, oct) = jianpu_degree(written(n), n.spell, key);
+            let sign = |a: i8| if a > 0 { "#".repeat(a as usize) } else { "b".repeat(a.unsigned_abs() as usize) };
             if let Some(f) = n.grace {
                 // A grace note: a small digit just before. Its underline runs into the beat's own.
-                let gp = track.pitch(&Note { fret: f, grace: None, ..n.clone() }) as i32;
-                let (gd, gacc, _) = jianpu_degree(gp, key);
+                let gp = written(&Note { fret: f, grace: None, ..n.clone() });
+                let (gd, gacc, _) = jianpu_degree(gp, 0, key);
                 let gx = x - 11.0 * z;
                 p.text(Pos2::new(gx, base), Align2::CENTER_CENTER, gd.to_string(), egui::FontId::proportional(9.0 * z), c.ink);
                 if gacc != 0 {
                     p.text(
                         Pos2::new(gx - 5.0 * z, base - 2.0 * z),
                         Align2::CENTER_CENTER,
-                        if gacc > 0 { "#" } else { "b" },
+                        sign(gacc),
                         egui::FontId::proportional(6.5 * z),
                         c.ink,
                     );
@@ -533,10 +566,22 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
                 p.text(
                     Pos2::new(x - 6.5 * z, base - 2.0 * z),
                     Align2::CENTER_CENTER,
-                    if acc > 0 { "#" } else { "b" },
+                    sign(acc),
                     small.clone(),
                     c.ink,
                 );
+            }
+            // A tie: an arc from this number to the tied one, which is written again.
+            if let Some((nx, to)) = next_note_x(c, bj, n.string)
+                && to.tie
+            {
+                let (a, b) = (Pos2::new(x, base - 9.0 * z), Pos2::new(nx, base - 9.0 * z));
+                p.add(QuadraticBezierShape::from_points_stroke(
+                    [a, Pos2::new((a.x + b.x) * 0.5, a.y - 9.0 * z), b],
+                    false,
+                    Color32::TRANSPARENT,
+                    PStroke::new(0.9 * z, c.ink),
+                ));
             }
             let dots = oct.unsigned_abs() as usize;
             for i in 0..dots {
@@ -644,6 +689,15 @@ pub fn notehead(p: &Painter, c: Pos2, z: f32, filled: bool, ink: Color32) {
     }
 }
 
+/// The sign for a tap on the body: a small star.
+fn golpe_sign(p: &Painter, c: Pos2, z: f32, ink: Color32) {
+    for k in 0..3 {
+        let (sn, cs) = (k as f32 * std::f32::consts::PI / 3.0).sin_cos();
+        let d = Vec2::new(sn, cs) * 3.5 * z;
+        p.line_segment([c - d, c + d], PStroke::new(1.0 * z, ink));
+    }
+}
+
 /// The head of a drum note. Heads with a filled shape are hollow on half and whole notes.
 pub fn drum_head(p: &Painter, c: Pos2, z: f32, head: DrumHead, filled: bool, ink: Color32) {
     let at = |x: f32, y: f32| c + Vec2::new(x, y) * z;
@@ -656,6 +710,7 @@ pub fn drum_head(p: &Painter, c: Pos2, z: f32, head: DrumHead, filled: bool, ink
     };
     match head {
         DrumHead::Normal => notehead(p, c, z, filled, ink),
+        DrumHead::Null => {}
         DrumHead::Cross => cross(3.5, 1.3),
         DrumHead::Diamond => {
             p.add(Shape::closed_line(vec![at(-4.0, 0.0), at(0.0, -3.8), at(4.0, 0.0), at(0.0, 3.8)], PStroke::new(1.2 * z, ink)));
@@ -704,6 +759,21 @@ pub fn drum_note(p: &Painter, c: Pos2, z: f32, sound: u8, head: DrumHead, filled
         Some(DrumSign::Choke) => {
             p.circle_filled(at(0.0, -7.5), 1.4 * z, ink);
         }
+        Some(DrumSign::UpBow) => {
+            // A V over the head, or under it.
+            let y = if drum_sign_below(sound) { 8.0 } else { -15.0 };
+            p.line_segment([at(-3.0, y), at(0.0, y + 7.0)], s);
+            p.line_segment([at(0.0, y + 7.0), at(3.0, y)], s);
+        }
+        Some(DrumSign::DownBow) => {
+            // A bracket open downwards, its top heavy.
+            p.line_segment([at(-3.5, -14.0), at(-3.5, -8.0)], s);
+            p.line_segment([at(3.5, -14.0), at(3.5, -8.0)], s);
+            p.line_segment([at(-3.5, -13.0), at(3.5, -13.0)], PStroke::new(2.4 * z, ink));
+        }
+        // The thumb's is drawn under the staff, with the beat.
+        Some(DrumSign::Golpe) if !drum_sign_below(sound) => golpe_sign(p, at(0.0, -8.0), z, ink),
+        Some(DrumSign::Golpe) => {}
         Some(DrumSign::Muted) => {
             for side in [-1.0, 1.0] {
                 p.add(QuadraticBezierShape::from_points_stroke(
@@ -727,6 +797,11 @@ pub fn repeat_dots(p: &Painter, g: &Geom, y0: f32, x: f32, z: f32, ink: Color32)
         p.circle_filled(Pos2::new(x, y0 + mid - g.ts * 0.5), 1.7 * z, ink);
         p.circle_filled(Pos2::new(x, y0 + mid + g.ts * 0.5), 1.7 * z, ink);
     }
+    if g.num_only() {
+        let mid = y0 + g.num_y();
+        p.circle_filled(Pos2::new(x, mid - 5.0 * z), 1.7 * z, ink);
+        p.circle_filled(Pos2::new(x, mid + 5.0 * z), 1.7 * z, ink);
+    }
 }
 
 pub fn clef(p: &Painter, pos: Pos2, g: &Geom, cl: Clef, music_font: bool, ink: Color32) {
@@ -743,6 +818,37 @@ pub fn clef(p: &Painter, pos: Pos2, g: &Geom, cl: Clef, music_font: bool, ink: C
                 0.0,
                 ink,
             );
+        }
+        return;
+    }
+    // The octave sign set on the clef, over or under it.
+    if let Clef::Set { ottava, .. } = cl
+        && ottava != 0
+    {
+        let y = if ottava > 0 { pos.y - 14.0 * g.z } else { pos.y + 4.0 * ls + 18.0 * g.z };
+        let label = if ottava.abs() == 1 { "8" } else { "15" };
+        p.text(Pos2::new(pos.x, y), Align2::CENTER_CENTER, label, fid(8.0 * g.z), ink);
+    }
+    // The instrument's own octave (guitars and basses sound an octave under what is written).
+    let under = match cl {
+        // An 8 only where the transposition is an octave or more.
+        Clef::Set { shift, .. } => shift >= 12,
+        _ => cl.shift() != 0,
+    };
+    // A C clef is centred on the line of middle C.
+    if let Some(line) = match cl.sign() {
+        ClefSign::C3 => Some(2.0),
+        ClefSign::C4 => Some(1.0),
+        _ => None,
+    } {
+        let y = pos.y + line * ls;
+        if music_font {
+            p.text(Pos2::new(pos.x, y), Align2::CENTER_CENTER, "\u{1D121}", music(ls * 4.2), ink);
+        } else {
+            p.text(Pos2::new(pos.x, y), Align2::CENTER_CENTER, "C", bold(ls * 3.0), ink);
+        }
+        if under {
+            p.text(Pos2::new(pos.x, pos.y + 4.0 * ls + 10.0 * g.z), Align2::CENTER_CENTER, "8", fid(8.0 * g.z), ink);
         }
         return;
     }
@@ -764,7 +870,7 @@ pub fn clef(p: &Painter, pos: Pos2, g: &Geom, cl: Clef, music_font: bool, ink: C
                 ink,
             );
         }
-        if cl.shift() != 0 {
+        if under {
             p.text(
                 Pos2::new(pos.x, pos.y + 4.0 * ls + 10.0 * g.z),
                 Align2::CENTER_CENTER,
@@ -965,17 +1071,30 @@ pub fn key_positions(key: i8) -> Vec<i32> {
     }
 }
 
+/// Staff positions of a key signature's accidentals in a clef.
+pub fn key_positions_on(key: i8, sign: ClefSign) -> Vec<i32> {
+    match sign {
+        ClefSign::G2 => key_positions(key),
+        ClefSign::F4 => key_positions(key).iter().map(|p| p - 2).collect(),
+        ClefSign::C3 => key_positions(key).iter().map(|p| p - 1).collect(),
+        // The tenor clef starts its sharps low, to stay on the staff.
+        ClefSign::C4 if key > 0 => [2, 6, 3, 7, 4, 8, 5][..(key as usize).min(7)].to_vec(),
+        ClefSign::C4 => key_positions(key).iter().map(|p| p + 1).collect(),
+    }
+}
+
 /// Staff position, accidental to show (0 none, 1 sharp, -1 flat, 2 double sharp,
 /// -2 double flat, 3 natural) and note.
 /// `capo_std`: a capo changes the written notes (a stylesheet choice).
 fn std_positions<'a>(
     track: &Track,
+    cl: Clef,
     beat: &'a Beat,
     key: i8,
     capo_std: bool,
 ) -> Vec<(i32, i8, &'a Note)> {
-    let cl = track.clef();
     let bottom = cl.bottom();
+    let key = written_key(key, cl.shift());
     beat.notes
         .iter()
         .map(|n| {
@@ -1005,8 +1124,8 @@ fn std_positions<'a>(
 /// The accidentals to print on the notes of beat `bj`, in note order, following the
 /// usual rule: an accidental holds for the rest of the bar on its line or space, so a
 /// repeat is not marked again and a return to the key's pitch gets a natural sign.
-fn bar_accidentals(track: &Track, bar: &Bar, key: i8, capo_std: bool, bj: usize) -> Vec<i8> {
-    let cl = track.clef();
+fn bar_accidentals(track: &Track, cl: Clef, bar: &Bar, key: i8, capo_std: bool, bj: usize) -> Vec<i8> {
+    let key = written_key(key, cl.shift());
     let mut held: std::collections::HashMap<i32, i8> = std::collections::HashMap::new();
     let mut out = Vec::new();
     for beat in bar.beats.iter().take(bj + 1) {
@@ -1064,7 +1183,7 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     let key = c.song.master[c.bi].key;
     let lift = if c.lower { 12 } else { 0 };
     let std_positions = |track: &Track, beat: &'_ Beat, key: i8| -> Vec<(i32, i8, Note)> {
-        std_positions(track, beat, key, c.song.style.capo_affects_std)
+        std_positions(track, track.clef_at(c.bi), beat, key, c.song.style.capo_affects_std)
             .into_iter()
             .map(|(a, b, n)| (a + lift, b, n.clone()))
             .collect()
@@ -1072,7 +1191,7 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     let mut pos = std_positions(track, beat, key);
     let perc = track.clef() == Clef::Percussion;
     if !perc {
-        let acc = bar_accidentals(track, bar, key, c.song.style.capo_affects_std, bj);
+        let acc = bar_accidentals(track, track.clef_at(c.bi), bar, key, c.song.style.capo_affects_std, bj);
         for (p, a) in pos.iter_mut().zip(acc) {
             p.1 = a;
         }
@@ -1094,7 +1213,6 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
             None => stem_up_of(&pos.iter().map(|(a, b, n)| (*a, *b, n)).collect::<Vec<_>>()),
         }
     };
-    let up = if perc && !c.multi { true } else { up };
     let up = match beat.fx.stem {
         1 => true,
         2 => false,
@@ -1263,6 +1381,14 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     } else {
         (ypos(maxp), ypos(minp) + stem_len)
     };
+    // A drum stem reaches back to the middle line from far off the staff.
+    if perc {
+        to = if up { to.min(ypos(4)) } else { to.max(ypos(4)) };
+        // The thumb's golpe is marked under the staff.
+        if beat.notes.iter().any(|n| track.pitch(n) == 124) {
+            golpe_sign(p, Pos2::new(x, ypos(0) + 16.0 * z), z, c.ink);
+        }
+    }
     if let Some(gr) = group {
         let mut extreme = to;
         for &j in gr {
@@ -2156,8 +2282,8 @@ pub fn draw_diagram(
 }
 
 /// Staff position (half-spaces above the bottom line) of a note in standard notation.
-pub fn note_staff_pos(track: &Track, beat: &Beat, key: i8, n: &Note, capo_std: bool) -> i32 {
-    std_positions(track, beat, key, capo_std)
+pub fn note_staff_pos(track: &Track, cl: Clef, beat: &Beat, key: i8, n: &Note, capo_std: bool) -> i32 {
+    std_positions(track, cl, beat, key, capo_std)
         .iter()
         .find(|(_, _, x)| std::ptr::eq(*x, n) || (x.string == n.string && x.fret == n.fret))
         .map(|x| x.0)
@@ -2165,12 +2291,12 @@ pub fn note_staff_pos(track: &Track, beat: &Beat, key: i8, n: &Note, capo_std: b
 }
 
 /// Sounding pitch for a staff position, using the key signature (and the octave sign).
-pub fn staff_pos_pitch(track: &Track, key: i8, ottava: i8, pos: i32) -> i32 {
+pub fn staff_pos_pitch(cl: Clef, key: i8, ottava: i8, pos: i32) -> i32 {
     const STEPS: [i32; 7] = [0, 2, 4, 5, 7, 9, 11];
-    let cl = track.clef();
     if cl == Clef::Percussion {
         return drum_at_pos(pos) as i32;
     }
+    let key = written_key(key, cl.shift());
     let d = pos + cl.bottom();
     let letter = d.rem_euclid(7);
     let oct = d.div_euclid(7);
@@ -2191,12 +2317,12 @@ fn acc_text(a: i8) -> &'static str {
 }
 
 /// Written name of a note as shown in the notation, e.g. "D 5" or "F\u{266F} 4".
-pub fn written_name(track: &Track, beat: &Beat, key: i8, n: &Note) -> String {
-    if track.clef() == Clef::Percussion {
+pub fn written_name(track: &Track, cl: Clef, beat: &Beat, key: i8, n: &Note) -> String {
+    if cl == Clef::Percussion {
         return drum_name(track.pitch(n)).to_string();
     }
-    let pitch = track.pitch(n) as i32 + track.clef().shift() - 12 * beat.ottava as i32;
-    let (d, alter) = note_spelling(pitch, n.spell, key);
+    let pitch = track.pitch(n) as i32 + cl.shift() - 12 * beat.ottava as i32;
+    let (d, alter) = note_spelling(pitch, n.spell, written_key(key, cl.shift()));
     format!(
         "{}{} {}",
         LETTERS[d.rem_euclid(7) as usize],
@@ -2207,20 +2333,21 @@ pub fn written_name(track: &Track, beat: &Beat, key: i8, n: &Note) -> String {
 
 /// The sign a note is written with, whatever the key signature says: -1 flat, 0 natural,
 /// 1 sharp, 2 double sharp, -2 double flat. None for drums.
-pub fn written_alter(track: &Track, beat: &Beat, key: i8, n: &Note) -> Option<i8> {
-    if track.clef() == Clef::Percussion {
+pub fn written_alter(track: &Track, cl: Clef, beat: &Beat, key: i8, n: &Note) -> Option<i8> {
+    if cl == Clef::Percussion {
         return None;
     }
-    let pitch = track.pitch(n) as i32 + track.clef().shift() - 12 * beat.ottava as i32;
-    Some(note_spelling(pitch, n.spell, key).1)
+    let pitch = track.pitch(n) as i32 + cl.shift() - 12 * beat.ottava as i32;
+    Some(note_spelling(pitch, n.spell, written_key(key, cl.shift())).1)
 }
 
 /// Written name of a line or space of the notation staff, with the key signature applied.
-pub fn staff_pos_name(track: &Track, key: i8, pos: i32) -> String {
-    if track.clef() == Clef::Percussion {
+pub fn staff_pos_name(cl: Clef, key: i8, pos: i32) -> String {
+    if cl == Clef::Percussion {
         return drum_name(drum_at_pos(pos)).to_string();
     }
-    let d = pos + track.clef().bottom();
+    let key = written_key(key, cl.shift());
+    let d = pos + cl.bottom();
     let letter = d.rem_euclid(7);
     format!(
         "{}{} {}",
@@ -2336,7 +2463,7 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
             if fx.lh_finger == 0 && fx.rh_finger == 0 && !fx.string_number {
                 continue;
             }
-            let pos = note_staff_pos(track, beat, key, n, st.capo_affects_std);
+            let pos = note_staff_pos(track, track.clef_at(c.bi), beat, key, n, st.capo_affects_std);
             let y = bot - pos as f32 * g.ls * 0.5;
             if fx.lh_finger > 0 {
                 let names = if st.lh_type == 1 { ["P", "1", "2", "3", "4"] } else { ["T", "1", "2", "3", "4"] };
@@ -2434,7 +2561,7 @@ fn draw_arpeggio(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
         let ys: Vec<f32> = beat
             .notes
             .iter()
-            .map(|n| bot - note_staff_pos(track, beat, key, n, c.song.style.capo_affects_std) as f32 * g.ls * 0.5)
+            .map(|n| bot - note_staff_pos(track, track.clef_at(c.bi), beat, key, n, c.song.style.capo_affects_std) as f32 * g.ls * 0.5)
             .collect();
         let (t, b) = span(&ys, g.ls * 2.0);
         line(t, b);

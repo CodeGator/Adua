@@ -48,14 +48,7 @@ impl App {
                 Rect::from_center_size(r.center(), Vec2::splat(14.0)),
                 Color32::from_gray(225),
             );
-            egui::ComboBox::from_id_salt("zoom")
-                .width(58.0)
-                .selected_text(format!("{}%", (self.zoom * 100.0).round() as i32))
-                .show_ui(ui, |ui| {
-                    for z in [0.5f32, 0.75, 1.0, 1.25, 1.5, 2.0] {
-                        ui.selectable_value(&mut self.zoom, z, format!("{}%", (z * 100.0) as i32));
-                    }
-                });
+            self.zoom_box(ui);
             // The page layout, as in View (the order of `view_mode`): icons only, with the name
             // as a tip, so the list stays small.
             let mode = usize::from(self.view_mode).min(super::prefs::LAYOUTS.len() - 1);
@@ -679,6 +672,7 @@ impl App {
         self.small_dialogs(&ctx);
         self.tool_windows(&ctx);
         self.popup_window(&ctx);
+        self.zoom_custom_window(&ctx);
         self.voices_window(&ctx);
         self.automation_window(&ctx);
         if let Some(id) = self.focus_request.take() {

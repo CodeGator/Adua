@@ -187,6 +187,14 @@ impl App {
         self.show_home = false;
     }
 
+    /// Back from the start screen to the file that was showing. With no file open there is
+    /// nowhere to go back to.
+    pub(super) fn back_from_home(&mut self) {
+        if !self.tabs.is_empty() {
+            self.show_home = false;
+        }
+    }
+
     /// Switches to the next (+1) or previous (-1) tab.
     pub(super) fn cycle_tab(&mut self, dir: i32) {
         let n = self.tabs.len() as i32;

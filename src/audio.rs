@@ -31,6 +31,16 @@ pub enum Timbre {
 }
 
 impl Timbre {
+    /// The built-in sound of a track: its instrument's, or where another sound is chosen, that
+    /// of the nearest instrument to it.
+    pub fn of_track(t: &Track) -> Timbre {
+        if t.instrument != Instrument::Drums && t.program() != t.instrument.midi_program() {
+            Timbre::of(Instrument::from_midi_program(t.program()))
+        } else {
+            Timbre::of(t.instrument)
+        }
+    }
+
     pub fn of(i: Instrument) -> Timbre {
         match i {
             Instrument::SteelGuitar => Timbre::Steel,
@@ -88,6 +98,8 @@ pub struct NoteEvent {
     pub track: usize,
     pub string: u8,
     pub fret: u8,
+    /// Its track has "Stringed" off: it ends an earlier note of its pitch, not of its string.
+    pub rings_over: bool,
     /// 0 bend up, 1 bend and release, 2 pre-bend, 3 pre-bend and release.
     pub bend_shape: u8,
     /// Starting pitch offset (semitones) that glides to the note.
@@ -97,6 +109,13 @@ pub struct NoteEvent {
     /// The note as MIDI: pitch (as sounding), channel and General MIDI program. None for the
     /// metronome click, which is never sent to a MIDI device.
     pub midi: Option<MidiNote>,
+}
+
+impl NoteEvent {
+    /// Its pitch moves while it sounds (bend, slide or vibrato).
+    fn moves(&self) -> bool {
+        self.bend != 0.0 || self.slide != 0.0 || self.slide_in != 0.0 || self.vibrato
+    }
 }
 
 /// What a MIDI device needs to play a `NoteEvent`.
@@ -109,11 +128,12 @@ pub struct MidiNote {
 
 impl MidiNote {
     /// The MIDI note of a track's pitch (in semitones, as sounding, with harmonics shifted).
-    pub fn of(track: &Track, ti: usize, pitch: f32) -> Option<MidiNote> {
+    /// `build_schedule` gives it its channel.
+    pub fn of(track: &Track, pitch: f32) -> Option<MidiNote> {
         Some(MidiNote {
             pitch: pitch.round().clamp(0.0, 127.0) as u8,
-            channel: crate::midi::channel_for(ti, track.kind() == crate::model::InstrumentType::Drums),
-            program: track.instrument.midi_program(),
+            channel: 0,
+            program: track.program(),
         })
     }
 }
@@ -212,10 +232,12 @@ impl PlayerState {
                     && self.events[self.next_ev].start <= self.pos
                 {
                     let e = self.events[self.next_ev].clone();
-                    // Cut a previous note on the same string of the same track.
+                    // Cut a previous note on the same string of the same track, or with
+                    // "Stringed" off, of the same pitch.
                     if e.timbre != Timbre::ClickHigh && e.timbre != Timbre::ClickLow {
                         for v in &mut self.voices {
-                            if v.track == e.track && v.string == e.string && !v.click && v.t < v.len
+                            let same = if e.rings_over { v.pitch() == e.freq } else { v.string == e.string };
+                            if v.track == e.track && same && !v.click && v.t < v.len
                             {
                                 v.len = v.t;
                             }
@@ -228,8 +250,7 @@ impl PlayerState {
                         let dur = e.len as f32 / sr;
                         // The pitch wheel belongs to the whole channel, so a bend, slide or
                         // vibrato is only sent when no other note of the channel sounds with it.
-                        let moves = e.bend != 0.0 || e.slide != 0.0 || e.slide_in != 0.0 || e.vibrato;
-                        let bend = if moves && !self.midi_overlap(self.next_ev) {
+                        let bend = if e.moves() && !self.midi_overlap(self.next_ev) {
                             let depth = if e.wide_vibrato { 0.9 } else { 0.35 };
                             crate::midi::pitch_curve(
                                 e.bend,
@@ -531,7 +552,7 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         vibrato: false,
         vel: 0.8 * track.volume.max(0.3),
         pan: track.pan,
-        timbre: Timbre::of(track.instrument),
+        timbre: Timbre::of_track(track),
         muted: n.palm_mute,
         dead: n.dead,
         harmonic: n.harmonic,
@@ -541,9 +562,10 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         fret: n.fret,
         bend_shape: 0,
         slide_in: 0.0,
+        rings_over: false,
         wide_vibrato: false,
         fade_in: false,
-        midi: MidiNote::of(track, ti, if n.harmonic { p + 12.0 } else { p }),
+        midi: MidiNote::of(track, if n.harmonic { p + 12.0 } else { p }),
     }
 }
 
@@ -585,7 +607,33 @@ pub fn build_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
         }
     }
     sch.events.sort_by_key(|e| e.start);
+    end_at_the_next_on_the_string(song, &mut sch.events);
+    let channels = crate::midi::playing(&song.tracks);
+    for e in &mut sch.events {
+        let moves = e.moves();
+        if let (Some(m), Some(p)) = (&mut e.midi, channels.get(e.track)) {
+            m.channel = p.of(e.string, moves);
+        }
+    }
     sch
+}
+
+/// On a stringed instrument with "Stringed" on, a note (let ring too) lasts no longer than to
+/// the next one on its string. `events` are in order of start.
+fn end_at_the_next_on_the_string(song: &Song, events: &mut [NoteEvent]) {
+    let mut next = std::collections::HashMap::new();
+    for e in events.iter_mut().rev() {
+        let held = song.tracks.get(e.track).is_some_and(|t| t.kind() == crate::model::InstrumentType::Stringed && t.stringed);
+        // The metronome's clicks are on no string.
+        if !held || matches!(e.timbre, Timbre::ClickHigh | Timbre::ClickLow) {
+            continue;
+        }
+        if let Some(start) = next.insert((e.track, e.string), e.start)
+            && start > e.start
+        {
+            e.len = e.len.min(start - e.start);
+        }
+    }
 }
 
 fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
@@ -793,7 +841,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                         vibrato: n.vibrato || n.wide_vibrato,
                         vel,
                         pan: track.pan,
-                        timbre: Timbre::of(track.instrument),
+                        timbre: Timbre::of_track(track),
                         muted: n.palm_mute || track.palm_mute >= 0.5,
                         dead: n.dead,
                         harmonic: n.harmonic || n.pinch_harmonic,
@@ -801,11 +849,12 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                         track: ti,
                         string: n.string,
                         fret: n.fret,
+                        rings_over: track.rings_over(),
                         bend_shape: n.bend_kind,
                         slide_in: if n.slide_in { -4.0 } else { 0.0 },
                         wide_vibrato: n.wide_vibrato,
                         fade_in: beat.fade_in || beat.fx.swell,
-                        midi: MidiNote::of(track, ti, p),
+                        midi: MidiNote::of(track, p),
                     };
                     // Grace note just before the beat.
                     if let Some(g) = n.grace {
@@ -823,7 +872,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                             bend_shape: 0,
                             fret: g,
                             vel: vel * 0.8,
-                            midi: MidiNote::of(track, ti, gp),
+                            midi: MidiNote::of(track, gp),
                             ..base.clone()
                         });
                     }
@@ -855,7 +904,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                                 len: step.min(total - at).max(1),
                                 freq: if alt { freq_of(trill_p) } else { base.freq },
                                 fret: if alt { n.trill } else { n.fret },
-                                midi: if alt { MidiNote::of(track, ti, trill_p) } else { base.midi },
+                                midi: if alt { MidiNote::of(track, trill_p) } else { base.midi },
                                 soft_attack: n.trill > 0 && i > 0,
                                 vel: if n.trill > 0 && i > 0 {
                                     vel * 0.85
@@ -912,6 +961,7 @@ fn click(at: u64, strong: bool, sr: f32) -> NoteEvent {
         fret: 0,
         bend_shape: 0,
         slide_in: 0.0,
+        rings_over: false,
         wide_vibrato: false,
         fade_in: false,
         midi: None,
@@ -1216,9 +1266,33 @@ mod midi_schedule_tests {
         // Drums: the fret is the General MIDI drum note, on channel 10.
         assert_eq!(of(1).pitch, 5);
         assert_eq!(of(1).channel, 9);
-        // The next track skips the drum channel's number only when it reaches it.
+        // The guitar has channels 1 and 2, so the bass starts on 3.
         assert_eq!(of(2).channel, 2);
         assert!(ev.iter().all(|e| e.midi.is_some()), "every note has a MIDI form");
+    }
+
+    #[test]
+    fn stringed_ends_a_ringing_note_at_the_next_on_its_string() {
+        // Two let-ring eighth notes on one string, then one on another.
+        let mut t = Track::of_instrument(Instrument::SteelGuitar, "G");
+        let note = |string: u8, fret: u8| {
+            let mut n = Note::new(string, fret);
+            n.let_ring = true;
+            Beat { notes: vec![n], ..Beat::rest(Dur::Eighth) }
+        };
+        t.bars = vec![Bar::new(vec![note(0, 1), note(0, 3), note(1, 1)])];
+        let mut s = Song::new_blank();
+        s.master = vec![MasterBar::default()];
+        s.tracks = vec![t];
+        let lengths = |s: &Song| {
+            let ev = build_schedule(s, 44100.0, &opts()).events;
+            (ev[1].start - ev[0].start, ev[0].len, ev[1].len, ev[0].rings_over)
+        };
+        let (apart, first, second, over) = lengths(&s);
+        assert!(!over && first == apart && second > apart, "{apart} {first} {second}");
+        s.tracks[0].stringed = false;
+        let (apart, first, _, over) = lengths(&s);
+        assert!(over && first > apart * 4, "{apart} {first}");
     }
 
     #[test]

@@ -197,7 +197,10 @@ claude -p --output-format json --system-prompt <ours> --tools "" --strict-mcp-co
 - **Terms:** this runs the unmodified program the person installed and signed in to themselves.
   GuitarCraft must not offer a Claude login, handle tokens or resell usage. Anthropic's terms
   were not checked first hand when this was built; read the current ones before releasing it, and
-  again before any paid version.
+  again before any paid version. Read 2026-11-28
+  (https://code.claude.com/docs/en/legal-and-compliance): unclear whether an app that runs the
+  user's own program counts as routing requests through their plan, which developers may not do;
+  see `handoff.md`.
 
 Checked live on 2026-11-27, Windows, Claude Code 2.1.332, a Pro plan
 (`cargo test claude_code_answers_live -- --ignored --nocapture`): two linked questions answered.

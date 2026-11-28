@@ -22,6 +22,7 @@ impl App {
             || self.print_preview.is_some()
             || self.style_dlg.is_some()
             || self.prefs_dlg.is_some()
+            || self.zoom_custom.is_some()
     }
 
     pub(super) fn check_bar_duration(&mut self) {
@@ -43,16 +44,6 @@ impl App {
     pub(super) fn toggle_fullscreen(&mut self) {
         self.fullscreen = !self.fullscreen;
         self.fullscreen_changed = true;
-    }
-
-    pub(super) fn zoom_step(&mut self, dir: i32) {
-        const STEPS: [f32; 9] = [0.5, 0.6, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0];
-        let i = STEPS
-            .iter()
-            .position(|&z| z >= self.zoom - 0.001)
-            .unwrap_or(4) as i32;
-        let j = (i + dir).clamp(0, STEPS.len() as i32 - 1) as usize;
-        self.zoom = STEPS[j];
     }
 
     pub(super) fn play_from_start(&mut self) {
@@ -77,6 +68,8 @@ impl App {
             let mut t = s.tracks[ti].clone();
             t.name = format!("{} (copy)", t.name);
             t.solo = false;
+            // The copy gets channels of its own.
+            t.midi = None;
             s.tracks.insert(ti + 1, t);
         });
         self.track = ti + 1;
@@ -152,7 +145,10 @@ impl App {
                 s.tracks[t].bars[b].beats.remove(j);
             });
         } else {
-            self.edit(|s, t, b, _, _| s.tracks[t].bars[b] = Bar::empty());
+            self.edit(|s, t, b, _, _| {
+                let clef = s.tracks[t].bars[b].clef;
+                s.tracks[t].bars[b] = Bar { clef, ..Bar::empty() };
+            });
         }
     }
 
@@ -856,7 +852,7 @@ impl App {
                     if only.is_some_and(|o| o != n.string) {
                         continue;
                     }
-                    let Some(now) = crate::score::written_alter(&track, &snapshot, key, n) else { continue };
+                    let Some(now) = crate::score::written_alter(&track, track.clef_at(bi), &snapshot, key, n) else { continue };
                     if !f(n, now) {
                         stuck_ref.set(stuck_ref.get() + 1);
                     }

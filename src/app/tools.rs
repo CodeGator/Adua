@@ -217,7 +217,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
 const GUIDE: [(&str, &str); 27] = [
     (
         "The main screen",
-        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work.",
+        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
     ),
     (
         "Moving around",
@@ -245,7 +245,7 @@ const GUIDE: [(&str, &str); 27] = [
     ),
     (
         "Bars, repeats and directions",
-        "Insert a bar ({InsertBar}) and delete a bar ({DeleteBar}), in the Bar menu, change every track at once. The Bar menu also sets the key signature ({KeySig}), time signature ({TimeSig}), triplet feel and double barline. Repeat open ({RepeatOpen}) and repeat close ({RepeatClose}) mark repeats; alternate endings choose which pass plays a bar. Repeat the previous bar ({RepeatBar}) writes the repeat sign in one track. Multirest ({Multirest}) shows a run of empty bars as one when the track is shown alone. Bar \u{25B8} Directions adds Segno, Coda and Fine signs and D.C. and D.S. jumps; playback follows them. Force Break Line ({ForceBreak}) starts a new line after the bar. Bars that are too short or too long are shaded red; Tools \u{25B8} Check Bar Duration ({CheckBars}) finds them, and Tools \u{25B8} Complete Bars with Rests fills the short ones in the current track.",
+        "Insert a bar ({InsertBar}) and delete a bar ({DeleteBar}), in the Bar menu, change every track at once. The Bar menu also sets the key signature ({KeySig}), time signature ({TimeSig}), triplet feel and double barline. A click on a clef, or the palette's clef button, sets this track's clef from here to the next change: treble, bass, alto or tenor, with an octave sign if wanted. Transpose on keeps each pitch; off keeps each place on the staff. Expression text takes a clef too (bass clef, C3). Repeat open ({RepeatOpen}) and repeat close ({RepeatClose}) mark repeats; alternate endings choose which pass plays a bar. Repeat the previous bar ({RepeatBar}) writes the repeat sign in one track. Multirest ({Multirest}) shows a run of empty bars as one when the track is shown alone. Bar \u{25B8} Directions adds Segno, Coda and Fine signs and D.C. and D.S. jumps; playback follows them. Force Break Line ({ForceBreak}) starts a new line after the bar. Bars that are too short or too long are shaded red; Tools \u{25B8} Check Bar Duration ({CheckBars}) finds them, and Tools \u{25B8} Complete Bars with Rests fills the short ones in the current track.",
     ),
     (
         "Sections",
@@ -257,7 +257,7 @@ const GUIDE: [(&str, &str); 27] = [
     ),
     (
         "Tracks and the mixer",
-        "Add a track with {AddTrack}, Track \u{25B8} Add or the + in the tracks list: stringed instruments, keyboards, vocals, orchestra instruments or drums. The Track menu duplicates, moves and deletes tracks, and right-clicking a track does too. Each row has show or hide (the eye, in multitrack view), mute, solo, volume, pan and an equalizer (EQ), with a master row below. The TRACK settings set the colour, icon, names, notation (standard, tablature, numbered with the 2 button, one staff or a grand staff), tuning and capo, sound and interpretation (playing style, palm mute, accentuation, auto let ring and auto brush).",
+        "Add a track with {AddTrack}, Track \u{25B8} Add or the + in the tracks list: stringed instruments, keyboards, vocals, orchestra instruments or drums. The Track menu duplicates, moves and deletes tracks, and right-clicking a track does too. Each row has show or hide (the eye, in multitrack view), mute, solo, volume, pan and an equalizer (EQ), with a master row below. The TRACK settings set the colour, icon, names, notation (standard, tablature, numbered with the 2 button, one staff or a grand staff; switch the others off to show numbered notation alone, where 1 to 7 types that note of the key and 0 a rest; .gc and .gp files keep the choice), tuning and capo, the transposition (under More: what a written C sounds as, and in which octave; it changes the notation, not the sound), the sound (any General MIDI sound, with its bank and score label under the row below it; the Instrument list under the name changes the instrument itself), the interpretation (playing style, palm mute, accentuation, auto let ring, auto brush and Stringed: on, a note stops when another starts on its string; off, it rings on) and the MIDI settings (port, a first channel, a second channel for bends, slides and vibrato, and Force 11-16 for a channel per string).",
     ),
     (
         "Tuning and the tuner",
@@ -277,7 +277,7 @@ const GUIDE: [(&str, &str); 27] = [
     ),
     (
         "MIDI",
-        "Preferences (File \u{25B8} Preferences) \u{25B8} Audio & MIDI chooses a MIDI output and input. With an output, playback and clicked notes also go to that device, using each track's instrument, volume, pan and bends; the built-in sound is silent unless you turn on both. With an input, notes you play on a MIDI keyboard are entered at the cursor and the cursor moves on; notes played together become one chord. Playback on a MIDI output doesn't follow volume or pan changes made while it plays.",
+        "Preferences (File \u{25B8} Preferences) \u{25B8} Audio & MIDI chooses a MIDI output and input. With an output, playback and clicked notes also go to that device, using each track's sound, MIDI channels, volume, pan and bends; the built-in sound is silent unless you turn on both. With an input, notes you play on a MIDI keyboard are entered at the cursor and the cursor moves on; notes played together become one chord. Playback on a MIDI output doesn't follow volume or pan changes made while it plays.",
     ),
     (
         "Files, tabs and templates",
@@ -293,7 +293,7 @@ const GUIDE: [(&str, &str); 27] = [
     ),
     (
         "Views",
-        "View \u{25B8} Notation shows standard notation with tablature, tablature only or standard only. View \u{25B8} Score \u{25B8} Page - Vertical, Page - Horizontal, Page - Grid, Screen - Vertical and Screen - Horizontal change how the music is laid out; the layout button next to Zoom in the toolbar does the same. View \u{25B8} Score \u{25B8} Split Score View, in the two vertical layouts, shows the score in two views one above the other, each scrolling on its own, with a bar between them to drag; the view you last clicked follows the cursor and playback. Ctrl + mouse wheel, Zoom In ({ZoomIn}) and Zoom Out ({ZoomOut}) zoom. Multitrack ({Multitrack}) switches between all tracks and one track, and Full Screen is {FullScreen}.",
+        "View \u{25B8} Notation shows standard notation with tablature, tablature only or standard only. View \u{25B8} Score \u{25B8} Page - Vertical, Page - Horizontal, Page - Grid, Screen - Vertical and Screen - Horizontal change how the music is laid out; the layout button next to Zoom in the toolbar does the same. View \u{25B8} Score \u{25B8} Split Score View, in the two vertical layouts, shows the score in two views one above the other, each scrolling on its own, with a bar between them to drag; the view you last clicked follows the cursor and playback. Ctrl + mouse wheel, Zoom In ({ZoomIn}) and Zoom Out ({ZoomOut}) zoom. The zoom box in the toolbar offers Fit to Width and Fit to Page (both follow the window's size), sizes from 25% to 800%, and Custom. Multitrack ({Multitrack}) switches between all tracks and one track, and Full Screen is {FullScreen}.",
     ),
     (
         "Panels",

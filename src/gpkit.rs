@@ -203,6 +203,10 @@ pub const KIT: &[Element] = &[
     Element { name: "Jingle Bell", kind: "jingleBell", soundbank: "JingleBell-Percu", articulations: &[
         a(83, "Jingle Bell (hit)", "noteheadBlack noteheadHalf noteheadWhole", "outside", "", "stick.hit.hit"),
     ] },
+    // From a drum track made in Guitar Pro 8.1.5.
+    Element { name: "Tinkle Bell", kind: "jingleBell", soundbank: "JingleBell-Percu", articulations: &[
+        a(crate::drums::TINKLE_BELL, "Tinkle Bell (hit)", "noteheadBlack noteheadHalf noteheadWhole", "outside", "", "stick.hit.hit"),
+    ] },
     Element { name: "Golpe", kind: "unpitched", soundbank: "Golpe-Percu", articulations: &[
         a(124, "Golpe (thumb)", "noteheadNull noteheadNull noteheadNull", "below", "guitarGolpe", "thumb.hit.body"),
         a(125, "Golpe (finger)", "noteheadNull noteheadNull noteheadNull", "above", "guitarGolpe", "finger4.hit.body"),

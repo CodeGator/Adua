@@ -4,7 +4,7 @@
 //! The output belongs to a thread of its own. The audio thread (which must never wait) and the
 //! screen only drop `MidiCmd`s into a bounded channel; the MIDI thread sends them when due.
 
-use crate::model::{InstrumentType, Track};
+use crate::model::{InstrumentType, MidiSetup, Patch, Track};
 use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -16,14 +16,144 @@ const CLIENT: &str = "GuitarCraft";
 /// The channel (0-based) that carries drums.
 pub const DRUM_CHANNEL: u8 = 9;
 
-/// The MIDI channel of a track: the drum channel for drums, otherwise one channel for each
-/// track in turn, skipping the drum channel (tracks past the 15th share channels).
-pub fn channel_for(track: usize, drums: bool) -> u8 {
-    if drums {
-        return DRUM_CHANNEL;
+/// How many ports a track can be set to.
+pub const PORTS: usize = 4;
+
+/// The first of the channels "Force 11-16" uses (channel 11), one for each string from the
+/// highest.
+const STRING_CHANNEL: u8 = 10;
+
+fn is_drums(t: &Track) -> bool {
+    t.kind() == InstrumentType::Drums
+}
+
+/// Each track's MIDI settings: its own, or for a track without them the next two channels free
+/// (drums take channel 10), going on to the next port when one is full.
+pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
+    let mut taken = [[false; 16]; PORTS];
+    let per_string = tracks.iter().any(|t| t.midi.is_some_and(|m| m.per_string));
+    for port in &mut taken {
+        port[DRUM_CHANNEL as usize] = true;
+        if per_string {
+            port[STRING_CHANNEL as usize..].fill(true);
+        }
     }
-    let c = (track % 15) as u8;
-    if c >= DRUM_CHANNEL { c + 1 } else { c }
+    for m in tracks.iter().filter(|t| !is_drums(t)).filter_map(|t| t.midi).filter(|m| !m.per_string) {
+        let port = &mut taken[(m.port as usize).min(PORTS - 1)];
+        port[(m.channel & 15) as usize] = true;
+        port[(m.effects & 15) as usize] = true;
+    }
+    tracks
+        .iter()
+        .enumerate()
+        .map(|(ti, t)| match t.midi {
+            Some(m) => m,
+            None if is_drums(t) => MidiSetup { port: 0, channel: DRUM_CHANNEL, effects: DRUM_CHANNEL, per_string: false },
+            None => {
+                let free = |port: &[bool; 16]| (0..16u8).filter(|&c| !port[c as usize]).collect::<Vec<_>>();
+                // A port with two channels left, else one with one.
+                let found = [2, 1].iter().find_map(|&want| (0..PORTS).find(|&p| free(&taken[p]).len() >= want));
+                let (port, channel, effects) = match found {
+                    Some(p) => {
+                        let f = free(&taken[p]);
+                        (p, f[0], *f.get(1).unwrap_or(&f[0]))
+                    }
+                    // Everything is taken: share.
+                    None => {
+                        let c = (ti % 9) as u8;
+                        (0, c, c)
+                    }
+                };
+                taken[port][channel as usize] = true;
+                taken[port][effects as usize] = true;
+                MidiSetup { port: port as u8, channel, effects, per_string: false }
+            }
+        })
+        .collect()
+}
+
+/// The channels a track sounds on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Playing {
+    pub channel: u8,
+    pub effects: u8,
+    pub per_string: bool,
+}
+
+impl Playing {
+    /// The channel of a note on a string; `moves` when its pitch does (bend, slide, vibrato).
+    pub fn of(&self, string: u8, moves: bool) -> u8 {
+        if self.per_string {
+            STRING_CHANNEL + string.min(15 - STRING_CHANNEL)
+        } else if moves {
+            self.effects
+        } else {
+            self.channel
+        }
+    }
+
+    /// Every channel the track uses, each once.
+    pub fn all(&self, strings: usize) -> Vec<u8> {
+        if self.per_string {
+            return (0..strings.min(6) as u8).map(|s| self.of(s, false)).collect();
+        }
+        let mut all = vec![self.channel, self.effects];
+        all.dedup();
+        all
+    }
+}
+
+/// The channels each track plays on. Every port goes to the one output, so channels set on two
+/// ports are moved apart, giving up the second channels if there aren't enough.
+pub fn playing(tracks: &[Track]) -> Vec<Playing> {
+    let set = connections(tracks);
+    let melodic = || tracks.iter().zip(&set).filter(|(t, m)| !is_drums(t) && !m.per_string).map(|(_, m)| *m);
+    let mut keys: Vec<(u8, u8)> = melodic().flat_map(|m| [(m.port, m.channel), (m.port, m.effects)]).collect();
+    keys.sort_unstable();
+    keys.dedup();
+    let one_each = keys.len() > 15;
+    if one_each {
+        keys = melodic().map(|m| (m.port, m.channel)).collect();
+        keys.sort_unstable();
+        keys.dedup();
+    }
+    let mut used = [false; 16];
+    used[DRUM_CHANNEL as usize] = true;
+    let mut to = std::collections::HashMap::new();
+    // Channels keep their own numbers where they can, the first port's first.
+    for &(port, c) in &keys {
+        if !used[(c & 15) as usize] {
+            used[(c & 15) as usize] = true;
+            to.insert((port, c), c & 15);
+        }
+    }
+    if set.iter().any(|m| m.per_string) {
+        used[STRING_CHANNEL as usize..].fill(true);
+    }
+    for &key in &keys {
+        if !to.contains_key(&key) {
+            let c = (0..16u8).find(|&c| !used[c as usize]).unwrap_or(key.1 & 15);
+            used[c as usize] = true;
+            to.insert(key, c);
+        }
+    }
+    tracks
+        .iter()
+        .zip(&set)
+        .map(|(t, m)| {
+            if is_drums(t) {
+                return Playing { channel: DRUM_CHANNEL, effects: DRUM_CHANNEL, per_string: false };
+            }
+            let at = |c: u8| *to.get(&(m.port, c)).unwrap_or(&(c & 15));
+            let effects = if one_each { m.channel } else { m.effects };
+            Playing { channel: at(m.channel), effects: at(effects), per_string: m.per_string }
+        })
+        .collect()
+}
+
+/// What chooses a sound on a channel: the bank (controllers 0 and 32), then the program.
+pub fn sound_messages(ch: u8, patch: &Patch) -> [Vec<u8>; 3] {
+    [vec![0xB0 | ch, 0, patch.msb & 127], vec![0xB0 | ch, 32, patch.lsb & 127], vec![0xC0 | ch, patch.program & 127]]
 }
 
 /// The names of the MIDI output ports connected now.
@@ -385,13 +515,15 @@ impl Midi {
 
     /// Plays one note for a moment (clicking a note in the score): the instrument is chosen,
     /// the note starts now and stops by itself after `ms` milliseconds.
-    pub fn preview_note(&self, channel: u8, program: u8, pitch: u8, velocity: u8, ms: u64) {
+    pub fn preview_note(&self, channel: u8, patch: &Patch, pitch: u8, velocity: u8, ms: u64) {
         let Some(tx) = &self.output else {
             return;
         };
         let ch = channel & 15;
         if ch != DRUM_CHANNEL {
-            let _ = tx.try_send(MidiCmd::Raw(vec![0xC0 | ch, program & 127]));
+            for message in sound_messages(ch, patch) {
+                let _ = tx.try_send(MidiCmd::Raw(message));
+            }
         }
         let _ = tx.try_send(MidiCmd::Note {
             ch,
@@ -408,10 +540,13 @@ impl Midi {
         let Some(tx) = &self.output else {
             return;
         };
-        for (i, t) in tracks.iter().enumerate() {
-            let ch = channel_for(i, t.kind() == InstrumentType::Drums);
+        let channels = playing(tracks);
+        for (t, p) in tracks.iter().zip(&channels) {
+          for ch in p.all(t.tuning.len()) {
             if ch != DRUM_CHANNEL {
-                let _ = tx.try_send(MidiCmd::Raw(vec![0xC0 | ch, t.instrument.midi_program() & 127]));
+                for message in sound_messages(ch, &t.patch()) {
+                    let _ = tx.try_send(MidiCmd::Raw(message));
+                }
             }
             // The note velocities already carry each track's volume, so the channel volume
             // stays at a fixed, comfortable level.
@@ -423,6 +558,7 @@ impl Midi {
             for b in [[101u8, 0], [100, 0], [6, BEND_RANGE as u8], [38, 0], [101, 127], [100, 127]] {
                 let _ = tx.try_send(MidiCmd::Raw(vec![0xB0 | ch, b[0], b[1]]));
             }
+          }
         }
     }
 }
@@ -441,7 +577,7 @@ mod tests {
         assert!(m.set_output(Some("no such port")).is_err());
         assert!(m.set_input(Some("no such port")).is_err());
         assert_eq!(m.activity(), 0);
-        m.preview_note(0, 0, 60, 90, 100); // no output open: nothing happens
+        m.preview_note(0, &Patch::default(), 60, 90, 100); // no output open: nothing happens
         assert!(m.sender().is_none());
     }
 
@@ -563,14 +699,60 @@ mod tests {
         assert_eq!(bend_value(2.0), 8192 + 1365);
     }
 
+    fn guitars(n: usize) -> Vec<Track> {
+        vec![Track::default(); n]
+    }
+
     #[test]
-    fn channels_skip_the_drum_channel() {
-        assert_eq!(channel_for(0, false), 0);
-        assert_eq!(channel_for(8, false), 8);
-        assert_eq!(channel_for(9, false), 10);
-        assert_eq!(channel_for(14, false), 15);
-        assert_eq!(channel_for(15, false), 0);
-        assert_eq!(channel_for(3, true), DRUM_CHANNEL);
-        assert!((0..40).all(|t| channel_for(t, false) != DRUM_CHANNEL));
+    fn tracks_get_two_channels_each_leaving_out_the_drums() {
+        let mut tracks = guitars(8);
+        tracks.insert(1, Track::of_instrument(crate::model::Instrument::Drums, "Drums"));
+        let set = connections(&tracks);
+        let of = |t: usize| (set[t].port, set[t].channel, set[t].effects);
+        assert_eq!([of(0), of(1), of(2)], [(0, 0, 1), (0, 9, 9), (0, 2, 3)]);
+        assert_eq!([of(5), of(7)], [(0, 8, 10), (0, 13, 14)]);
+        // The eighth guitar starts the second port.
+        assert_eq!(of(8), (1, 0, 1));
+        // A track without settings keeps clear of the ones set.
+        let mut tracks = guitars(2);
+        tracks[1].midi = Some(MidiSetup { port: 0, channel: 0, effects: 1, per_string: false });
+        assert_eq!((connections(&tracks)[0].channel, connections(&tracks)[0].effects), (2, 3));
+    }
+
+    #[test]
+    fn playing_moves_the_ports_onto_one_output() {
+        // Seven guitars have two channels each; they play where they are set.
+        let seven = playing(&guitars(7));
+        assert_eq!((seven[6].channel, seven[6].effects), (13, 14));
+        // Ten don't fit twice over: one channel each, all different, none the drums'.
+        let ten = playing(&guitars(10));
+        let mut used: Vec<u8> = ten.iter().map(|p| p.channel).collect();
+        assert!(ten.iter().all(|p| p.channel == p.effects));
+        used.sort_unstable();
+        used.dedup();
+        assert_eq!(used.len(), 10);
+        assert!(!used.contains(&DRUM_CHANNEL));
+        // Tracks set to the same channels of one port share them.
+        let mut two = guitars(2);
+        for t in &mut two {
+            t.midi = Some(MidiSetup { port: 0, channel: 4, effects: 5, per_string: false });
+        }
+        assert_eq!(playing(&two)[0], playing(&two)[1]);
+        // On two ports they are kept apart.
+        two[1].midi.as_mut().unwrap().port = 1;
+        let p = playing(&two);
+        assert_eq!((p[0].channel, p[0].effects), (4, 5));
+        assert!(![4, 5].contains(&p[1].channel) && ![4, 5].contains(&p[1].effects) && p[1].channel != p[1].effects);
+    }
+
+    #[test]
+    fn force_11_to_16_gives_each_string_a_channel() {
+        let mut tracks = guitars(2);
+        tracks[0].midi = Some(MidiSetup { port: 0, channel: 0, effects: 1, per_string: true });
+        let p = playing(&tracks);
+        assert_eq!((p[0].of(0, false), p[0].of(5, true), p[0].of(7, false)), (10, 15, 15));
+        assert_eq!(p[0].all(6), vec![10, 11, 12, 13, 14, 15]);
+        assert!(p[1].channel < 9);
+        assert_eq!((p[1].of(3, false), p[1].of(3, true)), (p[1].channel, p[1].effects));
     }
 }

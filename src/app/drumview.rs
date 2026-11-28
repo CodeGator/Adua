@@ -322,7 +322,8 @@ fn leaning_text(p: &Painter, at: Pos2, text: &str, size: f32, color: Color32) {
 /// Every sound by number, in as many columns as fit. Returns the sound clicked.
 fn drum_list(ui: &mut Ui, view: &DrumViewPrefs, marked: &Marked, width: f32) -> Option<u8> {
     let s = if view.large_text { 1.2 } else { 1.0 };
-    let sounds: Vec<&DrumSound> = drums::SOUNDS.iter().filter(|d| !view.general_midi_only || drums::GENERAL_MIDI.contains(&d.midi)).collect();
+    let mut sounds: Vec<&DrumSound> = drums::SOUNDS.iter().filter(|d| !view.general_midi_only || drums::GENERAL_MIDI.contains(&d.midi)).collect();
+    sounds.sort_by_key(|d| drums::file_number(d.midi));
     let (cw, rh) = (182.0 * s, 20.0 * s);
     let cols = ((width / cw).floor() as usize).max(1);
     let rows = sounds.len().div_ceil(cols);
@@ -349,7 +350,7 @@ fn drum_list(ui: &mut Ui, view: &DrumViewPrefs, marked: &Marked, width: f32) -> 
         };
         p.rect_filled(cell, 2.0, fill);
         let font = FontId::proportional(12.5 * s);
-        p.text(Pos2::new(cell.left() + 4.0, cell.center().y), Align2::LEFT_CENTER, format!("{:03}", d.midi), font.clone(), Color32::from_gray(140));
+        p.text(Pos2::new(cell.left() + 4.0, cell.center().y), Align2::LEFT_CENTER, format!("{:03}", drums::file_number(d.midi)), font.clone(), Color32::from_gray(140));
         p.text(Pos2::new(cell.left() + 32.0 * s, cell.center().y), Align2::LEFT_CENTER, d.name, font, Color32::from_gray(240));
     }
     resp.clicked().then_some(hit).flatten()

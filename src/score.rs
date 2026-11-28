@@ -4,7 +4,7 @@
 mod draw;
 pub use draw::{
     draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
-    written_alter, written_name, drum_note,
+    written_alter, written_name, drum_note, key_alter, jianpu_degree, jianpu_pitch,
 };
 
 use crate::model::*;
@@ -55,40 +55,119 @@ pub struct Geom {
     /// Numbered (jianpu) notation: a lane between the notation staff and the tablature.
     pub num: bool,
     pub num_top: f32,
-    /// Height of one numbered lane (one per voice in use, each tall enough for the track's
-    /// biggest chord and, if it has tuplets, their numbers) and where its digits sit in it.
+    /// Height of the numbered lane (there is one, for voice 1, as in Guitar Pro 8; taller if it
+    /// has tuplets) and where its digits sit in it.
     pub num_lane: f32,
     pub num_base: f32,
-    pub num_lanes: usize,
     pub bottom: f32,
+    /// Extra room above the staff for notes written far over it, on this line of music.
+    pub headroom: f32,
     /// Keyboards: a second (bass clef) staff joined by a brace.
     pub grand: bool,
     pub std2_top: f32,
     pub clef: Clef,
 }
 
-/// What a track's numbered lanes must hold: how many voices are in use (one lane each) and whether
-/// any beat is a tuplet (its bracket needs room above the digits).
-fn num_extent(track: &Track) -> (usize, bool) {
-    let (mut lanes, mut tuplets) = (1, false);
-    for bar in &track.bars {
-        for v in 0..VOICES {
-            if !bar.voice_used(v) {
-                continue;
+/// Whether the numbered lane has a tuplet to show, whose number needs room above the digits.
+fn num_has_tuplets(track: &Track) -> bool {
+    track.bars.iter().any(|b| b.beats.iter().any(|x| x.tuplet > 0))
+}
+
+/// The room a track needs above and below its notation staff in these bars, in half-spaces, for
+/// notes written far off it.
+fn staff_room(track: &Track, bars: &[usize], st: &Stylesheet) -> (i32, i32) {
+    if track.clef() == Clef::Percussion {
+        return drum_room(track, bars);
+    }
+    // What fits without extra room: two ledger lines above, three below.
+    let (mut high, mut low) = (12, -6);
+    for &bi in bars {
+        let Some(bar) = track.bars.get(bi) else { continue };
+        for beat in (0..VOICES).flat_map(|v| bar.voice(v)) {
+            for n in &beat.notes {
+                let pos = note_staff_pos(track, track.clef_at(bi), beat, 0, n, st.capo_affects_std);
+                // On a grand staff the notes below middle C are on the lower staff.
+                match (track.grand(), pos <= -3) {
+                    (true, true) => low = low.min(pos + 12),
+                    (true, false) => high = high.max(pos),
+                    (false, _) => (high, low) = (high.max(pos), low.min(pos)),
+                }
             }
-            lanes = lanes.max(v + 1);
-            tuplets |= bar.voice(v).iter().any(|b| b.tuplet > 0);
         }
     }
-    (lanes, tuplets)
+    // The numbered lane under a staff makes its own room below.
+    (high - 12, if has_numbered(track) { 0 } else { -6 - low })
+}
+
+/// The room a drum track needs above and below its staff in these bars, in half-spaces: some
+/// sounds are written far off it, and some carry a sign beyond their head.
+fn drum_room(track: &Track, bars: &[usize]) -> (i32, i32) {
+    if track.clef() != Clef::Percussion {
+        return (0, 0);
+    }
+    // What fits without extra room.
+    let (mut high, mut low) = (12, -8);
+    for beat in bars.iter().filter_map(|&b| track.bars.get(b)).flat_map(|b| (0..VOICES).flat_map(move |v| b.voice(v))) {
+        for n in &beat.notes {
+            let sound = track.pitch(n);
+            let pos = drum_staff_pos(sound).0;
+            // The room a sign takes over or under its note (the thumb's golpe is under the
+            // staff, not beside its note).
+            let (over, under) = match drum_sign(sound) {
+                None | Some(DrumSign::Muted) => (0, 0),
+                Some(DrumSign::Golpe) => (if drum_sign_below(sound) { 0 } else { 3 }, 0),
+                Some(_) if drum_sign_below(sound) => (0, 4),
+                Some(_) => (4, 0),
+            };
+            high = high.max(pos + over);
+            low = low.min(pos - under);
+        }
+    }
+    (high - 12, -8 - low)
+}
+
+/// How far the track's lowest note is written under its (lowest) staff, in half-spaces.
+fn lowest_below_staff(track: &Track, st: &Stylesheet) -> i32 {
+    let mut lowest = 0;
+    for (bi, bar) in track.bars.iter().enumerate() {
+        for v in 0..VOICES {
+            for beat in bar.voice(v) {
+                for n in &beat.notes {
+                    let mut pos = note_staff_pos(track, track.clef_at(bi), beat, 0, n, st.capo_affects_std);
+                    // On a grand staff the notes below middle C are on the lower staff.
+                    if track.grand() {
+                        pos = if pos <= -3 { pos + 12 } else { 0 };
+                    }
+                    lowest = lowest.min(pos);
+                }
+            }
+        }
+    }
+    -lowest
+}
+
+/// The most signs any of these tracks' staves needs for a key: the room a key signature takes.
+fn key_signs(song: &Song, tis: &[usize], key: i8) -> usize {
+    tis.iter()
+        .map(|&t| &song.tracks[t])
+        .filter(|t| t.clef() != Clef::Percussion)
+        .map(|t| written_key(key, t.written_shift()).unsigned_abs() as usize)
+        .max()
+        .unwrap_or(0)
+}
+
+/// Whether a track shows numbered (jianpu) notation. Drums have none.
+pub fn has_numbered(t: &Track) -> bool {
+    t.show_num && t.clef() != Clef::Percussion
 }
 
 /// Which staves a track shows (notation, tablature) for the chosen view. Only
-/// stringed instruments have tablature; other tracks always show their notation.
+/// stringed instruments have tablature; other tracks show their notation, unless
+/// numbered notation is shown instead. Neither: numbered notation alone.
 pub fn staves(t: &Track, notation: Notation) -> (bool, bool) {
     let tab_ok = t.has_tab();
     match notation {
-        Notation::Both => (t.show_std || !tab_ok, tab_ok),
+        Notation::Both => (t.show_std || (!tab_ok && !has_numbered(t)), tab_ok),
         Notation::TabOnly => (!tab_ok, tab_ok),
         Notation::StandardOnly => (true, false),
     }
@@ -105,6 +184,8 @@ impl Geom {
         lyrics: bool,
         diagrams: f32,
         st: &Stylesheet,
+        // Room wanted above and below the staff for notes written far off it.
+        room: (f32, f32),
     ) -> Geom {
         let strings = track.strings();
         let ls = 7.5 * z;
@@ -115,31 +196,45 @@ impl Geom {
         let lyrics_above = lyrics && st.lyrics_pos == 1;
         let lyrics_below = lyrics && st.lyrics_pos == 0;
         let mut y = chord_y + 2.0 * z + if lyrics_above { 14.0 * z } else { 0.0 };
-        let std_top = y + 16.0 * z;
+        let std_top = y + 16.0 * z + room.0;
         let mut std2_top = std_top;
         if std {
-            y = std_top + 4.0 * ls + 34.0 * z;
+            y = std_top + 4.0 * ls + 34.0 * z + room.1;
             if grand {
                 std2_top = std_top + 4.0 * ls + 48.0 * z;
                 y = std2_top + 4.0 * ls + 34.0 * z;
             }
         }
         // Numbered (jianpu) lanes go between the notation staff and the tablature, as in Guitar Pro 8.
-        let num = track.show_num && notation != Notation::TabOnly && track.clef() != Clef::Percussion;
-        // Starts inside the gap under the staff (where dynamics go), which is roomier than GP8's.
-        let num_top = y - 18.0 * z;
-        let (mut num_lane, mut num_base, mut num_lanes) = (34.0 * z, 13.0 * z, 1);
+        let num = has_numbered(track) && notation != Notation::TabOnly;
+        let num_only = num && !std && !tab;
+        // Under a staff it starts inside the gap (where dynamics go), which is roomier than GP8's,
+        // and lower where the track's low notes and their marks need the room. Alone, it has room
+        // above for the marks over the digits.
+        let num_top = if num_only {
+            y + 16.0 * z
+        } else {
+            let low = if num && std { lowest_below_staff(track, st) } else { 0 };
+            y - 18.0 * z + (low as f32 * ls * 0.5 - 8.0 * z).clamp(0.0, 40.0 * z)
+        };
+        let (mut num_lane, mut num_base) = (34.0 * z, 13.0 * z);
         if num {
-            let (lanes, tuplets) = num_extent(track);
-            let pad = if tuplets { 12.0 * z } else { 0.0 };
+            let pad = if num_has_tuplets(track) { 12.0 * z } else { 0.0 };
             num_lane = 34.0 * z + pad;
             num_base = 13.0 * z + pad;
-            num_lanes = lanes;
-            y = num_top + num_lane * lanes as f32;
+            // Room under it for low numbers' dots, clear of "let ring" and the like.
+            y = num_top + num_lane + if num_only { 0.0 } else { 7.0 * z };
         }
-        let lane_top = y;
-        let tab_top = lane_top + 18.0 * z;
+        let mut lane_top = y;
+        let mut tab_top = lane_top + 18.0 * z;
         let mut rhythm_top = tab_top;
+        if num_only {
+            // Marks go just above the digits; hairpins and dynamics under the lanes.
+            lane_top = num_top - 8.0 * z;
+            tab_top = num_top;
+            rhythm_top = y - 22.0 * z;
+            y += 12.0 * z;
+        }
         if tab {
             rhythm_top = tab_top + (strings as f32 - 1.0) * ts + 4.0 * z;
             let below = (0..VOICES).any(|v| tab_rhythm_pos(st, v, std) == 1);
@@ -162,8 +257,8 @@ impl Geom {
             num_top,
             num_lane,
             num_base,
-            num_lanes,
             bottom: y + if lyrics_below { 20.0 } else { 4.0 } * z,
+            headroom: room.0,
             grand,
             std2_top,
             clef: track.clef(),
@@ -179,6 +274,16 @@ impl Geom {
             self.std_top + 4.0 * self.ls - pos as f32 * self.ls * 0.5
         }
     }
+    /// The notation staves with the clefs of one bar (`clef_at`); a grand staff keeps its own.
+    pub fn std_staves_in(&self, clef: Clef) -> Vec<(f32, Clef)> {
+        let mut v = self.std_staves();
+        if !self.grand {
+            for s in &mut v {
+                s.1 = clef;
+            }
+        }
+        v
+    }
     /// Top of each notation staff with its clef.
     pub fn std_staves(&self) -> Vec<(f32, Clef)> {
         match (self.std, self.grand) {
@@ -190,8 +295,19 @@ impl Geom {
     pub fn string_y(&self, s: usize) -> f32 {
         self.tab_top + s as f32 * self.ts
     }
+    /// Numbered notation with no staff and no tablature.
+    pub fn num_only(&self) -> bool {
+        self.num && !self.std && !self.tab
+    }
+    /// Where the digits of the numbered lane sit.
+    pub fn num_y(&self) -> f32 {
+        self.num_top + self.num_base
+    }
     /// Top and bottom staff lines of this track.
     pub fn staff_span(&self) -> (f32, f32) {
+        if self.num_only() {
+            return (self.num_top, self.num_top + self.num_lane);
+        }
         let top = if self.std { self.std_top } else { self.tab_top };
         let bottom = if self.tab {
             self.string_y(self.strings - 1)
@@ -270,6 +386,9 @@ impl BarLay {
 pub struct SysLay {
     pub page: usize,
     pub y: f32,
+    /// The tracks' places on this line of music, and its height.
+    pub blocks: Vec<Block>,
+    pub h: f32,
     pub bars: Vec<BarLay>,
 }
 
@@ -289,7 +408,6 @@ pub struct Layout {
     pub head: HeaderGeom,
     pub blocks: Vec<Block>,
     pub cur_block: usize,
-    pub sys_h: f32,
     pub pages: usize,
     pub systems: Vec<SysLay>,
     pub bar_pos: Vec<(usize, usize)>,
@@ -335,10 +453,10 @@ impl Layout {
         let sys = &self.systems[si];
         let b = &sys.bars[bi];
         let (xs, wsv) =
-            b.voice_xs(song.tracks[self.blocks[self.cur_block].ti].bars[bar].voice(voice));
+            b.voice_xs(song.tracks[sys.blocks[self.cur_block].ti].bars[bar].voice(voice));
         let x = *xs.get(beat)?;
         let w = wsv[beat];
-        let g = self.blocks[self.cur_block].g;
+        let g = sys.blocks[self.cur_block].g;
         Some((
             sys.page,
             Rect::from_min_max(
@@ -739,30 +857,39 @@ pub fn layout_ex(
         tis.push(cur);
         tis.sort();
     }
-    let mut blocks = vec![];
-    let mut top = 0.0;
-    for (k, &ti) in tis.iter().enumerate() {
-        let t = &song.tracks[ti];
-        let lyrics = st.lyrics_pos != 2
-            && (!t.lyrics.trim().is_empty()
-                || t.bars
+    // The tracks' places on a line of music holding these bars, and the line's height.
+    let line_of = |bars: &[usize]| -> (Vec<Block>, f32) {
+        let mut blocks = vec![];
+        let mut top = 0.0;
+        for (k, &ti) in tis.iter().enumerate() {
+            let t = &song.tracks[ti];
+            let lyrics = st.lyrics_pos != 2
+                && (!t.lyrics.trim().is_empty()
+                    || t.bars
+                        .iter()
+                        .any(|b| b.beats.iter().any(|x| x.lyric.is_some())));
+            let diagrams = st.chords_in_score
+                && t.bars
                     .iter()
-                    .any(|b| b.beats.iter().any(|x| x.lyric.is_some())));
-        let diagrams = st.chords_in_score
-            && t.bars
-                .iter()
-                .any(|b| b.beats.iter().any(|x| x.has_diagram()));
-        let dk = if diagrams {
-            st.chords_in_score_size / 9.0
-        } else {
-            0.0
-        };
-        let g = Geom::new(z, notation, t, top, k == 0, lyrics, dk, st);
-        top = g.bottom;
-        blocks.push(Block { ti, g });
-    }
+                    .any(|b| b.beats.iter().any(|x| x.has_diagram()));
+            let dk = if diagrams {
+                st.chords_in_score_size / 9.0
+            } else {
+                0.0
+            };
+            let (above, below) = if staves(t, notation).0 { staff_room(t, bars, st) } else { (0, 0) };
+            // Half a staff space.
+            let half = 7.5 * z * 0.5;
+            let room = (above as f32 * half, below as f32 * half);
+            let g = Geom::new(z, notation, t, top, k == 0, lyrics, dk, st, room);
+            top = g.bottom;
+            blocks.push(Block { ti, g });
+        }
+        let h = (top + 16.0 * z + (st.system_gap - 4.0) * MM * pz).max(top + 2.0 * z);
+        (blocks, h)
+    };
+    let blocks = line_of(&[]).0;
     let cur_block = tis.iter().position(|&t| t == cur).unwrap_or(0);
-    let sys_h = (top + 16.0 * z + (st.system_gap - 4.0) * MM * pz).max(top + 2.0 * z);
     let content_w = (pw - ml - mr) * pz;
     let head = header_geom(song, &tis, pw - ml - mr, mt);
     // The first system can be indented (and is, to make room for horizontal track names).
@@ -825,7 +952,7 @@ pub fn layout_ex(
         prev_sig = (mb.num, mb.den);
         let key_changed = mb.key != prev_key;
         prev_key = mb.key;
-        let kn = mb.key.unsigned_abs() as usize;
+        let kn = key_signs(song, &tis, mb.key);
         let (onsets, widths) = if run > 1 {
             (vec![0], vec![70.0 * z])
         } else {
@@ -834,9 +961,11 @@ pub fn layout_ex(
         let sum: f32 = widths.iter().sum();
         let sys_start = cur_g.is_empty();
         let first_system = groups.is_empty();
-        let clef = sys_start && (st.clef_each_system || first_system);
+        let clef_changed = bi > 0 && tis.iter().any(|&t| song.tracks[t].clef_at(bi) != song.tracks[t].clef_at(bi - 1));
+        let clef = clef_changed || sys_start && (st.clef_each_system || first_system);
         let time_here = time || (sys_start && st.time_each_system);
-        let keys_here = if sys_start || key_changed { kn } else { 0 };
+        // The key signature is written again after a change of clef.
+        let keys_here = if sys_start || key_changed || clef_changed { kn } else { 0 };
         let w = head_w(clef, time_here, mb.repeat_open, keys_here) + sum + 8.0 * z;
         let room = if first_system {
             content_w - indent_px
@@ -845,7 +974,7 @@ pub fn layout_ex(
         };
         if !cur_g.is_empty() && used + w > room {
             groups.push(std::mem::take(&mut cur_g));
-            let clef = st.clef_each_system;
+            let clef = clef_changed || st.clef_each_system;
             let time = time || st.time_each_system;
             let head = head_w(clef, time, mb.repeat_open, kn);
             used = head + sum + 8.0 * z;
@@ -910,7 +1039,9 @@ pub fn layout_ex(
                     head.foot_other
                 } + 4.0,
             );
-        if !continuous && y + sys_h > limit * pz && !systems.is_empty() {
+        let on_line: Vec<usize> = g.iter().flat_map(|p| p.bi..p.bi + p.run).collect();
+        let (line_blocks, line_h) = line_of(&on_line);
+        if !continuous && y + line_h > limit * pz && !systems.is_empty() {
             page += 1;
             y = head.other_end * pz;
         }
@@ -928,7 +1059,7 @@ pub fn layout_ex(
             }
             let mut beats_x = vec![];
             let mut beats_w = vec![];
-            for blk in &blocks {
+            for blk in &line_blocks {
                 let beats = &song.tracks[blk.ti].bars[p.bi].beats;
                 let mut t = 0u32;
                 let mut xs = vec![];
@@ -981,8 +1112,8 @@ pub fn layout_ex(
             });
             x = end;
         }
-        systems.push(SysLay { page, y, bars });
-        y += sys_h;
+        systems.push(SysLay { page, y, blocks: line_blocks, h: line_h, bars });
+        y += line_h;
     }
     if horizontal {
         // One long line: the sheet is as wide as the music.
@@ -1002,7 +1133,6 @@ pub fn layout_ex(
         head,
         blocks,
         cur_block,
-        sys_h,
         pages: page + 1,
         cols: 1,
         bar_pos,
@@ -1307,7 +1437,7 @@ pub fn draw_page(p: &Painter, lay: &Layout, dc: &DrawCtx, page: usize, origin: P
 /// bar's first note, above the bar number, or above the first track's chord
 /// names and texts when the bar has some, as Guitar Pro places it.
 fn section_anchor(song: &Song, lay: &Layout, bl: &BarLay, y0: f32, z: f32) -> (f32, f32) {
-    let g0 = lay.blocks[0].g;
+    let g0 = lay.systems[lay.bar_pos[bl.bar].0].blocks[0].g;
     let first = bl
         .beats_x
         .first()
@@ -1324,7 +1454,7 @@ fn section_anchor(song: &Song, lay: &Layout, bl: &BarLay, y0: f32, z: f32) -> (f
     } else if above {
         y0 + g0.chord_y - 15.0 * z
     } else {
-        y0 + g0.staff_span().0 - 11.0 * z
+        y0 + g0.staff_span().0 - 11.0 * z - g0.headroom
     };
     (x, y)
 }
@@ -1354,7 +1484,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
     );
     let thick = PStroke::new(1.0 * z.max(1.0), INK);
     let cb = lay.cur_block;
-    let cg = lay.blocks[cb].g;
+    let cg = sys.blocks[cb].g;
 
     // Highlights for the current track (under everything).
     for bl in &sys.bars {
@@ -1378,7 +1508,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
             && !bl.cols_t.is_empty()
         {
             let top = y0 + 20.0 * z;
-            let bottom = y0 + lay.sys_h - 18.0 * z;
+            let bottom = y0 + sys.h - 18.0 * z;
             let bar_r = Rect::from_min_max(
                 Pos2::new(o.x + bl.x, top),
                 Pos2::new(o.x + bl.x + bl.w, bottom),
@@ -1434,8 +1564,8 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
         }
     }
 
-    let first_top = lay.blocks[0].g.staff_span().0;
-    let last_bottom = lay.blocks.last().unwrap().g.staff_span().1;
+    let first_top = sys.blocks[0].g.staff_span().0;
+    let last_bottom = sys.blocks.last().unwrap().g.staff_span().1;
     // The line joining all the staves at the start of the system.
     p.line_segment(
         [
@@ -1445,7 +1575,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
         thick,
     );
     // "//" between systems of a full score.
-    if st.separator && lay.blocks.len() > 1 && si > 0 && lay.systems[si - 1].page == sys.page {
+    if st.separator && sys.blocks.len() > 1 && si > 0 && lay.systems[si - 1].page == sys.page {
         let sy = y0 + first_top - 26.0 * z;
         for dx in [0.0, 5.0] {
             p.line_segment(
@@ -1482,7 +1612,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
     let mut bracket_room = 0.0;
     match st.brackets {
         1 => {
-            for blk in &lay.blocks {
+            for blk in &sys.blocks {
                 if blk.g.std && blk.g.tab {
                     let (a, b) = blk.g.staff_span();
                     bracket(y0 + a, y0 + b);
@@ -1492,16 +1622,16 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
         }
         2 => {
             let mut k = 0;
-            while k < lay.blocks.len() {
-                let kind = song.tracks[lay.blocks[k].ti].kind();
+            while k < sys.blocks.len() {
+                let kind = song.tracks[sys.blocks[k].ti].kind();
                 let mut e = k;
-                while e + 1 < lay.blocks.len() && song.tracks[lay.blocks[e + 1].ti].kind() == kind {
+                while e + 1 < sys.blocks.len() && song.tracks[sys.blocks[e + 1].ti].kind() == kind {
                     e += 1;
                 }
                 if e > k {
                     bracket(
-                        y0 + lay.blocks[k].g.staff_span().0,
-                        y0 + lay.blocks[e].g.staff_span().1,
+                        y0 + sys.blocks[k].g.staff_span().0,
+                        y0 + sys.blocks[e].g.staff_span().1,
                     );
                     bracket_room = 8.0 * z;
                 }
@@ -1511,7 +1641,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
         _ => {}
     }
     // Track names: which systems show them, full or short, upright or across.
-    let single = lay.blocks.len() == 1;
+    let single = sys.blocks.len() == 1;
     let (names_on, policy) = if single {
         (st.name_single, st.name_single_policy)
     } else {
@@ -1527,7 +1657,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
         };
     // Tunings before each track: the string notes beside the tablature on the first system.
     let tuning_before = first_sys && st.tuning_show && st.tuning_pos == 1;
-    for blk in lay.blocks.iter() {
+    for blk in sys.blocks.iter() {
         let g = blk.g;
         let track = &song.tracks[blk.ti];
         for (stf, _) in g.std_staves() {
@@ -1628,13 +1758,13 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
     }
 
     let lyric_maps: Vec<std::collections::HashMap<(usize, usize), String>> =
-        lay.blocks.iter().map(|b| song.lyric_map(b.ti)).collect();
+        sys.blocks.iter().map(|b| song.lyric_map(b.ti)).collect();
     for (kbar, bl) in sys.bars.iter().enumerate() {
         let bi = bl.bar;
         let mb = &song.master[bi];
         let bx = o.x + bl.x;
         let ex = bx + bl.w;
-        let g0 = lay.blocks[0].g;
+        let g0 = sys.blocks[0].g;
         let top0 = y0 + g0.staff_span().0;
         // Bar number, section name and tempo changes, above the first track.
         if st.bar_numbers == 0 || (st.bar_numbers == 1 && kbar == 0) {
@@ -1818,7 +1948,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 );
             }
         }
-        for (k, blk) in lay.blocks.iter().enumerate() {
+        for (k, blk) in sys.blocks.iter().enumerate() {
             let g = blk.g;
             let track = &song.tracks[blk.ti];
             let bar = &track.bars[bi];
@@ -1909,7 +2039,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 );
             } else if st.extended_barlines {
                 if k == 0 {
-                    let lb = y0 + lay.blocks.last().unwrap().g.staff_span().1;
+                    let lb = y0 + sys.blocks.last().unwrap().g.staff_span().1;
                     p.line_segment([Pos2::new(ex, top), Pos2::new(ex, lb)], line);
                 }
             } else if mb.free_time {
@@ -1921,6 +2051,9 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 }
                 if g.tab {
                     spans.push((y0 + g.tab_top, y0 + g.string_y(g.strings - 1)));
+                }
+                if g.num_only() {
+                    spans.push((top, bottom));
                 }
                 for (a, b) in spans {
                     p.add(egui::Shape::dashed_line(
@@ -1951,29 +2084,33 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                     );
                 }
             }
-            // The numbered lanes get the bar line too (heavier at a repeat or the song's end).
+            // The numbered lane gets the bar line too (heavier at a repeat or the song's end).
             if g.num {
                 let heavy = mb.repeat_close > 0 || bi + 1 == song.bar_count();
                 // Joins the staff above to the tablature below, so the bar line runs unbroken.
                 let low = if g.grand { g.std2_top } else { g.std_top };
                 let a = if g.std { y0 + low + 4.0 * g.ls } else { y0 + g.num_top };
-                let b = if g.tab { y0 + g.tab_top } else { y0 + g.num_top + g.num_lane * g.num_lanes as f32 };
+                let b = if g.tab { y0 + g.tab_top } else { y0 + g.num_top + g.num_lane };
                 let w = if heavy { 2.5 * z } else { line.width };
                 p.line_segment([Pos2::new(ex, a), Pos2::new(ex, b)], PStroke::new(w, INK));
             }
             let mut hx = bx + 4.0 * z;
             if bl.clef {
-                for (st, cl) in g.std_staves() {
+                // In the middle of a line, only the staves whose clef changes show it.
+                let here = track.clef_at(bi);
+                let redraw = kbar == 0 || (bi > 0 && here != track.clef_at(bi - 1));
+                for (st, cl) in g.std_staves_in(here).into_iter().filter(|_| redraw) {
                     clef(
                         p,
-                        Pos2::new(hx + 10.0 * z, y0 + st),
+                        // A clef in the middle of a line stands clear of the bar line.
+                        Pos2::new(hx + if kbar == 0 { 10.0 } else { 15.0 } * z, y0 + st),
                         &g,
                         cl,
                         dc.music_font,
                         INK,
                     );
                 }
-                if g.tab {
+                if g.tab && kbar == 0 {
                     let mid = y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5;
                     let sp = ((g.strings as f32 - 1.0) * g.ts / 3.2).min(13.0 * z);
                     for (i, ch) in ["T", "A", "B"].iter().enumerate() {
@@ -1986,27 +2123,35 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         );
                     }
                 }
-                hx += 28.0 * z;
+                hx += if kbar == 0 { 28.0 } else { 32.0 } * z;
             }
             // The numbered lane says which note is 1: "1=G".
-            if g.num && (bl.clef || bl.key_shown) {
+            // Alone, Guitar Pro 8 says it at the start and where the key changes, not on every line.
+            let new_key = bi == 0 || song.master[bi - 1].key != mb.key;
+            let at_start = bl.clef && kbar == 0;
+            if g.num && (at_start || bl.key_shown) && (!g.num_only() || new_key) {
                 p.text(
                     // In the clef's column at the start of a system, so the key and the repeat sign stay clear.
-                    Pos2::new(if bl.clef { bx + 3.0 * z } else { hx - 4.0 * z }, y0 + g.num_top + g.num_base),
+                    Pos2::new(if at_start { bx + 3.0 * z } else { hx - 4.0 * z }, y0 + g.num_top + g.num_base),
                     Align2::LEFT_CENTER,
-                    format!("1={}", draw::jianpu_tonic(mb.key)),
+                    format!("1={}", draw::jianpu_tonic(written_key(mb.key, track.written_shift()))),
                     bold(11.0 * z),
                     INK,
                 );
             }
-            if bl.key_shown && mb.key != 0 {
-                for (st, cl) in g.std_staves() {
+            let on_line: Vec<usize> = sys.blocks.iter().map(|b| b.ti).collect();
+            let signs = key_signs(song, &on_line, mb.key);
+            if bl.key_shown && signs > 0 {
+                // In the middle of a line, only where this staff's clef or the key changes.
+                let here = track.clef_at(bi);
+                let again = kbar == 0 || bi == 0 || song.master[bi - 1].key != mb.key || here != track.clef_at(bi - 1);
+                for (st, cl) in g.std_staves_in(here).into_iter().filter(|_| again) {
                     if cl == Clef::Percussion {
                         continue;
                     }
-                    let glyph = if mb.key > 0 { "\u{266F}" } else { "\u{266D}" };
-                    for (i, pos) in draw::key_positions(mb.key).iter().enumerate() {
-                        let pos = if cl.is_bass() { pos - 2 } else { *pos };
+                    let wkey = written_key(mb.key, cl.shift());
+                    let glyph = if wkey > 0 { "\u{266F}" } else { "\u{266D}" };
+                    for (i, &pos) in draw::key_positions_on(wkey, cl.sign()).iter().enumerate() {
                         let yy = y0 + st + 4.0 * g.ls - pos as f32 * g.ls * 0.5;
                         p.text(
                             Pos2::new(hx + 5.0 * z + i as f32 * 9.0 * z, yy),
@@ -2017,10 +2162,13 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         );
                     }
                 }
-                hx += mb.key.unsigned_abs() as f32 * 9.0 * z + 6.0 * z;
+                hx += signs as f32 * 9.0 * z + 6.0 * z;
             }
+            // With numbered notation alone, Guitar Pro 8 has the time signature before the
+            // repeat sign.
+            let time_first = g.num_only() && bl.time;
             if mb.repeat_open {
-                let lx = if kbar == 0 && !bl.clef { bx } else { hx };
+                let lx = if time_first { hx + 17.0 * z } else if kbar == 0 && !bl.clef { bx } else { hx };
                 p.line_segment(
                     [Pos2::new(lx, top), Pos2::new(lx, bottom)],
                     PStroke::new(3.0 * z, INK),
@@ -2036,7 +2184,13 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 hx += 10.0 * z;
             }
             if bl.time {
-                let tx = hx + 8.0 * z;
+                // The repeat sign moved hx on; a time signature before it stays where hx was.
+                let tx = hx + 8.0 * z - if time_first && mb.repeat_open { 10.0 * z } else { 0.0 };
+                if g.num_only() {
+                    for (n, dy) in [(mb.num, -6.5), (mb.den, 7.0)] {
+                        p.text(Pos2::new(tx, y0 + g.num_y() + dy * z), Align2::CENTER_CENTER, n.to_string(), bold(14.0 * z), INK);
+                    }
+                }
                 let common = st.common_time_c && matches!((mb.num, mb.den), (4, 4) | (2, 2));
                 for (sy, _) in g.std_staves() {
                     if common {
@@ -2113,6 +2267,9 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 if g.tab {
                     mids.push((y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5, g.ts * 0.8));
                 }
+                if g.num_only() {
+                    mids.push((y0 + g.num_y(), 7.0 * z));
+                }
                 let (lx, rx) = (bx + 12.0 * z, ex - 12.0 * z);
                 for (my, sp) in &mids {
                     p.rect_filled(Rect::from_min_max(Pos2::new(lx, my - sp * 0.5), Pos2::new(rx, my + sp * 0.5)), 0.0, INK);
@@ -2133,13 +2290,19 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
             }
             // A repeat sign for the previous bar (or two) stands in for the notes.
             if bar.simile > 0 {
+                // A two-bar repeat has one sign, across the bar line between its bars, as in
+                // Guitar Pro 8 (where the two are on one line of music).
+                let second = bar.simile == 2 && track.bars[..bi].iter().rev().take_while(|b| b.simile == 2).count() % 2 == 1;
+                if bar.simile == 2 && !second && kbar + 1 < sys.bars.len() && track.bars.get(bi + 1).is_some_and(|b| b.simile == 2) {
+                    continue;
+                }
                 let first_note = bl
                     .beats_x
                     .get(k)
                     .and_then(|v| v.first())
                     .copied()
                     .unwrap_or(bl.x + 20.0 * z);
-                let cx = o.x + (first_note + bl.x + bl.w) * 0.5 - 4.0 * z;
+                let cx = if second && kbar > 0 { bx } else { o.x + (first_note + bl.x + bl.w) * 0.5 - 4.0 * z };
                 let mut mids = vec![];
                 for (sy, _) in g.std_staves() {
                     mids.push((y0 + sy + 2.0 * g.ls, g.ls));
@@ -2149,6 +2312,10 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5,
                         g.ts * 0.8,
                     ));
+                }
+                // The numbered lane shows the sign too, as in Guitar Pro 8.
+                if g.num {
+                    mids.push((y0 + g.num_y(), 7.0 * z));
                 }
                 for (my, sp) in mids {
                     for s in 0..bar.simile {
@@ -2254,11 +2421,14 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                         p.circle_filled(Pos2::new(o.x + bx, y0 + y), 10.0 * z, Color32::from_rgba_unmultiplied(60, 120, 235, 70));
                     };
                     if cg.std {
-                        let pos = draw::note_staff_pos(track, beat, song.master[bl.bar].key, n, song.style.capo_affects_std);
+                        let pos = draw::note_staff_pos(track, track.clef_at(bl.bar), beat, song.master[bl.bar].key, n, song.style.capo_affects_std);
                         disc(cg.pos_y(pos));
                     }
                     if cg.tab {
                         disc(cg.string_y((n.string as usize).min(cg.strings - 1)));
+                    }
+                    if cg.num_only() {
+                        disc(cg.num_y());
                     }
                 }
             }
@@ -2325,12 +2495,15 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                 Rect::from_center_size(Pos2::new(x, std_y(pos)), Vec2::new(14.0 * z, cg.ls * 1.25))
             };
             match dc.cursor_std {
+                // Numbered notation alone: the box is on the beat's digit.
+                _ if cg.num_only() => yellow(Rect::from_center_size(Pos2::new(x, y0 + cg.num_y()), Vec2::new(13.0 * z, 16.0 * z))),
                 Some(pos) if cg.std => {
                     yellow(std_box(pos));
                     if cg.tab
                         && let Some(n) = beat.notes.iter().find(|n| {
                             draw::note_staff_pos(
                                 track,
+                                track.clef_at(dc.cursor.0),
                                 beat,
                                 key,
                                 n,
@@ -2348,6 +2521,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
                     {
                         grey(std_box(draw::note_staff_pos(
                             track,
+                            track.clef_at(dc.cursor.0),
                             beat,
                             key,
                             n,
@@ -2372,25 +2546,25 @@ pub fn hit_test(
     rel: Pos2,
 ) -> Option<(usize, usize, usize, Option<Hit>)> {
     for sys in lay.systems.iter().filter(|s| s.page == page) {
-        if rel.y < sys.y || rel.y > sys.y + lay.sys_h {
+        if rel.y < sys.y || rel.y > sys.y + sys.h {
             continue;
         }
         let ry = rel.y - sys.y;
-        let mut bk = lay.blocks.len() - 1;
-        for (k, blk) in lay.blocks.iter().enumerate() {
+        let mut bk = sys.blocks.len() - 1;
+        for (k, blk) in sys.blocks.iter().enumerate() {
             if ry <= blk.g.bottom {
                 bk = k;
                 break;
             }
         }
-        let g = lay.blocks[bk].g;
+        let g = sys.blocks[bk].g;
         for bl in &sys.bars {
             if rel.x < bl.x || rel.x > bl.x + bl.w {
                 continue;
             }
             let mut best = 0;
             let mut bd = f32::MAX;
-            let (vxs, _) = bl.voice_xs(song.tracks[lay.blocks[bk].ti].bars[bl.bar].voice(voice));
+            let (vxs, _) = bl.voice_xs(song.tracks[sys.blocks[bk].ti].bars[bl.bar].voice(voice));
             for (j, &bx) in vxs.iter().enumerate() {
                 let d = (bx - rel.x).abs();
                 if d < bd {
@@ -2408,14 +2582,16 @@ pub fn hit_test(
                         // Same order and widths as drawn: clef, key signature, repeat sign, time signature.
                         let z = lay.z;
                         let mb = &song.master[bl.bar];
+                        let on_line: Vec<usize> = sys.blocks.iter().map(|b| b.ti).collect();
+                        let signs = key_signs(song, &on_line, mb.key);
                         let clef_end = bl.x + 4.0 * z + if bl.clef { 28.0 * z } else { 0.0 };
                         let key_end = clef_end
-                            + if bl.key_shown && mb.key != 0 {
-                                mb.key.unsigned_abs() as f32 * 9.0 * z + 6.0 * z
+                            + if bl.key_shown && signs > 0 {
+                                signs as f32 * 9.0 * z + 6.0 * z
                             } else {
                                 0.0
                             };
-                        let time_start = key_end + if mb.repeat_open { 10.0 * z } else { 0.0 };
+                        let time_start = key_end + if mb.repeat_open && !g.num_only() { 10.0 * z } else { 0.0 };
                         let part = if rel.x >= clef_end && rel.x < key_end {
                             1
                         } else if bl.time && rel.x >= time_start {
@@ -2427,7 +2603,7 @@ pub fn hit_test(
                         } else {
                             2
                         };
-                        return Some((lay.blocks[bk].ti, bl.bar, 0, Some(Hit::Head(part))));
+                        return Some((sys.blocks[bk].ti, bl.bar, 0, Some(Hit::Head(part))));
                     }
                 }
             }
@@ -2439,10 +2615,10 @@ pub fn hit_test(
                 && rel.x >= bl.x + 60.0 * lay.z
                 && rel.x <= bl.x + 150.0 * lay.z
             {
-                return Some((lay.blocks[bk].ti, bl.bar, 0, Some(Hit::Tempo)));
+                return Some((sys.blocks[bk].ti, bl.bar, 0, Some(Hit::Tempo)));
             }
             let staff_top = g.staff_span().0;
-            if ry < staff_top - 12.0 * lay.z {
+            if ry < staff_top - 12.0 * lay.z - g.headroom {
                 // The section name sits just above the bar number, from the first note.
                 let on_section = bk == 0 && song.master[bl.bar].marker.is_some() && {
                     let (sx, sy) = section_anchor(song, lay, bl, 0.0, lay.z);
@@ -2477,12 +2653,14 @@ pub fn hit_test(
                 } else {
                     let pos = ((bottom - ry) / (g.ls * 0.5)).round() as i32;
                     let pos = if g.grand { pos.max(-2) } else { pos };
-                    if (-8..=16).contains(&pos) && ry < g.lane_top {
+                    // Notes can be written far off the staff, drum sounds furthest.
+                    let reach = if g.clef == Clef::Percussion { -32..=34 } else { -20..=22 };
+                    if reach.contains(&pos) && ry < g.lane_top {
                         hit = Some(Hit::Std(pos));
                     }
                 }
             }
-            return Some((lay.blocks[bk].ti, bl.bar, best, hit));
+            return Some((sys.blocks[bk].ti, bl.bar, best, hit));
         }
     }
     None
@@ -2491,6 +2669,55 @@ pub fn hit_test(
 #[cfg(test)]
 mod hit_tests {
     use super::*;
+
+    #[test]
+    fn a_line_of_music_makes_room_for_very_low_and_very_high_notes() {
+        // Eight bars of one middle note each, but for a very low one in bar 1.
+        let mut song = Song::new_blank();
+        song.master = vec![MasterBar { line_break: false, ..MasterBar::default() }; 8];
+        song.master[3].line_break = true;
+        let mut t = Track::default();
+        let one = |s: u8, f: u8| Bar::new(vec![Beat { notes: vec![Note::new(s, f)], ..Beat::rest(Dur::Whole) }]);
+        t.bars = (0..8).map(|_| one(0, 3)).collect();
+        t.bars[0] = one(5, 0);
+        // Written a step higher instead of an octave, the low E is far under the staff.
+        t.set_transposition(-2);
+        t.bars[4] = one(0, 20);
+        song.tracks = vec![t];
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let g = |bar: usize| lay.systems[lay.bar_pos[bar].0].blocks[0].g;
+        let gap = |bar: usize| g(bar).tab_top - g(bar).std_top;
+        assert!(gap(0) > gap(4) + 15.0, "room under the low note: {} and {}", gap(0), gap(4));
+        // Its place is clear of the marks under the staff.
+        let low = note_staff_pos(&song.tracks[0], song.tracks[0].clef_at(0), &song.tracks[0].bars[0].beats[0], 0, &song.tracks[0].bars[0].beats[0].notes[0], false);
+        assert!(g(0).pos_y(low) < g(0).lane_top);
+        // Back an octave higher than written, bar 5's note needs room over the staff.
+        song.tracks[0].transpose = None;
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let g = |bar: usize| lay.systems[lay.bar_pos[bar].0].blocks[0].g;
+        assert!(g(4).headroom > 0.0 && g(0).headroom == 0.0);
+    }
+
+    #[test]
+    fn a_line_of_music_makes_room_for_drum_sounds_far_off_the_staff() {
+        // Every drum sound: bar 1 is a plain groove, bar 22 holds some written far off the staff.
+        let song = crate::gpif::import_gp(&crate::fixture("gp8/Drum check.gp")).unwrap();
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let line = |bar: usize| &lay.systems[lay.bar_pos[bar].0];
+        let (plain, far) = (line(0), line(21));
+        assert!(far.h > plain.h + 50.0, "{} and {}", far.h, plain.h);
+        assert!(far.blocks[0].g.headroom > 0.0 && plain.blocks[0].g.headroom == 0.0);
+        // The lines don't run into each other.
+        for two in lay.systems.windows(2).filter(|w| w[0].page == w[1].page) {
+            assert!(two[1].y >= two[0].y + two[0].h - 0.01);
+        }
+        // A click on a note far below the staff finds its place: the guiro, bar 21.
+        let sys = line(20);
+        let g = sys.blocks[0].g;
+        let bl = &sys.bars[lay.bar_pos[20].1];
+        let at = Pos2::new(bl.beats_x[0][0], sys.y + g.pos_y(-30));
+        assert_eq!(hit_test(&lay, &song, 0, sys.page, at).and_then(|h| h.3), Some(Hit::Std(-30)));
+    }
 
     #[test]
     fn key_and_time_signature_clicks() {
@@ -2637,15 +2864,27 @@ mod jianpu_tests {
 
     #[test]
     fn degrees_follow_the_key() {
-        assert_eq!(jianpu_degree(60, 0), (1, 0, 0), "middle C in C is 1");
-        assert_eq!(jianpu_degree(67, 0), (5, 0, 0));
-        assert_eq!(jianpu_degree(72, 0), (1, 0, 1), "an octave up: a dot above");
-        assert_eq!(jianpu_degree(59, 0), (7, 0, -1), "just under the tonic: 7 with a dot below");
-        assert_eq!(jianpu_degree(61, 0), (1, 1, 0), "C sharp is a sharp 1");
-        assert_eq!(jianpu_degree(67, 1), (1, 0, 0), "G in G major (one sharp) is 1");
-        assert_eq!(jianpu_degree(66, 1), (7, 0, -1));
-        assert_eq!(jianpu_degree(65, -1), (1, 0, 0), "F in F major (one flat) is 1");
-        assert_eq!(jianpu_degree(70, -1), (4, 0, 0), "B flat in F major is 4");
-        assert_eq!(jianpu_degree(63, -3), (1, 0, 0), "E flat in E flat major is 1");
+        let of = |pitch, key| jianpu_degree(pitch, 0, key);
+        assert_eq!(of(60, 0), (1, 0, 0), "middle C in C is 1");
+        assert_eq!(of(67, 0), (5, 0, 0));
+        assert_eq!(of(72, 0), (1, 0, 1), "an octave up: a dot above");
+        assert_eq!(of(59, 0), (7, 0, -1), "just under the tonic: 7 with a dot below");
+        assert_eq!(of(61, 0), (1, 1, 0), "C sharp is a sharp 1");
+        assert_eq!(of(67, 1), (1, 0, 0), "G in G major (one sharp) is 1");
+        assert_eq!(of(66, 1), (7, 0, -1));
+        assert_eq!(of(65, -1), (1, 0, 0), "F in F major (one flat) is 1");
+        assert_eq!(of(70, -1), (4, 0, 0), "B flat in F major is 4");
+        assert_eq!(of(63, -3), (1, 0, 0), "E flat in E flat major is 1");
+        // As in the owner's pictures of Guitar Pro 8: the low F natural in G major is a flat 7
+        // three octaves down, and the A sharp a sharp 2.
+        assert_eq!(of(41, 1), (7, -1, -3));
+        assert_eq!(of(58, 1), (2, 1, -1));
+        // Every key's own notes carry no sign.
+        for key in -7..=7i8 {
+            for degree in 1..=7u8 {
+                let pitch = super::draw::jianpu_pitch(degree, key, 0);
+                assert_eq!(of(pitch, key), (degree, 0, 0), "key {key}");
+            }
+        }
     }
 }

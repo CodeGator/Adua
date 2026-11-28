@@ -19,6 +19,8 @@ pub enum DrumHead {
     China,
     Triangle,
     Slashed,
+    /// No head: only a sign (golpe).
+    Null,
 }
 
 /// A sign drawn with a drum note's head.
@@ -30,6 +32,12 @@ pub enum DrumSign {
     Choke,
     /// A muted drum: the head in brackets.
     Muted,
+    /// The return stroke of a shaken or struck instrument: an up bow.
+    UpBow,
+    /// A roll: a down bow.
+    DownBow,
+    /// A tap on a guitar's body.
+    Golpe,
 }
 
 /// One percussion sound.
@@ -49,10 +57,19 @@ const fn s(midi: u8, name: &'static str, pos: i8, head: DrumHead, gm: u8) -> Dru
     DrumSound { midi, name, pos, head, gm }
 }
 
-use DrumHead::{China, CircleCross, CircleSlash, Cross, Diamond, HeavyCross, Normal, Slashed, Triangle};
+use DrumHead::{China, CircleCross, CircleSlash, Cross, Diamond, HeavyCross, Normal, Null, Slashed, Triangle};
+
+/// The Tinkle Bell, which Guitar Pro 8 numbers 83 like the Jingle Bell and tells apart by its
+/// place in the kit. Here it has a number of its own that Guitar Pro leaves free.
+pub const TINKLE_BELL: u8 = 88;
+
+/// The number a Guitar Pro file, and the drumkit view, give a sound.
+pub fn file_number(p: u8) -> u8 {
+    if p == TINKLE_BELL { 83 } else { p }
+}
 
 /// Every sound, by number.
-pub const SOUNDS: [DrumSound; 95] = [
+pub const SOUNDS: [DrumSound; 96] = [
     s(29, "Ride (choke)", 6, Cross, 59),
     s(30, "Reverse Cymbal (hit)", 11, Cross, 49),
     s(31, "Snare (side stick)", 5, Slashed, 40),
@@ -111,6 +128,7 @@ pub const SOUNDS: [DrumSound; 95] = [
     s(85, "Castanets (hit)", -13, Normal, 85),
     s(86, "Surdo (hit)", -28, Normal, 86),
     s(87, "Surdo (mute)", -27, Cross, 87),
+    s(TINKLE_BELL, "Tinkle Bell (hit)", 28, Normal, 53),
     s(91, "Snare (rim shot)", 5, Diamond, 38),
     s(92, "Hi-Hat (half)", 9, CircleSlash, 46),
     s(93, "Ride (edge)", 8, Cross, 51),
@@ -144,8 +162,8 @@ pub const SOUNDS: [DrumSound; 95] = [
     s(121, "Snare (hit)", 5, Normal, 38),
     s(122, "Shaker (return)", 32, Normal, 54),
     s(123, "Bell Tree (return)", 27, Normal, 53),
-    s(124, "Golpe (thumb)", 29, Cross, 62),
-    s(125, "Golpe (finger)", 30, Cross, 62),
+    s(124, "Golpe (thumb)", 29, Null, 62),
+    s(125, "Golpe (finger)", 30, Null, 62),
     s(126, "Ride (middle)", 6, Cross, 59),
     s(127, "Ride (bell)", 6, Diamond, 59),
 ];
@@ -165,14 +183,10 @@ pub fn drum_name(p: u8) -> &'static str {
     drum(p).map(|d| d.name).unwrap_or("Percussion")
 }
 
-/// The positions a score can show: those the notation cursor reaches.
-const SHOWN: std::ops::RangeInclusive<i32> = -8..=16;
-
-/// Where a drum sound is shown on the percussion staff (0 = bottom line) and its notehead.
-/// A sound Guitar Pro writes further off the staff than the score can show is a cross in the
-/// middle of it.
+/// Where a drum sound is written on the percussion staff (0 = bottom line) and its notehead.
+/// Much of the hand percussion is far off the staff, as Guitar Pro writes it.
 pub fn drum_staff_pos(p: u8) -> (i32, DrumHead) {
-    drum(p).map(|d| (d.pos as i32, d.head)).filter(|(pos, _)| SHOWN.contains(pos)).unwrap_or((4, Cross))
+    drum(p).map(|d| (d.pos as i32, d.head)).unwrap_or((4, Cross))
 }
 
 /// The sign drawn with a drum note, if any.
@@ -181,8 +195,17 @@ pub fn drum_sign(p: u8) -> Option<DrumSign> {
         59 | 93 => Some(DrumSign::Edge),
         29 | 94 | 95 | 97 | 98 => Some(DrumSign::Choke),
         62 | 80 | 87 | 104 | 106 | 109 => Some(DrumSign::Muted),
+        111 | 117 | 118 | 120 | 122 | 123 => Some(DrumSign::UpBow),
+        112 => Some(DrumSign::DownBow),
+        124 | 125 => Some(DrumSign::Golpe),
         _ => None,
     }
+}
+
+/// Whether a sound's sign goes under it, as in Guitar Pro: the thumb's golpe, and the up bow
+/// of a sound written low.
+pub fn drum_sign_below(p: u8) -> bool {
+    p == 124 || p == 117
 }
 
 /// The General MIDI sound a drum note plays as.
@@ -228,10 +251,19 @@ mod tests {
     }
 
     #[test]
-    fn sounds_far_off_the_staff_are_shown_in_the_middle() {
-        assert_eq!(drum(73).map(|d| d.pos), Some(-30), "where Guitar Pro writes the guiro");
-        assert_eq!(drum_staff_pos(73), (4, Cross));
-        assert_eq!(drum_staff_pos(60), (12, Normal));
+    fn sounds_far_off_the_staff_are_written_where_guitar_pro_writes_them() {
+        assert_eq!(drum_staff_pos(73), (-30, Normal), "the guiro");
+        assert_eq!(drum_staff_pos(82), (31, Normal), "the shaker");
+        assert_eq!(drum_staff_pos(124), (29, Null), "the thumb's golpe has a sign and no head");
+        assert_eq!((drum_sign(124), drum_sign_below(124)), (Some(DrumSign::Golpe), true));
+        assert_eq!((drum_sign(117), drum_sign_below(117)), (Some(DrumSign::UpBow), true));
+        assert_eq!((drum_sign(112), drum_sign_below(112)), (Some(DrumSign::DownBow), false));
+    }
+
+    #[test]
+    fn the_tinkle_bell_shows_the_jingle_bells_number() {
+        assert_eq!((drum_name(TINKLE_BELL), file_number(TINKLE_BELL), drum_sound(TINKLE_BELL)), ("Tinkle Bell (hit)", 83, 53));
+        assert_eq!((drum_name(83), file_number(83)), ("Jingle Bell (hit)", 83));
     }
 
     #[test]

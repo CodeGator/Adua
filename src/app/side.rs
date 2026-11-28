@@ -311,6 +311,31 @@ impl App {
                         .on_hover_text("Short name beside the staves")
                         .changed();
                 });
+                ui.horizontal(|ui| {
+                    field_label(ui, "Instrument:");
+                    egui::ComboBox::from_id_salt("inst")
+                        .width(fw - 90.0)
+                        .selected_text(t.instrument.name())
+                        .show_ui(ui, |ui| {
+                            for k in InstrumentType::ALL {
+                                ui.label(
+                                    RichText::new(k.name().to_uppercase())
+                                        .small()
+                                        .color(Color32::from_gray(140)),
+                                );
+                                for i in k.instruments() {
+                                    if ui
+                                        .selectable_label(t.instrument == i, format!("   {}", i.name()))
+                                        .clicked()
+                                        && t.instrument != i
+                                    {
+                                        t.set_instrument(i);
+                                        changed = true;
+                                    }
+                                }
+                            }
+                        });
+                });
                 heading(ui, "MUSICAL NOTATION");
                 let kind = t.kind();
                 ui.horizontal(|ui| {
@@ -328,12 +353,12 @@ impl App {
                         .clicked()
                     {
                         t.show_tab = !t.show_tab;
-                        if !t.show_std && !t.show_tab {
+                        if !t.show_std && !t.show_tab && !t.show_num {
                             t.show_std = true;
                         }
                         changed = true;
                     }
-                    let std_on = !strings || t.show_std;
+                    let std_on = crate::score::staves(t, crate::score::Notation::Both).0;
                     if ui
                         .add(
                             egui::Button::selectable(std_on, "\u{2669}")
@@ -346,10 +371,10 @@ impl App {
                             "Standard notation"
                         })
                         .clicked()
-                        && strings
+                        && (strings || crate::score::has_numbered(t))
                     {
-                        t.show_std = !t.show_std;
-                        if !t.show_std && !t.show_tab {
+                        t.show_std = !std_on;
+                        if !t.show_std && !t.has_tab() && !t.show_num {
                             t.show_tab = true;
                         }
                         changed = true;
@@ -369,6 +394,10 @@ impl App {
                         .clicked()
                     {
                         t.show_num = !t.show_num;
+                        // One kind of notation always stays on.
+                        if !t.show_num && !t.show_std && !t.has_tab() {
+                            t.show_std = true;
+                        }
                         changed = true;
                     }
                     ui.add_space(4.0);
@@ -410,7 +439,7 @@ impl App {
                             .tuning
                             .iter()
                             .rev()
-                            .map(|&n| super::tuning::named(n, t.tuning_flat))
+                            .map(|&n| pitch_name(n, t.tuning_flat))
                             .collect::<Vec<_>>()
                             .join(" ");
                         let label = if t.capo > 0 {
@@ -434,32 +463,22 @@ impl App {
                         }
                     });
                 }
+                if kind != InstrumentType::Drums {
+                    if self.show_transposition {
+                        changed |= transposition_rows(ui, t);
+                    }
+                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                        let label = if self.show_transposition { "Less \u{25B4}" } else { "More \u{25BE}" };
+                        if ui.button(label).on_hover_text("Transposition tonality").clicked() {
+                            self.show_transposition = !self.show_transposition;
+                        }
+                    });
+                }
                 if self.keep_pitch && (t.tuning != old_tuning || t.capo != old_capo) {
                     super::actions::refit_track(t, &old_tuning, old_capo);
                 }
                 heading(ui, "SOUNDS");
-                egui::ComboBox::from_id_salt("inst")
-                    .width(fw - 10.0)
-                    .selected_text(format!("{}. {}", ti + 1, t.instrument.name()))
-                    .show_ui(ui, |ui| {
-                        for k in InstrumentType::ALL {
-                            ui.label(
-                                RichText::new(k.name().to_uppercase())
-                                    .small()
-                                    .color(Color32::from_gray(140)),
-                            );
-                            for i in k.instruments() {
-                                if ui
-                                    .selectable_label(t.instrument == i, format!("   {}", i.name()))
-                                    .clicked()
-                                    && t.instrument != i
-                                {
-                                    t.set_instrument(i);
-                                    changed = true;
-                                }
-                            }
-                        }
-                    });
+                changed |= sound_rows(ui, t, fw, &mut self.show_bank);
                 heading(ui, "INTERPRETATION");
                 egui::Grid::new("interp")
                     .num_columns(2)
@@ -499,7 +518,17 @@ impl App {
                         field_label(ui, "Auto brush:");
                         changed |= toggle_switch(ui, &mut t.auto_brush);
                         ui.end_row();
+                        field_label(ui, "Stringed:");
+                        let strings = t.kind() == InstrumentType::Stringed;
+                        let mut off = false;
+                        ui.add_enabled_ui(strings, |ui| changed |= toggle_switch(ui, if strings { &mut t.stringed } else { &mut off }))
+                            .response
+                            .on_hover_text("A note stops when another starts on its string. Off: notes ring on until the same pitch sounds again.")
+                            .on_disabled_hover_text("Only stringed instruments");
+                        ui.end_row();
                     });
+                heading(ui, "MIDI SETTINGS");
+                changed |= midi_rows(ui, &mut self.song.tracks, ti);
                 if play_tune {
                     self.play_tuning();
                 }
@@ -517,6 +546,172 @@ impl App {
             self.total_secs = self.song_seconds();
         }
     }
+}
+
+/// The note a written C sounds as, in the order Guitar Pro lists them.
+const PLAYED_AS: [&str; 12] = ["C", "D\u{266D}", "D", "E\u{266D}", "E", "F", "G\u{266D}", "G", "A\u{266D}", "A", "B\u{266D}", "B"];
+/// And the octave it sounds in, counting from the written C.
+const PLAYED_OCTAVE: [(i32, &str); 5] = [(2, "Two octaves higher"), (1, "One octave higher"), (0, "Same octave"), (-1, "One octave lower"), (-2, "Two octaves lower")];
+
+/// More > Transposition tonality, as in Guitar Pro 8. Returns whether it was changed.
+fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
+    let now = t.transposition() as i32;
+    let (mut note, mut octave) = (now.rem_euclid(12), now.div_euclid(12));
+    ui.label("Transposition tonality");
+    ui.horizontal(|ui| {
+        field_label(ui, "C played as:");
+        egui::ComboBox::from_id_salt("played-as").width(60.0).selected_text(PLAYED_AS[note as usize]).show_ui(ui, |ui| {
+            for (i, name) in PLAYED_AS.iter().enumerate() {
+                ui.selectable_value(&mut note, i as i32, *name);
+            }
+        });
+    });
+    ui.horizontal(|ui| {
+        field_label(ui, "Octave:");
+        let shown = PLAYED_OCTAVE.iter().find(|o| o.0 == octave).map_or("", |o| o.1);
+        egui::ComboBox::from_id_salt("played-octave").width(150.0).selected_text(shown).show_ui(ui, |ui| {
+            for (value, name) in PLAYED_OCTAVE {
+                ui.selectable_value(&mut octave, value, name);
+            }
+        });
+    });
+    let new = note + 12 * octave;
+    if new != now {
+        t.set_transposition(new as i8);
+    }
+    new != now
+}
+
+/// The track's sound, as in Guitar Pro 8: chosen by family, with its bank and score label under
+/// the second row. Returns whether it was changed.
+fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> bool {
+    if t.kind() == InstrumentType::Drums {
+        ui.add_enabled(false, egui::Button::new("1. Drum Kit").min_size(Vec2::new(width - 10.0, 0.0)))
+            .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
+        return false;
+    }
+    let was = t.patch();
+    let mut new = was.clone();
+    let title = format!("1. [{}] - {}  \u{25BE}", new.program, crate::gm::name(new.program));
+    ui.menu_button(title, |ui| {
+        for (f, family) in crate::gm::FAMILIES.iter().enumerate() {
+            let first = f as u8 * 8;
+            ui.menu_button(format!("[{:03}-{:03}] {family}", first, first as u16 + 8), |ui| {
+                for program in first..=first + 7 {
+                    if ui.selectable_label(new.program == program, format!("{program:03} - {}", crate::gm::name(program))).clicked() {
+                        new.program = program;
+                        // The label belongs to the sound it was typed for.
+                        new.label.clear();
+                        ui.close();
+                    }
+                }
+            });
+        }
+    });
+    let arrow = if *show_bank { "\u{25B4}" } else { "\u{25BE}" };
+    let bank = format!("MSB: {} - LSB: {}  {arrow}", new.msb, new.lsb);
+    if ui.add(egui::Button::new(bank).min_size(Vec2::new(width - 10.0, 0.0))).on_hover_text("Bank and score label").clicked() {
+        *show_bank = !*show_bank;
+    }
+    if *show_bank {
+        field_label(ui, "Displayed label on score");
+        ui.add(egui::TextEdit::singleline(&mut new.label).desired_width(width - 20.0));
+        field_label(ui, "Bank");
+        for (label, number) in [("MSB:", &mut new.msb), ("LSB:", &mut new.lsb)] {
+            ui.horizontal(|ui| {
+                field_label(ui, label);
+                if let (Some(n), _, _) = super::audionotes::spin_box(ui, label, *number as i32, 0..=127, number.to_string()) {
+                    *number = n as u8;
+                }
+            });
+        }
+    }
+    if new == was {
+        return false;
+    }
+    t.set_patch(new);
+    true
+}
+
+/// What a track's channel list says beside a channel of its port.
+fn channel_name(tracks: &[Track], set: &[MidiSetup], port: u8, channel: u8) -> String {
+    let users: Vec<String> = tracks
+        .iter()
+        .zip(set)
+        .enumerate()
+        .filter(|(_, (t, m))| {
+            let drums = t.kind() == InstrumentType::Drums;
+            let uses = if m.per_string && !drums { channel >= 10 } else { m.channel == channel || m.effects == channel };
+            m.port == port && uses
+        })
+        .map(|(i, _)| (i + 1).to_string())
+        .collect();
+    let n = channel + 1;
+    match users.len() {
+        _ if channel == crate::midi::DRUM_CHANNEL => format!("{n}: drum tracks only"),
+        0 => format!("{n}: not used"),
+        1 => format!("{n}: used by track {}", users[0]),
+        _ => format!("{n}: used by tracks {}", users.join(", ")),
+    }
+}
+
+/// The track's MIDI settings, as in Guitar Pro 8. Returns whether they were changed.
+fn midi_rows(ui: &mut Ui, tracks: &mut [Track], ti: usize) -> bool {
+    let set = crate::midi::connections(tracks);
+    let kind = tracks[ti].kind();
+    let drums = kind == InstrumentType::Drums;
+    let mut new = set[ti];
+    egui::Grid::new("midi-settings").num_columns(2).spacing(Vec2::new(8.0, 6.0)).show(ui, |ui| {
+        field_label(ui, "Port:");
+        egui::ComboBox::from_id_salt("midi-port")
+            .width(90.0)
+            .selected_text(format!("Port {}", new.port + 1))
+            .show_ui(ui, |ui| {
+                for port in 0..crate::midi::PORTS as u8 {
+                    ui.selectable_value(&mut new.port, port, format!("Port {}", port + 1));
+                }
+            })
+            .response
+            .on_hover_text("Saved with the file. Every port plays through the MIDI output chosen in Preferences.");
+        ui.end_row();
+        let own_channels = !drums && !new.per_string;
+        for (label, id, second) in [("1st channel:", "midi-channel", false), ("2nd channel:", "midi-effects", true)] {
+            field_label(ui, label);
+            let port = new.port;
+            let channel = if second { &mut new.effects } else { &mut new.channel };
+            ui.add_enabled_ui(own_channels, |ui| {
+                egui::ComboBox::from_id_salt(id)
+                    .width(48.0)
+                    .height(420.0)
+                    .selected_text((*channel + 1).to_string())
+                    .show_ui(ui, |ui| {
+                        for c in 0..16u8 {
+                            let name = channel_name(tracks, &set, port, c);
+                            ui.add_enabled_ui(c != crate::midi::DRUM_CHANNEL, |ui| ui.selectable_value(channel, c, name));
+                        }
+                    })
+                    .response
+                    .on_hover_text(if second { "For notes whose pitch moves: bends, slides and vibrato" } else { "The track's notes" })
+                    .on_disabled_hover_text(if drums { "Drum tracks play on channel 10" } else { "Force 11-16 is on" });
+            });
+            ui.end_row();
+        }
+        field_label(ui, "Force 11-16:");
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(kind == InstrumentType::Stringed, |ui| toggle_switch(ui, &mut new.per_string));
+            ui.label(RichText::new("\u{2139}").size(15.0).color(Color32::from_gray(225))).on_hover_text("Use a channel by string");
+        });
+        ui.end_row();
+    });
+    if new == set[ti] {
+        return false;
+    }
+    // The other tracks stay on the channels they have.
+    for (t, m) in tracks.iter_mut().zip(set) {
+        t.midi = Some(m);
+    }
+    tracks[ti].midi = Some(new);
+    true
 }
 
 /// A small on/off switch with a label, like the original's settings toggles.

@@ -1141,6 +1141,7 @@ pub struct Voice {
     pub string: u8,
     pub fret: u8,
     pub click: bool,
+    start_pitch: f32,
     gl: f32,
     gr: f32,
     release: f32,
@@ -1180,6 +1181,11 @@ fn trim(t: Timbre) -> f32 {
 }
 
 impl Voice {
+    /// The pitch it was started with, in Hz.
+    pub fn pitch(&self) -> f32 {
+        self.start_pitch
+    }
+
     pub fn new(e: &NoteEvent, sr: f32) -> Voice {
         let mut rng = Rng::new(
             0x1234_5678
@@ -1249,6 +1255,7 @@ impl Voice {
             string: e.string,
             fret: e.fret,
             click,
+            start_pitch: e.freq,
             gl: vol * ang.cos(),
             gr: vol * ang.sin(),
             release: 1.0,
@@ -1497,6 +1504,7 @@ mod tests {
             fret: 0,
             bend_shape: 0,
             slide_in: 0.0,
+            rings_over: false,
             wide_vibrato: false,
             fade_in: false,
             midi: None,

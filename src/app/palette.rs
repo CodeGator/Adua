@@ -127,7 +127,7 @@ impl App {
         let n = cur.note_on(self.string as u8).or(cur.notes.first()).cloned().unwrap_or_default();
         let has = !cur.is_rest();
         // The sign the note is written with (whatever the key signature says).
-        let alter = if has { crate::score::written_alter(self.tr(), &cur, mb.key, &n).unwrap_or(0) } else { 0 };
+        let alter = if has { crate::score::written_alter(self.tr(), self.tr().clef_at(self.bar), &cur, mb.key, &n).unwrap_or(0) } else { 0 };
         let lh_names: [&str; 5] = if self.song.style.lh_type == 1 { ["P", "1", "2", "3", "4"] } else { ["T", "1", "2", "3", "4"] };
         let rh_names: [&str; 5] = match self.song.style.rh_type {
             1 => ["p", "i", "m", "a", "x"],
@@ -192,8 +192,12 @@ impl App {
 
         // ---- Bars.
         row(ui, |ui| {
-            ui.add_enabled_ui(false, |ui| {
-                glyph_button(ui, false, "\u{1D11E}", sym(17.0), "Clef (GuitarCraft takes the clef from the instrument)");
+            let own = self.tr().bars[self.bar].clef.is_some();
+            let refusal = self.clef_refusal();
+            ui.add_enabled_ui(refusal.is_none(), |ui| {
+                if glyph_button(ui, own, "\u{1D11E}", sym(17.0), refusal.unwrap_or("Clef\u{2026}")).clicked() {
+                    self.open_popup(Popup::Clef);
+                }
             });
             let ks = match mb.key {
                 k if k > 0 => "\u{266F}".repeat(k.min(3) as usize),

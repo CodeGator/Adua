@@ -1,25 +1,135 @@
 # Handoff
 
-Written 2026-11-27, after releasing 0.11.0 and starting `version-0.12.0`. Read this first, then
-`docs/gp8-feature-gaps.md` (what is left to build) and
-`docs/ai-design.md` (the AI rules and ideas).
+Written 2026-11-27 after releasing 0.12.0; last updated 2026-11-28, as 0.13.0 was being released.
+Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
+(the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.11.0, published 2026-11-27 (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.11.0),
-  from PR #21. MSI and portable zip, unsigned. The MSI was never installed by hand; only the
-  checksums were checked (they match). v0.10.0 is the one before it. 0.11.0 brought the drumkit
-  view, Audio Note Settings, Guitar Pro files keeping more through saving, the **Claude Code** AI
-  provider, **Suggest Chords** in chord charts and an AI Assistant that **only answers** (see "The
-  AI features" below).
-- **Working branch:** `version-0.12.0`, made from `main` after the release, version bumped to
-  0.12.0. Pushed to GitHub on 2026-11-27 with the Contributors tab, the Chords & Scales button
-  shading and the README's Chords & Scales pictures (those pictures are also on `main`, PR #22).
-- **Branches on GitHub:** `main` and `release`.
-- **Tests:** `cargo test --release` passes in full (296 passed, 7 ignored live tests that need a
-  model, a key or a Claude Code sign-in). In a debug build (`cargo test`) three `dock` tests fail
-  ("Dropped TexturesDelta with 1 unapplied deltas", from `epaint`); seen 2026-11-27 before any
-  change that day.
+- **Being released:** v0.13.0, from `version-0.13.0`: **Back** on the start screen; numbered
+  notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices; the drum view finished;
+  clefs; `.gp` pitches no longer an octave low; the rest of the track panel (transposition, MIDI
+  Settings, sounds and banks, Stringed); room for notes far off a staff.
+- **Released before:** v0.12.0, published 2026-11-27
+  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.12.0), from PR #23: the Contributors
+  tab, shaded buttons in Chords & Scales and the README's pictures of that tool. MSI and portable
+  zip, unsigned. The MSI was never installed by hand; only the checksums were checked. v0.11.0,
+  published the same day, brought the drumkit view, Audio Note Settings, Guitar Pro files keeping
+  more through saving, the **Claude Code** AI provider, **Suggest Chords** in chord charts and an
+  AI Assistant that **only answers** (see "The AI features" below).
+- **Tests:** `cargo test --release --workspace` passes (2026-11-28): 321 in the app, 7 more ignored
+  live tests that need a model, a key or a Claude Code sign-in, and the 9 of `xtask`. In a debug
+  build (`cargo test`) three `dock` tests fail ("Dropped TexturesDelta with 1 unapplied deltas",
+  from `epaint`); seen 2026-11-27, not rechecked. `cargo clippy` gave 11 style warnings then.
+
+## The start screen's Back link (2026-11-28, for 0.13.0)
+
+From the owner's picture of Guitar Pro 8's "Back to Scores": while a score or chord chart is open,
+the start screen has **Back** at its top left, returning to the file last shown (`back_link` in
+`home.rs`, `back_from_home` in `tabs.rs`). It says only "Back", since either kind may be open
+(owner). Ctrl+B (`Act::Browse`, now `Global`) goes both ways, from charts too. **Esc does nothing
+on the start screen:** GP8 has no Esc action there (owner), and ours showed an empty score when
+nothing was open. A picture check with a file open showed the link; the owner was asked to try it
+and has not reported on it.
+
+## Numbered notation, finishing it (started 2026-11-28, for 0.13.0)
+
+The owner isn't familiar with this GP8 feature: **give them GP8 steps one at a time.** Done:
+`.gp` files carry the setting (value 8 beside 1 notation and 2 tablature in
+`Content/PartConfiguration`, from three files the owner saved in GP8 8.1.5), and it
+can be shown alone (`Geom::num_only` in `score.rs`), compared by picture with the owner's GP8
+screenshot. GP8 ignores the setting unless the file's `GPRevision` requires 12026, so we write
+that when a track has it; the owner opened two copies of a file of ours raised that way, and both
+showed numbers only (2026-11-28). Fixed: rests drew no 0.
+
+**Typing in numbers alone** (`num_digit` in `cursor.rs`, from two files the owner typed in and
+saved in GP8): 1 to 7 is that note of the key, replacing the whole beat, on the lowest fret; the
+octave is that of the note replaced (on a rest, of the note before), and where that can't be
+played, the octave written without dots. Up does nothing there. Ours by choice, not seen in GP8: 0 makes
+a rest, the order of further octaves, Down doing nothing, and a rest with no note before. The
+owner tried it in GuitarCraft (2026-11-28): their screenshot at 200% shows the expected digits and
+dots after typing in bars 1 and 3.
+
+**No numbered notation files are kept in the repository** (owner, 2026-11-28); make the check
+file again when wanted.
+
+**Compared with the check file** (`--convert demo:numbers`, the owner's GP8 pictures,
+2026-11-28) and fixed: numbers follow the written letter (an F natural in G major is a flat 7);
+a bar repeat sign is drawn in the numbered lane too; the lane moves down for a track's low notes;
+`.gp` files mark both ends of a tie (only the second was marked, and GP8 drew no curve; the
+owner's GP8 now draws it, and also an arc over the two tied numbers, which we draw too. The old
+note below that a tie draws nothing in the lane came from our faulty files). The stylesheet now
+says whether dynamics are hidden (`StandardNotation/hideDynamics`); GP8 showed none until it did,
+and now shows p and f (the owner, 2026-11-28). (GP8 drew our guitar notes an octave low, which
+was our bug: see "Guitar Pro files had every pitch an octave low".) GP8 hides no notes under
+a repeat sign if a file has them (ours does; its own files have none there).
+
+**One row, voice 1 only** (compared with GP8 2026-11-28: with voice 2 chosen, its row stayed
+voice 1's, greyed). Ours by choice, not seen in GP8: numbers typed in numbers-only view while
+another voice is chosen are refused.
+
+Open: GP8 shows no "rit." over bar 12 where its numbers-only file was pictured (it does in the
+check file).
+
+## Zoom (2026-11-28, for 0.13.0)
+
+The score's zoom box now has the list in the owner's picture of GP8 (`src/app/zoom.rs`): Fit to
+Width, Fit to Page, 25 to 800% and Custom, with a tick on the choice. Zoom In and Out step
+through the list. Ours by choice, not seen in GP8: a fit follows the window until another size
+is chosen (with the split view it fits the upper view). Custom is a box with up and down arrows,
+25 to 800 (the owner's wish; the same box as in Audio Note Settings). The small slider under
+GP8's box is not wanted (owner). Chord charts keep their own zoom. The owner tried it
+(2026-11-28): all good but Custom, changed since.
+
+## The rest of the track panel (2026-11-28, for 0.13.0)
+
+The owner pointed out what GP8's TRACK settings had that ours lacked. All four stages in
+`docs/track-panel-design.md` are built, each checked by the owner in GP8: **transposition** (More;
+changes the notation only), **MIDI Settings** (each track now has two channels, notes whose pitch
+moves on the second), **the sound row** (any General MIDI sound, bank and label; the instrument
+list moved under the track's name) and **Stringed**. That document says what GP8 saves for each and
+which behaviour is our own choice. Left out: several sounds on a track, RSE, saved sound presets
+and the speaker button (it forces a sound; it isn't a preview). Differences seen: GP8 doesn't
+show "Force 11-16" as on after reopening, even from its own file; ours does. Not heard by the owner:
+the new MIDI channels, and Stringed off. Transposing instruments (trumpet, saxophone) now show
+written notes. Notes far above or below a staff now get room on their line of music.
+
+## Clefs (started 2026-11-28, for 0.13.0; the owner asked for clef support)
+
+Before this, a clef changed in Guitar Pro was ignored and lost on saving. **Stage 1, built:** a
+bar can have its own clef (`Bar::clef`, `Track::clef_at` and `set_clef` in `model.rs`): treble,
+bass, alto or tenor, with 8va, 15ma, 8vb or 15mb. GP8 keeps `<Clef>` (G2, F4, C3, C4) and
+`<Ottavia>` on every bar of a track, a change running until the next one; read and written so.
+A clef is drawn where it changes, with the key signature again; new bars carry on in the last
+clef. Drums and grand staves keep their own (a grand staff's clef changes are still lost), and
+MusicXML export writes only the instrument's clef. **Stage 2, built:** a clef window like
+GP8's (`popups.rs`; clef, octave sign, Transpose, on as it opens) from the palette and a click on
+a clef, and clefs in Expression text; `change_clef` in `cursor.rs` (with Transpose off, a note
+that can't be played in its place stays as it was). The owner's test: an 8va with Transpose on
+keeps frets and sound and writes the notes an octave lower, as ours. Not explained: in the
+owner's first check file only the change at bar 9 moved the pitches, though bars 3 and 7 were
+also to be set with Transpose off, and under that 8va GP8 stored pitches an octave above the
+frets. **Checked (2026-11-28):** the owner set a bass clef from bar 3 and a treble 8va from bar
+5 in GuitarCraft; GP8 showed both clefs from the saved file with the tab unchanged. The pitches under the 8va are
+explained by "Guitar Pro files had every pitch an octave low": GP8 rewrote the notes it moved
+correctly, while ours stayed an octave low.
+
+## Guitar Pro files had every pitch an octave low (found and fixed 2026-11-28)
+
+A GP8 file numbers middle C as **C5**; we wrote C4 in `ConcertPitch` and `TransposedPitch`
+(keyboards and orchestra were already right). GP8 plays from string and fret, so it sounded
+right, but it draws from these pitches: our guitars and basses showed an octave low, and files
+GP8 saved from ours kept the wrong values. Found when a new guitar file made in GP8 showed its
+open high E in the top space. Fixed in `gpifwrite.rs`; files saved by older versions are put
+right by opening and saving them here. Both sample `.gp` files were remade. **This undermines
+earlier staff comparisons with GP8**, and explains what had been put down to GP8 showing sounding
+pitch, and probably the triplet stems below. 
+**Likely also wrong: numbered notation's octave dots.** They were matched to GP8 reading our low
+files; on a correct file GP8 probably shows one dot fewer under guitar notes than we do (GP8
+showed one dot on notes it wrote itself, where ours showed two). **Confirmed and fixed the same
+day:** the owner's GP8 drew the corrected sample in the right place with one dot under its first
+number, so numbers and dots now come from the written pitch. GP8 also shows **mf** at the start
+of that file now that dynamics aren't hidden; we show no default mf (not yet changed).
 
 ## Drumkit view (2026-11-27, in 0.11.0)
 
@@ -39,14 +149,32 @@ writes `String` and `Fret` on drum notes; it doesn't need them from us. The owne
 two don't sound exactly alike but generally play the same: ours are synthesized, and timbales,
 agogo, whistles, guiro, cuica, castanets, surdo and the other sounds without a voice in
 `synth.rs` share one plain noise. Not seen: a drum track created in GP8 itself (its picture has
-"Tinkle Bell", which this kit lacks; it has an orchestral snare, 121, instead). Sounds Guitar Pro
-writes far off the staff (much of the hand percussion) show as a cross mid-staff. Picture check:
+"Tinkle Bell", which this kit lacks; it has an orchestral snare, 121, instead). Picture check:
 `--show band,drums`.
+
+**Finishing the drum view (2026-11-28, for 0.13.0), from the owner's GP8 pictures of bars 13-32
+of `gp8/Drum check.gp`:** sounds far off the staff are written at their own height (`drum_room`
+in `score.rs` makes room on the lines of music that need it; each `SysLay` now has its own track
+places and height), drum stems reach the middle line, drum stems, single or beamed, follow the
+height of their notes as on other tracks (bars 1-8 pictured too), and the bow and golpe signs
+are drawn. Compared by picture of ours. A two-bar repeat has one sign across the bar line, as
+in the owner's picture. **GP8.1.5's own kit** (a new drum track the owner saved) is ours but for
+the **Tinkle Bell**, added as sound 88 (`drums::TINKLE_BELL`; the file and the view call it 83,
+like the Jingle Bell, and its element's name tells them apart); it lacks our orchestral snare
+(121, from the GP7 file, kept) and plays the shaker as MIDI 82 where we use 54 (left as it is).
+**Checked in GP8
+(2026-11-28):** a file of ours with the added bell opened without a warning, and the copy GP8
+saved kept all 96 sounds, every note and both bells apart (it renamed only the six bongo
+articulations, as before). Its drum view lights both rows for either bell. Open: the
+stick/brush stroke type (proposed to leave out with RSE; the owner hasn't said), and own sounds
+for the percussion that shares one noise.
 
 **Drum sound fixed (2026-11-27):** we wrote the kit's sound as "Midi/Drum Kit", which GP8 replaced
 with an Acoustic Piano when it saved our file. It is now `Drums/Drums/Drumkit` with MSB 0 and the
 `Drumkit-Master` patch, as in the GP7 file. Checked: the copy GP8 saved, with the track on its own
 sound engine (RSE), kept the drum kit sound.
+
+## Other work of 2026-11-27 (released in 0.11.0 unless it says otherwise)
 
 **Saving a Guitar Pro file keeps its settings (2026-11-27; plan and decisions in
 `docs/gp-keep-design.md`).** We rebuild a `.gp` file from our own model, so what the model doesn't
@@ -71,7 +199,8 @@ GuitarCraft);
 GP8's icons for these instruments differ from ours; GP8
 offered no string ensemble, so ours is written as a violin with that sound.
 
-**Step 2, track settings (2026-11-27; checked by the owner in GP8: saved copies sound the same,
+**Step 2, track settings (2026-11-27, before the model held transposition, sounds, MIDI channels
+and Stringed, see "The rest of the track panel"; checked by the owner in GP8: saved copies sound the same,
 and differ only in layout, as expected until step 4).** A track keeps what
 its file had (`KeptTrack` in `gpkeep.rs`): sound engine, sounds and effects, MIDI channels,
 instrument set and notation, transposition, the tuning under a keyboard or orchestral staff, and
@@ -82,8 +211,7 @@ track has another instrument.
 zoom, score views and view stylesheets, and the layout and part configuration are kept (the rules
 are in the plan; adding a bar or hiding, renaming or moving a track gives our own views).
 GuitarCraft doesn't show these: its own line breaks and zoom are unchanged. We still write our
-own version number (12025) above content from newer files. Left: step 3 (flats choice, bar settings,
-automations tied to bars).
+own version number (12025) above content from newer files.
 
 **Step 3, settings tied to bars (2026-11-27; the owner checked it in GP8: "looks good").** Mixer,
 sound and master effect changes are kept on the bar they name, so they move, copy and go with it
@@ -204,7 +332,11 @@ there unless that changes.
 **Claude Code** (`src/app/aicode.rs`, details and limits in `docs/ai-design.md` > "Claude Code")
 is how Claude answers now: the owner's own `claude` program and plan. Live answers were seen
 through `claude_code_answers_live` in about 4 seconds for two questions, and the owner asked it a
-question in the panel. Before a release, check Anthropic's current terms.
+question in the panel. **Terms checked 2026-11-28** (https://code.claude.com/docs/en/legal-and-compliance,
+undated): **unclear for us**. It lets an end user sign in to the unmodified program with their own
+subscription, but also says third-party developers may not "route requests through Free, Pro, Max,
+or Ultra plan credentials on behalf of their users", and doesn't say whether starting the user's
+own program counts. The owner was told as 0.13.0 was released. Check again before a release.
 
 ## Known problems and things not checked
 
@@ -222,8 +354,7 @@ question in the panel. Before a release, check Anthropic's current terms.
   the tab with "1=G"; the default dynamic (mf) is no longer shown at the start of a track (GP8
   stores MF on every beat and shows none). Open: GP8 shows **no chord names** (G, D, ...) though
   the file defines them with ShowName on; no file saved by GP8 has chord names, so we have never
-  checked our encoding. Ask the owner to add a chord in GP8, save it as a fixture in
-  `tests/fixtures/gp8/`, and compare. Same for the numbered lane (a GP8 file with it on shows
+  checked our encoding (see "What to do next"). Same for the numbered lane (a GP8 file with it on shows
   where GP8 stores it). Also open: the owner's running window showed a `*` (file modified) right
   after opening; a fresh command-line open didn't; the mixer (volume/pan/mute/solo, EQ, track
   visibility) sets `dirty` directly (`bottom.rs`), so a touch there is the likely cause, not
@@ -233,43 +364,57 @@ question in the panel. Before a release, check Anthropic's current terms.
   digit (lowest string), tie = nothing, hammer-on/legato = arc, tuplet = curved bracket, grace
   underline joined, lane between staff and tab with "1=G". Code: `draw_num_beat` in
   `score/draw.rs`, `num_extent` and the `num_*` fields of `Geom` in `score.rs`. Check with
-  `--show numbers` or `tests/fixtures/Morning Walk - numbered check.gp` (make it again with
-  `guitarcraft --convert demo:numbers <path>`). Not compared with GP8: extra voices, a busy
+  `--show numbers`, or a check file made with `guitarcraft --convert demo:numbers <path>`. Not compared with GP8: extra voices, a busy
   score, dynamics under the staff touching the lane, repeat bars. Still open: drums (GP8 has none
-  either), and `.gp`/`.gpx`/`.gp5` files don't carry the setting (needs a GP8 file with the lane
-  on, to see where GP8 stores it). No drawing tests yet.
+  either), and `.gpx`/`.gp5` files don't carry the setting (`.gp` does since 2026-11-28, see
+  "Numbered notation, finishing it"). No drawing tests yet.
 - **Stem direction on a triplet (open, 2026-11-23):** in measure 2 of the numbered check file the
   triplet group (staff positions 6, 3, 6; middle line is 4) has stems DOWN in ours (average above
   the middle, `stem_up_of` in `score/draw.rs`) and UP in GP8. A "farthest note" rule also says
   down, so GP8 uses something else. Everything else in bars 1-6 agrees. Needs a larger GP8 crop
   of the staff, or a second example (other pitches), before changing the rule.
-- **MIDI:** input has never been tried with a real keyboard; one slide is silent because it
-  shares a channel with another note (see `docs/midi-design.md`); real-time recording isn't built.
-- **README** (2026-11-27, the owner's wish, as in Dunbrec's): only a brief, high-level overview.
-  Technical details go in `docs/development.md` and how to use things in the user guide (`GUIDE`
-  in `src/app/tools.rs`), not in the README. The owner first asked to delete the guide (the app is
-  too young), then kept it because the AI Assistant answers from it: **keep it up to date** when a
-  feature changes. It was brought up to date for 0.11.0 on 2026-11-27. The README must still say what the AI sends (see
-  `docs/ai-design.md`). The owner wants the Chords & Scales pictures in the README: the first rewrite dropped them, and
-  they were retaken and put back on 2026-11-27.
+- **MIDI:** input has never been tried with a real keyboard; real-time recording isn't built.
+  (The sample's slide that couldn't be heard now plays on its track's second channel; not yet
+  heard by the owner.) The owner has no MIDI device; GP8 plays through Windows' own synthesizer.
 - The GP8 guide doesn't state the Windows shortcuts for the Action list and Expression text; we
   use Ctrl+Alt+E and Ctrl+Shift+E by analogy with its Mac ones.
 
 ## What to do next
 
-1. **Hear from the owner** about Suggest Chords in real use.
+1. **Chord names in GP8** (the owner agreed 2026-11-28, then put the release first). Nothing
+   changed yet. Have the owner open a copy of `samples/Morning Walk.gp` in GP8
+   (`shots/Chord check.gp` was made for it), picture bars 5-8 (ours has G, D, Em there), click the
+   first note of bar 1, press A, picture the chord window as it opens, add a C, picture bars 1-3
+   and save. Compare its chord encoding with ours (`diagram_xml` in `gpifwrite.rs`).
 2. **Still missing from Guitar Pro 8** (see the gap list): instrument change automation, Design
    mode, and importing TablEdit and Power Tab. File password protection was decided against.
+3. **Waiting on the owner:** the drum stick/brush stroke types (proposed to leave out) and own
+   sounds for the percussion that shares one noise; Suggest Chords in real use.
+4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
+   "rit." over bar 12 in GP8's numbers-only picture.
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.12.0` now). When it is
+- **Never commit or push to `main`.** Work on the version branch (`version-0.14.0` after this
+  release). When it is
   ready: pull request into `main` with a merge commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
   workflow to draft the release, check the checksums, publish it. Then delete the merged branch
   locally and on GitHub, make the next `version-X.Y.0` branch from `main` and bump it with
   `cargo xtask version set`. Details in `docs/releasing.md`.
 - **Don't commit or push unless asked**; the person says "commit that" or "push to github".
+- **When asking the owner to try something, start the app for them**, normally (no file on the
+  command line) unless they ask, and say which app and which file to use. Don't ask them to repeat
+  a check they have done.
+- **Tests make no sound** and open no microphone (`audio.rs`, `tuner.rs`, with a test): keep it so.
+- **README** (the owner's wish, 2026-11-27, as in Dunbrec's): only a brief, high-level overview.
+  Technical details go in `docs/development.md` and how to use things in the user guide, not in the
+  README. It must still say what the AI sends (`docs/ai-design.md`). The owner wants the Chords &
+  Scales pictures in it. Ask before dropping pictures or other things they may want. GitHub shows
+  `main`'s README; a change wanted there before a release goes by a pull request of its own.
+- **The user guide** (`GUIDE` in `src/app/tools.rs`, Help > User Guide): the owner first asked to
+  delete it (the app is too young), then kept it because the AI Assistant answers from it. **Keep it
+  up to date** when a feature changes; 0.13.0's features were added as they were built.
 - **Keep the AI panel simple.** The owner dislikes controls they have to reason about and anything
   that spends room on setup details. Decide in code; put settings in Preferences.
 - **Don't edit files in `%APPDATA%\GuitarCraft` by hand** without the person's say-so (the tool

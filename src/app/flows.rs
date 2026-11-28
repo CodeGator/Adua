@@ -548,6 +548,51 @@ fn ctrl_b_shows_the_start_screen() {
     let mut r = song_with_a_note();
     press(&mut r, Key::B, Modifiers::COMMAND);
     assert!(r.app.show_home, "Ctrl+B is Browse, as the File menu says");
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    assert!(!r.app.show_home, "Ctrl+B again goes back to the song");
+}
+
+/// Where the start screen's "Back" link was drawn, if it was.
+fn back_link_at(r: &Rig) -> Option<Rect> {
+    r.ctx.read_response(egui::Id::new("home-back")).map(|resp| resp.rect)
+}
+
+#[test]
+fn back_on_the_start_screen_returns_to_the_open_score_or_chart() {
+    // With nothing open there is no link, and Ctrl+B stays on the start screen.
+    let mut r = Rig::new();
+    r.frames(2);
+    assert!(back_link_at(&r).is_none());
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    assert!(r.app.show_home);
+    // Esc does nothing there.
+    press(&mut r, Key::Escape, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.show_home && r.app.tabs.is_empty());
+    // A chord chart: Ctrl+B shows the start screen, and the link goes back to the chart.
+    r.app.request(Pending::NewChart);
+    r.frames(3);
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    r.frames(2);
+    assert!(r.app.show_home);
+    let at = back_link_at(&r).expect("the Back link").center();
+    r.click(at.x, at.y);
+    r.frames(2);
+    assert!(!r.app.show_home && r.app.chart.is_some());
+    // Nor does Esc leave the start screen with a file open.
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    press(&mut r, Key::Escape, Modifiers::NONE);
+    assert!(r.app.show_home);
+    // A score opened next is the one gone back to.
+    r.app.request(Pending::Demo);
+    r.frames(2);
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    r.frames(2);
+    let at = back_link_at(&r).expect("the Back link").center();
+    r.click(at.x, at.y);
+    r.frames(2);
+    assert!(!r.app.show_home && r.app.chart.is_none());
+    assert_eq!((r.app.tabs.len(), r.app.active_tab), (2, 1));
 }
 
 #[test]
@@ -632,7 +677,7 @@ fn sharps_and_flats_change_the_note_and_leave_the_key_signature_alone() {
     };
     let alter = |r: &Rig| {
         let b = r.app.cur_beat().clone();
-        crate::score::written_alter(r.app.tr(), &b, key, &b.notes[0]).unwrap()
+        crate::score::written_alter(r.app.tr(), r.app.tr().clef(), &b, key, &b.notes[0]).unwrap()
     };
     let (p0, a0) = (pitch(&r), alter(&r) as i32);
     let natural = p0 - a0;
@@ -667,7 +712,7 @@ fn swapping_the_accidental_keeps_the_pitch_and_flips_the_sign() {
     let read = |r: &Rig| {
         let b = r.app.cur_beat().clone();
         let n = &b.notes[0];
-        (r.app.tr().pitch(n) as i32, n.fret, crate::score::written_alter(r.app.tr(), &b, key, n).unwrap())
+        (r.app.tr().pitch(n) as i32, n.fret, crate::score::written_alter(r.app.tr(), r.app.tr().clef(), &b, key, n).unwrap())
     };
     r.app.set_accidental(1);
     r.frames(1);
@@ -700,7 +745,7 @@ fn double_sharps_and_flats_move_the_note_two_semitones_on_the_same_line() {
     let read = |r: &Rig| {
         let b = r.app.cur_beat().clone();
         let n = &b.notes[0];
-        (r.app.tr().pitch(n) as i32, crate::score::written_alter(r.app.tr(), &b, key, n).unwrap(), crate::score::written_name(r.app.tr(), &b, key, n))
+        (r.app.tr().pitch(n) as i32, crate::score::written_alter(r.app.tr(), r.app.tr().clef(), &b, key, n).unwrap(), crate::score::written_name(r.app.tr(), r.app.tr().clef(), &b, key, n))
     };
     r.app.set_accidental(0);
     r.frames(1);
@@ -1021,6 +1066,194 @@ fn the_audio_note_boxes_work_with_their_arrows_and_by_typing() {
     // Close.
     click(&mut r, "close", "");
     assert!(r.app.audio_notes.is_none());
+}
+
+/// Numbered notation shown alone draws and takes notes, on a stringed track and on one
+/// without strings.
+#[test]
+fn numbered_notation_alone_can_be_shown_and_edited() {
+    for instrument in [Instrument::SteelGuitar, Instrument::Piano] {
+        let mut r = on_the_demo();
+        let mut t = Track::of_instrument(instrument, "Alone");
+        t.show_std = false;
+        t.show_tab = false;
+        t.show_num = true;
+        r.app.song.tracks = vec![t];
+        r.app.song.normalize();
+        r.app.track = 0;
+        r.app.bar = 0;
+        r.app.beat = 0;
+        r.frames(3);
+        assert_eq!(crate::score::staves(&r.app.song.tracks[0], r.app.notation), (false, false));
+        type_digit(&mut r, Key::Num3, "3");
+        r.frames(2);
+        assert_eq!(note_count(&r), 1, "{instrument:?}");
+        // 0 makes it a rest.
+        type_digit(&mut r, Key::Num0, "0");
+        assert_eq!(note_count(&r), 0, "{instrument:?}");
+        type_digit(&mut r, Key::Num5, "5");
+        assert_eq!(note_count(&r), 1, "{instrument:?}");
+        for key in [Key::ArrowUp, Key::ArrowDown, Key::Tab, Key::ArrowRight, Key::Delete] {
+            r.key(key, Modifiers::NONE);
+        }
+        r.frames(2);
+    }
+}
+
+/// The typing the owner did in Guitar Pro 8, with the notes it made there.
+#[test]
+fn numbers_typed_in_numbered_notation_make_the_notes_guitar_pro_makes() {
+    let mut r = on_the_demo();
+    {
+        let t = &mut r.app.song.tracks[0];
+        (t.show_std, t.show_tab, t.show_num) = (false, false, true);
+    }
+    r.frames(2);
+    // (bar, beat, number typed, pitch Guitar Pro 8 wrote, its string from the top, its fret)
+    for (bar, beat, key, text, pitch, string, fret) in [
+        (0, 0, Key::Num5, "5", 50, 3, 0),  // a low G becomes the D above it
+        (2, 0, Key::Num1, "1", 55, 2, 0),  // a low E: that octave's G is too low
+        (5, 2, Key::Num1, "1", 55, 2, 0),  // F sharp becomes the G below
+        (7, 3, Key::Num3, "3", 59, 1, 0),  // a rest: the octave of the note before
+        (9, 0, Key::Num1, "1", 55, 2, 0),  // a low chord becomes one note
+    ] {
+        r.app.bar = bar;
+        r.app.beat = beat;
+        r.frames(2);
+        type_digit(&mut r, key, text);
+        let t = &r.app.song.tracks[0];
+        let notes = &t.bars[bar].beats[beat].notes;
+        assert_eq!(notes.len(), 1, "bar {}", bar + 1);
+        assert_eq!((t.pitch(&notes[0]), notes[0].string, notes[0].fret), (pitch, string, fret), "bar {}", bar + 1);
+    }
+    // A rest made after a note two octaves down takes its octave.
+    r.app.bar = 8;
+    r.app.beat = 1;
+    r.frames(2);
+    r.app.beat_edit(|b| b.notes.clear());
+    type_digit(&mut r, Key::Num5, "5");
+    let t = &r.app.song.tracks[0];
+    assert_eq!(t.pitch(&t.bars[8].beats[1].notes[0]), 50);
+    // Only voice 1 shows, as in Guitar Pro 8: another voice takes no numbers.
+    r.app.set_voice(1);
+    r.frames(2);
+    let song = r.app.song.clone();
+    type_digit(&mut r, Key::Num5, "5");
+    assert!(r.app.song == song);
+    r.app.set_voice(0);
+    r.frames(2);
+    // Up and Down do nothing here.
+    let before = r.app.string;
+    r.key(Key::ArrowUp, Modifiers::NONE);
+    assert_eq!(r.app.string, before);
+}
+
+#[test]
+fn the_zoom_fits_the_window_or_takes_a_set_size() {
+    use super::zoom::{ZOOM_MAX, ZOOM_MIN, ZoomFit};
+    let mut r = on_the_demo();
+    r.app.zoom_fit = Some(ZoomFit::Width);
+    r.frames(3);
+    let wide = r.app.zoom;
+    r.app.zoom_fit = Some(ZoomFit::Page);
+    r.frames(3);
+    assert!(r.app.zoom < wide, "the whole page is smaller than the page's width");
+    // Zooming in leaves the fit.
+    press(&mut r, Key::Plus, Modifiers::COMMAND);
+    assert!(r.app.zoom_fit.is_none());
+    // The ends of the list draw.
+    for z in [ZOOM_MIN, ZOOM_MAX] {
+        r.app.set_zoom(z);
+        r.frames(3);
+        assert_eq!(r.app.zoom, z);
+    }
+    // Custom: Return takes the number, and the score gets no keys meanwhile.
+    r.app.zoom_custom = Some(135);
+    r.frames(2);
+    let notes = note_count(&r);
+    type_digit(&mut r, Key::Num7, "7");
+    assert_eq!(note_count(&r), notes);
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.zoom_custom.is_none());
+    assert_eq!(r.app.zoom, 1.35);
+    // The arrows step by one, within 25% to 800%; the number can be typed too.
+    r.app.zoom_custom = Some(799);
+    r.frames(3);
+    let click = |r: &mut Rig, part: &str| {
+        let at = audio_part(r, "Zoom:", part).center();
+        r.click(at.x, at.y);
+    };
+    click(&mut r, "up");
+    click(&mut r, "up");
+    assert_eq!(r.app.zoom_custom, Some(800));
+    click(&mut r, "down");
+    assert_eq!(r.app.zoom_custom, Some(799));
+    click(&mut r, "text");
+    r.frame(vec![Event::Text("10".into())]);
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.zoom_custom.is_none());
+    assert_eq!(r.app.zoom, ZOOM_MIN, "too small a number gives the smallest size");
+    r.app.set_zoom(1.35);
+    // Escape leaves the zoom as it was.
+    r.app.zoom_custom = Some(50);
+    r.key(Key::Escape, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.zoom_custom.is_none() && r.app.zoom == 1.35);
+}
+
+#[test]
+fn the_clef_window_changes_the_clef_with_or_without_moving_the_notes() {
+    let mut r = on_the_demo();
+    r.app.bar = 2;
+    r.app.beat = 0;
+    let pitches = |r: &Rig, bar: usize| {
+        let t = &r.app.song.tracks[0];
+        t.bars[bar].beats.iter().map(|b| b.notes.iter().map(|n| t.pitch(n)).collect::<Vec<_>>()).collect::<Vec<_>>()
+    };
+    let places = |r: &Rig, bar: usize| {
+        let t = &r.app.song.tracks[0];
+        let key = r.app.song.master[bar].key;
+        t.bars[bar].beats.iter().map(|b| b.notes.iter().map(|n| crate::score::note_staff_pos(t, t.clef_at(bar), b, key, n, false)).collect::<Vec<_>>()).collect::<Vec<_>>()
+    };
+    let (sound, seen) = (pitches(&r, 2), places(&r, 2));
+    // Transpose on (as the window opens): the notes keep their pitch.
+    r.app.open_popup(super::popups::Popup::Clef);
+    r.frames(2);
+    assert!(r.app.pop_transpose);
+    r.app.pop_clef.sign = ClefSign::F4;
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    let clef = Some(BarClef { sign: ClefSign::F4, ottava: 0 });
+    assert!(r.app.song.tracks[0].bars[2..].iter().all(|b| b.clef == clef));
+    assert!(r.app.song.tracks[0].bars[..2].iter().all(|b| b.clef.is_none()));
+    assert_eq!(pitches(&r, 2), sound);
+    assert_ne!(places(&r, 2), seen);
+    // One undo step.
+    r.app.do_undo();
+    assert!(r.app.song.tracks[0].bars.iter().all(|b| b.clef.is_none()));
+    // Transpose off: the notes stay where they are written and sound different: under an 8va,
+    // an octave higher.
+    r.app.change_clef(BarClef { sign: ClefSign::G2, ottava: 1 }, false);
+    r.frames(2);
+    assert_eq!(places(&r, 2), seen);
+    let higher: Vec<Vec<u8>> = sound.iter().map(|b| b.iter().map(|p| p + 12).collect()).collect();
+    assert_eq!(pitches(&r, 2), higher);
+    r.app.do_undo();
+    // A place too low for the instrument in the new clef: that note stays as it was.
+    r.app.change_clef(BarClef { sign: ClefSign::C4, ottava: 0 }, false);
+    r.frames(2);
+    assert_eq!(pitches(&r, 2)[0], sound[0]);
+    assert!(r.app.status.contains("couldn't be played"), "{}", r.app.status);
+    r.app.do_undo();
+    // Escape leaves the clef alone.
+    let song = r.app.song.clone();
+    r.app.open_popup(super::popups::Popup::Clef);
+    r.app.pop_clef.sign = ClefSign::C3;
+    r.key(Key::Escape, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.song == song && r.app.popup.is_none());
 }
 
 /// The menus on the start screen offer these windows, which need no song on show.

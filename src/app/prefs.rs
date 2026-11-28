@@ -451,7 +451,7 @@ impl App {
     /// Applies the forced zoom and page layout to a song just opened or created.
     pub(super) fn apply_forced_view(&mut self) {
         if self.prefs.force_zoom {
-            self.zoom = self.prefs.zoom_pct as f32 / 100.0;
+            self.set_zoom(self.prefs.zoom_pct as f32 / 100.0);
         }
         if self.prefs.force_layout {
             self.view_mode = self.prefs.layout;
@@ -699,7 +699,7 @@ impl App {
         ui.add_space(6.0);
         row_w(ui, LABEL_W, "Force zoom:", |ui| {
             switch(ui, &mut p.force_zoom);
-            ui.add_enabled(p.force_zoom, egui::DragValue::new(&mut p.zoom_pct).range(25..=400).suffix(" %").speed(1.0));
+            ui.add_enabled(p.force_zoom, egui::DragValue::new(&mut p.zoom_pct).range(25..=800).suffix(" %").speed(1.0));
         });
         row_w(ui, LABEL_W, "Force page layout:", |ui| {
             switch(ui, &mut p.force_layout);

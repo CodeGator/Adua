@@ -432,6 +432,9 @@ pub struct Bar {
     /// A repeat sign standing for the previous bar (1) or two bars (2).
     #[serde(default)]
     pub simile: u8,
+    /// The clef from this bar's first note, where it isn't the instrument's usual one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub clef: Option<BarClef>,
     /// What the bar holds in the Guitar Pro file it was read from that the app doesn't use, to be
     /// written back (see `gpkeep.rs`). It moves with the bar.
     #[serde(skip)]
@@ -443,6 +446,7 @@ impl Bar {
         Bar {
             beats,
             simile: 0,
+            clef: None,
             voices: vec![],
             kept: None,
         }
@@ -743,6 +747,54 @@ pub enum Clef {
     Treble,
     Bass,
     Percussion,
+    /// A clef set on a bar: its sign, the instrument's transposition (semitones from sounding
+    /// to written) and its octave sign.
+    Set { sign: ClefSign, shift: i8, ottava: i8 },
+}
+
+/// The signs a clef can be, named as in a Guitar Pro file by letter and line.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub enum ClefSign {
+    /// Treble.
+    G2,
+    /// Bass.
+    F4,
+    /// Alto: middle C on the middle line.
+    C3,
+    /// Tenor: middle C on the second line from the top.
+    C4,
+}
+
+impl ClefSign {
+    pub const ALL: [ClefSign; 4] = [ClefSign::G2, ClefSign::F4, ClefSign::C3, ClefSign::C4];
+
+    pub fn name(self) -> &'static str {
+        match self {
+            ClefSign::G2 => "G2",
+            ClefSign::F4 => "F4",
+            ClefSign::C3 => "C3",
+            ClefSign::C4 => "C4",
+        }
+    }
+}
+
+/// A bar's clef where it isn't the instrument's usual one.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct BarClef {
+    pub sign: ClefSign,
+    /// The octave sign on the clef: 1 8va, 2 15ma, -1 8vb, -2 15mb, 0 none.
+    pub ottava: i8,
+}
+
+/// The key signature a part is written in: the song's key moved by the semitones from sounding
+/// to written pitch (whole octaves leave it as it is).
+pub fn written_key(key: i8, shift: i32) -> i8 {
+    if shift.rem_euclid(12) == 0 {
+        return key;
+    }
+    let k = (key as i32 + 7 * shift).rem_euclid(12);
+    // Whichever of the two spellings has fewer signs; six goes the way the song's key does.
+    (if k > 6 || (k == 6 && key < 0) { k - 12 } else { k }) as i8
 }
 
 impl Clef {
@@ -750,18 +802,30 @@ impl Clef {
     pub fn shift(self) -> i32 {
         match self {
             Clef::Treble8 | Clef::Bass8 => 12,
+            // Under an 8va the notes are written an octave lower than they sound.
+            Clef::Set { shift, ottava, .. } => shift as i32 - 12 * ottava as i32,
             _ => 0,
+        }
+    }
+    /// The sign drawn (drums have their own).
+    pub fn sign(self) -> ClefSign {
+        match self {
+            Clef::Bass | Clef::Bass8 => ClefSign::F4,
+            Clef::Set { sign, .. } => sign,
+            _ => ClefSign::G2,
         }
     }
     /// Diatonic step number of the bottom line (E4 for treble, G2 for bass).
     pub fn bottom(self) -> i32 {
-        match self {
-            Clef::Bass | Clef::Bass8 => 2 * 7 + 4,
-            _ => 4 * 7 + 2,
+        match self.sign() {
+            ClefSign::G2 => 4 * 7 + 2,
+            ClefSign::F4 => 2 * 7 + 4,
+            ClefSign::C3 => 3 * 7 + 3,
+            ClefSign::C4 => 3 * 7 + 1,
         }
     }
     pub fn is_bass(self) -> bool {
-        matches!(self, Clef::Bass | Clef::Bass8)
+        self.sign() == ClefSign::F4
     }
 }
 
@@ -971,7 +1035,7 @@ pub const PLAYING_STYLES: [(&str, &str); 5] = [
     ("Bass Slap", "BassSlap"),
 ];
 
-pub use crate::drums::{drum_at_pos, drum_name, drum_sign, drum_sound, drum_staff_pos, DrumHead, DrumSign};
+pub use crate::drums::{drum_at_pos, drum_name, drum_sign, drum_sign_below, drum_sound, drum_staff_pos, DrumHead, DrumSign};
 
 /// Standard guitar tuning, highest string first: E4 B3 G3 D3 A2 E2 (MIDI note numbers).
 pub const STANDARD_GUITAR: [u8; 6] = [64, 59, 55, 50, 45, 40];
@@ -1141,6 +1205,29 @@ pub const EQ_PRESETS: [(&str, [f32; 5]); 10] = [
     ("Brighter", [-1.0, 0.0, 0.0, 2.0, 4.0]),
 ];
 
+/// A track's MIDI settings, as in Guitar Pro 8. Channels count from 0.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct MidiSetup {
+    pub port: u8,
+    pub channel: u8,
+    /// The second channel, for notes whose pitch moves.
+    pub effects: u8,
+    /// "Force 11-16": a channel for each string instead of the two.
+    pub per_string: bool,
+}
+
+/// A track's MIDI sound: the program (from 0), its bank, and the label Guitar Pro shows on the
+/// score for it.
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct Patch {
+    pub program: u8,
+    pub msb: u8,
+    pub lsb: u8,
+    pub label: String,
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Track {
@@ -1188,6 +1275,19 @@ pub struct Track {
     pub show_num: bool,
     /// Two staves joined by a brace (keyboards only).
     pub grand_staff: bool,
+    /// Guitar Pro's "Stringed" switch (stringed instruments): a note stops when another starts on
+    /// its string. Off, notes ring on until the same pitch sounds again.
+    pub stringed: bool,
+    /// The track's transposition where it isn't the instrument's usual one: semitones from a
+    /// written note to the one that sounds (see `transposition`).
+    pub transpose: Option<i8>,
+    /// The track's own MIDI settings; without them the channels are chosen for it (see
+    /// `midi::connections`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub midi: Option<MidiSetup>,
+    /// The track's sound where it isn't the instrument's usual one (see `patch`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub patch: Option<Patch>,
     /// A capo over only some strings: its fret (0 = none) and the strings it
     /// covers (bit 0 = string 1, the highest).
     pub partial_capo: u8,
@@ -1234,6 +1334,10 @@ impl Default for Track {
             show_tab: true,
             show_num: false,
             grand_staff: false,
+            stringed: true,
+            transpose: None,
+            midi: None,
+            patch: None,
             partial_capo: 0,
             partial_capo_strings: 0,
             auto_brush: false,
@@ -1300,6 +1404,68 @@ impl Track {
     pub fn clef(&self) -> Clef {
         self.instrument.clef()
     }
+    /// The clef a bar's notes are written in, with the track's transposition. Drums and grand
+    /// staves keep their own.
+    pub fn clef_at(&self, bar: usize) -> Clef {
+        let usual = self.clef();
+        if usual == Clef::Percussion || self.grand() {
+            return usual;
+        }
+        let own = self.bars.get(bar).and_then(|b| b.clef).filter(|&c| c != self.usual_bar_clef());
+        if own.is_none() && self.transpose.is_none() {
+            return usual;
+        }
+        let c = own.unwrap_or_else(|| self.usual_bar_clef());
+        Clef::Set { sign: c.sign, shift: self.written_shift() as i8, ottava: c.ottava }
+    }
+    /// Notes ring past others on their string: a stringed instrument with "Stringed" off.
+    pub fn rings_over(&self) -> bool {
+        self.kind() == InstrumentType::Stringed && !self.stringed
+    }
+    fn usual_patch(&self) -> Patch {
+        Patch { program: self.instrument.midi_program(), ..Patch::default() }
+    }
+    /// The sound the track plays with.
+    pub fn patch(&self) -> Patch {
+        self.patch.clone().unwrap_or_else(|| self.usual_patch())
+    }
+    pub fn set_patch(&mut self, patch: Patch) {
+        self.patch = (patch != self.usual_patch()).then_some(patch);
+    }
+    /// Its MIDI program.
+    pub fn program(&self) -> u8 {
+        self.patch.as_ref().map_or_else(|| self.instrument.midi_program(), |p| p.program)
+    }
+    /// The instrument's usual transposition: a guitar or bass sounds an octave under what is
+    /// written.
+    pub fn usual_transposition(&self) -> i8 {
+        -(self.clef().shift() as i8)
+    }
+    /// Semitones from a written note to the one that sounds, as Guitar Pro counts them
+    /// ("C played as" B flat, one octave lower, is -2).
+    pub fn transposition(&self) -> i8 {
+        self.transpose.unwrap_or_else(|| self.usual_transposition())
+    }
+    pub fn set_transposition(&mut self, semitones: i8) {
+        self.transpose = (semitones != self.usual_transposition()).then_some(semitones);
+    }
+    /// Semitones from a sounding note to the written one.
+    pub fn written_shift(&self) -> i32 {
+        -(self.transposition() as i32)
+    }
+    /// The instrument's usual clef, as a bar's.
+    pub fn usual_bar_clef(&self) -> BarClef {
+        BarClef { sign: self.clef().sign(), ottava: 0 }
+    }
+    /// Sets the clef from a bar on, up to the next change.
+    pub fn set_clef(&mut self, from: usize, clef: BarClef) {
+        let usual = self.usual_bar_clef();
+        let Some(old) = self.bars.get(from).map(|b| b.clef) else { return };
+        let new = (clef != usual).then_some(clef);
+        for bar in self.bars[from..].iter_mut().take_while(|b| b.clef == old) {
+            bar.clef = new;
+        }
+    }
     /// A new track of an instrument, with its usual tuning and staves.
     pub fn of_instrument(i: Instrument, name: &str) -> Track {
         Track {
@@ -1317,6 +1483,14 @@ impl Track {
     /// Changes the instrument. Moving between stringed and other instruments
     /// changes the strings, keeping every note's pitch.
     pub fn set_instrument(&mut self, i: Instrument) {
+        if i != self.instrument {
+            self.transpose = None;
+            self.patch = None;
+        }
+        // Drums have a channel of their own.
+        if (i == Instrument::Drums) != (self.instrument == Instrument::Drums) {
+            self.midi = None;
+        }
         let was = self.has_strings();
         let old_tuning = self.tuning.clone();
         let old_capo = self.capo;
@@ -1515,7 +1689,9 @@ impl Song {
             if t.tuning.is_empty() {
                 t.tuning = STANDARD_GUITAR.to_vec();
             }
-            t.bars.resize_with(n, Bar::empty);
+            // New bars carry on in the last one's clef.
+            let clef = t.bars.last().and_then(|b| b.clef);
+            t.bars.resize_with(n, || Bar { clef, ..Bar::empty() });
             for b in &mut t.bars {
                 if b.beats.is_empty() {
                     b.beats.push(Beat::rest(Dur::Whole));
@@ -1740,12 +1916,47 @@ impl Song {
         map
     }
 
-    /// Bar 2 of the first track changed to show the numbered lane's extras, for checking it
-    /// against Guitar Pro 8: a tie, a grace note, a three-note chord and a triplet (the bar
-    /// keeps its length). Also turns the numbered lane on for every track.
+    /// The demo's first track changed to show what the numbered lane must cope with, for
+    /// checking it against Guitar Pro 8: in bar 2 a tie, a grace note, a three-note chord and a
+    /// triplet; in bar 3 sixteenths, a sharp and a high note; in bar 5 changes of dynamic; in
+    /// bar 6 a second voice; and bar 11 a repeat of bar 10 (every bar keeps its length). Also
+    /// turns the numbered lane on for every track.
     pub fn numbers_check(&mut self) {
         for t in self.tracks.iter_mut() {
             t.show_num = true;
+        }
+        if let Some(t) = self.tracks.first_mut() {
+            // Bar 3: the first eighth as two sixteenths, the second a semitone up; a high last note.
+            if let Some(bar) = t.bars.get_mut(2)
+                && let Some(first) = bar.beats.first().cloned()
+            {
+                let mut a = first;
+                a.dur = Dur::Sixteenth;
+                let mut b = a.clone();
+                for n in &mut b.notes {
+                    n.fret += 1;
+                    n.let_ring = false;
+                }
+                bar.beats.splice(0..1, [a, b]);
+                if let Some(n) = bar.beats.last_mut().and_then(|x| x.notes.first_mut()) {
+                    (n.string, n.fret) = (0, 12);
+                }
+            }
+            // Bar 5: soft, then loud.
+            if let Some(bar) = t.bars.get_mut(4) {
+                for (j, beat) in bar.beats.iter_mut().enumerate() {
+                    beat.dynamic = if j < 3 { Dynamic::P } else { Dynamic::F };
+                }
+            }
+            // Bar 6: two half notes in a second voice.
+            if let Some(bar) = t.bars.get_mut(5) {
+                let half = |fret: u8| Beat { notes: vec![Note::new(5, fret)], ..Beat::rest(Dur::Half) };
+                *bar.voice_mut(1) = vec![half(3), half(0)];
+            }
+            // Bar 11: the repeat sign for bar 10.
+            if let Some(bar) = t.bars.get_mut(10) {
+                bar.simile = 1;
+            }
         }
         let Some(t) = self.tracks.first_mut() else { return };
         let strings = t.strings().max(1) as u8;
@@ -1963,6 +2174,7 @@ impl Song {
                     Bar {
                         voices: vec![],
                         simile: 0,
+                        clef: None,
                         kept: None,
                         beats: vec![Beat {
                             dur: Dur::Whole,
@@ -1974,6 +2186,7 @@ impl Song {
                     Bar {
                         voices: vec![],
                         simile: 0,
+                        clef: None,
                         kept: None,
                         beats: vec![
                             Beat {
@@ -1992,6 +2205,7 @@ impl Song {
                     Bar {
                         voices: vec![],
                         simile: 0,
+                        clef: None,
                         kept: None,
                         beats: vec![
                             q(vec![n(s, f)]),

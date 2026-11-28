@@ -52,12 +52,12 @@ mod tuner;
 mod tuning;
 mod voices;
 mod widgets;
+mod zoom;
 
 use crate::audio::{self, Audio, ScheduleOptions, TimelineBar};
 use crate::fileio;
 use crate::model::*;
 use crate::score::Notation;
-use egui::Key;
 use std::path::PathBuf;
 use widgets::sanitize;
 
@@ -113,6 +113,10 @@ pub struct App {
     clipboard: Vec<Beat>,
     cur_dur: Dur,
     zoom: f32,
+    /// The zoom follows the window's size (Fit to Width or Fit to Page).
+    zoom_fit: Option<zoom::ZoomFit>,
+    /// Zoom > Custom: the percentage being typed, while its window is open.
+    zoom_custom: Option<u32>,
     notation: Notation,
     audio: Option<Audio>,
     sound_allowed: bool,
@@ -243,6 +247,13 @@ pub struct App {
     pop_bar: MasterBar,
     pop_beat: Beat,
     pop_note: Note,
+    /// The clef window: the clef chosen, and whether the notes keep their pitch.
+    pop_clef: BarClef,
+    pop_transpose: bool,
+    /// The track settings show the transposition (More).
+    show_transposition: bool,
+    /// The track settings show the sound's bank and score label.
+    show_bank: bool,
     pop_text: String,
     pop_until_next: bool,
     goto_open: bool,
@@ -333,6 +344,8 @@ impl App {
             clipboard: vec![],
             cur_dur: Dur::Eighth,
             zoom: 1.0,
+            zoom_fit: None,
+            zoom_custom: None,
             notation: Notation::Both,
             audio: None,
             sound_allowed: screenshot.is_none(),
@@ -434,6 +447,10 @@ impl App {
             pop_bar: MasterBar::default(),
             pop_beat: Beat::default(),
             pop_note: Note::default(),
+            pop_clef: BarClef { sign: ClefSign::G2, ottava: 0 },
+            pop_transpose: true,
+            show_transposition: false,
+            show_bank: false,
             pop_text: String::new(),
             pop_until_next: true,
             goto_open: false,
@@ -510,8 +527,19 @@ impl App {
                 // A panel in a window of its own, for checking pop-out: --show popout.
                 "popout" => app.pop_out(dock::Pane::Palette),
                 "track" => app.inspector = InspectorTab::Track,
+                // The track settings without the track list under them, to see all of them.
+                "bank" => app.show_bank = true,
+                "midi" => {
+                    app.inspector = InspectorTab::Track;
+                    app.hide_panel(dock::Pane::Tracks);
+                }
                 "bar" => app.open_popup(popups::Popup::TimeSig),
                 "key" => app.open_popup(popups::Popup::KeySig),
+                "clef" => app.open_popup(popups::Popup::Clef),
+                "transposition" => {
+                    app.inspector = InspectorTab::Track;
+                    app.show_transposition = true;
+                }
                 "single" => app.single_track = true,
                 // Preferences, on a given tab: prefs, prefs1 ... prefs4.
                 p if p.starts_with("prefs") => {
@@ -905,7 +933,7 @@ impl App {
             app.show_home = true;
         }
         if let Some(z) = zoom {
-            app.zoom = z.clamp(0.3, 3.0);
+            app.set_zoom(z);
         }
         if let Some(t) = track {
             app.track = t.saturating_sub(1);
@@ -1000,10 +1028,10 @@ impl App {
         // A MIDI output, when one is chosen, hears the note as well.
         if self.midi.output_open() {
             let t = &self.song.tracks[self.track];
-            let drums = t.kind() == crate::model::InstrumentType::Drums;
+            let channels = crate::midi::playing(&self.song.tracks)[self.track];
             self.midi.preview_note(
-                crate::midi::channel_for(self.track, drums),
-                t.instrument.midi_program(),
+                channels.of(n.string, false),
+                &t.patch(),
                 t.sound(n),
                 (0.8 * t.volume.max(0.3) * 127.0) as u8,
                 600,
@@ -1362,7 +1390,8 @@ impl App {
             mb.tempo = None;
             s.master.insert(at, mb);
             for t in &mut s.tracks {
-                t.bars.insert(at, Bar::empty());
+                let clef = t.bars.get(at.saturating_sub(1)).and_then(|b| b.clef);
+                t.bars.insert(at, Bar { clef, ..Bar::empty() });
             }
         });
         self.goto_bar(at);
@@ -2044,16 +2073,13 @@ impl App {
                 ..
             } = ev
             {
-                // Esc leaves the start screen; other keys come from the shortcut list.
-                if key == Key::Escape && !modifiers.any() {
-                    self.show_home = false;
-                    continue;
-                }
+                // Esc does nothing here, as in Guitar Pro 8.
                 let b = shortcuts::Binding::of(key, modifiers);
                 match shortcuts::find(shortcuts::Place::Home, &b) {
                     Some(shortcuts::Act::New) => self.request(Pending::New),
                     Some(shortcuts::Act::NewChart) => self.request(Pending::NewChart),
                     Some(shortcuts::Act::Open) => self.request(Pending::Open),
+                    Some(shortcuts::Act::Browse) => self.back_from_home(),
                     Some(shortcuts::Act::Prefs) => self.open_prefs(),
                     Some(shortcuts::Act::Help) => self.show_help = true,
                     _ => {}

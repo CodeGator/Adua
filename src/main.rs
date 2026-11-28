@@ -14,6 +14,7 @@ mod fileio;
 mod fretboard;
 mod gp5write;
 mod gpkit;
+mod gm;
 mod gpif;
 mod gpifwrite;
 mod gpimport;

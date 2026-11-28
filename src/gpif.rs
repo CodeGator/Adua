@@ -49,7 +49,7 @@ pub fn import_gp(data: &[u8]) -> Result<Song, String> {
     if let Some(x) = crate::extras::from_xml(&xml) {
         crate::extras::apply(&mut song, &x);
     }
-    // Which staves each track shows (notation, tablature).
+    // Which staves each track shows: 1 notation, 2 tablature, 8 numbered notation.
     let mut part = vec![];
     if let Ok(mut f) = zip.by_name("Content/PartConfiguration") {
         let _ = f.read_to_end(&mut part);
@@ -58,11 +58,15 @@ pub fn import_gp(data: &[u8]) -> Result<Song, String> {
         let n = i32::from_be_bytes([part[5], part[6], part[7], part[8]]).max(0) as usize;
         for (k, t) in song.tracks.iter_mut().enumerate().take(n) {
             if let Some(&f) = part.get(9 + k)
-                && t.has_strings()
-                && f & 3 != 0
+                && f & 11 != 0
             {
-                t.show_std = f & 1 != 0;
-                t.show_tab = f & 2 != 0;
+                t.show_num = f & 8 != 0;
+                if t.has_strings() {
+                    t.show_std = f & 1 != 0;
+                    t.show_tab = f & 2 != 0;
+                } else {
+                    t.show_std = f & 1 != 0 || !t.show_num;
+                }
             }
         }
         // Then each track's own view: a byte, a count of 1, and the staves it shows. The byte is 1
@@ -405,7 +409,14 @@ pub(crate) fn kit_sounds(track: Node) -> Vec<Option<u8>> {
         .into_iter()
         .flat_map(|s| s.descendants())
         .filter(|a| a.has_tag_name("Articulation"))
-        .map(|a| first(a, "InputMidiNumbers").or_else(|| first(a, "OutputMidiNumber")))
+        .map(|a| {
+            // The Tinkle Bell has the Jingle Bell's number: its element's name tells it apart.
+            let element = a.ancestors().find(|n| n.has_tag_name("Element"));
+            if element.is_some_and(|e| text(child(e, "Name")) == "Tinkle Bell") {
+                return Some(crate::drums::TINKLE_BELL);
+            }
+            first(a, "InputMidiNumbers").or_else(|| first(a, "OutputMidiNumber"))
+        })
         .collect()
 }
 
@@ -537,7 +548,20 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 } else {
                     name.clone()
                 },
-                instrument: Instrument::from_midi_program(program.clamp(0, 127) as u8),
+                // A stringed instrument is the one its instrument set says, whatever its sound.
+                instrument: match inst_type.as_str() {
+                    "steelguitar" => Instrument::SteelGuitar,
+                    "nylonguitar" => Instrument::NylonGuitar,
+                    "electricguitar" => match program {
+                        29 => Instrument::OverdriveGuitar,
+                        30 | 31 => Instrument::DistortionGuitar,
+                        _ => Instrument::CleanGuitar,
+                    },
+                    "electricbass" => Instrument::Bass,
+                    "ukulele" => Instrument::Ukulele,
+                    "banjo" => Instrument::Banjo,
+                    _ => Instrument::from_midi_program(program.clamp(0, 127) as u8),
+                },
                 tuning: tuning.clone(),
                 capo,
                 color: TRACK_COLORS[k % TRACK_COLORS.len()],
@@ -574,6 +598,32 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 .map(|n| text(Some(n)) != "false")
                 .unwrap_or(false);
             let style = text(child(t, "PlayingStyle"));
+            // The semitones from written to sounding pitch.
+            if let Some(el) = child(t, "Transpose") {
+                let number = |tag: &str| text(child(el, tag)).trim().parse::<i32>().unwrap_or(0);
+                let semitones = (number("Chromatic") + 12 * number("Octave")).clamp(-48, 48);
+                tr.set_transposition(semitones as i8);
+            }
+            // An empty element when on.
+            tr.stringed = child(t, "UseOneChannelPerString").is_some();
+            // The sound the track starts with.
+            if let Some(el) = t.descendants().find(|d| d.has_tag_name("Sound") && child(*d, "MIDI").is_some()) {
+                let midi = child(el, "MIDI");
+                let number = |tag: &str| midi.map(|m| text(child(m, tag))).and_then(|x| x.trim().parse::<u8>().ok()).unwrap_or(0).min(127);
+                let patch = Patch { program: number("Program"), msb: number("MSB"), lsb: number("LSB"), label: text(child(el, "Label")) };
+                // Our own files name the sound where no label was chosen.
+                let ours = text(child(el, "Path")).starts_with("Midi/") && patch.label == text(child(el, "Name"));
+                tr.set_patch(if ours { Patch { label: String::new(), ..patch } } else { patch });
+            }
+            if let Some(el) = child(t, "MidiConnection") {
+                let number = |tag: &str, most: u8| text(child(el, tag)).trim().parse::<u8>().unwrap_or(0).min(most);
+                tr.midi = Some(MidiSetup {
+                    port: number("Port", crate::midi::PORTS as u8 - 1),
+                    channel: number("PrimaryChannel", 15),
+                    effects: number("SecondaryChannel", 15),
+                    per_string: text(child(el, "ForeOneChannelPerString")).trim() == "true",
+                });
+            }
             tr.playing_style = PLAYING_STYLES
                 .iter()
                 .position(|p| p.1 == style)
@@ -808,6 +858,19 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                     .and_then(|id| bars_idx.get(id))
                 {
                     crate::gpkeep::read_bar(*bn, xml, 0, &mut bar);
+                    // A clef other than the instrument's usual one.
+                    let track = &tracks[ti];
+                    let sign = ClefSign::ALL.into_iter().find(|s| s.name() == text(child(*bn, "Clef")));
+                    let ottava = match text(child(*bn, "Ottavia")).as_str() {
+                        "8va" => 1,
+                        "15ma" => 2,
+                        "8vb" => -1,
+                        "15mb" => -2,
+                        _ => 0,
+                    };
+                    bar.clef = sign
+                        .map(|sign| BarClef { sign, ottava })
+                        .filter(|c| track.clef() != Clef::Percussion && !track.grand() && *c != track.usual_bar_clef());
                     // The sign for "repeat the previous bar" (or the previous two).
                     bar.simile = match text(child(*bn, "SimileMark")).as_str() {
                         "Simple" => 1,
@@ -1084,7 +1147,8 @@ fn read_beat(
                         _ => 0,
                     };
                     let oct = text(child(pt, "Octave")).parse::<i32>().ok()?;
-                    Some((oct + 1) * 12 + step + acc)
+                    // Middle C is C5 in a Guitar Pro file.
+                    Some(oct * 12 + step + acc)
                 });
             let Some(pitch) = pitch else { continue };
             if beat.notes.len() >= nstr {

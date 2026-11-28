@@ -56,7 +56,8 @@ pub fn inst_type(i: Instrument) -> (&'static str, &'static str) {
     }
 }
 
-/// Pitch as step letter, accidental and octave (middle C = C4).
+/// Pitch as step letter, accidental and octave, numbered as in a Guitar Pro file, where middle
+/// C is C5: an octave higher than the usual C4.
 fn pitch_parts(p: i32) -> (&'static str, &'static str, i32) {
     const N: [(&str, &str); 12] = [
         ("C", ""),
@@ -73,7 +74,32 @@ fn pitch_parts(p: i32) -> (&'static str, &'static str, i32) {
         ("B", ""),
     ];
     let (s, a) = N[p.rem_euclid(12) as usize];
-    (s, a, p.div_euclid(12) - 1)
+    (s, a, p.div_euclid(12))
+}
+
+/// A kept list of sounds with the first one's program, bank and label as they are now.
+fn with_sound(element: &str, patch: &Patch) -> String {
+    let mut out = element.to_string();
+    // Only inside the first sound, which ends where its own element does.
+    let end = out.find("</Sound>").unwrap_or(out.len());
+    let mut set = |tag: &str, value: String, end: &mut usize| {
+        let (open, close, empty) = (format!("<{tag}>"), format!("</{tag}>"), format!("<{tag} />"));
+        let span = match out[..*end].find(&open) {
+            Some(a) => out[a..*end].find(&close).map(|b| (a, a + b + close.len())),
+            None => out[..*end].find(&empty).map(|a| (a, a + empty.len())),
+        };
+        if let Some((a, b)) = span {
+            let new = format!("{open}{value}{close}");
+            *end = *end + new.len() - (b - a);
+            out.replace_range(a..b, &new);
+        }
+    };
+    let mut end = end;
+    set("Label", cdata(&patch.label), &mut end);
+    set("Program", patch.program.to_string(), &mut end);
+    set("MSB", patch.msb.to_string(), &mut end);
+    set("LSB", patch.lsb.to_string(), &mut end);
+    out
 }
 
 /// Guitar Pro's name for its drum kit sound.
@@ -167,7 +193,7 @@ fn write_drum_kit(x: &mut String) {
             let _ = write!(
                 x,
                 "<Articulation><Name>{}</Name><StaffLine>{line}</StaffLine><Noteheads>{}</Noteheads><TechniquePlacement>{}</TechniquePlacement><TechniqueSymbol>{}</TechniqueSymbol><InputMidiNumbers>{}</InputMidiNumbers><OutputRSESound>{}</OutputRSESound><OutputMidiNumber>{output}</OutputMidiNumber></Articulation>",
-                a.name, a.heads, a.place, a.symbol, a.midi, a.rse
+                a.name, a.heads, a.place, a.symbol, crate::drums::file_number(a.midi), a.rse
             );
         }
         x.push_str("</Articulations></Element>");
@@ -204,12 +230,12 @@ struct Ids {
     nbars: usize,
     /// The beat about to be written is slurred from the one before it (legato).
     legato_dest: bool,
+    /// The strings whose notes on the beat about to be written are tied to the next beat.
+    tie_origins: Vec<u8>,
     /// Seconds from the start of the song to the beat about to be written (for timers).
     beat_secs: u32,
     /// The track being written has a kit kept from its file: its sounds in order.
     kit: Option<Kit>,
-    /// Semitones from sounding to written pitch kept from the track's file.
-    written_shift: Option<i32>,
 }
 
 impl Ids {
@@ -298,7 +324,14 @@ pub fn gpif_xml(song: &Song) -> String {
 
 pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     let mut x = String::with_capacity(256 * 1024);
-    x.push_str("<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<GPIF>\n<GPVersion>7</GPVersion>\n<GPRevision required=\"12021\" recommended=\"12023\">12025</GPRevision>\n<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>\n");
+    // Guitar Pro 8 shows numbered notation only in a file that requires revision 12026 (with an
+    // older number it opens the file and ignores the setting).
+    let revision = if song.tracks.iter().any(crate::score::has_numbered) {
+        "<GPRevision required=\"12026\" recommended=\"12026\">12026</GPRevision>"
+    } else {
+        "<GPRevision required=\"12021\" recommended=\"12023\">12025</GPRevision>"
+    };
+    let _ = write!(x, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<GPIF>\n<GPVersion>7</GPVersion>\n{revision}\n<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>\n");
     // Song information. What was kept from an opened file goes back in its place.
     let kept = song.kept.as_deref();
     let page_text = |tag: &str| match kept.and_then(|k| k.page_text(tag, song)) {
@@ -363,19 +396,24 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     let tunings: Vec<Vec<Vec<u8>>> = song.tracks.iter().map(staff_tunings).collect();
 
     // Tracks.
-    let mut chan = 0usize;
+    let connections = crate::midi::connections(&song.tracks);
     for (k, t) in song.tracks.iter().enumerate() {
         let (ty, label) = inst_type(t.instrument);
         let drum = t.instrument == Instrument::Drums;
         // What was read with the track goes back in its place (see `gpkeep.rs`).
         let kept = t.kept.as_deref();
-        let one_channel = kept.and_then(|k| k.one_channel(t)).unwrap_or("");
+        // "Stringed", which only stringed instruments show here; others keep what their file had.
+        let stringed = match t.has_strings() {
+            true if t.stringed => "<UseOneChannelPerString />",
+            true => "",
+            false => kept.and_then(|k| k.one_channel(t)).unwrap_or(""),
+        };
         let track_lines = kept
             .and_then(|k| k.bars_per_line(t))
             .unwrap_or("<SystemsDefautLayout>3</SystemsDefautLayout><SystemsLayout>1</SystemsLayout>");
         let _ = write!(
             x,
-            "<Track id=\"{k}\"><Name>{}</Name><ShortName>{}</ShortName><Color>{} {} {}</Color>{track_lines}<PalmMute>{}</PalmMute><AutoAccentuation>{}</AutoAccentuation>{}{}<PlayingStyle>{}</PlayingStyle>{one_channel}<IconId>{}</IconId>",
+            "<Track id=\"{k}\"><Name>{}</Name><ShortName>{}</ShortName><Color>{} {} {}</Color>{track_lines}<PalmMute>{}</PalmMute><AutoAccentuation>{}</AutoAccentuation>{}{}<PlayingStyle>{}</PlayingStyle>{stringed}<IconId>{}</IconId>",
             cdata(&t.name),
             cdata(&t.short_name),
             t.color[0],
@@ -409,28 +447,14 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
             x.push_str("<Element><Name>Pitched</Name><Type>pitched</Type><SoundbankName/><Articulations><Articulation><Name/><StaffLine>0</StaffLine><Noteheads>noteheadBlack noteheadHalf noteheadWhole</Noteheads><TechniquePlacement>outside</TechniquePlacement><TechniqueSymbol></TechniqueSymbol><InputMidiNumbers/><OutputRSESound/><OutputMidiNumber>0</OutputMidiNumber></Articulation></Articulations></Element>");
             x.push_str("</Elements></InstrumentSet>");
         }
-        match kept.and_then(|k| k.transpose(t)) {
-            Some(element) => x.push_str(element),
-            None => {
-                let _ = write!(
-                    x,
-                    "<Transpose><Chromatic>0</Chromatic><Octave>{}</Octave></Transpose>",
-                    if t.clef().shift() != 0 { -1 } else { 0 }
-                );
-            }
-        }
-        let (prog, primary, secondary) = if drum {
-            (0, 9, 9)
-        } else {
-            // Two channels per track, leaving out channel 10 (drums).
-            let mut next = || {
-                let c = chan % 15;
-                chan += 1;
-                if c >= 9 { c + 1 } else { c }
-            };
-            let (a, b) = (next(), next());
-            (t.instrument.midi_program(), a, b)
-        };
+        // Whole octaves and the rest, as Guitar Pro 8 splits them (both rounding to zero).
+        let semitones = t.transposition() as i32;
+        let _ = write!(
+            x,
+            "<Transpose><Chromatic>{}</Chromatic><Octave>{}</Octave></Transpose>",
+            semitones % 12,
+            semitones / 12
+        );
         match kept.and_then(|k| k.mixer(t)) {
             Some(element) => x.push_str(&element),
             None => {
@@ -457,23 +481,24 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
             format!("<RSE><SoundbankPatch>{patch}</SoundbankPatch><Pickups><OverloudPosition>0</OverloudPosition><Volumes>1 1</Volumes><Tones>1 1</Tones></Pickups></RSE>")
         };
         match kept.and_then(|k| k.sounds(t)) {
-            Some(element) => x.push_str(element),
+            Some(element) => x.push_str(&with_sound(element, &t.patch())),
             None => {
+                let chosen = t.patch();
+                let program = if drum { 0 } else { chosen.program };
+                let shown = if chosen.label.is_empty() && sound.starts_with("Midi/") { sound_name.to_string() } else { chosen.label.clone() };
+                let (msb, lsb, shown) = (chosen.msb, chosen.lsb, cdata(&shown));
                 let _ = write!(
                     x,
-                    "<Sounds><Sound><Name>{sound_name}</Name><Label>{sound_name}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>0</LSB><MSB>0</MSB><Program>{prog}</Program></MIDI>{patch}</Sound></Sounds>"
+                    "<Sounds><Sound><Name>{sound_name}</Name><Label>{shown}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>{lsb}</LSB><MSB>{msb}</MSB><Program>{program}</Program></MIDI>{patch}</Sound></Sounds>"
                 );
             }
         }
-        match kept.and_then(|k| k.midi(t)) {
-            Some(element) => x.push_str(element),
-            None => {
-                let _ = write!(
-                    x,
-                    "<MidiConnection><Port>0</Port><PrimaryChannel>{primary}</PrimaryChannel><SecondaryChannel>{secondary}</SecondaryChannel><ForeOneChannelPerString>false</ForeOneChannelPerString></MidiConnection>"
-                );
-            }
-        }
+        let m = connections[k];
+        let _ = write!(
+            x,
+            "<MidiConnection><Port>{}</Port><PrimaryChannel>{}</PrimaryChannel><SecondaryChannel>{}</SecondaryChannel><ForeOneChannelPerString>{}</ForeOneChannelPerString></MidiConnection>",
+            m.port, m.channel, m.effects, m.per_string
+        );
         let state = if t.solo {
             "Solo"
         } else if t.mute {
@@ -599,19 +624,19 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         nvoices: 0,
         nbars: 0,
         legato_dest: false,
+        tie_origins: vec![],
         kit: None,
-        written_shift: None,
         beat_secs: 0,
     };
     let mut master = String::from("<MasterBars>\n");
     let track_chords: Vec<Vec<&String>> = song.tracks.iter().map(|t| chord_names(t, o)).collect();
-    // For each track, the drum kit and the transposition kept from its file.
-    let from_file: Vec<(Option<Kit>, Option<i32>)> = song
+    // For each track, the drum kit kept from its file.
+    let from_file: Vec<Option<Kit>> = song
         .tracks
         .iter()
         .map(|t| {
             let kept = t.kept.as_deref();
-            (kept.and_then(|k| k.kit(t)).map(<[_]>::to_vec), kept.and_then(|k| k.written_shift(t)))
+            kept.and_then(|k| k.kit(t)).map(<[_]>::to_vec)
         })
         .collect();
     for (bi, mb) in song.master.iter().enumerate() {
@@ -628,7 +653,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                 };
                 vec![(None, clef)]
             };
-            (ids.kit, ids.written_shift) = from_file[ti].clone();
+            ids.kit = from_file[ti].clone();
             for (low, clef) in staves {
                 let strings = tunings.get((low == Some(true)) as usize).map(Vec::as_slice);
                 let bar = &t.bars[bi];
@@ -693,6 +718,9 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                             let before = bar.beat_start(v, j);
                             ids.beat_secs = seconds_at(song, bi, before);
                         }
+                        // The strings tied on from this beat: Guitar Pro marks both ends of a tie.
+                        let next = bar.voice(v).get(j + 1).or_else(|| t.bars.get(bi + 1).and_then(|b| b.voice(v).first()));
+                        ids.tie_origins = next.map(|b| b.notes.iter().filter(|n| n.tie).map(|n| n.string).collect()).unwrap_or_default();
                         beat_ids.push(write_beat_ex(
                             &mut ids,
                             t,
@@ -704,6 +732,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                             false,
                             strings,
                         ));
+                        ids.tie_origins.clear();
                     }
                     let vid = ids.nvoices;
                     ids.nvoices += 1;
@@ -718,9 +747,19 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                 let settings = bar.kept.as_deref().and_then(|k| k.settings((low == Some(true)) as usize)).unwrap_or("");
                 let id = ids.nbars;
                 ids.nbars += 1;
+                // The bar's own clef and its octave sign (drums and grand staves keep theirs).
+                let own = bar.clef.filter(|_| low.is_none() && t.clef() != Clef::Percussion);
+                let clef = own.map_or(clef, |c| c.sign.name());
+                let ottavia = match own.map_or(0, |c| c.ottava) {
+                    1 => "<Ottavia>8va</Ottavia>",
+                    2 => "<Ottavia>15ma</Ottavia>",
+                    -1 => "<Ottavia>8vb</Ottavia>",
+                    -2 => "<Ottavia>15mb</Ottavia>",
+                    _ => "",
+                };
                 let _ = writeln!(
                     ids.bars,
-                    "<Bar id=\"{id}\"><Clef>{clef}</Clef>{simile}<Voices>{}</Voices>{settings}</Bar>",
+                    "<Bar id=\"{id}\"><Clef>{clef}</Clef>{ottavia}{simile}<Voices>{}</Voices>{settings}</Bar>",
                     vids.join(" ")
                 );
                 bar_ids.push(id.to_string());
@@ -1136,8 +1175,9 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
             if n.wide_vibrato { "Wide" } else { "Slight" }
         );
     }
-    if n.tie {
-        x.push_str("<Tie origin=\"false\" destination=\"true\"/>");
+    let tied_on = ids.tie_origins.contains(&n.string);
+    if n.tie || tied_on {
+        let _ = write!(x, "<Tie origin=\"{tied_on}\" destination=\"{}\"/>", n.tie);
     }
     if n.trill > 0 {
         let _ = write!(
@@ -1147,12 +1187,12 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
         );
     }
     x.push_str("<Properties>");
-    let written = pitch + ids.written_shift.unwrap_or_else(|| t.clef().shift());
+    let written = pitch + t.written_shift();
     let (step, accd, oct) = pitch_parts(pitch);
     let (wstep, waccd, woct) = pitch_parts(written);
-    // Guitar Pro numbers the octaves of these instruments one higher.
-    let raise = crate::gpinstr::pitched(t.instrument).is_some() as i32;
-    let (oct, woct) = (oct + raise, woct + raise);
+    // A drum note is drawn from its place in the kit, not from these.
+    let lower = (t.instrument == Instrument::Drums) as i32;
+    let (oct, woct) = (oct - lower, woct - lower);
     let _ = key;
     let _ = write!(
         x,
@@ -1164,7 +1204,8 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
     );
     let _ = write!(
         x,
-        "<Property name=\"Midi\"><Number>{pitch}</Number></Property>"
+        "<Property name=\"Midi\"><Number>{}</Number></Property>",
+        if t.instrument == Instrument::Drums { i32::from(crate::drums::file_number(pitch as u8)) } else { pitch }
     );
     if let Some((string, fret)) = place {
         let _ = write!(x, "<Property name=\"String\"><String>{string}</String></Property><Property name=\"Fret\"><Fret>{fret}</Fret></Property>");
@@ -1237,14 +1278,15 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
 }
 
 /// Which staves each track shows, for Guitar Pro's part settings: one view of
-/// all tracks, then one view per track. Each track: 1 notation, 2 tablature.
+/// all tracks, then one view per track. Each track: 1 notation, 2 tablature, 8 numbered
+/// notation.
 pub(crate) fn part_configuration(song: &Song) -> Vec<u8> {
     let flags: Vec<u8> = song
         .tracks
         .iter()
         .map(|t| {
             let (std, tab) = crate::score::staves(t, crate::score::Notation::Both);
-            (if std { 1 } else { 0 }) | (if tab { 2 } else { 0 })
+            (if std { 1 } else { 0 }) | (if tab { 2 } else { 0 }) | (if crate::score::has_numbered(t) { 8 } else { 0 })
         })
         .collect();
     let mut b = vec![];
@@ -1307,7 +1349,8 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, String> {
         let staves_of = |k: usize| -> Vec<(usize, usize)> {
             let (std, tab) = crate::score::staves(&song.tracks[k], crate::score::Notation::Both);
             let mut v = vec![];
-            if std {
+            // Numbered notation alone takes the notation staff's place in a view.
+            if std || !tab {
                 v.push((k, 0));
             }
             if tab {
@@ -1643,6 +1686,247 @@ mod tests {
             let gp = crate::gpif::import_gp(&data).unwrap();
             assert!(gp.master[5].repeat_open && gp.master[5].repeat_close == 4);
         }
+    }
+
+    /// Numbered notation as Guitar Pro 8 keeps it. The expected bytes are those of the demo song
+    /// saved by Guitar Pro 8.1.5 with it on for the guitar, and shown alone there.
+    #[test]
+    fn numbered_notation_read_and_written_like_guitar_pro() {
+        use crate::score::{Notation, staves};
+        for (num, guitar, flags) in [(false, (true, true), 0x03), (true, (true, true), 0x0b), (true, (false, false), 0x08)] {
+            let mut song = Song::demo();
+            let t = &mut song.tracks[0];
+            (t.show_num, t.show_std, t.show_tab) = (num, guitar.0, guitar.1);
+            // The view of both tracks, then each track's own; the last four bytes say which view
+            // was open, which we don't set.
+            let part = [0, 0, 0, 3, 0, 0, 0, 0, 2, flags, 3, 0, 0, 0, 0, 1, flags, 0, 0, 0, 0, 1, 3];
+            assert_eq!(part_configuration(&song)[..part.len()], part);
+            // The revision Guitar Pro 8 needs to see before it shows numbered notation.
+            assert_eq!(gpif_xml(&song).contains("<GPRevision required=\"12026\""), num);
+            // Saved, read, and saved again with what was kept from the file.
+            let mut back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+            for _ in 0..2 {
+                assert_eq!((back.tracks[0].show_num, staves(&back.tracks[0], Notation::Both)), (num, guitar));
+                assert_eq!((back.tracks[1].show_num, staves(&back.tracks[1], Notation::Both)), (false, (true, true)), "the bass");
+                back = crate::gpif::import_gp(&export_gp(&back).unwrap()).unwrap();
+            }
+        }
+        // Switched on here, and on a track without strings, alone.
+        let mut song = Song::new_blank();
+        song.tracks = vec![crate::model::Track::of_instrument(Instrument::Piano, "Piano")];
+        song.normalize();
+        song.tracks[0].show_num = true;
+        song.tracks[0].show_std = false;
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert!(back.tracks[0].show_num);
+        assert_eq!(staves(&back.tracks[0], Notation::Both), (false, false));
+        // A .gpx file is the older format: the track shows its notation there.
+        let old = crate::gpif::import_gpx(&crate::gpx::export_gpx(&song)).unwrap();
+        assert!(!old.tracks[0].show_num);
+    }
+
+    #[test]
+    fn both_ends_of_a_tie_are_marked() {
+        // Bar 2 of the check song ties its second note to its first.
+        let mut song = Song::demo();
+        song.numbers_check();
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Tie origin=\"true\" destination=\"false\"/>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        let ties = |s: &Song| s.tracks[0].bars[1].beats.iter().map(|b| b.notes.iter().any(|n| n.tie)).collect::<Vec<_>>();
+        assert_eq!(ties(&back), ties(&song));
+    }
+
+    #[test]
+    fn the_tinkle_bell_is_kept_apart_from_the_jingle_bell() {
+        use crate::drums::TINKLE_BELL;
+        let mut drums = crate::model::Track::of_instrument(Instrument::Drums, "Drums");
+        let strings = drums.tuning.clone();
+        let hit = |s: usize, p: u8| Note::new(s as u8, p - strings[s]);
+        drums.bars = vec![Bar::new(vec![
+            Beat { notes: vec![hit(0, TINKLE_BELL)], ..Beat::rest(Dur::Half) },
+            Beat { notes: vec![hit(0, 83)], ..Beat::rest(Dur::Half) },
+        ])];
+        let mut song = Song::new_blank();
+        song.master = vec![MasterBar::default()];
+        song.tracks = vec![drums];
+        let xml = gpif_xml(&song);
+        // Both are number 83 in the file, as in Guitar Pro 8's kit.
+        assert_eq!(xml.matches("<InputMidiNumbers>83</InputMidiNumbers>").count(), 2);
+        assert!(!xml.contains("<InputMidiNumbers>88</InputMidiNumbers>") && !xml.contains("<Number>88</Number>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        let t = &back.tracks[0];
+        let pitches: Vec<u8> = t.bars[0].beats.iter().map(|b| t.pitch(&b.notes[0])).collect();
+        assert_eq!(pitches, [TINKLE_BELL, 83]);
+    }
+
+    /// Clefs as Guitar Pro 8 keeps them: on every bar of a track, with the octave sign beside.
+    #[test]
+    fn clefs_are_kept_on_their_bars() {
+        let mut song = Song::demo();
+        let t = &mut song.tracks[0];
+        let clef = |sign, ottava| BarClef { sign, ottava };
+        // Bass from bar 3, alto from bar 5, treble with an 8va from bar 9.
+        t.set_clef(2, clef(ClefSign::F4, 0));
+        t.set_clef(4, clef(ClefSign::C3, 0));
+        t.set_clef(8, clef(ClefSign::G2, 1));
+        let of = |t: &Track| t.bars.iter().map(|b| b.clef.map(|c| (c.sign, c.ottava))).collect::<Vec<_>>();
+        let (bass, alto, high) = (Some((ClefSign::F4, 0)), Some((ClefSign::C3, 0)), Some((ClefSign::G2, 1)));
+        assert_eq!(of(&song.tracks[0]), [None, None, bass, bass, alto, alto, alto, alto, high, high, high, high]);
+        let xml = gpif_xml(&song);
+        for element in ["<Clef>F4</Clef>", "<Clef>C3</Clef>", "<Clef>G2</Clef><Ottavia>8va</Ottavia>"] {
+            assert!(xml.contains(element), "{element}");
+        }
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!(of(&back.tracks[0]), of(&song.tracks[0]));
+        // The bass keeps its usual clef, which isn't a clef of the bar's own.
+        assert!(back.tracks[1].bars.iter().all(|b| b.clef.is_none()));
+        // Back to the usual clef from bar 5, up to the next change.
+        let mut t = song.tracks[0].clone();
+        t.set_clef(4, t.usual_bar_clef());
+        assert_eq!(of(&t), [None, None, bass, bass, None, None, None, None, high, high, high, high]);
+        // A bar added at the end carries on in the last clef.
+        song.master.push(MasterBar::default());
+        song.normalize();
+        assert_eq!(song.tracks[0].bars.last().unwrap().clef, Some(clef(ClefSign::G2, 1)));
+    }
+
+    /// Where notes stand in each clef. A guitar is written an octave above the sound.
+    #[test]
+    fn notes_stand_where_their_clef_puts_them() {
+        let mut t = crate::model::Track::default();
+        t.bars = vec![Bar::empty()];
+        // Middle C written: it sounds an octave lower (fret 3 of the A string).
+        let c = Note::new(4, 3);
+        let beat = Beat { notes: vec![c.clone()], ..Beat::rest(Dur::Quarter) };
+        let at = |t: &Track| crate::score::note_staff_pos(t, t.clef_at(0), &beat, 0, &c, false);
+        // Staff positions count half-spaces up from the bottom line.
+        for (sign, pos) in [(ClefSign::G2, -2), (ClefSign::F4, 10), (ClefSign::C3, 4), (ClefSign::C4, 6)] {
+            t.set_clef(0, BarClef { sign, ottava: 0 });
+            assert_eq!(at(&t), pos, "{sign:?}");
+        }
+        // Under an 8va the note is written an octave lower.
+        t.set_clef(0, BarClef { sign: ClefSign::G2, ottava: 1 });
+        assert_eq!(at(&t), -9);
+        // And a click gives back the pitch written there.
+        assert_eq!(crate::score::staff_pos_pitch(t.clef_at(0), 0, 0, -9), t.pitch(&c) as i32);
+    }
+
+    /// Guitar Pro draws the staff from these pitches, numbering middle C as C5. The expected ones
+    /// are those of a new guitar file made in Guitar Pro 8.1.5, with the open top string.
+    #[test]
+    fn pitches_are_numbered_as_guitar_pro_numbers_them() {
+        let mut song = Song::demo();
+        song.tracks[0].bars[0].beats[0].notes = vec![Note::new(0, 0)];
+        let xml = gpif_xml(&song);
+        let e = |name: &str, octave: u8| format!("<Property name=\"{name}\"><Pitch><Step>E</Step><Accidental></Accidental><Octave>{octave}</Octave></Pitch></Property>");
+        assert!(xml.contains(&(e("ConcertPitch", 5) + &e("TransposedPitch", 6))));
+        assert!(xml.contains("<Property name=\"Midi\"><Number>64</Number></Property>"));
+        // A file that gives a note without strings only as a written pitch.
+        let mut song = Song::new_blank();
+        song.tracks = vec![crate::model::Track::of_instrument(Instrument::Piano, "Piano")];
+        song.normalize();
+        song.tracks[0].bars[0].beats[0] = Beat { notes: vec![Note::new(0, 60)], ..Beat::rest(Dur::Whole) };
+        let mut xml = without_midi(&gpif_xml(&song));
+        for tag in ["<InstrumentArticulation>0</InstrumentArticulation>"] {
+            xml = xml.replace(tag, "");
+        }
+        while let Some(a) = xml.find("<Property name=\"String\">") {
+            let z = a + xml[a..].find("</Property>").expect("closed") + "</Property>".len();
+            xml.replace_range(a..z, "");
+        }
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        let t = &back.tracks[0];
+        assert_eq!(t.pitch(&t.bars[0].beats[0].notes[0]), 60);
+    }
+
+    /// A transposition as Guitar Pro 8 keeps it (from the owner's check: "C played as" B flat on
+    /// a guitar saved -2 semitones and no octaves, and wrote the notes a whole step up).
+    #[test]
+    fn transposition_changes_what_is_written_and_not_what_sounds() {
+        let mut song = Song::demo();
+        assert!(gpif_xml(&song).contains("<Transpose><Chromatic>0</Chromatic><Octave>-1</Octave></Transpose>"));
+        song.tracks[0].set_transposition(-2);
+        let t = &song.tracks[0];
+        // G major sounds; A major is written, three sharps.
+        assert_eq!(written_key(song.master[0].key, t.written_shift()), 3);
+        let beat = &t.bars[0].beats[0];
+        let n = &beat.notes[0];
+        assert_eq!(t.pitch(n), 43);
+        assert_eq!(crate::score::written_name(t, t.clef_at(0), beat, song.master[0].key, n), "A 2");
+        // A click on that place gives the same sounding pitch.
+        let place = crate::score::note_staff_pos(t, t.clef_at(0), beat, song.master[0].key, n, false);
+        assert_eq!(crate::score::staff_pos_pitch(t.clef_at(0), song.master[0].key, 0, place), 43);
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Transpose><Chromatic>-2</Chromatic><Octave>0</Octave></Transpose>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!((back.tracks[0].transposition(), back.tracks[1].transpose), (-2, None));
+        // Fourteen under is one octave and two; the usual one is not a setting of the track.
+        song.tracks[0].set_transposition(-14);
+        assert!(gpif_xml(&song).contains("<Chromatic>-2</Chromatic><Octave>-1</Octave>"));
+        song.tracks[0].set_transposition(-12);
+        assert_eq!(song.tracks[0].transpose, None);
+    }
+
+    /// From the owner's check in Guitar Pro 8: channels 5 and 6 on the guitar, "Force 11-16" on
+    /// the bass, which keeps its channels.
+    #[test]
+    fn midi_settings_are_kept() {
+        let mut song = Song::demo();
+        song.tracks[0].midi = Some(MidiSetup { port: 0, channel: 4, effects: 5, per_string: false });
+        song.tracks[1].midi = Some(MidiSetup { port: 1, channel: 2, effects: 3, per_string: true });
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Port>0</Port><PrimaryChannel>4</PrimaryChannel><SecondaryChannel>5</SecondaryChannel><ForeOneChannelPerString>false</ForeOneChannelPerString>"));
+        assert!(xml.contains("<Port>1</Port><PrimaryChannel>2</PrimaryChannel><SecondaryChannel>3</SecondaryChannel><ForeOneChannelPerString>true</ForeOneChannelPerString>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!((back.tracks[0].midi, back.tracks[1].midi), (song.tracks[0].midi, song.tracks[1].midi));
+        // And in our own files.
+        let own: Song = serde_json::from_str(&serde_json::to_string(&song).unwrap()).unwrap();
+        assert_eq!(own.tracks[1].midi, song.tracks[1].midi);
+    }
+
+    /// From the owner's check in Guitar Pro 8: sound 27 with bank 1 and 2 chosen on the steel
+    /// guitar, which stays a steel guitar.
+    #[test]
+    fn the_sound_and_its_bank_are_kept() {
+        let mut song = Song::demo();
+        let chosen = Patch { program: 27, msb: 1, lsb: 2, label: "Lead".into() };
+        song.tracks[0].set_patch(chosen.clone());
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<MIDI><LSB>2</LSB><MSB>1</MSB><Program>27</Program></MIDI>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!((back.tracks[0].instrument, back.tracks[0].patch()), (Instrument::SteelGuitar, chosen));
+        assert_eq!(back.tracks[1].patch, None, "the bass has its usual sound");
+        let midi = crate::fileio::export_midi(&song);
+        assert!(midi.windows(3).any(|w| w == [0xB0, 0, 1]) && midi.windows(2).any(|w| w == [0xC0, 27]));
+        // A list of sounds kept from a file: the first takes the choice, the rest stay.
+        let two = "<Sounds><Sound><Name><![CDATA[]]></Name><Label><![CDATA[]]></Label><Path>A</Path><MIDI><LSB>0</LSB><MSB>0</MSB><Program>25</Program></MIDI></Sound><Sound><Label>B</Label><MIDI><LSB>0</LSB><MSB>0</MSB><Program>30</Program></MIDI></Sound></Sounds>";
+        let changed = with_sound(two, &Patch { program: 27, msb: 1, lsb: 2, label: "Lead".into() });
+        assert!(changed.contains("<Label><![CDATA[Lead]]></Label><Path>A</Path><MIDI><LSB>2</LSB><MSB>1</MSB><Program>27</Program></MIDI></Sound><Sound><Label>B</Label><MIDI><LSB>0</LSB><MSB>0</MSB><Program>30</Program></MIDI>"), "{changed}");
+        // A new instrument has its own sound.
+        song.tracks[0].set_instrument(Instrument::CleanGuitar);
+        assert_eq!(song.tracks[0].patch, None);
+    }
+
+    /// From the owner's check in Guitar Pro 8: "Stringed" on is an empty element in the track.
+    #[test]
+    fn the_stringed_switch_is_kept() {
+        let mut song = Song::demo();
+        song.tracks[1].stringed = false;
+        let xml = gpif_xml(&song);
+        assert_eq!(xml.matches("<UseOneChannelPerString />").count(), 1);
+        assert!(xml.contains("</PlayingStyle><UseOneChannelPerString /><IconId>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!((back.tracks[0].stringed, back.tracks[1].stringed), (true, false));
+    }
+
+    #[test]
+    fn written_keys() {
+        assert_eq!(written_key(1, 12), 1);
+        assert_eq!(written_key(1, 2), 3);
+        assert_eq!(written_key(0, 9), 3, "an alto saxophone: A for C");
+        assert_eq!(written_key(0, 6), 6);
+        assert_eq!(written_key(-1, 7), 0);
     }
 
     #[test]

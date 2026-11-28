@@ -240,28 +240,31 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
     tempo_ev.insert(0, (0, meta(0x03, song.title.as_bytes())));
     chunk(&mut out, &mut tempo_ev);
 
+    let channels = crate::midi::playing(&song.tracks);
     for (ti, tr) in song.tracks.iter().enumerate() {
-        let ch = if tr.instrument == Instrument::Drums {
-            9
-        } else if ti >= 9 {
-            (ti + 1) as u8
-        } else {
-            ti as u8
-        } & 0x0f;
+        let channels = channels[ti];
         let mut ev: Vec<(u32, Vec<u8>)> = vec![(0, meta(0x03, tr.name.as_bytes()))];
-        ev.push((0, vec![0xC0 | ch, tr.instrument.midi_program()]));
-        ev.push((
-            0,
-            vec![0xB0 | ch, 7, (tr.volume.clamp(0.0, 1.0) * 127.0) as u8],
-        ));
-        ev.push((
-            0,
-            vec![
-                0xB0 | ch,
-                10,
-                ((tr.pan.clamp(-1.0, 1.0) + 1.0) * 63.5) as u8,
-            ],
-        ));
+        for ch in channels.all(tr.tuning.len()) {
+            let patch = tr.patch();
+            let [msb, lsb, program] = crate::midi::sound_messages(ch, &patch);
+            // The bank only where one is chosen, so other files stay as they were.
+            if (patch.msb, patch.lsb) != (0, 0) {
+                ev.extend([(0, msb), (0, lsb)]);
+            }
+            ev.push((0, program));
+            ev.push((
+                0,
+                vec![0xB0 | ch, 7, (tr.volume.clamp(0.0, 1.0) * 127.0) as u8],
+            ));
+            ev.push((
+                0,
+                vec![
+                    0xB0 | ch,
+                    10,
+                    ((tr.pan.clamp(-1.0, 1.0) + 1.0) * 63.5) as u8,
+                ],
+            ));
+        }
         for v in 0..VOICES {
             // Every beat of this voice in play order, with its start time.
             let mut seq: Vec<(u32, &Beat)> = vec![];
@@ -293,6 +296,8 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
                     let vel = (beat.dynamic.velocity() as f32 * own.gain()).round().clamp(1.0, 127.0) as u8;
                     let length = ((end - tick) as f64 * own.length()) as u32;
                     let tick = tick.saturating_add_signed(own.offset_ticks());
+                    // Bends and slides aren't written, so every note is on the first channel.
+                    let ch = channels.of(n.string, false);
                     ev.push((tick, vec![0x90 | ch, p, vel]));
                     let off = length.saturating_sub(10).max(1);
                     ev.push((tick + off, vec![0x80 | ch, p, 0]));

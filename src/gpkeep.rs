@@ -33,12 +33,12 @@ const SCORE_STYLE: &str = "Content/Stylesheets/score.gpss";
 #[derive(Debug, PartialEq, Default)]
 struct Shape {
     bars: usize,
-    tracks: Vec<(String, Instrument, [bool; 5])>,
+    tracks: Vec<(String, Instrument, [bool; 6])>,
 }
 
 fn shape(song: &Song) -> Shape {
     let track = |t: &Track| {
-        let shows = [t.visible, t.multirest, t.show_std, t.show_tab, t.grand()];
+        let shows = [t.visible, t.multirest, t.show_std, t.show_tab, t.show_num, t.grand()];
         (t.name.clone(), t.instrument, shows)
     };
     Shape { bars: song.bar_count(), tracks: song.tracks.iter().map(track).collect() }
@@ -431,10 +431,8 @@ pub struct KeptTrack {
     kit: Vec<Option<u8>>,
     /// For an instrument Guitar Pro tunes and this app doesn't: each staff's open strings.
     tunings: Vec<Vec<u8>>,
-    transpose: Option<String>,
     forced_sound: Option<String>,
     sounds: Option<String>,
-    midi: Option<String>,
     engine: Option<String>,
     one_channel: Option<String>,
     /// The list of changes of sound, without those on bars, and the changes at the very start.
@@ -473,10 +471,8 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
         instrument_set: theirs("InstrumentSet").map(|set| set + &element("NotationPatch").unwrap_or_default()),
         kit: if ours { vec![] } else { crate::gpif::kit_sounds(node) },
         tunings: if ours || crate::gpinstr::pitched(track.instrument).is_none() { vec![] } else { crate::gpif::staff_strings(node) },
-        transpose: theirs("Transpose"),
         forced_sound: theirs("ForcedSound"),
         sounds: theirs("Sounds"),
-        midi: theirs("MidiConnection"),
         engine: theirs("AudioEngineState"),
         one_channel: theirs("UseOneChannelPerString"),
         automations,
@@ -513,18 +509,6 @@ impl KeptTrack {
         self.tunings.get(staff).map(Vec::as_slice).filter(|t| self.fits(track) && t.iter().any(|&s| s > 0))
     }
 
-    pub fn transpose(&self, track: &Track) -> Option<&str> {
-        self.transpose.as_deref().filter(|_| self.fits(track))
-    }
-
-    /// Semitones from a sounding note to the written one, from the kept transposition.
-    pub fn written_shift(&self, track: &Track) -> Option<i32> {
-        let element = self.transpose(track)?;
-        let doc = Document::parse(element).ok()?;
-        let number = |tag: &str| child(doc.root_element(), tag).and_then(|n| text(n).parse::<i32>().ok());
-        Some(-(number("Chromatic")? + 12 * number("Octave")?))
-    }
-
     pub fn forced_sound(&self, track: &Track) -> Option<&str> {
         self.forced_sound.as_deref().filter(|_| self.fits(track))
     }
@@ -544,10 +528,6 @@ impl KeptTrack {
             bar.kept.iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c)))
         });
         Some(element.fill(together(start, later).into_iter().filter(|(_, c)| has(c))))
-    }
-
-    pub fn midi(&self, track: &Track) -> Option<&str> {
-        self.midi.as_deref().filter(|_| self.fits(track))
     }
 
     /// Which of Guitar Pro's sound engines plays the track.
@@ -897,8 +877,7 @@ mod tests {
     fn a_trumpet_keeps_its_transposition_and_is_written_to_match() {
         let song = crate::gpif::import_gp(&crate::fixture("gp8/Instruments.gp")).unwrap();
         let k = song.tracks.iter().position(|t| t.instrument == Instrument::Trumpet).unwrap();
-        let kept = song.tracks[k].kept.as_ref().unwrap();
-        assert_eq!(kept.written_shift(&song.tracks[k]), Some(2));
+        assert_eq!(song.tracks[k].written_shift(), 2);
         let xml = crate::gpifwrite::gpif_xml(&song);
         assert!(xml.contains("<Chromatic>-2</Chromatic>"));
         // The file's note: it sounds G and is written A.

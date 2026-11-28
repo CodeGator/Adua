@@ -515,6 +515,8 @@ impl App {
                         changed |= toggle_switch(ui, &mut t.auto_brush);
                         ui.end_row();
                     });
+                heading(ui, "MIDI SETTINGS");
+                changed |= midi_rows(ui, &mut self.song.tracks, ti);
                 if play_tune {
                     self.play_tuning();
                 }
@@ -566,6 +568,87 @@ fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
         t.set_transposition(new as i8);
     }
     new != now
+}
+
+/// What a track's channel list says beside a channel of its port.
+fn channel_name(tracks: &[Track], set: &[MidiSetup], port: u8, channel: u8) -> String {
+    let users: Vec<String> = tracks
+        .iter()
+        .zip(set)
+        .enumerate()
+        .filter(|(_, (t, m))| {
+            let drums = t.kind() == InstrumentType::Drums;
+            let uses = if m.per_string && !drums { channel >= 10 } else { m.channel == channel || m.effects == channel };
+            m.port == port && uses
+        })
+        .map(|(i, _)| (i + 1).to_string())
+        .collect();
+    let n = channel + 1;
+    match users.len() {
+        _ if channel == crate::midi::DRUM_CHANNEL => format!("{n}: drum tracks only"),
+        0 => format!("{n}: not used"),
+        1 => format!("{n}: used by track {}", users[0]),
+        _ => format!("{n}: used by tracks {}", users.join(", ")),
+    }
+}
+
+/// The track's MIDI settings, as in Guitar Pro 8. Returns whether they were changed.
+fn midi_rows(ui: &mut Ui, tracks: &mut [Track], ti: usize) -> bool {
+    let set = crate::midi::connections(tracks);
+    let kind = tracks[ti].kind();
+    let drums = kind == InstrumentType::Drums;
+    let mut new = set[ti];
+    egui::Grid::new("midi-settings").num_columns(2).spacing(Vec2::new(8.0, 6.0)).show(ui, |ui| {
+        field_label(ui, "Port:");
+        egui::ComboBox::from_id_salt("midi-port")
+            .width(90.0)
+            .selected_text(format!("Port {}", new.port + 1))
+            .show_ui(ui, |ui| {
+                for port in 0..crate::midi::PORTS as u8 {
+                    ui.selectable_value(&mut new.port, port, format!("Port {}", port + 1));
+                }
+            })
+            .response
+            .on_hover_text("Saved with the file. Every port plays through the MIDI output chosen in Preferences.");
+        ui.end_row();
+        let own_channels = !drums && !new.per_string;
+        for (label, id, second) in [("1st channel:", "midi-channel", false), ("2nd channel:", "midi-effects", true)] {
+            field_label(ui, label);
+            let port = new.port;
+            let channel = if second { &mut new.effects } else { &mut new.channel };
+            ui.add_enabled_ui(own_channels, |ui| {
+                egui::ComboBox::from_id_salt(id)
+                    .width(48.0)
+                    .height(420.0)
+                    .selected_text((*channel + 1).to_string())
+                    .show_ui(ui, |ui| {
+                        for c in 0..16u8 {
+                            let name = channel_name(tracks, &set, port, c);
+                            ui.add_enabled_ui(c != crate::midi::DRUM_CHANNEL, |ui| ui.selectable_value(channel, c, name));
+                        }
+                    })
+                    .response
+                    .on_hover_text(if second { "For notes whose pitch moves: bends, slides and vibrato" } else { "The track's notes" })
+                    .on_disabled_hover_text(if drums { "Drum tracks play on channel 10" } else { "Force 11-16 is on" });
+            });
+            ui.end_row();
+        }
+        field_label(ui, "Force 11-16:");
+        ui.horizontal(|ui| {
+            ui.add_enabled_ui(kind == InstrumentType::Stringed, |ui| toggle_switch(ui, &mut new.per_string));
+            ui.label(RichText::new("\u{2139}").size(15.0).color(Color32::from_gray(225))).on_hover_text("Use a channel by string");
+        });
+        ui.end_row();
+    });
+    if new == set[ti] {
+        return false;
+    }
+    // The other tracks stay on the channels they have.
+    for (t, m) in tracks.iter_mut().zip(set) {
+        t.midi = Some(m);
+    }
+    tracks[ti].midi = Some(new);
+    true
 }
 
 /// A small on/off switch with a label, like the original's settings toggles.

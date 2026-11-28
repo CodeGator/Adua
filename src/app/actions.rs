@@ -68,6 +68,8 @@ impl App {
             let mut t = s.tracks[ti].clone();
             t.name = format!("{} (copy)", t.name);
             t.solo = false;
+            // The copy gets channels of its own.
+            t.midi = None;
             s.tracks.insert(ti + 1, t);
         });
         self.track = ti + 1;

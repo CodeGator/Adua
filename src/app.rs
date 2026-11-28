@@ -524,6 +524,11 @@ impl App {
                 // A panel in a window of its own, for checking pop-out: --show popout.
                 "popout" => app.pop_out(dock::Pane::Palette),
                 "track" => app.inspector = InspectorTab::Track,
+                // The track settings without the track list under them, to see all of them.
+                "midi" => {
+                    app.inspector = InspectorTab::Track;
+                    app.hide_panel(dock::Pane::Tracks);
+                }
                 "bar" => app.open_popup(popups::Popup::TimeSig),
                 "key" => app.open_popup(popups::Popup::KeySig),
                 "clef" => app.open_popup(popups::Popup::Clef),
@@ -1019,9 +1024,9 @@ impl App {
         // A MIDI output, when one is chosen, hears the note as well.
         if self.midi.output_open() {
             let t = &self.song.tracks[self.track];
-            let drums = t.kind() == crate::model::InstrumentType::Drums;
+            let channels = crate::midi::playing(&self.song.tracks)[self.track];
             self.midi.preview_note(
-                crate::midi::channel_for(self.track, drums),
+                channels.of(n.string, false),
                 t.instrument.midi_program(),
                 t.sound(n),
                 (0.8 * t.volume.max(0.3) * 127.0) as u8,

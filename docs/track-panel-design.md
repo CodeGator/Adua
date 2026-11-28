@@ -10,7 +10,25 @@ by the owner (2026-11-28):** a file saved here with "C played as" B flat showed 
 (three sharps, the notes a step higher, the tab unchanged), and its bass showed in the right
 place. Very low notes then ran into "let ring"
 and the tablature; fixed the same day (`staff_room` in `score.rs`: each line of music makes room
-for notes far above or below a staff, as it did for drums). Stages 2 to 4 are not started.
+for notes far above or below a staff, as it did for drums).
+
+**Stage 2 is built** (2026-11-28; `Track::midi`, `midi::connections` and `midi::playing`,
+`midi_rows` in `side.rs`). **Checked by the owner in GP8 (2026-11-28):** the ports and channels of
+a file saved here showed the same there. GP8 showed "Force 11-16" off although the file had it on;
+switched on there and saved, its file held the same MIDI settings as ours, and it showed off again
+on reopening that file. So GP8 doesn't bring the setting back from its own file either, at least
+here, where the other track was set to channels 13 and 14 (whether that clash is the reason wasn't
+tested). We do bring it back. From a file the owner saved in GP8:
+`MidiConnection` holds the port (from 0), `PrimaryChannel` and `SecondaryChannel` (from 0) and
+`ForeOneChannelPerString`, which is "Force 11-16" (the channels stay as they were, greyed out; its
+information button says "Use a channel by string"). Port lists four ports named for the device; a
+channel list reads "1: used by track 1", "5: not used", "10: drum tracks only". Our choices, not
+GP8's as far as we know: notes with bends, slides or vibrato play on the 2nd channel; "Force
+11-16" puts the highest string on 11 and so on down (strings past the sixth share 16); every port
+goes to the one output, moving channels apart where two ports use the same ones (and giving up the
+second channels if more than 15 are wanted); new and duplicated tracks take the next two free
+channels. MIDI export uses the same channels (it writes no bends, so only the first). Stages 3 and
+4 are not started.
 
 ## The problem
 
@@ -105,10 +123,8 @@ Each is checked by the owner in Guitar Pro 8 and committed on its own.
 
 - Whether a change of transposition changes playback, and how it shows on each kind of staff,
   numbered notation included: try it in Guitar Pro 8 before stage 1.
-- How "Force 11-16" is saved. `ForeOneChannelPerString` and `UseOneChannelPerString` are both
-  candidates; compare a file saved with it on. The information button's text isn't known.
 - How "Stringed" is saved: needs a file with it on.
-- The choices in the "C played as", "Octave", Port, channel and bank lists haven't been seen.
+- The choices in the bank lists haven't been seen.
 
 ## Testing
 

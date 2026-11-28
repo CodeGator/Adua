@@ -371,7 +371,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     let tunings: Vec<Vec<Vec<u8>>> = song.tracks.iter().map(staff_tunings).collect();
 
     // Tracks.
-    let mut chan = 0usize;
+    let connections = crate::midi::connections(&song.tracks);
     for (k, t) in song.tracks.iter().enumerate() {
         let (ty, label) = inst_type(t.instrument);
         let drum = t.instrument == Instrument::Drums;
@@ -425,18 +425,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
             semitones % 12,
             semitones / 12
         );
-        let (prog, primary, secondary) = if drum {
-            (0, 9, 9)
-        } else {
-            // Two channels per track, leaving out channel 10 (drums).
-            let mut next = || {
-                let c = chan % 15;
-                chan += 1;
-                if c >= 9 { c + 1 } else { c }
-            };
-            let (a, b) = (next(), next());
-            (t.instrument.midi_program(), a, b)
-        };
+        let prog = if drum { 0 } else { t.instrument.midi_program() };
         match kept.and_then(|k| k.mixer(t)) {
             Some(element) => x.push_str(&element),
             None => {
@@ -471,15 +460,12 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                 );
             }
         }
-        match kept.and_then(|k| k.midi(t)) {
-            Some(element) => x.push_str(element),
-            None => {
-                let _ = write!(
-                    x,
-                    "<MidiConnection><Port>0</Port><PrimaryChannel>{primary}</PrimaryChannel><SecondaryChannel>{secondary}</SecondaryChannel><ForeOneChannelPerString>false</ForeOneChannelPerString></MidiConnection>"
-                );
-            }
-        }
+        let m = connections[k];
+        let _ = write!(
+            x,
+            "<MidiConnection><Port>{}</Port><PrimaryChannel>{}</PrimaryChannel><SecondaryChannel>{}</SecondaryChannel><ForeOneChannelPerString>{}</ForeOneChannelPerString></MidiConnection>",
+            m.port, m.channel, m.effects, m.per_string
+        );
         let state = if t.solo {
             "Solo"
         } else if t.mute {
@@ -1847,6 +1833,23 @@ mod tests {
         assert!(gpif_xml(&song).contains("<Chromatic>-2</Chromatic><Octave>-1</Octave>"));
         song.tracks[0].set_transposition(-12);
         assert_eq!(song.tracks[0].transpose, None);
+    }
+
+    /// From the owner's check in Guitar Pro 8: channels 5 and 6 on the guitar, "Force 11-16" on
+    /// the bass, which keeps its channels.
+    #[test]
+    fn midi_settings_are_kept() {
+        let mut song = Song::demo();
+        song.tracks[0].midi = Some(MidiSetup { port: 0, channel: 4, effects: 5, per_string: false });
+        song.tracks[1].midi = Some(MidiSetup { port: 1, channel: 2, effects: 3, per_string: true });
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Port>0</Port><PrimaryChannel>4</PrimaryChannel><SecondaryChannel>5</SecondaryChannel><ForeOneChannelPerString>false</ForeOneChannelPerString>"));
+        assert!(xml.contains("<Port>1</Port><PrimaryChannel>2</PrimaryChannel><SecondaryChannel>3</SecondaryChannel><ForeOneChannelPerString>true</ForeOneChannelPerString>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!((back.tracks[0].midi, back.tracks[1].midi), (song.tracks[0].midi, song.tracks[1].midi));
+        // And in our own files.
+        let own: Song = serde_json::from_str(&serde_json::to_string(&song).unwrap()).unwrap();
+        assert_eq!(own.tracks[1].midi, song.tracks[1].midi);
     }
 
     #[test]

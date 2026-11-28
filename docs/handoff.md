@@ -85,7 +85,7 @@ GP8's box is not wanted (owner). Chord charts keep their own zoom. The owner tri
 
 The owner also pointed out what GP8's TRACK settings have that ours lack; see
 `docs/track-panel-design.md` (approved 2026-11-28; stage 1, transposition, built and checked
-by the owner in GP8 the same day).
+by the owner in GP8 the same day; stage 2, MIDI Settings, built and checked in GP8 the same day).
 
 ## Clefs (started 2026-11-28, for 0.13.0; the owner asked for clef support)
 
@@ -362,8 +362,9 @@ question in the panel. Before a release, check Anthropic's current terms.
   the middle, `stem_up_of` in `score/draw.rs`) and UP in GP8. A "farthest note" rule also says
   down, so GP8 uses something else. Everything else in bars 1-6 agrees. Needs a larger GP8 crop
   of the staff, or a second example (other pitches), before changing the rule.
-- **MIDI:** input has never been tried with a real keyboard; one slide is silent because it
-  shares a channel with another note (see `docs/midi-design.md`); real-time recording isn't built.
+- **MIDI:** input has never been tried with a real keyboard; real-time recording isn't built.
+  (The sample's slide that couldn't be heard now plays on its track's second channel; not yet
+  heard by the owner.)
 - The GP8 guide doesn't state the Windows shortcuts for the Action list and Expression text; we
   use Ctrl+Alt+E and Ctrl+Shift+E by analogy with its Mac ones.
 

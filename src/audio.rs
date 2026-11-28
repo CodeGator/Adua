@@ -99,6 +99,13 @@ pub struct NoteEvent {
     pub midi: Option<MidiNote>,
 }
 
+impl NoteEvent {
+    /// Its pitch moves while it sounds (bend, slide or vibrato).
+    fn moves(&self) -> bool {
+        self.bend != 0.0 || self.slide != 0.0 || self.slide_in != 0.0 || self.vibrato
+    }
+}
+
 /// What a MIDI device needs to play a `NoteEvent`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MidiNote {
@@ -109,10 +116,11 @@ pub struct MidiNote {
 
 impl MidiNote {
     /// The MIDI note of a track's pitch (in semitones, as sounding, with harmonics shifted).
-    pub fn of(track: &Track, ti: usize, pitch: f32) -> Option<MidiNote> {
+    /// `build_schedule` gives it its channel.
+    pub fn of(track: &Track, pitch: f32) -> Option<MidiNote> {
         Some(MidiNote {
             pitch: pitch.round().clamp(0.0, 127.0) as u8,
-            channel: crate::midi::channel_for(ti, track.kind() == crate::model::InstrumentType::Drums),
+            channel: 0,
             program: track.instrument.midi_program(),
         })
     }
@@ -228,8 +236,7 @@ impl PlayerState {
                         let dur = e.len as f32 / sr;
                         // The pitch wheel belongs to the whole channel, so a bend, slide or
                         // vibrato is only sent when no other note of the channel sounds with it.
-                        let moves = e.bend != 0.0 || e.slide != 0.0 || e.slide_in != 0.0 || e.vibrato;
-                        let bend = if moves && !self.midi_overlap(self.next_ev) {
+                        let bend = if e.moves() && !self.midi_overlap(self.next_ev) {
                             let depth = if e.wide_vibrato { 0.9 } else { 0.35 };
                             crate::midi::pitch_curve(
                                 e.bend,
@@ -543,7 +550,7 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         slide_in: 0.0,
         wide_vibrato: false,
         fade_in: false,
-        midi: MidiNote::of(track, ti, if n.harmonic { p + 12.0 } else { p }),
+        midi: MidiNote::of(track, if n.harmonic { p + 12.0 } else { p }),
     }
 }
 
@@ -585,6 +592,13 @@ pub fn build_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
         }
     }
     sch.events.sort_by_key(|e| e.start);
+    let channels = crate::midi::playing(&song.tracks);
+    for e in &mut sch.events {
+        let moves = e.moves();
+        if let (Some(m), Some(p)) = (&mut e.midi, channels.get(e.track)) {
+            m.channel = p.of(e.string, moves);
+        }
+    }
     sch
 }
 
@@ -805,7 +819,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                         slide_in: if n.slide_in { -4.0 } else { 0.0 },
                         wide_vibrato: n.wide_vibrato,
                         fade_in: beat.fade_in || beat.fx.swell,
-                        midi: MidiNote::of(track, ti, p),
+                        midi: MidiNote::of(track, p),
                     };
                     // Grace note just before the beat.
                     if let Some(g) = n.grace {
@@ -823,7 +837,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                             bend_shape: 0,
                             fret: g,
                             vel: vel * 0.8,
-                            midi: MidiNote::of(track, ti, gp),
+                            midi: MidiNote::of(track, gp),
                             ..base.clone()
                         });
                     }
@@ -855,7 +869,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                                 len: step.min(total - at).max(1),
                                 freq: if alt { freq_of(trill_p) } else { base.freq },
                                 fret: if alt { n.trill } else { n.fret },
-                                midi: if alt { MidiNote::of(track, ti, trill_p) } else { base.midi },
+                                midi: if alt { MidiNote::of(track, trill_p) } else { base.midi },
                                 soft_attack: n.trill > 0 && i > 0,
                                 vel: if n.trill > 0 && i > 0 {
                                     vel * 0.85
@@ -1216,7 +1230,7 @@ mod midi_schedule_tests {
         // Drums: the fret is the General MIDI drum note, on channel 10.
         assert_eq!(of(1).pitch, 5);
         assert_eq!(of(1).channel, 9);
-        // The next track skips the drum channel's number only when it reaches it.
+        // The guitar has channels 1 and 2, so the bass starts on 3.
         assert_eq!(of(2).channel, 2);
         assert!(ev.iter().all(|e| e.midi.is_some()), "every note has a MIDI form");
     }

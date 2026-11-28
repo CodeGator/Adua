@@ -591,6 +591,15 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 let semitones = (number("Chromatic") + 12 * number("Octave")).clamp(-48, 48);
                 tr.set_transposition(semitones as i8);
             }
+            if let Some(el) = child(t, "MidiConnection") {
+                let number = |tag: &str, most: u8| text(child(el, tag)).trim().parse::<u8>().unwrap_or(0).min(most);
+                tr.midi = Some(MidiSetup {
+                    port: number("Port", crate::midi::PORTS as u8 - 1),
+                    channel: number("PrimaryChannel", 15),
+                    effects: number("SecondaryChannel", 15),
+                    per_string: text(child(el, "ForeOneChannelPerString")).trim() == "true",
+                });
+            }
             tr.playing_style = PLAYING_STYLES
                 .iter()
                 .position(|p| p.1 == style)

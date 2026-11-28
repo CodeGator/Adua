@@ -14,7 +14,9 @@ work. Slides and vibrato were not sent (the author heard the difference); now `m
 adds the slide, slide-in and 5.5 Hz vibrato to the bend curve, with the same overlap rule as bends.
 Unit tested. Vibrato heard working. The sample's one slide isn't heard because another note of
 the channel starts with it (the overlap rule drops it); giving such notes their own channel would
-fix it, and the author chose to leave that for later. MIDI input (steps 6 and 7) is still untried with a real keyboard. Not done: real-time
+fix it, and the author chose to leave that for later. Done 2026-11-28 with the track's MIDI
+Settings: each track has two channels, and notes whose pitch moves play on the second
+(`midi::playing`; see `track-panel-design.md`), which replaces the one channel per track below. MIDI input (steps 6 and 7) is still untried with a real keyboard. Not done: real-time
 recording.
 
 This covers the two greyed-out boxes in Preferences > Audio & MIDI (MIDI output, MIDI input)

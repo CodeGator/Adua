@@ -433,7 +433,6 @@ pub struct KeptTrack {
     tunings: Vec<Vec<u8>>,
     forced_sound: Option<String>,
     sounds: Option<String>,
-    midi: Option<String>,
     engine: Option<String>,
     one_channel: Option<String>,
     /// The list of changes of sound, without those on bars, and the changes at the very start.
@@ -474,7 +473,6 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
         tunings: if ours || crate::gpinstr::pitched(track.instrument).is_none() { vec![] } else { crate::gpif::staff_strings(node) },
         forced_sound: theirs("ForcedSound"),
         sounds: theirs("Sounds"),
-        midi: theirs("MidiConnection"),
         engine: theirs("AudioEngineState"),
         one_channel: theirs("UseOneChannelPerString"),
         automations,
@@ -530,10 +528,6 @@ impl KeptTrack {
             bar.kept.iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c)))
         });
         Some(element.fill(together(start, later).into_iter().filter(|(_, c)| has(c))))
-    }
-
-    pub fn midi(&self, track: &Track) -> Option<&str> {
-        self.midi.as_deref().filter(|_| self.fits(track))
     }
 
     /// Which of Guitar Pro's sound engines plays the track.

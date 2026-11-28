@@ -1205,6 +1205,18 @@ pub const EQ_PRESETS: [(&str, [f32; 5]); 10] = [
     ("Brighter", [-1.0, 0.0, 0.0, 2.0, 4.0]),
 ];
 
+/// A track's MIDI settings, as in Guitar Pro 8. Channels count from 0.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct MidiSetup {
+    pub port: u8,
+    pub channel: u8,
+    /// The second channel, for notes whose pitch moves.
+    pub effects: u8,
+    /// "Force 11-16": a channel for each string instead of the two.
+    pub per_string: bool,
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Track {
@@ -1255,6 +1267,10 @@ pub struct Track {
     /// The track's transposition where it isn't the instrument's usual one: semitones from a
     /// written note to the one that sounds (see `transposition`).
     pub transpose: Option<i8>,
+    /// The track's own MIDI settings; without them the channels are chosen for it (see
+    /// `midi::connections`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub midi: Option<MidiSetup>,
     /// A capo over only some strings: its fret (0 = none) and the strings it
     /// covers (bit 0 = string 1, the highest).
     pub partial_capo: u8,
@@ -1302,6 +1318,7 @@ impl Default for Track {
             show_num: false,
             grand_staff: false,
             transpose: None,
+            midi: None,
             partial_capo: 0,
             partial_capo_strings: 0,
             auto_brush: false,
@@ -1431,6 +1448,10 @@ impl Track {
     pub fn set_instrument(&mut self, i: Instrument) {
         if i != self.instrument {
             self.transpose = None;
+        }
+        // Drums have a channel of their own.
+        if (i == Instrument::Drums) != (self.instrument == Instrument::Drums) {
+            self.midi = None;
         }
         let was = self.has_strings();
         let old_tuning = self.tuning.clone();

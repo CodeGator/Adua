@@ -293,7 +293,7 @@ const GUIDE: [(&str, &str); 27] = [
     ),
     (
         "Views",
-        "View \u{25B8} Notation shows standard notation with tablature, tablature only or standard only. View \u{25B8} Score \u{25B8} Page - Vertical, Page - Horizontal, Page - Grid, Screen - Vertical and Screen - Horizontal change how the music is laid out; the layout button next to Zoom in the toolbar does the same. View \u{25B8} Score \u{25B8} Split Score View, in the two vertical layouts, shows the score in two views one above the other, each scrolling on its own, with a bar between them to drag; the view you last clicked follows the cursor and playback. Ctrl + mouse wheel, Zoom In ({ZoomIn}) and Zoom Out ({ZoomOut}) zoom. Multitrack ({Multitrack}) switches between all tracks and one track, and Full Screen is {FullScreen}.",
+        "View \u{25B8} Notation shows standard notation with tablature, tablature only or standard only. View \u{25B8} Score \u{25B8} Page - Vertical, Page - Horizontal, Page - Grid, Screen - Vertical and Screen - Horizontal change how the music is laid out; the layout button next to Zoom in the toolbar does the same. View \u{25B8} Score \u{25B8} Split Score View, in the two vertical layouts, shows the score in two views one above the other, each scrolling on its own, with a bar between them to drag; the view you last clicked follows the cursor and playback. Ctrl + mouse wheel, Zoom In ({ZoomIn}) and Zoom Out ({ZoomOut}) zoom. The zoom box in the toolbar offers Fit to Width and Fit to Page (both follow the window's size), sizes from 25% to 800%, and Custom. Multitrack ({Multitrack}) switches between all tracks and one track, and Full Screen is {FullScreen}.",
     ),
     (
         "Panels",

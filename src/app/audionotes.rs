@@ -60,8 +60,8 @@ fn parse_number(text: &str) -> Option<i32> {
 /// A box with a number and a pair of arrows. The number can be typed (Return or clicking
 /// elsewhere takes it, Escape leaves it), stepped with the arrows (held, they repeat), with the
 /// Up and Down keys while typing, or with the mouse wheel. Returns the new value, and whether
-/// it was typed.
-fn spin_box(ui: &mut Ui, label: &str, value: i32, range: RangeInclusive<i32>, shown: String) -> (Option<i32>, bool, bool) {
+/// it was typed. Zoom > Custom uses one too.
+pub(super) fn spin_box(ui: &mut Ui, label: &str, value: i32, range: RangeInclusive<i32>, shown: String) -> (Option<i32>, bool, bool) {
     let id = field_id(label);
     let text_id = id.with("text");
     let (rect, _) = ui.allocate_exact_size(FIELD, Sense::hover());

@@ -715,8 +715,14 @@ Right brings the selected track ({name}) forward by                          tur
         if ui.rect_contains_pointer(ui.max_rect()) {
             let zd = ui.input(|i| i.zoom_delta());
             if (zd - 1.0).abs() > 0.001 {
-                self.zoom = (self.zoom * zd).clamp(0.3, 3.0);
+                self.set_zoom(self.zoom * zd);
             }
+        }
+        let split = self.prefs.split_score && matches!(self.view_mode, 0 | 3);
+        // A fitted zoom follows the view's size (with the split view, the upper view's).
+        if let Some(fit) = self.zoom_fit {
+            let view = Vec2::new(avail.x, if split { avail.y * self.split_frac } else { avail.y });
+            self.zoom = super::zoom::fit_zoom(fit, &self.song.style, view);
         }
         let screen_w = match self.view_mode {
             3 => Some((avail.x - 2.0 * score::PAGE_GAP - 16.0).max(300.0)),
@@ -743,7 +749,7 @@ Right brings the selected track ({name}) forward by                          tur
         // Split view: two views of the same score, one above the other, with a bar between them
         // to drag. Only in the layouts that scroll down, where both views have the same width and
         // so the same layout.
-        if !(self.prefs.split_score && matches!(self.view_mode, 0 | 3)) {
+        if !split {
             self.score_pane(ui, &lay, 0, true);
             return;
         }

@@ -22,6 +22,7 @@ impl App {
             || self.print_preview.is_some()
             || self.style_dlg.is_some()
             || self.prefs_dlg.is_some()
+            || self.zoom_custom.is_some()
     }
 
     pub(super) fn check_bar_duration(&mut self) {
@@ -43,16 +44,6 @@ impl App {
     pub(super) fn toggle_fullscreen(&mut self) {
         self.fullscreen = !self.fullscreen;
         self.fullscreen_changed = true;
-    }
-
-    pub(super) fn zoom_step(&mut self, dir: i32) {
-        const STEPS: [f32; 9] = [0.5, 0.6, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0];
-        let i = STEPS
-            .iter()
-            .position(|&z| z >= self.zoom - 0.001)
-            .unwrap_or(4) as i32;
-        let j = (i + dir).clamp(0, STEPS.len() as i32 - 1) as usize;
-        self.zoom = STEPS[j];
     }
 
     pub(super) fn play_from_start(&mut self) {

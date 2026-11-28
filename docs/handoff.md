@@ -57,6 +57,21 @@ where ours does (not known why); the comparisons listed under "Jianpu" below (ex
 scores, dynamics, repeats), and the triplet stems. In the lane under a staff, low notes' stems can
 run into the digits (bar 3 of Morning Walk).
 
+## Zoom (2026-11-28, for 0.13.0)
+
+The score's zoom box now has the list in the owner's picture of GP8 (`src/app/zoom.rs`): Fit to
+Width, Fit to Page, 25 to 800% and Custom, with a tick on the choice. Zoom In and Out step
+through the list. Ours by choice, not seen in GP8: a fit follows the window until another size
+is chosen (with the split view it fits the upper view). Custom is a box with up and down arrows,
+25 to 800 (the owner's wish; the same box as in Audio Note Settings). The small slider under
+GP8's box is not wanted (owner). Chord charts keep their own zoom. The owner tried it
+(2026-11-28): all good but Custom, changed since.
+
+The owner also pointed out what GP8's TRACK settings have that ours lack (their picture): the
+More button, the list of sounds with number, preview, bank, + and A, the RSE/MIDI switch, the
+Stringed switch and MIDI Settings (port, two channels, Force 11-16); GP8 also writes the tuning
+without octave numbers. Not started.
+
 ## Drumkit view (2026-11-27, in 0.11.0)
 
 Built from the owner's picture of Guitar Pro 8 (`src/app/drumview.rs`; names, numbers, staff

@@ -1140,6 +1140,61 @@ fn numbers_typed_in_numbered_notation_make_the_notes_guitar_pro_makes() {
     assert_eq!(r.app.string, before);
 }
 
+#[test]
+fn the_zoom_fits_the_window_or_takes_a_set_size() {
+    use super::zoom::{ZOOM_MAX, ZOOM_MIN, ZoomFit};
+    let mut r = on_the_demo();
+    r.app.zoom_fit = Some(ZoomFit::Width);
+    r.frames(3);
+    let wide = r.app.zoom;
+    r.app.zoom_fit = Some(ZoomFit::Page);
+    r.frames(3);
+    assert!(r.app.zoom < wide, "the whole page is smaller than the page's width");
+    // Zooming in leaves the fit.
+    press(&mut r, Key::Plus, Modifiers::COMMAND);
+    assert!(r.app.zoom_fit.is_none());
+    // The ends of the list draw.
+    for z in [ZOOM_MIN, ZOOM_MAX] {
+        r.app.set_zoom(z);
+        r.frames(3);
+        assert_eq!(r.app.zoom, z);
+    }
+    // Custom: Return takes the number, and the score gets no keys meanwhile.
+    r.app.zoom_custom = Some(135);
+    r.frames(2);
+    let notes = note_count(&r);
+    type_digit(&mut r, Key::Num7, "7");
+    assert_eq!(note_count(&r), notes);
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.zoom_custom.is_none());
+    assert_eq!(r.app.zoom, 1.35);
+    // The arrows step by one, within 25% to 800%; the number can be typed too.
+    r.app.zoom_custom = Some(799);
+    r.frames(3);
+    let click = |r: &mut Rig, part: &str| {
+        let at = audio_part(r, "Zoom:", part).center();
+        r.click(at.x, at.y);
+    };
+    click(&mut r, "up");
+    click(&mut r, "up");
+    assert_eq!(r.app.zoom_custom, Some(800));
+    click(&mut r, "down");
+    assert_eq!(r.app.zoom_custom, Some(799));
+    click(&mut r, "text");
+    r.frame(vec![Event::Text("10".into())]);
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.zoom_custom.is_none());
+    assert_eq!(r.app.zoom, ZOOM_MIN, "too small a number gives the smallest size");
+    r.app.set_zoom(1.35);
+    // Escape leaves the zoom as it was.
+    r.app.zoom_custom = Some(50);
+    r.key(Key::Escape, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.zoom_custom.is_none() && r.app.zoom == 1.35);
+}
+
 /// The menus on the start screen offer these windows, which need no song on show.
 #[test]
 fn the_start_screens_menu_windows_show_there() {

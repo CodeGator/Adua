@@ -52,6 +52,7 @@ mod tuner;
 mod tuning;
 mod voices;
 mod widgets;
+mod zoom;
 
 use crate::audio::{self, Audio, ScheduleOptions, TimelineBar};
 use crate::fileio;
@@ -112,6 +113,10 @@ pub struct App {
     clipboard: Vec<Beat>,
     cur_dur: Dur,
     zoom: f32,
+    /// The zoom follows the window's size (Fit to Width or Fit to Page).
+    zoom_fit: Option<zoom::ZoomFit>,
+    /// Zoom > Custom: the percentage being typed, while its window is open.
+    zoom_custom: Option<u32>,
     notation: Notation,
     audio: Option<Audio>,
     sound_allowed: bool,
@@ -332,6 +337,8 @@ impl App {
             clipboard: vec![],
             cur_dur: Dur::Eighth,
             zoom: 1.0,
+            zoom_fit: None,
+            zoom_custom: None,
             notation: Notation::Both,
             audio: None,
             sound_allowed: screenshot.is_none(),
@@ -904,7 +911,7 @@ impl App {
             app.show_home = true;
         }
         if let Some(z) = zoom {
-            app.zoom = z.clamp(0.3, 3.0);
+            app.set_zoom(z);
         }
         if let Some(t) = track {
             app.track = t.saturating_sub(1);

@@ -217,7 +217,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
 const GUIDE: [(&str, &str); 27] = [
     (
         "The main screen",
-        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work.",
+        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
     ),
     (
         "Moving around",

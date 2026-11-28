@@ -368,6 +368,35 @@ fn preview_of(p: &Path) -> Preview {
     read.unwrap_or(Preview::Unreadable)
 }
 
+/// The "Back" link with its top left corner at `at`: a circled arrow, the word and its
+/// shortcut. Says whether it was clicked.
+fn back_link(ui: &Ui, at: Pos2) -> bool {
+    let font = FontId::proportional(15.0);
+    let word = ui.painter().layout_no_wrap("Back".into(), font.clone(), Color32::from_gray(235));
+    let keys = super::shortcuts::sc(super::shortcuts::Act::Browse);
+    let keys = if keys.is_empty() { keys } else { format!("({keys})") };
+    let keys = ui.painter().layout_no_wrap(keys, font, Color32::from_gray(150));
+    let (word_x, gap) = (36.0, 10.0);
+    let keys_x = word_x + word.size().x + gap;
+    let r = Rect::from_min_size(at, Vec2::new(keys_x + keys.size().x + 8.0, 30.0));
+    let resp = ui.interact(r, egui::Id::new("home-back"), Sense::click());
+    let p = ui.painter();
+    if resp.hovered() {
+        p.rect_filled(r, 4.0, Color32::from_gray(60));
+    }
+    let c = Pos2::new(r.left() + 18.0, r.center().y);
+    let line = PStroke::new(1.6, Color32::from_gray(235));
+    p.circle_stroke(c, 9.0, line);
+    p.line_segment([c + Vec2::new(-4.5, 0.0), c + Vec2::new(5.0, 0.0)], line);
+    p.line_segment([c + Vec2::new(-4.5, 0.0), c + Vec2::new(-0.5, -4.0)], line);
+    p.line_segment([c + Vec2::new(-4.5, 0.0), c + Vec2::new(-0.5, 4.0)], line);
+    let top = |h: f32| r.center().y - h * 0.5;
+    let (word_y, keys_y) = (top(word.size().y), top(keys.size().y));
+    p.galley(Pos2::new(r.left() + word_x, word_y), word, Color32::WHITE);
+    p.galley(Pos2::new(r.left() + keys_x, keys_y), keys, Color32::WHITE);
+    resp.clicked()
+}
+
 impl App {
     fn home_items(&self) -> Vec<(String, Item)> {
         let q = self.home_search.to_lowercase();
@@ -409,6 +438,10 @@ impl App {
         let w = (full.width() - 160.0).clamp(600.0, 1120.0);
         let left = full.center().x - w * 0.5;
         let mut y = full.top() + 28.0;
+        // With a score or chord chart open, the way back to it, as in Guitar Pro 8.
+        if !self.tabs.is_empty() && back_link(ui, full.left_top() + Vec2::new(14.0, 14.0)) {
+            self.back_from_home();
+        }
         // App name.
         let p = ui.painter();
         let g1 = p.layout_no_wrap(

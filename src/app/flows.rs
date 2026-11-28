@@ -548,6 +548,43 @@ fn ctrl_b_shows_the_start_screen() {
     let mut r = song_with_a_note();
     press(&mut r, Key::B, Modifiers::COMMAND);
     assert!(r.app.show_home, "Ctrl+B is Browse, as the File menu says");
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    assert!(!r.app.show_home, "Ctrl+B again goes back to the song");
+}
+
+/// Where the start screen's "Back" link was drawn, if it was.
+fn back_link_at(r: &Rig) -> Option<Rect> {
+    r.ctx.read_response(egui::Id::new("home-back")).map(|resp| resp.rect)
+}
+
+#[test]
+fn back_on_the_start_screen_returns_to_the_open_score_or_chart() {
+    // With nothing open there is no link, and Ctrl+B stays on the start screen.
+    let mut r = Rig::new();
+    r.frames(2);
+    assert!(back_link_at(&r).is_none());
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    assert!(r.app.show_home);
+    // A chord chart: Ctrl+B shows the start screen, and the link goes back to the chart.
+    r.app.request(Pending::NewChart);
+    r.frames(3);
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    r.frames(2);
+    assert!(r.app.show_home);
+    let at = back_link_at(&r).expect("the Back link").center();
+    r.click(at.x, at.y);
+    r.frames(2);
+    assert!(!r.app.show_home && r.app.chart.is_some());
+    // A score opened next is the one gone back to.
+    r.app.request(Pending::Demo);
+    r.frames(2);
+    press(&mut r, Key::B, Modifiers::COMMAND);
+    r.frames(2);
+    let at = back_link_at(&r).expect("the Back link").center();
+    r.click(at.x, at.y);
+    r.frames(2);
+    assert!(!r.app.show_home && r.app.chart.is_none());
+    assert_eq!((r.app.tabs.len(), r.app.active_tab), (2, 1));
 }
 
 #[test]

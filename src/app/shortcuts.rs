@@ -209,7 +209,7 @@ pub const ACTIONS: &[Action] = &[
     a(New, "New song", G::File, Global, &[ctrl(Key::N)]),
     a(NewChart, "New chord chart", G::File, Global, &[ctrl_shift(Key::N)]),
     a(Open, "Open a file", G::File, Global, &[ctrl(Key::O)]),
-    a(Browse, "Start screen (Browse)", G::File, Score, &[ctrl(Key::B)]),
+    a(Browse, "Start screen (Browse), and back", G::File, Global, &[ctrl(Key::B)]),
     a(Close, "Close the file", G::File, Global, &[ctrl(Key::W)]),
     a(CloseAll, "Close all files", G::File, Score, &[ctrl_shift(Key::W)]),
     a(Save, "Save", G::File, Global, &[ctrl(Key::S)]),

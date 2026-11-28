@@ -2054,6 +2054,7 @@ impl App {
                     Some(shortcuts::Act::New) => self.request(Pending::New),
                     Some(shortcuts::Act::NewChart) => self.request(Pending::NewChart),
                     Some(shortcuts::Act::Open) => self.request(Pending::Open),
+                    Some(shortcuts::Act::Browse) => self.back_from_home(),
                     Some(shortcuts::Act::Prefs) => self.open_prefs(),
                     Some(shortcuts::Act::Help) => self.show_help = true,
                     _ => {}

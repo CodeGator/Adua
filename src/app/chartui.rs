@@ -332,6 +332,7 @@ impl App {
             Act::New => self.request(Pending::New),
             Act::NewChart => self.request(Pending::NewChart),
             Act::Open => self.request(Pending::Open),
+            Act::Browse => self.show_home = true,
             Act::Close => self.request(Pending::Close),
             Act::Save => self.save_chart(false),
             Act::SaveAs => self.save_chart(true),
@@ -379,7 +380,7 @@ impl App {
                     self.request(Pending::Open);
                     ui.close();
                 }
-                if item(ui, true, "Browse", "") {
+                if item(ui, true, "Browse", &sc(Act::Browse)) {
                     self.show_home = true;
                     ui.close();
                 }

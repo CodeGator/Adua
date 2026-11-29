@@ -45,6 +45,45 @@ checksums. The owner is to test it and say "publish it" (`gh release edit v0.15.
 --latest`). Suggested notes were offered in place of the generated ones; not decided. A fix to
 0.15.0 before publishing would need a branch from `main`, not `version-0.16.0`.
 
+## Five new features (the owner agreed 2026-11-29; on `version-0.16.0`)
+
+From a list we suggested, in this order. The first four were built and committed the same day:
+
+1. **ChordPro import and export** (`src/chordpro.rs`; the guide's "ChordPro files"). An imported
+   file opens as an unsaved chart. Choices of ours: comments naming a section head one; a section
+   that reads like an earlier one is that one played again; tabs are left out; only the first song
+   of a file. Tested on made-up files only, none from another program.
+2. **Number charts** (`src/chartnum.rs`; the guide's "Number charts"): Nashville numbers or Roman
+   numerals, saved per chart (`chords_as`); only the pages change. Choices of ours: Nashville
+   counts a minor key from the relative major, Roman from its tonic; "5(7)" keeps a seventh from
+   reading as 57; chord diagrams keep names.
+
+The owner tested 1 and 2: "it all looks good".
+
+3. **Stage mode and set lists** (`src/app/stage.rs`, `setlistui.rs`, `src/setlist.rs`; the
+   guide's "Stage mode and set lists"). The plan the owner approved: full screen, large type on
+   dark, pages turned by arrows, Space or Page Up/Down (for pedals), a saved set list that runs
+   on to the next song; no automatic scrolling. Choices of ours: repeats are written out again;
+   a section that fits a column isn't split; clicking turns too; a list saves every change at
+   once (unnamed: in the settings folder); all songs are read before playing starts. Pictured
+   with `--show stage` and `--show setlist`; **the owner has not reported on it**, and no foot
+   pedal has been tried. The screen may still blank or sleep during a long page (nothing prevents it).
+
+4. **Ear training** (`src/ear.rs`, `src/app/earui.rs`; the guide's "Ear training"). From our
+   proposal, which the owner answered with "proceed": intervals and chords, answered with buttons
+   or (intervals) on the fretboard, with a score; what is practised is saved in preferences.
+   Choices of ours: piano sound; first notes from E3 to E4; the fretboard shows the first note
+   everywhere it can be played; starts with five intervals and major and minor chords. The window
+   resizes and its contents grow with it, up to 2.5 times (the owner's wish). Pictured
+   with `--show ear`. Tests make no sound; the owner asked for the resizing and then said "that's
+   fine", without saying how it sounds.
+
+The user guide covers each tool and shows pictures (`GUIDE_PICTURES` in `tools.rs`, the files in
+`docs/readme/`, which the README shows too).
+
+Still to build: **instrument changes during a song** (a GP8 gap: needs files the owner saves in
+GP8; give GP8 steps one at a time).
+
 ## Where things stand
 
 - **Released:** v0.14.0, published 2026-11-28

@@ -422,6 +422,8 @@ impl App {
     }
 
     fn dialogs(&mut self, ctx: &egui::Context) {
+        self.set_list_window(ctx);
+        self.ear_window(ctx);
         // A message is answered before anything else is asked.
         let busy = super::notice::show(ctx);
         if !busy && let Some(p) = self.pending {
@@ -570,7 +572,7 @@ impl App {
         // Next / Previous Tab (Ctrl+Tab, Ctrl+Shift+Tab) work on every screen, so they
         // are taken here before the other keys. Keys with more modifiers are tried
         // first: Ctrl would also match Ctrl+Shift.
-        let cycle = if self.prefs_dlg.is_some() {
+        let cycle = if self.prefs_dlg.is_some() || self.stage.is_some() {
             0
         } else {
             use super::shortcuts::{Act, Trigger, keys_of};
@@ -606,6 +608,15 @@ impl App {
                 self.switch_to(i);
             }
             self.pending = Some(Pending::Quit);
+        }
+        if self.stage.is_some() {
+            // A question about unsaved changes needs the usual screen.
+            if self.pending.is_some() {
+                self.leave_stage(&ctx);
+            } else {
+                self.stage_ui(ui);
+                return;
+            }
         }
         if !self.show_home && self.chart.is_some() {
             self.handle_chart_keys(&ctx);

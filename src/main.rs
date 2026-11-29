@@ -7,8 +7,11 @@
 mod app;
 mod audio;
 mod chart;
+mod chartnum;
+mod chordpro;
 mod chordshape;
 mod drums;
+mod ear;
 mod extras;
 mod fileio;
 mod fretboard;
@@ -28,6 +31,7 @@ mod model;
 mod musicxml;
 mod render;
 mod score;
+mod setlist;
 mod style;
 mod synth;
 mod theory;
@@ -65,10 +69,13 @@ fn main() -> eframe::Result {
                 .and_then(|d| d.parse::<f32>().ok())
                 .unwrap_or(150.0);
             // A chord chart ("chart" is the sample chart).
-            let is_chart = from == "chart" || chart::is_chart_path(std::path::Path::new(&from));
+            let source = std::path::Path::new(&from);
+            let is_chart = from == "chart" || chart::is_chart_path(source) || chordpro::is_chordpro_path(source);
             if is_chart {
                 let doc = if from == "chart" {
                     Ok(chart::ChordChart::sample())
+                } else if chordpro::is_chordpro_path(source) {
+                    chordpro::load(source, chart::ChartLook::standard())
                 } else {
                     chart::ChordChart::load(std::path::Path::new(&from))
                 };
@@ -81,6 +88,9 @@ fn main() -> eframe::Result {
                     {
                         // Saves the chart itself (for making sample files).
                         return doc.save(&to);
+                    }
+                    if chordpro::is_chordpro_path(&to) {
+                        return std::fs::write(&to, chordpro::export(&doc)).map_err(|e| e.to_string());
                     }
                     let imgs = render::render_chart(&doc, &pages, dpi);
                     if to

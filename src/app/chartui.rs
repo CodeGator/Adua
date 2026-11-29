@@ -9,6 +9,7 @@ use super::menus::item_if as item;
 use super::panels::BLUE;
 use super::{App, Pending};
 use crate::chart::{self, ChordChart, Kind, MapEntry, Rgb, Section};
+use crate::chartnum::ChordsAs;
 use super::shortcuts::{Act, Binding, Place, find, sc};
 use egui::{Align2, Color32, FontFamily, FontId, RichText, Sense, Ui, Vec2};
 use std::path::PathBuf;
@@ -256,6 +257,49 @@ impl App {
         }
     }
 
+    /// Opens a ChordPro file as a new chord chart with the stylesheet for new charts. The
+    /// file stays as it is: saving asks where to write the chart.
+    pub(super) fn open_chordpro_path(&mut self, p: PathBuf) {
+        match crate::chordpro::load(&p, super::chartstyle::default_chart_style()) {
+            Ok(doc) => {
+                self.begin_new_doc();
+                self.chart = Some(ChartState::new(doc));
+                self.path = None;
+                self.dirty = false;
+                self.show_home = false;
+                self.add_recent(&p);
+                let name = p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                self.status = format!("Imported {name}. Save it to keep it as a chord chart.");
+            }
+            Err(e) => self.status = super::notice::failed(format!("Couldn't import the ChordPro file: {e}")),
+        }
+    }
+
+    /// File > Import > ChordPro.
+    pub(super) fn import_chordpro_dialog(&mut self) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        if let Some(p) = self.file_dialog().add_filter("ChordPro", &crate::chordpro::EXTS).pick_file() {
+            self.open_path(p);
+        }
+    }
+
+    /// File > Export > ChordPro, from a chord chart.
+    fn export_chordpro(&mut self) {
+        if self.screenshot.is_some() {
+            return;
+        }
+        let Some(st) = &self.chart else { return };
+        let ext = crate::chordpro::EXTS[0];
+        let name = format!("{}.{ext}", super::widgets::sanitize(&st.doc.title));
+        let text = crate::chordpro::export(&st.doc);
+        let Some(p) = self.file_dialog().add_filter("ChordPro", &crate::chordpro::EXTS).set_file_name(name).save_file() else { return };
+        // Never over a chart or another kind of file.
+        let p = if crate::chordpro::is_chordpro_path(&p) { p } else { p.with_extension(ext) };
+        self.write_export(&p, text);
+    }
+
     /// Saves the chart (only ever as a chord chart file).
     pub(super) fn save_chart(&mut self, save_as: bool) {
         if self.screenshot.is_some() {
@@ -398,7 +442,18 @@ impl App {
                     ui.close();
                 }
                 ui.separator();
+                ui.menu_button("Import", |ui| {
+                    if ui.button("ChordPro...").clicked() {
+                        self.import_chordpro_dialog();
+                        ui.close();
+                    }
+                });
                 ui.menu_button("Export", |ui| {
+                    let tip = "Words and chords as text, for other song apps. Colours, the stylesheet and tempo changes aren't kept.";
+                    if ui.button("ChordPro...").on_hover_text(tip).clicked() {
+                        self.export_chordpro();
+                        ui.close();
+                    }
                     if ui.button("PDF...").clicked() {
                         self.open_export(super::printing::ExportKind::Pdf);
                         ui.close();
@@ -480,6 +535,11 @@ impl App {
                 }
             });
             ui.menu_button("View", |ui| {
+                if item(ui, true, "Stage Mode", "") {
+                    ui.close();
+                    let ctx = ui.ctx().clone();
+                    self.stage_open_chart(&ctx);
+                }
                 if item(ui, true, "Tempo...", &sc(Act::Automations)) {
                     if let Some(st) = &mut self.chart {
                         st.tempo_open = true;
@@ -493,6 +553,17 @@ impl App {
                     ui.close();
                 }
                 if let Some(st) = &mut self.chart {
+                    ui.menu_button("Chords Shown As", |ui| {
+                        for how in ChordsAs::ALL {
+                            if ui.radio(st.doc.chords_as == how, how.label()).clicked() {
+                                st.doc.chords_as = how;
+                                ui.close();
+                            }
+                        }
+                        if chart::split_key(&st.doc.key).is_none() {
+                            ui.label(RichText::new("Numbers need a key (CHART tab).").weak());
+                        }
+                    });
                     ui.menu_button("Columns", |ui| {
                         for c in 1..=chart::MAX_COLUMNS {
                             let lab = if c == 1 { "1 Column".to_string() } else { format!("{c} Columns") };
@@ -518,6 +589,14 @@ impl App {
                 }
                 if item(ui, true, "Circle of Fifths...", "") {
                     self.open_circle();
+                    ui.close();
+                }
+                if item(ui, true, "Ear Training...", "") {
+                    self.open_ear_training();
+                    ui.close();
+                }
+                if item(ui, true, "Set List...", "") {
+                    self.open_set_list(None);
                     ui.close();
                 }
             });
@@ -700,6 +779,10 @@ impl App {
                 }
                 if ui.button("Export PDF").clicked() {
                     self.open_export(super::printing::ExportKind::Pdf);
+                }
+                if ui.button("\u{25B6} Stage").on_hover_text("Show this chart on the whole screen in large type, to play from").clicked() {
+                    let ctx = ui.ctx().clone();
+                    self.stage_open_chart(&ctx);
                 }
                 if ui.button("\u{1F4BE} Save").on_hover_text(super::shortcuts::tip("Save the chord chart", super::shortcuts::Act::Save)).clicked() {
                     self.save_chart(false);
@@ -934,6 +1017,17 @@ impl App {
                             *open_tempo = true;
                         }
                     });
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Chords shown as:").color(Color32::from_gray(210)));
+                        egui::ComboBox::from_id_salt("chart-chords-as").selected_text(d.chords_as.label()).show_ui(ui, |ui| {
+                            for how in ChordsAs::ALL {
+                                ui.selectable_value(&mut d.chords_as, how, how.label());
+                            }
+                        });
+                    });
+                    if d.chords_as != ChordsAs::Names && chart::split_key(&d.key).is_none() {
+                        ui.label(RichText::new("Set the key to show numbers.").color(Color32::from_rgb(240, 180, 90)));
+                    }
                     ui.label(RichText::new("Copyright (small, at the foot of each page):").color(Color32::from_gray(210)));
                     ui.add(egui::TextEdit::multiline(&mut d.copyright).desired_width(fw).desired_rows(2).hint_text("\u{00A9} 2026 Writer name. All rights reserved."));
                     heading(ui, "STYLE");

@@ -2,11 +2,15 @@
 
 Adua is a music, tablature, and chord chart editor for Windows. Write, edit and play music in tablature and standard notation, and make chord charts: lyrics with the chords above them, ready to print.
 
-It is a clean-room clone of Guitar Pro 8, generated with [Craft Anything](https://github.com/storytold/craft-anything). The goal is a good music editor rather than an exact copy.
-
 **It is an early version for trying out.** Save your work often, and keep a copy of any song you care about before editing it.
 
 ![Adua editing a song for guitar and bass, with the editing palette, the score and the track mixer](docs/readme/editing.png)
+
+## How Adua started
+
+Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anything](https://github.com/storytold/craft-anything) application. All the changes and additions since then were made afterwards. The goal is a good music editor rather than an exact copy.
+
+"Clean room" means Guitar Pro was never opened, run, decompiled or read to build Adua: it was built from screenshots, the public user guide and community-documented file formats. Adua has no connection with Arobas Music; Guitar Pro is their trademark, used here only to say which program Adua imitates and which files it opens.
 
 ## Features
 
@@ -81,5 +85,3 @@ The most useful help is to try Adua with your own songs and report what goes wro
 ## License
 
 Adua is free software under the [GNU General Public License, version 3 or later](LICENSE).
-
-"Clean room" means Guitar Pro was never opened, run, decompiled or read to build Adua: it was built from screenshots, the public user guide and community-documented file formats. Adua has no connection with Arobas Music; Guitar Pro is their trademark, used here only to say which program Adua imitates and which files it opens.

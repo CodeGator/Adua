@@ -140,13 +140,11 @@ fn application_tab(ui: &mut egui::Ui, st: &mut AboutState) {
         ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(Color32::from_gray(130)));
         ui.add_space(18.0);
         ui.label(RichText::new("A music, tablature, and chord chart editor.").color(Color32::from_gray(210)));
-        ui.add_space(4.0);
-        ui.label(RichText::new("Free software: you may use, share and change it under the GNU General Public License, version 3 or later (see the License tab).").color(Color32::from_gray(170)));
         let rest = ui.available_height() - 30.0;
         if rest > 0.0 {
             ui.add_space(rest);
         }
-        ui.label(RichText::new("\u{00A9} 2026 by CodeGator. All rights reserved.").color(Color32::from_gray(120)));
+        ui.label(RichText::new("\u{00A9} 2026 by CodeGator.").color(Color32::from_gray(120)));
     });
 }
 

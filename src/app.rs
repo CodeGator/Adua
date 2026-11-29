@@ -31,6 +31,7 @@ mod chordlib;
 mod clipmenu;
 mod cursor;
 mod drumview;
+mod earui;
 mod home;
 mod icons;
 mod keys;
@@ -42,7 +43,10 @@ mod popups;
 mod prefs;
 mod shortcuts;
 mod printing;
+mod setlistui;
 mod side;
+mod soundchanges;
+mod stage;
 mod stylesheet;
 mod templates;
 mod tabs;
@@ -306,6 +310,20 @@ pub struct App {
     midi_pending: Vec<(u8, std::time::Instant)>,
     /// The Preferences window, while open.
     prefs_dlg: Option<prefs::PrefsDlg>,
+    /// Stage mode, while on.
+    stage: Option<stage::Stage>,
+    /// The section of the user guide asked for from its contents, until it is shown.
+    guide_goto: Option<&'static str>,
+    /// The section of the user guide being read.
+    guide_at: &'static str,
+    /// The user guide's pictures, as they are first shown.
+    guide_pictures: std::collections::HashMap<&'static str, egui::TextureHandle>,
+    /// The Sound Changes window is open.
+    sound_changes_open: bool,
+    /// The Ear Training tool.
+    ear: earui::Ear,
+    /// The Set List window, while open.
+    set_list: Option<setlistui::SetListWindow>,
     /// Something was copied this frame: mark the system clipboard so pasting is offered.
     clip_mark: bool,
 }
@@ -483,6 +501,13 @@ impl App {
             del_down: false,
             prefs: if own_settings { prefs::Prefs::load() } else { prefs::Prefs::default() },
             prefs_dlg: None,
+            stage: None,
+            set_list: None,
+            guide_goto: None,
+            guide_at: "",
+            guide_pictures: Default::default(),
+            sound_changes_open: false,
+            ear: Default::default(),
             midi: Default::default(),
             midi_error: None,
             midi_pending: vec![],
@@ -844,11 +869,59 @@ impl App {
                     app.song.master[2].free_time = true;
                 }
                 // The Circle of Fifths, on D major with its V chord chosen.
+                // An interval answered wrongly.
+                "ear" => {
+                    app.open_ear_training();
+                    app.ear.question = Some(crate::ear::Question { kind: crate::ear::Kind::Intervals, root: 57, answer: 6, direction: crate::ear::Direction::Up });
+                    app.ear.answer(earui::Given::Choice(4));
+                    app.status.clear();
+                }
+                // The guitar with a second sound, changed to and back.
+                "soundchanges" => {
+                    let t = &mut app.song.tracks[0];
+                    let trombone = t.add_sound(57) as u8;
+                    t.bars[4].sound = Some(trombone);
+                    t.bars[8].sound = Some(0);
+                    app.sound_changes_open = true;
+                    app.status.clear();
+                }
+                // No status message across the picture. Named after what it is to clear.
+                "quiet" => app.status.clear(),
+                // The sample chart in Nashville numbers, with the setting showing.
+                "numberchart" => {
+                    let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
+                    st.doc.chords_as = crate::chartnum::ChordsAs::Numbers;
+                    st.tab = 0;
+                    app.chart = Some(st);
+                    app.show_home = false;
+                    app.status.clear();
+                }
+                // The open chart on stage.
+                "stage" => app.stage_open_chart(ctx),
+                // A list of made-up songs, written to the temporary folder.
+                "setlist" => {
+                    let dir = std::env::temp_dir().join("adua-pictures");
+                    let _ = std::fs::create_dir_all(&dir);
+                    let songs = ["Morning Walk", "River Road", "Lantern Square", "Open Sky"].map(|title| {
+                        let file = dir.join(format!("{title}.{}", crate::chart::EXT));
+                        let mut chart = crate::chart::ChordChart::sample();
+                        chart.title = title.into();
+                        let _ = chart.save(&file);
+                        file
+                    });
+                    let list = dir.join(format!("Friday night.{}", crate::setlist::EXT));
+                    let _ = std::fs::remove_file(&list);
+                    app.open_set_list(Some(list));
+                    app.add_to_set_list(songs.to_vec());
+                    app.status.clear();
+                }
                 "circle" => {
                     app.open_circle();
                     app.circle.key = 2;
                     app.circle.minor = false;
                     app.circle.chord = 4;
+                    // The status message would cover part of the wheel in the picture.
+                    app.status.clear();
                 }
                 "scales" => app.open_chord_scales(chordscales::Mode::Scales),
                 "arpeggios" => {
@@ -1039,7 +1112,7 @@ impl App {
         }
         // A MIDI output, when one is chosen, hears the note as well.
         if self.midi.output_open() {
-            let t = &self.song.tracks[self.track];
+            let t = self.song.tracks[self.track].as_heard_at(self.bar);
             let channels = crate::midi::playing(&self.song.tracks)[self.track];
             self.midi.preview_note(
                 channels.of(n.string, false),
@@ -1057,7 +1130,7 @@ impl App {
             && a.error.is_none()
         {
             let sr = a.sample_rate();
-            let ev = audio::note_preview(&self.song.tracks[self.track], self.track, n, sr);
+            let ev = audio::note_preview(&self.song.tracks[self.track].as_heard_at(self.bar), self.track, n, sr);
             if let Ok(mut st) = a.state.lock() {
                 st.preview.push(ev);
             }
@@ -1572,24 +1645,18 @@ impl App {
         if self.screenshot.is_some() {
             return;
         }
+        let mut all = vec!["gp", "gpx", "gp3", "gp4", "gp5", crate::chart::EXT, crate::setlist::EXT];
+        all.extend(crate::chordpro::EXTS);
         let f = self
             .file_dialog()
-            .add_filter(
-                "Guitar Pro files and chord charts",
-                &[
-                    "gp",
-                    "gpx",
-                    "gp3",
-                    "gp4",
-                    "gp5",
-                    crate::chart::EXT,
-                ],
-            )
+            .add_filter("Guitar Pro files and chord charts", &all)
             .add_filter("Guitar Pro files", &["gp", "gpx", "gp3", "gp4", "gp5"])
             .add_filter(
                 "Adua chord charts",
                 &[crate::chart::EXT],
             )
+            .add_filter("ChordPro files", &crate::chordpro::EXTS)
+            .add_filter("Set lists", &[crate::setlist::EXT])
             .pick_file();
         if let Some(p) = f {
             self.open_path(p);
@@ -1612,8 +1679,16 @@ impl App {
             self.status = notice::failed("That file is no longer there, so it was removed from the recent files.".to_string());
             return;
         }
+        if crate::setlist::is_set_list_path(&p) {
+            self.open_set_list(Some(p));
+            return;
+        }
         if crate::chart::is_chart_path(&p) {
             self.open_chart_path(p);
+            return;
+        }
+        if crate::chordpro::is_chordpro_path(&p) {
+            self.open_chordpro_path(p);
             return;
         }
         match fileio::load_song(&p) {

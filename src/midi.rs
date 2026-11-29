@@ -238,7 +238,9 @@ pub enum MidiCmd {
     /// Play a note: it starts `delay` seconds from now and stops `dur` seconds after that.
     /// `bend` is a pitch curve as (seconds from the start, semitones) points joined by straight
     /// lines, held after the last point; it is empty for a note that doesn't bend.
-    Note { ch: u8, pitch: u8, vel: u8, delay: f32, dur: f32, bend: Vec<(f32, f32)> },
+    /// `sound` is the bank (MSB, LSB) and program the note needs on a track that changes
+    /// sound, sent first if the channel has another.
+    Note { ch: u8, pitch: u8, vel: u8, delay: f32, dur: f32, bend: Vec<(f32, f32)>, sound: Option<(u8, u8, u8)> },
     /// Send these bytes at once (program, volume and pan setup).
     Raw(Vec<u8>),
     /// Silence everything (playback stopped, paused or looped back).
@@ -360,13 +362,24 @@ fn silence(c: &mut MidiOutputConnection) {
 
 fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
     let mut due: Vec<Due> = vec![];
+    // The sound last sent for a note on each channel.
+    let mut sounds: [Option<(u8, u8, u8)>; 16] = [None; 16];
     loop {
         let wait = match due.iter().map(|d| d.at).min() {
             Some(t) => t.saturating_duration_since(Instant::now()).min(Duration::from_millis(20)),
             None => Duration::from_millis(100),
         };
         match rx.recv_timeout(wait) {
-            Ok(MidiCmd::Note { ch, pitch, vel, delay, dur, bend }) => {
+            Ok(MidiCmd::Note { ch, pitch, vel, delay, dur, bend, sound }) => {
+                if let Some(new) = sound.filter(|_| ch != DRUM_CHANNEL)
+                    && sounds[(ch & 15) as usize] != Some(new)
+                {
+                    sounds[(ch & 15) as usize] = Some(new);
+                    let patch = Patch { msb: new.0, lsb: new.1, program: new.2, label: String::new() };
+                    for message in sound_messages(ch, &patch) {
+                        send(&mut out, &message);
+                    }
+                }
                 let on = Instant::now() + Duration::from_secs_f32(delay.max(0.0));
                 let dur = dur.max(0.01);
                 // The same note still sounding stops just before this one starts.
@@ -390,7 +403,13 @@ fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
                 due.push(Due { at: on, bytes: [0x90 | ch, pitch, vel], rank: Rank::On });
                 due.push(Due { at: on + Duration::from_secs_f32(dur), bytes: [0x80 | ch, pitch, 0], rank: Rank::Off });
             }
-            Ok(MidiCmd::Raw(b)) => send(&mut out, &b),
+            Ok(MidiCmd::Raw(b)) => {
+                // A sound set another way: the next note that names one sends it again.
+                if let Some(&status) = b.first().filter(|&&s| s & 0xF0 == 0xC0) {
+                    sounds[(status & 15) as usize] = None;
+                }
+                send(&mut out, &b)
+            }
             Ok(MidiCmd::AllOff) => {
                 due.clear();
                 silence(&mut out);
@@ -526,6 +545,7 @@ impl Midi {
             }
         }
         let _ = tx.try_send(MidiCmd::Note {
+            sound: None,
             ch,
             pitch: pitch & 127,
             vel: velocity.clamp(1, 127),

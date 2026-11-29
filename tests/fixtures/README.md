@@ -31,6 +31,7 @@ Pro stores that change.
 | `Morning Walk - track eq code B.gp` | See code A | same |
 | `Drum check.gp` | A drum test file made by Adua (every drum sound, one- and two-bar repeats), saved by Guitar Pro 8 with the track on its own sound engine (RSE) | `gpkeep` |
 | `Instruments.gp` | Made in Guitar Pro 8: one track each of piano, voice, violin, synth, electric piano, organ, choir, cello, strings, trumpet, saxophone and flute, with a few notes | `gpkeep`, `gpifwrite::reads_the_instruments_guitar_pro_saved` |
+| `Sound change.gp` | The demo song with a Trombone added to the guitar, changed to at bar 5 and back at bar 9 (saved by the owner in GP8 8.1.5, 2026-11-29) | `sounds`, `gpkeep` |
 | `Morning Walk - GP8.gpx` | The demo song saved as `.gpx`: the model for Adua's `.gpx` export (file layout and file list) | `adua --gpx-tests` |
 
 ## What these files showed

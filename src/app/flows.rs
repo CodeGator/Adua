@@ -804,6 +804,159 @@ fn a_refusal_is_a_warning_box_and_a_failure_is_an_error_box() {
 }
 
 #[test]
+fn a_chordpro_file_opens_as_an_unsaved_chart_and_is_left_alone() {
+    let mut r = Rig::new();
+    let file = std::env::temp_dir().join(format!("adua-flow-{}.cho", std::process::id()));
+    let text = "{title: From Elsewhere}\n{soc}\n[G]Sing it\n{eoc}\n";
+    std::fs::write(&file, text).unwrap();
+    r.app.open_path(file.clone());
+    r.frames(3);
+    let chart = r.app.chart.as_ref().expect("a chord chart");
+    assert_eq!(chart.doc.title, "From Elsewhere");
+    // Saving asks where to write, so the ChordPro file is never written over.
+    assert_eq!((r.app.path.clone(), r.app.dirty), (None, false));
+    assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
+    let _ = std::fs::remove_file(&file);
+}
+
+#[test]
+fn stage_mode_turns_pages_with_pedal_keys_and_leaves_with_esc() {
+    let mut r = Rig::new();
+    r.app.new_chart();
+    // Enough words for several screens.
+    r.app.chart.as_mut().unwrap().doc.sections[1].text = vec!["[G]A line of words to [C]sing"; 80].join("\n");
+    r.frames(2);
+    let ctx = r.ctx.clone();
+    r.app.stage_open_chart(&ctx);
+    r.frames(2);
+    let page = |r: &Rig| r.app.stage.as_ref().map(|s| s.page);
+    assert_eq!(page(&r), Some(0));
+    r.key(Key::PageDown, Modifiers::NONE);
+    assert_eq!(page(&r), Some(1));
+    r.key(Key::Space, Modifiers::NONE);
+    assert_eq!(page(&r), Some(2));
+    r.key(Key::ArrowLeft, Modifiers::NONE);
+    assert_eq!(page(&r), Some(1));
+    r.key(Key::Home, Modifiers::NONE);
+    assert_eq!(page(&r), Some(0));
+    let size = r.app.prefs.stage_text;
+    r.key(Key::Plus, Modifiers::NONE);
+    assert!(r.app.prefs.stage_text > size);
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(r.app.stage.is_none() && r.app.chart.is_some(), "back on the chart");
+}
+
+#[test]
+fn a_set_list_plays_its_songs_in_order() {
+    let mut r = Rig::new();
+    let dir = std::env::temp_dir().join(format!("adua-flow-set-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let (one, two) = (dir.join("One.cho"), dir.join("Two.cho"));
+    std::fs::write(&one, "{title: One}\n[G]la\n").unwrap();
+    std::fs::write(&two, "{title: Two}\n[C]la\n").unwrap();
+    let list = dir.join("Gig.setlist");
+    crate::setlist::SetList::default().save(&list).unwrap();
+    // Opening a set list file shows the window, and songs added are saved at once.
+    r.app.open_path(list.clone());
+    r.app.add_to_set_list(vec![one.clone(), two.clone(), dir.join("not a chart.gp")]);
+    r.frames(2);
+    assert_eq!(crate::setlist::SetList::load(&list).unwrap().songs.len(), 2);
+    r.app.set_list.as_mut().unwrap().selected = 0;
+    let ctx = r.ctx.clone();
+    r.app.start_set_list(&ctx);
+    r.frames(2);
+    let song = |r: &Rig| r.app.stage.as_ref().map(|s| (s.songs[s.song].title.clone(), s.ended));
+    assert_eq!(song(&r), Some(("One".into(), false)));
+    r.key(Key::PageDown, Modifiers::NONE);
+    assert_eq!(song(&r), Some(("Two".into(), false)));
+    r.key(Key::PageDown, Modifiers::NONE);
+    assert_eq!(song(&r), Some(("Two".into(), true)), "the end of the set");
+    r.key(Key::PageUp, Modifiers::NONE);
+    assert_eq!(song(&r), Some(("One".into(), false)));
+    // Esc leaves stage mode and keeps the list open.
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(r.app.stage.is_none() && r.app.set_list.is_some());
+    // A song that has gone is reported before playing starts.
+    super::notice::take_shown();
+    std::fs::remove_file(&two).unwrap();
+    r.app.start_set_list(&ctx);
+    assert!(r.app.stage.is_none());
+    assert!(super::notice::take_shown()[0].1.contains("Two"));
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn ear_training_asks_takes_one_answer_and_keeps_score() {
+    use super::earui::Given;
+    let mut r = Rig::new();
+    r.app.open_ear_training();
+    r.frames(2);
+    assert!(r.app.ear.question.is_none(), "nothing plays until asked");
+    r.app.ear_next();
+    r.frames(2);
+    let q = r.app.ear.question.expect("a question");
+    r.app.ear.answer(Given::Choice(q.answer));
+    // A second answer to the same question doesn't count.
+    r.app.ear.answer(Given::OtherNote);
+    assert_eq!((r.app.ear.right, r.app.ear.asked), (1, 1));
+    // The next one answered on the fretboard: the first note again is no answer, the
+    // second note is the right one.
+    r.app.ear_next();
+    let q = r.app.ear.question.unwrap();
+    r.app.ear.answer_note(q.root);
+    assert_eq!(r.app.ear.given, None);
+    r.app.ear.answer_note(q.second());
+    assert_eq!((r.app.ear.right, r.app.ear.asked), (2, 2));
+    // A note a half step off is counted as the interval it makes.
+    r.app.ear_next();
+    let q = r.app.ear.question.unwrap();
+    r.app.ear.answer_note(q.second() + 1);
+    assert_eq!((r.app.ear.right, r.app.ear.asked), (2, 3));
+    // Changing what is practised drops the question; Esc closes.
+    r.app.ear.kind = crate::ear::Kind::Chords;
+    r.app.ear_next();
+    r.frames(2);
+    assert_eq!(r.app.ear.question.map(|q| q.kind), Some(crate::ear::Kind::Chords));
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(!r.app.ear.open);
+}
+
+#[test]
+fn the_user_guide_shows_its_pictures() {
+    let mut r = Rig::new();
+    r.app.guide_open = true;
+    r.frames(3);
+    assert_eq!(r.app.guide_at, "The main screen");
+    // Pictures are read as they come into view.
+    assert!(r.app.guide_pictures.contains_key("readme/editing.png"));
+    assert!(!r.app.guide_pictures.contains_key("readme/ear.png"));
+    // The contents lead to a section.
+    r.app.guide_goto = Some("Ear training");
+    r.frames(60);
+    assert_eq!((r.app.guide_goto, r.app.guide_at), (None, "Ear training"));
+    assert!(r.app.guide_pictures.contains_key("readme/ear.png"));
+}
+
+#[test]
+fn the_sound_changes_window_works_with_the_current_track() {
+    let mut r = on_the_demo();
+    r.app.sound_changes_open = true;
+    // With one sound it says what to do first.
+    r.frames(2);
+    r.app.edit(|s, t, _, _, _| {
+        let k = s.tracks[t].add_sound(57) as u8;
+        s.tracks[t].bars[4].sound = Some(k);
+    });
+    r.frames(2);
+    assert!(r.app.sound_changes_open && r.app.song.tracks[0].switches());
+    // One undo step takes the whole edit back.
+    r.app.do_undo();
+    assert!(!r.app.song.tracks[0].switches());
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(!r.app.sound_changes_open);
+}
+
+#[test]
 fn a_popped_out_panel_stays_out_until_docked() {
     use super::dock::Pane;
     let mut r = Rig::new();

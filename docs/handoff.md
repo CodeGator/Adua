@@ -1,7 +1,6 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-28, after releasing 0.14.0 and starting
-`version-0.15.0`.
+Written 2026-11-27; last updated 2026-11-29, as 0.16.0 was sent to be drafted.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
@@ -38,20 +37,98 @@ build and package; the downloaded files match their checksums and the MSI's tabl
 local build's. The first run failed because `wix extension list` errors on a machine with no
 extensions (fixed). **Not tried:** the draft-release job (it runs only on `release`), and signing.
 
-**Releasing 0.15.0, the first Adua release (started 2026-11-29):** release tests passed (334 and
-the 9 of `xtask`; clippy as before). Pull request into `main`, then `main` pushed to `release`.
-The owner tests the draft before it is published.
+**0.15.0, the first Adua release, is a draft, not yet published** (2026-11-29). Release tests
+passed (334 and the 9 of `xtask`; clippy as before). PR #26 into `main`, then `main` pushed to
+`release` (`e663efb`); run 46279081496 drafted `Adua v0.15.0`, whose files match their
+checksums. The owner is to test it and say "publish it" (`gh release edit v0.15.0 --draft=false
+--latest`). Suggested notes were offered in place of the generated ones; not decided. A fix to
+0.15.0 before publishing would need a branch from `main`, not `version-0.16.0`.
+
+## Five new features (the owner agreed 2026-11-29; on `version-0.16.0`)
+
+From a list we suggested, in this order. The first four were built and committed the same day:
+
+1. **ChordPro import and export** (`src/chordpro.rs`; the guide's "ChordPro files"). An imported
+   file opens as an unsaved chart. Choices of ours: comments naming a section head one; a section
+   that reads like an earlier one is that one played again; tabs are left out; only the first song
+   of a file. Tested on made-up files only, none from another program.
+2. **Number charts** (`src/chartnum.rs`; the guide's "Number charts"): Nashville numbers or Roman
+   numerals, saved per chart (`chords_as`); only the pages change. Choices of ours: Nashville
+   counts a minor key from the relative major, Roman from its tonic; "5(7)" keeps a seventh from
+   reading as 57; chord diagrams keep names.
+
+The owner tested 1 and 2: "it all looks good".
+
+3. **Stage mode and set lists** (`src/app/stage.rs`, `setlistui.rs`, `src/setlist.rs`; the
+   guide's "Stage mode and set lists"). The plan the owner approved: full screen, large type on
+   dark, pages turned by arrows, Space or Page Up/Down (for pedals), a saved set list that runs
+   on to the next song; no automatic scrolling. Choices of ours: repeats are written out again;
+   a section that fits a column isn't split; clicking turns too; a list saves every change at
+   once (unnamed: in the settings folder); all songs are read before playing starts. Pictured
+   with `--show stage` and `--show setlist`; **the owner has not reported on it**, and no foot
+   pedal has been tried. The screen may still blank or sleep during a long page (nothing prevents it).
+
+4. **Ear training** (`src/ear.rs`, `src/app/earui.rs`; the guide's "Ear training"). From our
+   proposal, which the owner answered with "proceed": intervals and chords, answered with buttons
+   or (intervals) on the fretboard, with a score; what is practised is saved in preferences.
+   Choices of ours: piano sound; first notes from E3 to E4; the fretboard shows the first note
+   everywhere it can be played; starts with five intervals and major and minor chords. The window
+   resizes and its contents grow with it, up to 2.5 times (the owner's wish). Pictured
+   with `--show ear`. Tests make no sound; the owner asked for the resizing and then said "that's
+   fine", without saying how it sounds.
+
+The user guide covers each tool and shows pictures (`GUIDE_PICTURES` in `tools.rs`; files in
+`docs/readme/`, which the README shows too, and in `docs/guide/`). The owner then asked for a
+**table of contents** and more pictures: the contents are a column on the left of the guide (the
+section being read is marked), and most sections now have a picture. Moving around, MIDI, Views,
+ChordPro files and Preferences have none. How to retake them is in `docs/development.md`. The
+owner has not reported on it. The README then got a **How Adua started** section (the owner's
+wish: a clean-room clone of Guitar Pro 8 made with Craft Anything, with all changes and
+additions made afterwards). All of this is committed and pushed on `version-0.16.0`; it reaches
+`main`, and GitHub's front page, with the next merge.
+
+All five suggested features are built. How the files for the last one were got:
+
+- Step 1, done 2026-11-29: `shots/Two sounds.gp` (GP8 8.1.5, our demo song) and a picture of its
+  track panel (SOUNDS: RSE/MIDI, **+**, **A**, one row per sound). The track's `<Sounds>` holds
+  both: the added one has `Name` "Trombone", `Label` "Solo", `Role` User, `MIDI` program 57; the
+  first has an empty `Name` and `Role` Factory. Adding it made no new automation: only the one at
+  bar 0, `<Value>` "Path;Name;Role" of the first sound.
+- Step 2, done: changes made through **Edit > Sounds** (Trombone at bar 5, back at bar 9) and a
+  picture of the **A** window (Bar, Position (ticks), Sound; "Add an automation at the cursor").
+  The file is now the fixture `tests/fixtures/gp8/Sound change.gp`.
+
+5. **Instrument changes, built 2026-11-29** (`src/sounds.rs`, `src/app/soundchanges.rs`; the
+   guide's "Changing instruments during a song"; details and what's left in the gap list).
+   GP8 writes a `Sound` automation per change (`<Value>` "path;name;role") and `<Variation>` n on
+   every beat played with sound n. Choices of ours: changes only at the start of a bar; a sound
+   chosen here is saved with the path "Midi/<General MIDI name>", so only a file's *first* sound
+   now tells our files from GP8's. Committed and
+   pushed at the owner's word. The owner has not reported on the editing screens.
+   **GP8 check, 2026-11-29:** the owner reports `Adua sounds.gp` opens without warnings and the
+   trombone is heard in bars 5-8. Their first picture of the Sound Automations window showed only
+   a starting row (probably the bass's); with Steel Guitar selected it shows all three (bars 1, 5,
+   9) and both sounds. **Passed.** In the copy GP8 saved (`shots/Adua sounds from GP8.gp`) our
+   "Midi/..." paths are replaced by GP8's own ("Orchestra/Winds/Trombone"), and Adua opens and
+   re-saves that copy with the same sounds, changes and `<Variation>` marks.
 
 ## Where things stand
 
+- **0.16.0** (the five features above): the owner asked on 2026-11-29 to commit and release it.
+  `gh release list` says whether it is still a draft. v0.15.0 was also still a draft then. Tests:
+  365 in the app, 7 more ignored, and the 9 of `xtask`; clippy 12 warnings in the app, 2 more in
+  its tests.
 - **Released:** v0.14.0, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.14.0), from PR #25: **Tools > Circle of
   Fifths**; Esc no longer locks up the app in Chords & Scales; scales and arpeggios play one note
   at a time. MSI and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums
   were checked (they match).
-- **Working branch:** `version-0.15.0`, made from `main` after the release, version bumped to
-  0.15.0. **Not yet pushed to GitHub** when this was written. `version-0.14.0` is deleted.
-- **Branches on GitHub:** `main` and `release`.
+- **Working branch:** `version-0.16.0`, made from `main` while 0.15.0 was still a draft, version
+  bumped to 0.16.0 and pushed; it drops the README's Development section, and (the owner's wish)
+  the "Free software" line and "All rights reserved" from Help > About, whose License tab still
+  gives the GPL, and it adds a Circle of Fifths picture to the README. `version-0.15.0` is
+  deleted.
+- **Branches on GitHub:** `main`, `release` and `version-0.16.0`.
 - **Released before:** v0.13.0, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
   start screen; numbered notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices;
@@ -452,8 +529,9 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
    (`shots/Chord check.gp` was made for it), picture bars 5-8 (ours has G, D, Em there), click the
    first note of bar 1, press A, picture the chord window as it opens, add a C, picture bars 1-3
    and save. Compare its chord encoding with ours (`diagram_xml` in `gpifwrite.rs`).
-2. **Still missing from Guitar Pro 8** (see the gap list): instrument change automation, Design
-   mode, and importing TablEdit and Power Tab. File password protection was decided against.
+2. **Still missing from Guitar Pro 8** (see the gap list): Design mode, and importing TablEdit and
+   Power Tab; of instrument changes, those within a bar and drum kits. File password protection
+   was decided against.
 3. **Waiting on the owner:** the drum stick/brush stroke types (proposed to leave out) and own
    sounds for the percussion that shares one noise; Suggest Chords in real use.
 4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
@@ -461,7 +539,7 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.15.0` now). When it is
+- **Never commit or push to `main`.** Work on the version branch (`version-0.16.0` now). When it is
   ready: pull request into `main` with a merge commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
   workflow to draft the release, check the checksums, publish it. Then delete the merged branch

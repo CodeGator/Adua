@@ -71,7 +71,7 @@ block also records what our model held when the file was read.
 | Header and footer text | Song | Our header and footer settings are unchanged | Ours |
 | Master effects | Song | Always; their changes over time are on the master bars | |
 | Pickup bar | Master bar (`pickup`) | It is still the first bar | Off |
-| Sound engine, sounds, effects, `UseOneChannelPerString`, MIDI channels | Track | The instrument is unchanged | Ours (MIDI) |
+| Sound engine, sounds, effects, `UseOneChannelPerString`, MIDI channels | Track | The instrument is unchanged. Further sounds are the song's own since 2026-11-29 (`sounds.rs`); the file's words for each are kept | Ours (MIDI); further sounds are written |
 | Instrument set, notation, transposition, tuning of an instrument without strings | Track | The instrument is unchanged (a drum kit: while it has every sound used) | Ours |
 | Mixer strip numbers | Track | Number by number: volume, pan and equalizer only if changed | Ours |
 | Mixer, effect and sound automations | Bar, or master bar for master effects (they name a bar) | They move with their bar and go when it is deleted. A change at the very start of the song (first bar, first position) stays at the start, until a bar's own change comes to that place. A moved mixer control loses its changes; a change to a sound the track doesn't have is left out | Dropped |

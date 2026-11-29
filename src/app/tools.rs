@@ -4,6 +4,7 @@
 use super::App;
 use crate::model::*;
 use egui::{Align2, RichText, Vec2};
+use std::collections::HashMap;
 
 pub const NOTE_NAMES: [&str; 12] = [
     "C",
@@ -215,7 +216,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 28] = [
+const GUIDE: [(&str, &str); 34] = [
     (
         "The main screen",
         "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
@@ -261,6 +262,10 @@ const GUIDE: [(&str, &str); 28] = [
         "Add a track with {AddTrack}, Track \u{25B8} Add or the + in the tracks list: stringed instruments, keyboards, vocals, orchestra instruments or drums. The Track menu duplicates, moves and deletes tracks, and right-clicking a track does too. Each row has show or hide (the eye, in multitrack view), mute, solo, volume, pan and an equalizer (EQ), with a master row below. The TRACK settings set the colour, icon, names, notation (standard, tablature, numbered with the 2 button, one staff or a grand staff; switch the others off to show numbered notation alone, where 1 to 7 types that note of the key and 0 a rest; .gc and .gp files keep the choice), tuning and capo, the transposition (under More: what a written C sounds as, and in which octave; it changes the notation, not the sound), the sound (any General MIDI sound, with its bank and score label under the row below it; the Instrument list under the name changes the instrument itself), the interpretation (playing style, palm mute, accentuation, auto let ring, auto brush and Stringed: on, a note stops when another starts on its string; off, it rings on) and the MIDI settings (port, a first channel, a second channel for bends, slides and vibrato, and Force 11-16 for a channel per string).",
     ),
     (
+        "Changing instruments during a song",
+        "A track can change its sound partway through, such as a guitar that becomes a trombone for a verse. In the TRACK settings, under SOUNDS, press + Add Sound and choose the sound from its list; the \u{2715} beside it takes it off again. Then press Changes: the Sound Changes window lists the sound at the start and each bar where it changes. Click a bar in the score and press Add a Change at that bar, choose the sound for each row, drag or type a bar number to move a change, or Remove it. A change begins with its bar and lasts until the next one. Playback, MIDI output and MIDI export follow the changes, and .gp files keep them as Guitar Pro 8 does. Changes within a bar made in Guitar Pro are kept when saving but aren't listed or played here. Older .gp5 files and MusicXML can't hold them, and drum tracks have one kit.",
+    ),
+    (
         "Tuning and the tuner",
         "The gear button beside a track's tuning opens the Tuning window: pick a tuning from the library or set each string, and set a capo or partial capo and the tuning's label. Adjust the Fingering keeps every note's pitch and moves the frets; Keep the Fingering keeps the frets and changes the pitch. Tools \u{25B8} Tuner, or the tuning fork in the toolbar, tunes your instrument through a microphone or line input: all strings of the track from one strum, or one string at a time. It listens only while its window is open.",
     ),
@@ -282,11 +287,11 @@ const GUIDE: [(&str, &str); 28] = [
     ),
     (
         "Files, tabs and templates",
-        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3) and chord charts; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and Adua says what was left out. Saving a .gp file keeps most of the Guitar Pro settings that Adua doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs.",
+        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3), chord charts, ChordPro files and set lists; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and Adua says what was left out. Saving a .gp file keeps most of the Guitar Pro settings that Adua doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs.",
     ),
     (
         "Import and export",
-        "File \u{25B8} Import opens a MIDI file or a MusicXML file (.musicxml, .xml or .mxl) as a song, and ASCII (text tab) adds a new track to the song, or opens as a song if none is showing. TablEdit and Power Tab files can't be imported. File \u{25B8} Export writes GPX (Guitar Pro 6), GP5, MIDI, ASCII tab of the selected track, MusicXML, PDF, SVG, PNG or Audio (a WAV recording). For PDF, SVG and PNG choose the file name and folder, and all pages, some pages or the selected beats; PDF and PNG also have a resolution, and PNG a transparent background. File \u{25B8} Batch Converter converts many files, or a whole folder, to .gp, GPX, GP5, MIDI, MusicXML, ASCII tab or PDF, saved beside each file or in one folder.",
+        "File \u{25B8} Import opens a MIDI file or a MusicXML file (.musicxml, .xml or .mxl) as a song, and ASCII (text tab) adds a new track to the song, or opens as a song if none is showing. ChordPro opens as a new chord chart, and a chord chart's own File menu exports ChordPro, PDF and PNG. TablEdit and Power Tab files can't be imported. File \u{25B8} Export writes GPX (Guitar Pro 6), GP5, MIDI, ASCII tab of the selected track, MusicXML, PDF, SVG, PNG or Audio (a WAV recording). For PDF, SVG and PNG choose the file name and folder, and all pages, some pages or the selected beats; PDF and PNG also have a resolution, and PNG a transparent background. File \u{25B8} Batch Converter converts many files, or a whole folder, to .gp, GPX, GP5, MIDI, MusicXML, ASCII tab or PDF, saved beside each file or in one folder.",
     ),
     (
         "Printing and the stylesheet",
@@ -313,8 +318,28 @@ const GUIDE: [(&str, &str); 28] = [
         "Tools \u{25B8} Circle of Fifths shows every key on a wheel: major keys on the outer ring and their relative minors on the inner one, each a fifth above its neighbour going clockwise. Click a key to see its signature, scale and seven chords; the shaded block around it holds the chords that belong to it, numbered from the key's own. Where two keys sound the same (F\u{266F} and G\u{266D} major), click the chosen one again for the other spelling. Play hears the scale, and clicking a chord strums it (with Auto-strum off, click it twice). Rest the pointer on a chord to see its diagram: the fingering that is played and put on the beat. Nearby keys lists the keys a fifth up and down and the parallel major or minor. The scale and the chosen chord open in Chords & Scales. With a score showing, an orange outline marks the key at the cursor; Put on beat adds the chord to the beat under the cursor on a six-string track, and Set bar changes the key signature from that bar to the next change, leaving the notes as they are.",
     ),
     (
+        "Ear training",
+        "Tools \u{25B8} Ear Training plays an interval or a chord for you to name. Drag the window's edge or corner to resize it: its buttons, lettering and fretboard grow with it. Choose Intervals or Chords, pick at least two to practise, and press Start. Answer with its button; for an interval you can instead click the second note on the fretboard, where the first note is shown in blue. The right answer turns green and a wrong one red, and Next plays another. Play Again repeats the question, and One Note at a Time spreads a chord out. An interval's notes can go up, go down or sound together. The score counts how many were right; Start Over clears it. What you practise is remembered, the score isn't.",
+    ),
+    (
         "Chord charts",
-        "A chord chart is lyrics with chords above them. Start one with {NewChart}. The sections and the map (the order they are played) are on the left, the page in the middle, and the CHART and SECTION settings on the right. In a section's text put a chord in [brackets] just before its syllable, as in [E]Out along the [B]river; a line starting with | is a line of bars, as in | E /// | B //// |. Add, duplicate and delete sections in the Section menu; in the map move entries, set how many times each plays or take them out. Edit \u{25B8} Transpose ({ChartTranspose}) or the flat and sharp buttons move the whole chart, and a section's own Transpose button moves just that section. Set the key, time, tempo, columns and which chords get diagrams in the CHART tab and the View menu. File \u{25B8} Stylesheet ({Stylesheet}) sets fonts, colours and columns. Charts are saved as .gcx files, and print and export to PDF and PNG.",
+        "A chord chart is lyrics with chords above them. Start one with {NewChart}. The sections and the map (the order they are played) are on the left, the page in the middle, and the CHART and SECTION settings on the right. In a section's text put a chord in [brackets] just before its syllable, as in [E]Out along the [B]river; a line starting with | is a line of bars, as in | E /// | B //// |. Add, duplicate and delete sections in the Section menu; in the map move entries, set how many times each plays or take them out. Edit \u{25B8} Transpose ({ChartTranspose}) or the flat and sharp buttons move the whole chart, and a section's own Transpose button moves just that section. Set the key, time, tempo, columns and which chords get diagrams in the CHART tab and the View menu. File \u{25B8} Stylesheet ({Stylesheet}) sets fonts, colours and columns. Charts are saved as .gcx files, and print and export to PDF and PNG, and as ChordPro text. The pages can show numbers in the key instead of chord names (see Number charts), and \u{25B6} Stage shows the chart full screen to play from (see Stage mode).",
+    ),
+    (
+        "Number charts",
+        "A chord chart can show its chords by their place in the key, so that players can follow in any key. In the CHART tab set the key, then choose Chords shown as (or View \u{25B8} Chords Shown As): Chord names, Nashville numbers (1, 4, 5(7), 6m) or Roman numerals (I, IV, V7, vi). It changes what the page, printing and PDF or PNG export show; the section text keeps chord names, and so do chord diagrams and ChordPro export. Transposing moves the key and chords together, so the numbers stay the same. In a minor key Nashville numbers count from the relative major (A minor's own chord is 6m), while Roman numerals count from the minor key's tonic (i). A chord outside the key is marked with a sharp or flat, written # or b.",
+    ),
+    (
+        "ChordPro files",
+        "ChordPro is the text format many song books and apps use for words with chords. Open a .cho, .chordpro, .chopro, .crd or .pro file as any other, or use File \u{25B8} Import \u{25B8} ChordPro: it opens as a new chord chart with its title, artist, key, capo, tempo, time and sections, and a section that comes again is played again from the map. Save keeps it as a .gcx chart and leaves the ChordPro file as it was. Tabs inside a ChordPro file are left out, and of a file with several songs only the first is read. In a chord chart, File \u{25B8} Export \u{25B8} ChordPro writes the song in playing order. ChordPro doesn't keep the stylesheet, colours, chosen chord diagrams, tempo changes, your own repeat headings or sections that aren't in the map, so keep the .gcx file too.",
+    ),
+    (
+        "Stage mode",
+        "Stage mode shows a chord chart on the whole screen in large type on a dark background, to play from. Start it from a chart with \u{25B6} Stage in the toolbar or View \u{25B8} Stage Mode; the chart shows as it is now, saved or not. The top gives the title, artist, key, capo, tempo and time. Turn pages with the arrow keys, Space, Return or Page Up and Page Down (foot pedals that send these keys work too), or click: the left third of the screen goes back, the rest goes on. Backspace goes back too. + and \u{2212} change the text size, which is remembered, Home returns to the first page, and Esc leaves. A wide screen shows two columns. A section played again is written out again, so you only ever turn forward, and chords show as names or numbers as the chart is set. Chord diagrams and the chart's own colours aren't shown. Your computer can still dim or switch off the screen as usual, so set its power settings for a long set.",
+    ),
+    (
+        "Set lists",
+        "A set list holds charts in the order you play them. Open it with Tools \u{25B8} Set List. Add Songs takes chord charts and ChordPro files, and Add Open Chart adds the saved chart you are looking at. Select an entry and use Up, Down or Remove (its file stays). Start Stage Mode, or a double-click, plays from the selected entry; after the last page of one chart the next one starts, and the foot of the screen names it. Changes to a list are saved at once. New names an empty list and Save As keeps a list under a new name, both as .setlist files; Open, or File \u{25B8} Open, brings one back, and the window returns to the list shown last. A list names its files rather than holding them: keep them in the list's folder, or below it, to move or copy them all together. An entry whose file has gone is marked, and playing doesn't start until every file from the selected one on can be read.",
     ),
     (
         "Suggest chords for a chord chart",
@@ -642,27 +667,154 @@ impl App {
         if !self.guide_open {
             return;
         }
+        let pictures = &mut self.guide_pictures;
+        let (goto, at) = (&mut self.guide_goto, &mut self.guide_at);
         let mut open = true;
         // Wide and tall, in the middle: it is for reading. It can be resized and moved.
         let screen = ctx.content_rect();
-        let size = Vec2::new((screen.width() - 80.0).clamp(320.0, 900.0), (screen.height() - 140.0).max(240.0));
+        let size = Vec2::new((screen.width() - 80.0).clamp(320.0, 1120.0), (screen.height() - 140.0).max(240.0));
         egui::Window::new("Adua user guide")
             .open(&mut open)
             .default_size(size)
             .pivot(Align2::CENTER_TOP)
             .default_pos(screen.center_top() + Vec2::new(0.0, 40.0))
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    for (title, body) in GUIDE {
-                        ui.label(RichText::new(title).strong().size(15.0));
-                        ui.label(super::shortcuts::fill_keys(body));
-                        ui.add_space(8.0);
-                    }
-                    ui.label(RichText::new("All keyboard shortcuts").strong().size(15.0));
-                    super::actions::shortcut_rows(ui);
+                let height = ui.available_height();
+                ui.horizontal_top(|ui| {
+                    // The table of contents: a click goes to the section.
+                    ui.allocate_ui_with_layout(Vec2::new(CONTENTS_WIDTH, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(CONTENTS_WIDTH);
+                        ui.label(RichText::new("Contents").strong().size(16.0));
+                        ui.add_space(4.0);
+                        egui::ScrollArea::vertical().id_salt("guide-contents").auto_shrink([false, false]).show(ui, |ui| {
+                            for title in GUIDE.iter().map(|s| s.0).chain([ALL_SHORTCUTS]) {
+                                if ui.selectable_label(*at == title, RichText::new(title).size(14.0)).clicked() {
+                                    *goto = Some(title);
+                                }
+                            }
+                        });
+                    });
+                    ui.separator();
+                    ui.vertical(|ui| {
+                        egui::ScrollArea::vertical().id_salt("guide-text").auto_shrink([false, false]).show(ui, |ui| {
+                            // The section being read: the last one whose title is at or above the top.
+                            let top = ui.clip_rect().top() + 40.0;
+                            let mut reading = GUIDE[0].0;
+                            let mut heading = |ui: &mut egui::Ui, title: &'static str| {
+                                let r = ui.label(RichText::new(title).strong().size(15.0));
+                                if r.rect.top() <= top {
+                                    reading = title;
+                                }
+                                if *goto == Some(title) {
+                                    r.scroll_to_me(Some(egui::Align::TOP));
+                                    *goto = None;
+                                }
+                            };
+                            for (title, body) in GUIDE {
+                                heading(ui, title);
+                                ui.label(super::shortcuts::fill_keys(body));
+                                for &(_, name, png) in GUIDE_PICTURES.iter().filter(|p| p.0 == title) {
+                                    guide_picture(ui, pictures, name, png);
+                                }
+                                ui.add_space(12.0);
+                            }
+                            heading(ui, ALL_SHORTCUTS);
+                            super::actions::shortcut_rows(ui);
+                            *at = reading;
+                        });
+                    });
                 });
             });
         self.guide_open = open;
+    }
+}
+
+/// The width of the guide's table of contents.
+const CONTENTS_WIDTH: f32 = 230.0;
+/// The title of the guide's last part, the list of keys.
+const ALL_SHORTCUTS: &str = "All keyboard shortcuts";
+
+/// A picture under a section of the guide: the section's title, the file's name and the file.
+macro_rules! picture {
+    ($section:literal, $file:literal) => {
+        ($section, $file, include_bytes!(concat!("../../docs/", $file)) as &[u8])
+    };
+}
+
+/// The guide's pictures, built into the app, in the order they show. Those in `readme` are
+/// the README's too.
+const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
+    picture!("The main screen", "readme/editing.png"),
+    picture!("Writing notes", "guide/palette.png"),
+    picture!("Drums", "readme/drums.png"),
+    picture!("Effects and symbols", "guide/bend.png"),
+    picture!("Audio note settings", "guide/audio-note-settings.png"),
+    picture!("Lyrics and chords", "guide/chord.png"),
+    picture!("Bars, repeats and directions", "guide/directions.png"),
+    picture!("Sections", "guide/section.png"),
+    picture!("Tempo and automations", "guide/tempo.png"),
+    picture!("Tracks and the mixer", "guide/mixer.png"),
+    picture!("Tracks and the mixer", "guide/add-track.png"),
+    picture!("Changing instruments during a song", "guide/sounds.png"),
+    picture!("Changing instruments during a song", "guide/sound-changes.png"),
+    picture!("Tuning and the tuner", "guide/tuner.png"),
+    picture!("Voices", "guide/voices.png"),
+    picture!("Copy and paste", "guide/special-paste.png"),
+    picture!("Playing back", "guide/transport.png"),
+    picture!("Files, tabs and templates", "guide/start-screen.png"),
+    picture!("Import and export", "guide/batch.png"),
+    picture!("Printing and the stylesheet", "guide/print-preview.png"),
+    picture!("Panels", "guide/keyboard.png"),
+    picture!("Command palette", "guide/command-palette.png"),
+    picture!("Chords and scales", "readme/scales.png"),
+    picture!("Chords and scales", "readme/chords.png"),
+    picture!("Chords and scales", "readme/identify.png"),
+    picture!("Circle of fifths", "readme/circle.png"),
+    picture!("Ear training", "readme/ear.png"),
+    picture!("Chord charts", "readme/chart.png"),
+    picture!("Number charts", "readme/numbers.png"),
+    picture!("Stage mode", "readme/stage.png"),
+    picture!("Set lists", "readme/setlist.png"),
+    picture!("Suggest chords for a chord chart", "guide/suggest-chords.png"),
+    picture!("The AI assistant", "guide/assistant.png"),
+];
+
+/// A PNG's width and height, from its header.
+fn png_size(png: &[u8]) -> Option<Vec2> {
+    let number = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?) as f32);
+    Some(Vec2::new(number(16)?, number(20)?))
+}
+
+/// A picture of the guide, no wider than its text or than itself. Its room is kept from
+/// the start, so that the contents lead to the right place, and it is read when it first
+/// comes into view.
+fn guide_picture(ui: &mut egui::Ui, loaded: &mut HashMap<&'static str, egui::TextureHandle>, name: &'static str, png: &'static [u8]) {
+    let Some(full) = png_size(png) else { return };
+    ui.add_space(6.0);
+    let width = full.x.min(ui.available_width());
+    let (rect, _) = ui.allocate_exact_size(full * (width / full.x), egui::Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
+    let texture = loaded.entry(name).or_insert_with(|| {
+        let image = image::load_from_memory(png).map(|i| i.to_rgba8()).unwrap_or_default();
+        let size = [image.width() as usize, image.height() as usize];
+        let pixels = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
+        // Smoothed, as the pictures are shown smaller than they are.
+        let smooth = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
+        ui.ctx().load_texture(name, pixels, smooth)
+    });
+    egui::Image::new((texture.id(), rect.size())).paint_at(ui, rect);
+}
+
+#[cfg(test)]
+#[test]
+fn every_guide_picture_has_its_section_and_can_be_read() {
+    for &(title, name, png) in GUIDE_PICTURES {
+        assert_eq!(GUIDE.iter().filter(|s| s.0 == title).count(), 1, "{name}: {title}");
+        let image = image::load_from_memory(png).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(png_size(png), Some(Vec2::new(image.width() as f32, image.height() as f32)), "{name}");
+        assert_eq!(GUIDE_PICTURES.iter().filter(|p| p.1 == name).count(), 1, "{name} is there once");
     }
 }
 

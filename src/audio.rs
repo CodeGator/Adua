@@ -34,10 +34,15 @@ impl Timbre {
     /// The built-in sound of a track: its instrument's, or where another sound is chosen, that
     /// of the nearest instrument to it.
     pub fn of_track(t: &Track) -> Timbre {
-        if t.instrument != Instrument::Drums && t.program() != t.instrument.midi_program() {
-            Timbre::of(Instrument::from_midi_program(t.program()))
+        Timbre::of_program(t.instrument, t.program())
+    }
+
+    /// The built-in sound for a MIDI program chosen on an instrument's track.
+    pub fn of_program(instrument: Instrument, program: u8) -> Timbre {
+        if instrument != Instrument::Drums && program != instrument.midi_program() {
+            Timbre::of(Instrument::from_midi_program(program))
         } else {
-            Timbre::of(t.instrument)
+            Timbre::of(instrument)
         }
     }
 
@@ -124,6 +129,9 @@ pub struct MidiNote {
     pub pitch: u8,
     pub channel: u8,
     pub program: u8,
+    /// The bank, for a track that changes sound: the device is then told the sound again
+    /// when it differs. None: the track's sound as set when playing starts.
+    pub bank: Option<(u8, u8)>,
 }
 
 impl MidiNote {
@@ -134,6 +142,7 @@ impl MidiNote {
             pitch: pitch.round().clamp(0.0, 127.0) as u8,
             channel: 0,
             program: track.program(),
+            bank: None,
         })
     }
 }
@@ -264,6 +273,7 @@ impl PlayerState {
                             vec![]
                         };
                         self.midi.send(crate::midi::MidiCmd::Note {
+                            sound: m.bank.map(|(msb, lsb)| (msb, lsb, m.program)),
                             bend,
                             ch: m.channel,
                             pitch: m.pitch,
@@ -672,6 +682,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
         let mb = &song.master[bi];
         let spt = sr as f64 * 60.0 / (song.tempo_at(bi) as f64 * speed) / QUARTER as f64;
         let bar_ticks = mb.ticks();
+        let first_of_bar = events.len();
         timeline.push(TimelineBar {
             start: t,
             bar: bi,
@@ -926,6 +937,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                 tick += bt;
             }
         }
+        crate::sounds::apply_to_events(song, bi, &mut events[first_of_bar..]);
         t += (bar_ticks as f64 * spt) as u64;
     }
     events.sort_by_key(|e| e.start);

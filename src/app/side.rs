@@ -478,7 +478,7 @@ impl App {
                     super::actions::refit_track(t, &old_tuning, old_capo);
                 }
                 heading(ui, "SOUNDS");
-                changed |= sound_rows(ui, t, fw, &mut self.show_bank);
+                changed |= sound_rows(ui, t, fw, &mut self.show_bank, &mut self.sound_changes_open);
                 heading(ui, "INTERPRETATION");
                 egui::Grid::new("interp")
                     .num_columns(2)
@@ -582,9 +582,31 @@ fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
     new != now
 }
 
-/// The track's sound, as in Guitar Pro 8: chosen by family, with its bank and score label under
-/// the second row. Returns whether it was changed.
-fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> bool {
+/// The menu of every General MIDI sound by family, on a button naming sound `number` of the
+/// track. Returns the program chosen, if another.
+fn sound_menu(ui: &mut Ui, number: usize, now: u8) -> Option<u8> {
+    let mut chosen = None;
+    let title = format!("{number}. [{now}] - {}  \u{25BE}", crate::gm::name(now));
+    ui.menu_button(title, |ui| {
+        for (f, family) in crate::gm::FAMILIES.iter().enumerate() {
+            let first = f as u8 * 8;
+            ui.menu_button(format!("[{:03}-{:03}] {family}", first, first as u16 + 8), |ui| {
+                for program in first..=first + 7 {
+                    if ui.selectable_label(now == program, format!("{program:03} - {}", crate::gm::name(program))).clicked() {
+                        chosen = Some(program).filter(|&p| p != now);
+                        ui.close();
+                    }
+                }
+            });
+        }
+    });
+    chosen
+}
+
+/// The track's sounds, as in Guitar Pro 8: each chosen by family, the first with its bank and
+/// score label under the second row, then buttons to add a sound and to change between them
+/// during the song (`changes_open`). Returns whether the track was changed.
+fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool, changes_open: &mut bool) -> bool {
     if t.kind() == InstrumentType::Drums {
         ui.add_enabled(false, egui::Button::new("1. Drum Kit").min_size(Vec2::new(width - 10.0, 0.0)))
             .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
@@ -592,22 +614,11 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> b
     }
     let was = t.patch();
     let mut new = was.clone();
-    let title = format!("1. [{}] - {}  \u{25BE}", new.program, crate::gm::name(new.program));
-    ui.menu_button(title, |ui| {
-        for (f, family) in crate::gm::FAMILIES.iter().enumerate() {
-            let first = f as u8 * 8;
-            ui.menu_button(format!("[{:03}-{:03}] {family}", first, first as u16 + 8), |ui| {
-                for program in first..=first + 7 {
-                    if ui.selectable_label(new.program == program, format!("{program:03} - {}", crate::gm::name(program))).clicked() {
-                        new.program = program;
-                        // The label belongs to the sound it was typed for.
-                        new.label.clear();
-                        ui.close();
-                    }
-                }
-            });
-        }
-    });
+    if let Some(program) = sound_menu(ui, 1, new.program) {
+        new.program = program;
+        // The label belongs to the sound it was typed for.
+        new.label.clear();
+    }
     let arrow = if *show_bank { "\u{25B4}" } else { "\u{25BE}" };
     let bank = format!("MSB: {} - LSB: {}  {arrow}", new.msb, new.lsb);
     if ui.add(egui::Button::new(bank).min_size(Vec2::new(width - 10.0, 0.0))).on_hover_text("Bank and score label").clicked() {
@@ -626,11 +637,40 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> b
             });
         }
     }
-    if new == was {
-        return false;
+    let mut changed = new != was;
+    if changed {
+        t.set_patch(new);
     }
-    t.set_patch(new);
-    true
+    // The further sounds.
+    let mut remove = None;
+    for (i, sound) in t.sounds.iter_mut().enumerate() {
+        ui.horizontal(|ui| {
+            if let Some(program) = sound_menu(ui, i + 2, sound.patch.program) {
+                // Another sound altogether: Guitar Pro's name for the old one goes.
+                *sound = crate::sounds::TrackSound { patch: Patch { program, ..Patch::default() }, ..Default::default() };
+                changed = true;
+            }
+            if ui.small_button("\u{2715}").on_hover_text("Take this sound and its changes off the track").clicked() {
+                remove = Some(i + 1);
+            }
+        });
+    }
+    if let Some(k) = remove {
+        t.remove_sound(k);
+        changed = true;
+    }
+    ui.horizontal(|ui| {
+        if ui.button("+ Add Sound").on_hover_text("Another sound for the track to change to during the song").clicked() {
+            // Something clearly different to start from: an overdriven guitar, or a piano on
+            // a track that already plays one.
+            t.add_sound(if t.program() == 29 { 0 } else { 29 });
+            changed = true;
+        }
+        if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new("Changes\u{2026}")).on_hover_text("Choose the bars where the sound changes").on_disabled_hover_text("Add a second sound first").clicked() {
+            *changes_open = true;
+        }
+    });
+    changed
 }
 
 /// What a track's channel list says beside a channel of its port.

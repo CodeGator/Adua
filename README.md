@@ -2,22 +2,29 @@
 
 Adua is a music, tablature, and chord chart editor for Windows. Write, edit and play music in tablature and standard notation, and make chord charts: lyrics with the chords above them, ready to print.
 
-It is a clean-room clone of Guitar Pro 8, generated with [Craft Anything](https://github.com/storytold/craft-anything). The goal is a good music editor rather than an exact copy.
-
 **It is an early version for trying out.** Save your work often, and keep a copy of any song you care about before editing it.
 
 ![Adua editing a song for guitar and bass, with the editing palette, the score and the track mixer](docs/readme/editing.png)
+
+## How Adua started
+
+Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anything](https://github.com/storytold/craft-anything) application. All the changes and additions since then were made afterwards. The goal is a good music editor rather than an exact copy.
+
+"Clean room" means Guitar Pro was never opened, run, decompiled or read to build Adua: it was built from screenshots, the public user guide and community-documented file formats. Adua has no connection with Arobas Music; Guitar Pro is their trademark, used here only to say which program Adua imitates and which files it opens.
 
 ## Features
 
 - **Write songs** for guitar, bass, drums, keyboard and other instruments, in tablature, standard or numbered notation, with fretboard, keyboard and drumkit views to click notes in.
 - **Play them back** with the built-in sound or a MIDI device, with a mixer, looping and a speed trainer.
+- **Change instruments during a song:** give a track more sounds and choose the bars where it switches.
 - **Fine-tune how notes sound:** how long they last, how early or late they start and how loud they are.
 - **Keep your existing songs:** open Guitar Pro, MusicXML, MIDI and text tab files, and save songs that Guitar Pro 8 opens, keeping most of the settings its files already have.
 - **Export and print** to Guitar Pro, MIDI, MusicXML, text tab, PDF, images and audio, and convert many files at once.
 - **Find chords and scales** on the fretboard, or click some notes and see what chord they make.
+- **Train your ear:** name intervals and chords Adua plays, with buttons or on the fretboard.
 - **See how keys relate** on the circle of fifths, with each key's signature, scale and chords.
-- **Make chord charts** from lyrics and chords, transpose them and print them.
+- **Make chord charts** from lyrics and chords, transpose them and print them, show them as Nashville numbers or Roman numerals, and bring songs in or send them out as ChordPro.
+- **Play from the screen:** show charts full screen in large type, turn pages with keys or a foot pedal, and line songs up in set lists.
 - **Arrange your workspace** with panels you can move, float or pop out into their own windows.
 - **Ask an assistant** (optional) about your music or about Adua, or for chords to go with your lyrics.
 
@@ -44,6 +51,30 @@ Not there yet: importing TablEdit and Power Tab files. Not planned for now: Guit
 <img src="docs/readme/identify.png" alt="Identify: three clicked notes named F sharp sus4, with other names and matching scales" width="49%">
 </p>
 
+**The circle of fifths: each key's signature, scale and chords**
+
+![The circle of fifths with D major chosen, showing its signature, scale, chords and nearby keys](docs/readme/circle.png)
+
+**Number charts: chords as Nashville numbers or Roman numerals**
+
+![A chord chart with its chords shown as Nashville numbers, beside the setting that chooses them](docs/readme/numbers.png)
+
+**Stage mode: play from the screen, turning pages with keys or a foot pedal**
+
+![A chord chart full screen in large type on a dark background, in two columns](docs/readme/stage.png)
+
+**Set lists: your songs in playing order**
+
+<p align="center">
+<img src="docs/readme/setlist.png" alt="A set list of four songs, with buttons to order them and start stage mode" width="60%">
+</p>
+
+**Ear training: name intervals and chords**
+
+<p align="center">
+<img src="docs/readme/ear.png" alt="Ear training after an answer, with the right interval in green and the notes on the fretboard" width="80%">
+</p>
+
 ## Install
 
 Download the installer or the portable zip from the [Releases page](https://github.com/CodeGator/Adua/releases). The installer isn't signed yet, so Windows may warn that the publisher is unknown: choose **More info → Run anyway**.
@@ -52,12 +83,6 @@ Download the installer or the portable zip from the [Releases page](https://gith
 
 The most useful help is to try Adua with your own songs and report what goes wrong on the Issues page, with the song file when you can share it. Adua isn't taking code contributions or pull requests for now.
 
-## Development
-
-Adua is written in Rust, and I'm a .NET developer using it as a way to learn the language, so suggestions are welcome. To build it, see the [development notes](docs/development.md).
-
 ## License
 
 Adua is free software under the [GNU General Public License, version 3 or later](LICENSE).
-
-"Clean room" means Guitar Pro was never opened, run, decompiled or read to build Adua: it was built from screenshots, the public user guide and community-documented file formats. Adua has no connection with Arobas Music; Guitar Pro is their trademark, used here only to say which program Adua imitates and which files it opens.

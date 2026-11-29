@@ -76,7 +76,14 @@ exist under another name. Check before starting work on one, and tick items off 
       2026-11-28. Read from and written to .gp files, drawn, chosen in a clef window like GP8's
       (palette button or a click on the clef, with Transpose) and by name in Expression text.
       Not done: clefs of grand staves, MusicXML export.
-- [ ] **Instrument (sound) change automation** partway through a song.
+- [~] **Instrument (sound) change automation** partway through a song: added 2026-11-29 (`src/sounds.rs`,
+      the Sound Changes window), from two files the owner saved in GP8 8.1.5 and a picture of its
+      Sound Automations window. A track holds further sounds; changes are at the start of bars,
+      played by the built-in sound, MIDI output and MIDI export, and read from and written to .gp
+      (with the `<Variation>` GP8 puts on each beat of another sound). Not done: changes within a
+      bar (kept on saving, not listed or played), sound labels on the score, .gp5, drum kits.
+      Checked by the owner 2026-11-29: GP8 opens a file whose further sound was chosen in Adua,
+      lists the changes and plays them (`--convert demo:sounds <path>` makes such a file).
 - [x] **The rest of the track panel** (pointed out by the owner 2026-11-28): transposition
       under More, MIDI Settings, the sound row with its bank and preview, and the Stringed switch.
       Design, approved 2026-11-28: `track-panel-design.md`. All four stages (transposition, MIDI

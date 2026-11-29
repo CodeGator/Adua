@@ -63,7 +63,7 @@ pub struct Change {
     after: String,
     /// The channel strip number it changes, for a mixer or effect change.
     param: Option<usize>,
-    /// The path of the sound it switches to.
+    /// The sound it switches to, as "path;name;role".
     sound: Option<String>,
     /// It happens as its bar begins.
     on_the_bar: bool,
@@ -122,7 +122,7 @@ impl Template {
                         before: xml[a.range().start..bar.range().start].to_string(),
                         after: xml[bar.range().end..a.range().end].to_string(),
                         param: kind.strip_prefix("DSPParam_").and_then(|n| n.parse().ok()),
-                        sound: (kind == "Sound").then(|| of("Value").split(';').next().unwrap_or_default().to_string()),
+                        sound: (kind == "Sound").then(|| of("Value")),
                         on_the_bar: matches!(of("Position").as_str(), "" | "0"),
                     },
                 ));
@@ -448,7 +448,9 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
     let element = |tag: &str| child(node, tag).map(|n| xml[n.range()].to_string());
     // Earlier versions of this app named sounds "Midi/...", which Guitar Pro doesn't have, and
     // wrote instrument sets it can't use: nothing about such a track's instrument is kept.
-    let ours = node.descendants().any(|n| n.has_tag_name("Path") && text(n).starts_with("Midi/"));
+    // The first sound tells: further ones chosen here are named that way in any file.
+    let first = node.descendants().find(|n| n.has_tag_name("Sound"));
+    let ours = first.and_then(|s| child(s, "Path")).is_some_and(|p| text(p).starts_with("Midi/"));
     let theirs = |tag: &str| if ours { None } else { element(tag) };
     let mut changes = TrackChanges::default();
     let mixer = child(node, "RSE").and_then(|rse| {
@@ -518,16 +520,40 @@ impl KeptTrack {
         self.sounds.as_deref().filter(|_| self.fits(track))
     }
 
-    /// The changes of sound, where their bars now are. One to a sound the track doesn't have is
-    /// left out.
-    pub fn automations(&self, track: &Track) -> Option<String> {
-        let sounds = self.sounds(track)?;
-        let (element, start) = self.automations.as_ref()?;
-        let has = |c: &&Change| c.sound.as_ref().is_none_or(|path| sounds.contains(&format!("<Path>{path}</Path>")));
-        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| {
-            bar.kept.iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c)))
+    /// Whether the file listed any changes of sound.
+    pub fn has_automations(&self) -> bool {
+        self.automations.is_some()
+    }
+
+    /// The changes of sound as the file had them, where their bars now are. One to a sound
+    /// the track doesn't have is left out.
+    pub fn changes_as_read(&self, track: &Track) -> Vec<(usize, String)> {
+        let (Some(sounds), Some((_, start))) = (self.sounds(track), self.automations.as_ref()) else { return vec![] };
+        let has = |c: &Change| c.sound.as_ref().is_none_or(|s| sounds.contains(&format!("<Path>{}</Path>", s.split(';').next().unwrap_or_default())));
+        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| bar.kept.iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
+        together(start, later).into_iter().filter(|(_, c)| has(c)).map(|(bar, c)| (bar, c.at(bar))).collect()
+    }
+
+    /// The changes of sound to write. `wanted` are those the song holds at the start of bars,
+    /// as (bar, sound), each in the file's own words if it is one the file had. Changes within
+    /// a bar stay, where their bars now are, while the track has their sound (`has`).
+    pub fn automations(&self, track: &Track, wanted: &[(usize, String)], has: impl Fn(&str) -> bool) -> Vec<(usize, String)> {
+        let start = self.automations.iter().flat_map(|(_, start)| start.iter().map(|c| (0, c)));
+        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| bar.kept.iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
+        let read: Vec<(usize, &Change)> = if self.sounds(track).is_some() { start.chain(later).collect() } else { vec![] };
+        let mut out: Vec<(usize, String)> = wanted
+            .iter()
+            .map(|(bar, sound)| {
+                let theirs = read.iter().find(|(b, c)| b == bar && c.on_the_bar && c.sound.as_ref() == Some(sound));
+                (*bar, theirs.map_or_else(|| crate::gpifwrite::sound_change(*bar, sound), |(b, c)| c.at(*b)))
+            })
+            .collect();
+        let others = read.iter().filter(|(_, c)| match &c.sound {
+            Some(sound) => !c.on_the_bar && has(sound),
+            None => true,
         });
-        Some(element.fill(together(start, later).into_iter().filter(|(_, c)| has(c))))
+        out.extend(others.map(|(b, c)| (*b, c.at(*b))));
+        out
     }
 
     /// Which of Guitar Pro's sound engines plays the track.

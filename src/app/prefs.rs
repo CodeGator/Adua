@@ -101,6 +101,15 @@ pub struct Prefs {
     pub layout: u8,
     /// Show the score in two views one above the other (only in the vertical layouts).
     pub split_score: bool,
+    /// Stage mode's text size, as a part of the standard one.
+    pub stage_text: f32,
+    /// The set list shown last.
+    pub set_list: Option<PathBuf>,
+    /// Ear training: the intervals and chords practised (one bit each), and how an
+    /// interval's notes are played (a place in `ear::Direction::ALL`).
+    pub ear_intervals: u16,
+    pub ear_chords: u16,
+    pub ear_direction: u8,
     /// What the drumkit view shows (its gear button).
     pub drum_view: super::drumview::DrumViewPrefs,
     /// Reopen the files that were open when Adua was last closed.
@@ -177,6 +186,11 @@ impl Default for Prefs {
             copy_diagrams: true,
             layout: 0,
             split_score: false,
+            stage_text: 1.0,
+            set_list: None,
+            ear_intervals: crate::ear::FIRST_INTERVALS,
+            ear_chords: crate::ear::FIRST_CHORDS,
+            ear_direction: 0,
             drum_view: Default::default(),
             reopen_last: false,
             update_check: UpdateCheck::Never,

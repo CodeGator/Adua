@@ -397,6 +397,8 @@ pub(super) enum Preview {
 fn preview_of(p: &Path) -> Preview {
     let read = if chart::is_chart_path(p) {
         ChordChart::load(p).map(|c| Preview::Chart(Box::new(c)))
+    } else if crate::chordpro::is_chordpro_path(p) {
+        crate::chordpro::load(p, chart::ChartLook::standard()).map(|c| Preview::Chart(Box::new(c)))
     } else {
         fileio::load_song(p).map(|s| Preview::Song(Box::new(s)))
     };

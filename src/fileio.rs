@@ -80,6 +80,9 @@ pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
     }) {
         out.push("chords of more than 7 notes");
     }
+    if song.tracks.iter().any(|t| t.switches()) {
+        out.push("changes of instrument");
+    }
     if song.tracks.iter().any(|t| t.bars.iter().any(|b| b.simile != 0)) {
         out.push("bar repeat signs (the notes are written out)");
     }
@@ -244,14 +247,20 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
     for (ti, tr) in song.tracks.iter().enumerate() {
         let channels = channels[ti];
         let mut ev: Vec<(u32, Vec<u8>)> = vec![(0, meta(0x03, tr.name.as_bytes()))];
-        for ch in channels.all(tr.tuning.len()) {
-            let patch = tr.patch();
-            let [msb, lsb, program] = crate::midi::sound_messages(ch, &patch);
-            // The bank only where one is chosen, so other files stay as they were.
-            if (patch.msb, patch.lsb) != (0, 0) {
-                ev.extend([(0, msb), (0, lsb)]);
+        let switches = tr.switches();
+        // The bank only where one is chosen, so other files stay as they were.
+        let banked = (0..tr.sound_count()).any(|k| (tr.sound_patch(k).msb, tr.sound_patch(k).lsb) != (0, 0));
+        let sound_at = |bar: usize| if switches { tr.sound_at(bar) } else { 0 };
+        let choose = |ev: &mut Vec<(u32, Vec<u8>)>, at: u32, ch: u8, k: usize| {
+            let [msb, lsb, program] = crate::midi::sound_messages(ch, &tr.sound_patch(k));
+            if banked {
+                ev.extend([(at, msb), (at, lsb)]);
             }
-            ev.push((0, program));
+            ev.push((at, program));
+        };
+        let mut sound = order.first().map_or(0, |&b| sound_at(b));
+        for ch in channels.all(tr.tuning.len()) {
+            choose(&mut ev, 0, ch, sound);
             ev.push((
                 0,
                 vec![0xB0 | ch, 7, (tr.volume.clamp(0.0, 1.0) * 127.0) as u8],
@@ -264,6 +273,17 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
                     ((tr.pan.clamp(-1.0, 1.0) + 1.0) * 63.5) as u8,
                 ],
             ));
+        }
+        // Changes of sound along the way, ahead of the notes that need them.
+        let mut at = 0u32;
+        for &bi in &order {
+            if sound_at(bi) != sound {
+                sound = sound_at(bi);
+                for ch in channels.all(tr.tuning.len()) {
+                    choose(&mut ev, at, ch, sound);
+                }
+            }
+            at += song.master[bi].ticks();
         }
         for v in 0..VOICES {
             // Every beat of this voice in play order, with its start time.

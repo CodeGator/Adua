@@ -206,6 +206,10 @@ impl App {
 
     /// File > Import: song files from other programs, as in Guitar Pro 8.
     fn import_menu(&mut self, ui: &mut Ui) {
+        if ui.button("ChordPro...").on_hover_text("A song as words and chords, opened as a chord chart").clicked() {
+            self.import_chordpro_dialog();
+            ui.close();
+        }
         if ui.button("MIDI...").clicked() {
             self.import_midi_dialog();
             ui.close();
@@ -794,6 +798,14 @@ impl App {
         }
         if item(ui, "Circle of Fifths...", "").clicked() {
             self.open_circle();
+            ui.close();
+        }
+        if item(ui, "Ear Training...", "").clicked() {
+            self.open_ear_training();
+            ui.close();
+        }
+        if item(ui, "Set List...", "").clicked() {
+            self.open_set_list(None);
             ui.close();
         }
         // On the start screen only the song-free tools work.

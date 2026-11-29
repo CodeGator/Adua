@@ -1070,16 +1070,12 @@ impl App {
             self.show_about = true;
             ui.close();
         }
-        if item(ui, "User Guide...", "").clicked() {
+        if item(ui, "User Guide...", &sc(Act::Help)).clicked() {
             self.guide_open = true;
             ui.close();
         }
         if item(ui, "Keyboard Shortcuts", "").clicked() {
             self.show_help = true;
-            ui.close();
-        }
-        if item(ui, "Help Center...", &sc(Act::Help)).clicked() {
-            self.guide_open = true;
             ui.close();
         }
         ui.separator();

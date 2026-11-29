@@ -804,6 +804,10 @@ impl App {
             self.open_ear_training();
             ui.close();
         }
+        if item(ui, "Pitch Trainer...", "").clicked() {
+            self.open_pitch_trainer();
+            ui.close();
+        }
         if item(ui, "Set List...", "").clicked() {
             self.open_set_list(None);
             ui.close();
@@ -1070,16 +1074,12 @@ impl App {
             self.show_about = true;
             ui.close();
         }
-        if item(ui, "User Guide...", "").clicked() {
+        if item(ui, "User Guide...", &sc(Act::Help)).clicked() {
             self.guide_open = true;
             ui.close();
         }
         if item(ui, "Keyboard Shortcuts", "").clicked() {
             self.show_help = true;
-            ui.close();
-        }
-        if item(ui, "Help Center...", &sc(Act::Help)).clicked() {
-            self.guide_open = true;
             ui.close();
         }
         ui.separator();

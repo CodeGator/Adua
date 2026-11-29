@@ -216,7 +216,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 34] = [
+const GUIDE: [(&str, &str); 35] = [
     (
         "The main screen",
         "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
@@ -283,7 +283,7 @@ const GUIDE: [(&str, &str); 34] = [
     ),
     (
         "MIDI",
-        "Preferences (File \u{25B8} Preferences) \u{25B8} Audio & MIDI chooses a MIDI output and input. With an output, playback and clicked notes also go to that device, using each track's sound, MIDI channels, volume, pan and bends; the built-in sound is silent unless you turn on both. With an input, notes you play on a MIDI keyboard are entered at the cursor and the cursor moves on; notes played together become one chord. Playback on a MIDI output doesn't follow volume or pan changes made while it plays.",
+        "Preferences (File \u{25B8} Preferences) \u{25B8} Audio & MIDI chooses a MIDI output and input. With an output, playback and clicked notes also go to that device, using each track's sound, MIDI channels, volume, pan and bends; the built-in sound is silent unless you turn on both. With an input, notes you play on a MIDI keyboard are entered at the cursor and the cursor moves on; notes played together become one chord. A footswitch or other control on the input can also turn pages (see Stage mode).Playback on a MIDI output doesn't follow volume or pan changes made while it plays.",
     ),
     (
         "Files, tabs and templates",
@@ -322,6 +322,10 @@ const GUIDE: [(&str, &str); 34] = [
         "Tools \u{25B8} Ear Training plays an interval or a chord for you to name. Drag the window's edge or corner to resize it: its buttons, lettering and fretboard grow with it. Choose Intervals or Chords, pick at least two to practise, and press Start. Answer with its button; for an interval you can instead click the second note on the fretboard, where the first note is shown in blue. The right answer turns green and a wrong one red, and Next plays another. Play Again repeats the question, and One Note at a Time spreads a chord out. An interval's notes can go up, go down or sound together. The score counts how many were right; Start Over clears it. What you practise is remembered, the score isn't.",
     ),
     (
+        "Pitch trainer",
+        "Tools \u{25B8} Pitch Trainer plays one note for you to name. Pick at least two notes to practise (at first those without a sharp or flat) and press Start. The note comes from the octave below middle C or the one starting on it. Answer with its button, or click the note anywhere on the fretboard: any octave counts. The right answer turns green and a wrong one red, the fretboard then shows where the note you heard can be played, and Next plays another. Play Again repeats the note. The score counts how many were right; Start Over clears it. What you practise is remembered, the score isn't. Drag the window's edge or corner to resize it.",
+    ),
+    (
         "Chord charts",
         "A chord chart is lyrics with chords above them. Start one with {NewChart}. The sections and the map (the order they are played) are on the left, the page in the middle, and the CHART and SECTION settings on the right. In a section's text put a chord in [brackets] just before its syllable, as in [E]Out along the [B]river; a line starting with | is a line of bars, as in | E /// | B //// |. Add, duplicate and delete sections in the Section menu; in the map move entries, set how many times each plays or take them out. Edit \u{25B8} Transpose ({ChartTranspose}) or the flat and sharp buttons move the whole chart, and a section's own Transpose button moves just that section. Set the key, time, tempo, columns and which chords get diagrams in the CHART tab and the View menu. File \u{25B8} Stylesheet ({Stylesheet}) sets fonts, colours and columns. Charts are saved as .gcx files, and print and export to PDF and PNG, and as ChordPro text. The pages can show numbers in the key instead of chord names (see Number charts), and \u{25B6} Stage shows the chart full screen to play from (see Stage mode).",
     ),
@@ -335,11 +339,11 @@ const GUIDE: [(&str, &str); 34] = [
     ),
     (
         "Stage mode",
-        "Stage mode shows a chord chart on the whole screen in large type on a dark background, to play from. Start it from a chart with \u{25B6} Stage in the toolbar or View \u{25B8} Stage Mode; the chart shows as it is now, saved or not. The top gives the title, artist, key, capo, tempo and time. Turn pages with the arrow keys, Space, Return or Page Up and Page Down (foot pedals that send these keys work too), or click: the left third of the screen goes back, the rest goes on. Backspace goes back too. + and \u{2212} change the text size, which is remembered, Home returns to the first page, and Esc leaves. A wide screen shows two columns. A section played again is written out again, so you only ever turn forward, and chords show as names or numbers as the chart is set. Chord diagrams and the chart's own colours aren't shown. Your computer can still dim or switch off the screen as usual, so set its power settings for a long set.",
+        "Stage mode shows a chord chart on the whole screen in large type on a dark background, to play from. Start it from a chart with \u{25B6} Stage in the toolbar or View \u{25B8} Stage Mode; the chart shows as it is now, saved or not. The top gives the title, artist, key, capo, tempo and time. Turn pages with the arrow keys, Space, Return or Page Up and Page Down (foot pedals that send these keys work too), or click: the left third of the screen goes back, the rest goes on. Backspace goes back too. + and \u{2212} change the text size, which is remembered, Home returns to the first page, and Esc leaves. A MIDI footswitch, pad or button can turn pages too: in Preferences \u{25B8} Audio & MIDI choose the MIDI input, then under Page turning press Learn beside Previous or Next and press the switch. It can send a controller, a program change or a note. If only every other press works, turn on Toggle switch beside it.A wide screen shows two columns. A section played again is written out again, so you only ever turn forward, and chords show as names or numbers as the chart is set. Chord diagrams and the chart's own colours aren't shown. Your computer can still dim or switch off the screen as usual, so set its power settings for a long set.",
     ),
     (
         "Set lists",
-        "A set list holds charts in the order you play them. Open it with Tools \u{25B8} Set List. Add Songs takes chord charts and ChordPro files, and Add Open Chart adds the saved chart you are looking at. Select an entry and use Up, Down or Remove (its file stays). Start Stage Mode, or a double-click, plays from the selected entry; after the last page of one chart the next one starts, and the foot of the screen names it. Changes to a list are saved at once. New names an empty list and Save As keeps a list under a new name, both as .setlist files; Open, or File \u{25B8} Open, brings one back, and the window returns to the list shown last. A list names its files rather than holding them: keep them in the list's folder, or below it, to move or copy them all together. An entry whose file has gone is marked, and playing doesn't start until every file from the selected one on can be read.",
+        "A set list holds charts in the order you play them. Open it with Tools \u{25B8} Set List. Add Songs takes chord charts and ChordPro files, and Add Open Chart adds the saved chart you are looking at. Select an entry and use Up, Down or Remove (its file stays). The MIDI switches chosen for turning pages (see Stage mode) move the selection to the previous or next entry.Start Stage Mode, or a double-click, plays from the selected entry; after the last page of one chart the next one starts, and the foot of the screen names it. Changes to a list are saved at once. New names an empty list and Save As keeps a list under a new name, both as .setlist files; Open, or File \u{25B8} Open, brings one back, and the window returns to the list shown last. A list names its files rather than holding them: keep them in the list's folder, or below it, to move or copy them all together. An entry whose file has gone is marked, and playing doesn't start until every file from the selected one on can be read.",
     ),
     (
         "Suggest chords for a chord chart",
@@ -771,6 +775,7 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Chords and scales", "readme/identify.png"),
     picture!("Circle of fifths", "readme/circle.png"),
     picture!("Ear training", "readme/ear.png"),
+    picture!("Pitch trainer", "readme/pitch.png"),
     picture!("Chord charts", "readme/chart.png"),
     picture!("Number charts", "readme/numbers.png"),
     picture!("Stage mode", "readme/stage.png"),

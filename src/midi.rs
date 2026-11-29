@@ -181,6 +181,69 @@ pub fn note_on_pitch(bytes: &[u8]) -> Option<u8> {
     }
 }
 
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
+pub enum ControlKind {
+    Controller,
+    Program,
+    Note,
+}
+
+/// Something on a MIDI device that can be given a job, such as a footswitch, pad or button:
+/// what it sends, on which channel (0 to 15), and its controller, program or note number.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
+pub struct Control {
+    pub kind: ControlKind,
+    pub channel: u8,
+    pub number: u8,
+}
+
+impl Control {
+    pub fn label(self) -> String {
+        let kind = match self.kind {
+            ControlKind::Controller => "Controller",
+            ControlKind::Program => "Program",
+            ControlKind::Note => "Note",
+        };
+        format!("{kind} {}, channel {}", self.number, self.channel + 1)
+    }
+
+    /// Whether Learn takes it. Bank selects come before a program change and aren't the
+    /// switch itself, and the controllers from 120 up are orders to the instrument.
+    pub fn can_be_learned(self) -> bool {
+        self.kind != ControlKind::Controller || !matches!(self.number, 0 | 32 | 120..)
+    }
+
+    /// Whether a message of this control with `value`, after one with `last`, is a press.
+    /// A controller is pressed when it reaches the upper half, so letting go of a switch (0)
+    /// is nothing and a pedal moved through its range counts once; the same high value again
+    /// is a switch that sends nothing on letting go. With `every`, for a switch that sends on
+    /// and off by turns, each message is a press.
+    pub fn is_press(self, value: u8, last: Option<u8>, every: bool) -> bool {
+        self.kind != ControlKind::Controller || every || (value >= 64 && last.is_none_or(|l| l < 64 || l == value))
+    }
+}
+
+/// A message from the input that a control sends: which one, its value and when it arrived.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Heard {
+    pub control: Control,
+    pub value: u8,
+    pub at: Instant,
+}
+
+/// The control a message comes from and its value (a note's is its velocity). None for
+/// everything else, including a note being let go.
+pub fn control_message(bytes: &[u8]) -> Option<(Control, u8)> {
+    let &status = bytes.first()?;
+    let (kind, number, value) = match (status & 0xF0, bytes) {
+        (0x90, _) => (ControlKind::Note, note_on_pitch(bytes)?, bytes[2]),
+        (0xB0, &[_, number, value, ..]) => (ControlKind::Controller, number, value),
+        (0xC0, &[_, number, ..]) => (ControlKind::Program, number, 127),
+        _ => return None,
+    };
+    (number < 128 && value < 128).then_some((Control { kind, channel: status & 15, number }, value))
+}
+
 /// The string and fret that play `pitch` on a track, or None when the track can't play it.
 /// `prefer` is the string the cursor is on, tried first; otherwise the lowest fret wins.
 /// `used` are the strings already carrying a note in the beat, which are avoided when
@@ -444,8 +507,11 @@ pub struct Midi {
     input: Option<MidiInputConnection<()>>,
     /// Counts the messages arriving from the input, so the screen can show activity.
     activity: Arc<AtomicU32>,
-    /// The pitches of the notes played on the input, waiting to be entered.
-    played: Option<Receiver<(u8, Instant)>>,
+    /// The notes and controls received from the input, waiting to be acted on.
+    heard: Option<Receiver<Heard>>,
+    /// Stands in for a device in the tests.
+    #[cfg(test)]
+    pretend: Option<Sender<Heard>>,
 }
 
 impl Midi {
@@ -476,7 +542,7 @@ impl Midi {
     /// Opens the named input port (None closes it).
     pub fn set_input(&mut self, name: Option<&str>) -> Result<(), String> {
         self.input = None;
-        self.played = None;
+        self.heard = None;
         let Some(name) = name else {
             return Ok(());
         };
@@ -489,23 +555,23 @@ impl Midi {
             .find(|p| m.port_name(p).is_ok_and(|n| n == name))
             .ok_or_else(|| format!("MIDI input \"{name}\" isn't connected"))?;
         let count = self.activity.clone();
-        let (tx, rx): (Sender<(u8, Instant)>, Receiver<(u8, Instant)>) = channel();
+        let (tx, rx): (Sender<Heard>, Receiver<Heard>) = channel();
         self.input = Some(
             m.connect(
                 &port,
                 "Adua input",
                 move |_, bytes, _| {
                     count.fetch_add(1, Ordering::Relaxed);
-                    // Only the notes pressed matter; the screen picks them up on its next frame.
-                    if let Some(p) = note_on_pitch(bytes) {
-                        let _ = tx.send((p, Instant::now()));
+                    // The screen picks them up on its next frame.
+                    if let Some((control, value)) = control_message(bytes) {
+                        let _ = tx.send(Heard { control, value, at: Instant::now() });
                     }
                 },
                 (),
             )
             .map_err(|e| e.to_string())?,
         );
-        self.played = Some(rx);
+        self.heard = Some(rx);
         Ok(())
     }
 
@@ -522,9 +588,26 @@ impl Midi {
         self.output.clone()
     }
 
-    /// The notes played on the input since last asked, as pitches with the moment each arrived.
-    pub fn take_played(&self) -> Vec<(u8, Instant)> {
-        self.played.as_ref().map(|r| r.try_iter().collect()).unwrap_or_default()
+    /// Whether messages can arrive.
+    pub fn listening(&self) -> bool {
+        self.heard.is_some()
+    }
+
+    /// The notes and controls received since last asked, in the order they arrived.
+    pub fn take_heard(&self) -> Vec<Heard> {
+        self.heard.as_ref().map(|r| r.try_iter().collect()).unwrap_or_default()
+    }
+
+    /// A message as if a device had sent it.
+    #[cfg(test)]
+    pub fn pretend(&mut self, bytes: &[u8]) {
+        if self.pretend.is_none() {
+            let (tx, rx) = channel();
+            (self.pretend, self.heard) = (Some(tx), Some(rx));
+        }
+        if let (Some(tx), Some((control, value))) = (&self.pretend, control_message(bytes)) {
+            let _ = tx.send(Heard { control, value, at: Instant::now() });
+        }
     }
 
     /// How many messages the input has received so far.
@@ -615,6 +698,39 @@ mod tests {
         assert_eq!(note_on_pitch(&[0xB0, 64, 127]), None, "the sustain pedal");
         assert_eq!(note_on_pitch(&[0x90, 60]), None, "too short");
         assert_eq!(note_on_pitch(&[]), None);
+    }
+
+    #[test]
+    fn controls_are_read_from_notes_controllers_and_programs() {
+        let read = |b: &[u8]| control_message(b).map(|(c, v)| (c.kind, c.channel, c.number, v));
+        assert_eq!(read(&[0x92, 60, 100]), Some((ControlKind::Note, 2, 60, 100)));
+        assert_eq!(read(&[0xB0, 64, 0]), Some((ControlKind::Controller, 0, 64, 0)));
+        assert_eq!(read(&[0xCF, 5]), Some((ControlKind::Program, 15, 5, 127)));
+        // A note let go, the pitch wheel and a message cut short are nothing.
+        assert_eq!((read(&[0x80, 60, 0]), read(&[0x90, 60, 0]), read(&[0xE0, 0, 64]), read(&[0xB0, 64]), read(&[])), (None, None, None, None, None));
+        let c = control_message(&[0xB1, 80, 127]).unwrap().0;
+        assert_eq!(c.label(), "Controller 80, channel 2");
+        assert!(c.can_be_learned());
+        assert!(!control_message(&[0xB0, 0, 1]).unwrap().0.can_be_learned(), "a bank select");
+        assert!(control_message(&[0xC0, 0]).unwrap().0.can_be_learned(), "program 0 is a switch like any");
+    }
+
+    #[test]
+    fn a_switch_counts_once_for_each_press() {
+        let c = control_message(&[0xB0, 64, 127]).unwrap().0;
+        let presses = |values: &[u8], every: bool| {
+            let mut last = None;
+            values.iter().filter(|&&v| c.is_press(v, last.replace(v), every)).count()
+        };
+        // Pressed and let go twice.
+        assert_eq!(presses(&[127, 0, 127, 0], false), 2);
+        // A switch that says nothing when let go.
+        assert_eq!(presses(&[127, 127, 127], false), 3);
+        // A pedal moved up and back, then up again.
+        assert_eq!(presses(&[10, 50, 64, 90, 127, 80, 20, 70], false), 2);
+        // On and off by turns: only half would count, unless every message does.
+        assert_eq!(presses(&[127, 0, 127], false), 2);
+        assert_eq!(presses(&[127, 0, 127], true), 3);
     }
 
     #[test]

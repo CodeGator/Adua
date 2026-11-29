@@ -7,20 +7,20 @@ use crate::fretboard::{FretAction, fretboard_sized};
 use crate::model::{Instrument, Note, STANDARD_GUITAR, Track};
 use egui::{Align2, Color32, Context, RichText, Ui, Vec2};
 
-const RIGHT: Color32 = Color32::from_rgb(52, 140, 80);
-const WRONG: Color32 = Color32::from_rgb(180, 66, 66);
+pub(super) const RIGHT: Color32 = Color32::from_rgb(52, 140, 80);
+pub(super) const WRONG: Color32 = Color32::from_rgb(180, 66, 66);
 const FIRST_NOTE: Color32 = Color32::from_rgb(61, 123, 224);
 /// The room the contents take at their usual size.
 const BASE: Vec2 = Vec2::new(760.0, 650.0);
 
-/// How many times their usual size the contents are drawn in `space`: as large as fits
-/// both ways, up to two and a half times, and never smaller (a short window scrolls).
-fn zoom(space: Vec2) -> f32 {
-    (space.x / BASE.x).min(space.y / BASE.y).clamp(1.0, 2.5)
+/// How many times their usual size (`base`) the contents are drawn in `space`: as large as
+/// fits both ways, up to two and a half times, and never smaller (a short window scrolls).
+pub(super) fn zoom(space: Vec2, base: Vec2) -> f32 {
+    (space.x / base.x).min(space.y / base.y).clamp(1.0, 2.5)
 }
 
 /// Makes what egui draws by itself (radio buttons, spacing, plain text) `k` times larger.
-fn enlarge(style: &mut egui::Style, k: f32) {
+pub(super) fn enlarge(style: &mut egui::Style, k: f32) {
     style.text_styles.values_mut().for_each(|f| f.size *= k);
     let s = &mut style.spacing;
     s.item_spacing *= k;
@@ -92,7 +92,7 @@ enum Act {
     Note(u8),
 }
 
-fn big(text: impl Into<String>, size: Vec2, k: f32) -> egui::Button<'static> {
+pub(super) fn big(text: impl Into<String>, size: Vec2, k: f32) -> egui::Button<'static> {
     egui::Button::new(RichText::new(text).size(16.0 * k).strong()).min_size(size * k)
 }
 
@@ -125,6 +125,11 @@ impl App {
 
     fn ear_play(&mut self, apart: bool) {
         let Some(q) = self.ear.question else { return };
+        self.play_training_notes(&q.notes(apart));
+    }
+
+    /// Plays a training tool's notes on a piano: (when in seconds, how long, pitch).
+    pub(super) fn play_training_notes(&mut self, notes: &[(f32, f32, u8)]) {
         if !self.sound_allowed {
             return;
         }
@@ -135,9 +140,8 @@ impl App {
             return;
         }
         let sr = a.sample_rate();
-        let notes = q.notes(apart);
         // A piano with a "string" tuned to each note.
-        let mut piano = Track::of_instrument(Instrument::Piano, "Ear training");
+        let mut piano = Track::of_instrument(Instrument::Piano, "Training");
         piano.tuning = notes.iter().map(|n| n.2).collect();
         piano.capo = 0;
         let ti = self.track;
@@ -172,7 +176,7 @@ impl App {
             .constrain(true)
             .show(ctx, |ui| {
                 // The contents grow with the window.
-                let k = zoom(ui.available_size());
+                let k = zoom(ui.available_size(), BASE);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     enlarge(ui.style_mut(), k);
                     self.ear_ui(ui, k, &mut act);
@@ -339,6 +343,7 @@ mod tests {
 
     #[test]
     fn the_contents_grow_with_the_window_as_far_as_both_ways_allow() {
+        let zoom = |space| zoom(space, BASE);
         assert_eq!(zoom(BASE), 1.0);
         assert_eq!(zoom(BASE * 1.5), 1.5);
         // Wide but no taller: nothing grows past the height.

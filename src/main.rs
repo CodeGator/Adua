@@ -12,6 +12,7 @@ mod chordpro;
 mod chordshape;
 mod drums;
 mod ear;
+mod pitch;
 mod extras;
 mod fileio;
 mod fretboard;

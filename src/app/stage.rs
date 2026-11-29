@@ -1,6 +1,7 @@
 //! Stage mode: chord charts on the whole screen in large type on a dark background, turned a
-//! page at a time with keys that foot pedals send, and from one song of a set list to the
-//! next. Sections played again are written out again, so the pages only go forward.
+//! page at a time with keys that foot pedals send or with MIDI switches, and from one song of
+//! a set list to the next. Sections played again are written out again, so the pages only go
+//! forward.
 
 use super::App;
 use crate::chart::{self, ChordChart, Item};
@@ -75,8 +76,8 @@ impl App {
         let ctx = ui.ctx().clone();
         let screen = ui.max_rect();
         let click = ui.interact(screen, ui.id().with("stage"), Sense::click());
-        // What the keys ask for. A key held down turns one page only.
-        let (mut turns, mut size, mut first, mut leave) = (vec![], 0.0, false, false);
+        // What the MIDI switches and the keys ask for. A key held down turns one page only.
+        let (mut turns, mut size, mut first, mut leave) = (std::mem::take(&mut self.midi_turns), 0.0, false, false);
         ctx.input(|i| {
             for e in &i.events {
                 if let egui::Event::Key { key, pressed: true, repeat: false, .. } = e {

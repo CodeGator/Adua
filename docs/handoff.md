@@ -1,8 +1,106 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-29, as 0.16.0 was sent to be drafted.
+Written 2026-11-27; last updated 2026-11-29, after the first work on `version-0.17.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
+
+## Where things stand
+
+- **Released:** v0.16.0, published 2026-11-29
+  (https://github.com/CodeGator/Adua/releases/tag/v0.16.0), from PR #27: the five new features
+  below, among them instrument changes during a song, which Guitar Pro 8 opens; also the README
+  without its Development section, and (the owner's wish) no "Free software" line or "All rights
+  reserved" in Help > About, whose License tab still gives the GPL. MSI and portable zip,
+  unsigned, with GitHub's generated notes. The public downloads match their checksums.
+- **Working branch:** `version-0.17.0`, made from `main` after 0.16.0 was published, with the
+  version bumped. It holds the work under "New in 0.17.0", committed and pushed.
+  `version-0.16.0` is deleted.
+- **Branches on GitHub:** `main`, `release` and `version-0.17.0`.
+- **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
+- **Tests** (2026-11-29, with all the 0.17.0 work): `cargo test --release --workspace` passes:
+  372 in the app, 7 more ignored live tests that need a model, a key or a Claude Code sign-in,
+  and the 9 of `xtask`. `cargo clippy --release --all-targets` gives 11 style warnings in the
+  app and 2 more in its tests.
+- **Debug tests** (`cargo test`, last run before MIDI page turning): three `dock` tests fail
+  ("Dropped TexturesDelta with 1 unapplied deltas", from `epaint`; first seen 2026-11-27). The
+  likely fix is for the tests' `drawn` helper in `dock.rs` to clear the output it throws away;
+  offered to the owner, not tried.
+
+### New in 0.17.0 (not released)
+
+All asked for by the owner on 2026-11-29, who hasn't yet reported on any of it.
+
+- **The app icon before the name** on the start screen (`icon_texture` in `src/app/home.rs`),
+  the two centred together. It is scaled from `adua-256.png` to the screen's scale. The icon's
+  dark tile is close to the background; a thin outline was offered.
+- **Help > Help Center is gone.** It opened the same window as **User Guide...**, which now shows
+  F1. **F1 differs by screen** (as before): the user guide with a score showing, Keyboard
+  shortcuts on the start screen and in a chord chart, so the menu's F1 is wrong on the start
+  screen. Making F1 open the guide everywhere was offered.
+- **Pitch trainer** (**Tools > Pitch Trainer**, also in a chord chart's Tools menu;
+  `src/pitch.rs`, `src/app/pitchui.rs`; the guide's "Pitch trainer"): plays one note, named with
+  a button or on the fretboard, with a score. Choices of ours: its own window beside Ear
+  Training, whose sound and sizing it shares; piano; notes from the C below middle C to the B
+  above middle C; any octave counts; starts with the seven notes without a sharp or flat (saved
+  as `pitch_notes`); after an answer the fretboard shows where the heard note can be played. A
+  **Hear C** reference button was offered. Pictured with `--show pitch`
+  (`docs/readme/pitch.png`). Nobody has listened to it yet, as far as we know.
+- **MIDI page turning** (the guide's "Stage mode"; `Control` in `src/midi.rs`, `switch_row` and
+  `midi_message` in `src/app/prefs.rs`): two switches, Previous and Next, learned in
+  **Preferences > Audio & MIDI > Page turning** (the owner agreed to Preferences). They turn
+  pages in stage mode and move the selection in the Set List window. A switch may send a
+  controller, program change or note. Choices of ours: whole pages, not columns or smooth
+  scrolling (both were described to the owner, who agreed to pages); a controller counts when it
+  reaches 64 or more, with **Toggle switch** for one that sends on and off by turns. Also fixed:
+  notes played during stage mode could be typed into a score afterwards (found by reading the
+  code). **Never tried with a real device:** the owner has none, and the tests only simulate
+  messages. Bluetooth MIDI devices may not show up on Windows (not checked). A device plugged
+  in after Adua starts has to be chosen again.
+
+### Open after 0.16.0
+
+- **Not yet reported on by the owner:** stage mode and set lists (no foot pedal tried), how ear
+  training sounds, the Sound Changes screens, and the user guide's contents and pictures.
+- **The installer** wasn't installed by hand before publishing. A copy is at
+  `shots/adua-0.16.0-windows-x64.msi` (same checksum as the public one). A published release is
+  never changed, so a fix goes in a new version.
+- **Check the Claude Code terms** (see "The AI features"): they were to be checked again before a
+  release, and weren't before 0.16.0. The owner was told, and offered the check.
+- **Fuller release notes** were offered for 0.16.0, not yet decided ("use the fuller notes" would
+  mean replacing GitHub's with these):
+  - **ChordPro:** import and export chord charts.
+  - **Number charts:** show chords as Nashville numbers or Roman numerals.
+  - **Stage mode and set lists:** play from large full-screen charts, with keys or a foot pedal to
+    turn pages.
+  - **Ear training:** practice naming intervals and chords.
+  - **Instrument changes:** switch a track's sound during a song.
+  - The user guide now has a table of contents and more pictures.
+  - GuitarCraft is now called Adua.
+- **The owner's other app** got its release files from this repository before they were
+  rewritten. A brief for a Claude session there is in `shots/release-handoff/` (ignored by git; it
+  warns about the installer's UpgradeCode). We haven't heard whether it was used.
+
+### Earlier releases
+
+- **v0.14.0**, published 2026-11-28
+  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.14.0), from PR #25: **Tools > Circle of
+  Fifths**; Esc no longer locks up the app in Chords & Scales; scales and arpeggios play one note
+  at a time. MSI and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums
+  were checked (they match).
+- **v0.13.0**, published 2026-11-28
+  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
+  start screen; numbered notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices;
+  the drum view finished; clefs; `.gp` pitches no longer an octave low; the rest of the track panel
+  (transposition, MIDI Settings, sounds and banks, Stringed); room for notes far off a staff. MSI
+  and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums were checked
+  (they match).
+- **v0.12.0**, published 2026-11-27
+  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.12.0), from PR #23: the Contributors
+  tab, shaded buttons in Chords & Scales and the README's pictures of that tool. MSI and portable
+  zip, unsigned. The MSI was never installed by hand; only the checksums were checked. v0.11.0,
+  published the same day, brought the drumkit view, Audio Note Settings, Guitar Pro files keeping
+  more through saving, the **Claude Code** AI provider, **Suggest Chords** in chord charts and an
+  AI Assistant that **only answers** (see "The AI features" below).
 
 ## The app is now Adua (2026-11-29)
 
@@ -35,16 +133,16 @@ only on that branch (the owner's choice); test runs elsewhere are unsigned.
 **Test run passed** (2026-11-29, run 46277815564 on `version-0.15.0`, `e8c83d3`): PowerShell 7
 build and package; the downloaded files match their checksums and the MSI's tables match the
 local build's. The first run failed because `wix extension list` errors on a machine with no
-extensions (fixed). **Not tried:** the draft-release job (it runs only on `release`), and signing.
+extensions (fixed). The draft-release job (it runs only on `release`) has run since; signing is
+still untried.
 
-**0.15.0, the first Adua release, is a draft, not yet published** (2026-11-29). Release tests
+**0.15.0, the first Adua build, was drafted and never published** (2026-11-29); 0.16.0, the first
+Adua release to be published, holds everything in it. Release tests
 passed (334 and the 9 of `xtask`; clippy as before). PR #26 into `main`, then `main` pushed to
 `release` (`e663efb`); run 46279081496 drafted `Adua v0.15.0`, whose files match their
-checksums. The owner is to test it and say "publish it" (`gh release edit v0.15.0 --draft=false
---latest`). Suggested notes were offered in place of the generated ones; not decided. A fix to
-0.15.0 before publishing would need a branch from `main`, not `version-0.16.0`.
+checksums. Its draft is still there.
 
-## Five new features (the owner agreed 2026-11-29; on `version-0.16.0`)
+## Five new features (the owner agreed 2026-11-29; released in 0.16.0)
 
 From a list we suggested, in this order. The first four were built and committed the same day:
 
@@ -84,8 +182,7 @@ section being read is marked), and most sections now have a picture. Moving arou
 ChordPro files and Preferences have none. How to retake them is in `docs/development.md`. The
 owner has not reported on it. The README then got a **How Adua started** section (the owner's
 wish: a clean-room clone of Guitar Pro 8 made with Craft Anything, with all changes and
-additions made afterwards). All of this is committed and pushed on `version-0.16.0`; it reaches
-`main`, and GitHub's front page, with the next merge.
+additions made afterwards). All of this was released in 0.16.0.
 
 All five suggested features are built. How the files for the last one were got:
 
@@ -103,51 +200,14 @@ All five suggested features are built. How the files for the last one were got:
    GP8 writes a `Sound` automation per change (`<Value>` "path;name;role") and `<Variation>` n on
    every beat played with sound n. Choices of ours: changes only at the start of a bar; a sound
    chosen here is saved with the path "Midi/<General MIDI name>", so only a file's *first* sound
-   now tells our files from GP8's. Committed and
-   pushed at the owner's word. The owner has not reported on the editing screens.
+   now tells our files from GP8's. The owner has
+   not reported on the editing screens.
    **GP8 check, 2026-11-29:** the owner reports `Adua sounds.gp` opens without warnings and the
    trombone is heard in bars 5-8. Their first picture of the Sound Automations window showed only
    a starting row (probably the bass's); with Steel Guitar selected it shows all three (bars 1, 5,
    9) and both sounds. **Passed.** In the copy GP8 saved (`shots/Adua sounds from GP8.gp`) our
    "Midi/..." paths are replaced by GP8's own ("Orchestra/Winds/Trombone"), and Adua opens and
    re-saves that copy with the same sounds, changes and `<Variation>` marks.
-
-## Where things stand
-
-- **0.16.0** (the five features above): the owner asked on 2026-11-29 to commit and release it.
-  `gh release list` says whether it is still a draft. v0.15.0 was also still a draft then. Tests:
-  365 in the app, 7 more ignored, and the 9 of `xtask`; clippy 12 warnings in the app, 2 more in
-  its tests.
-- **Released:** v0.14.0, published 2026-11-28
-  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.14.0), from PR #25: **Tools > Circle of
-  Fifths**; Esc no longer locks up the app in Chords & Scales; scales and arpeggios play one note
-  at a time. MSI and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums
-  were checked (they match).
-- **Working branch:** `version-0.16.0`, made from `main` while 0.15.0 was still a draft, version
-  bumped to 0.16.0 and pushed; it drops the README's Development section, and (the owner's wish)
-  the "Free software" line and "All rights reserved" from Help > About, whose License tab still
-  gives the GPL, and it adds a Circle of Fifths picture to the README. `version-0.15.0` is
-  deleted.
-- **Branches on GitHub:** `main`, `release` and `version-0.16.0`.
-- **Released before:** v0.13.0, published 2026-11-28
-  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
-  start screen; numbered notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices;
-  the drum view finished; clefs; `.gp` pitches no longer an octave low; the rest of the track panel
-  (transposition, MIDI Settings, sounds and banks, Stringed); room for notes far off a staff. MSI
-  and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums were checked
-  (they match).
-- **Released earlier:** v0.12.0, published 2026-11-27
-  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.12.0), from PR #23: the Contributors
-  tab, shaded buttons in Chords & Scales and the README's pictures of that tool. MSI and portable
-  zip, unsigned. The MSI was never installed by hand; only the checksums were checked. v0.11.0,
-  published the same day, brought the drumkit view, Audio Note Settings, Guitar Pro files keeping
-  more through saving, the **Claude Code** AI provider, **Suggest Chords** in chord charts and an
-  AI Assistant that **only answers** (see "The AI features" below).
-- **Tests:** `cargo test --release --workspace` passes (2026-11-28): 332 in the app, 7 more ignored
-  live tests that need a model, a key or a Claude Code sign-in, and the 9 of `xtask`. In a debug
-  build (`cargo test`) three `dock` tests fail ("Dropped TexturesDelta with 1 unapplied deltas",
-  from `epaint`); seen 2026-11-27, not rechecked. `cargo clippy --all-targets` gives 12 style
-  warnings in the app (2026-11-28), and 2 more in its tests.
 
 ## Circle of Fifths (2026-11-28, for 0.14.0; the owner's idea)
 
@@ -480,6 +540,8 @@ undated): **unclear for us**. It lets an end user sign in to the unmodified prog
 subscription, but also says third-party developers may not "route requests through Free, Pro, Max,
 or Ultra plan credentials on behalf of their users", and doesn't say whether starting the user's
 own program counts. The owner was told as 0.13.0 was released. Check again before a release.
+**Not rechecked before 0.16.0** (2026-11-29). **Rechecked before 0.17.0** (2026-11-29): the page
+still doesn't say whether starting the user's own program counts. Still unclear for us.
 
 ## Known problems and things not checked
 
@@ -507,7 +569,7 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
   digit (lowest string), tie = nothing, hammer-on/legato = arc, tuplet = curved bracket, grace
   underline joined, lane between staff and tab with "1=G". Code: `draw_num_beat` in
   `score/draw.rs`, `num_extent` and the `num_*` fields of `Geom` in `score.rs`. Check with
-  `--show numbers`, or a check file made with `guitarcraft --convert demo:numbers <path>`. Not compared with GP8: extra voices, a busy
+  `--show numbers`, or a check file made with `adua --convert demo:numbers <path>`. Not compared with GP8: extra voices, a busy
   score, dynamics under the staff touching the lane, repeat bars. Still open: drums (GP8 has none
   either), and `.gpx`/`.gp5` files don't carry the setting (`.gp` does since 2026-11-28, see
   "Numbered notation, finishing it"). No drawing tests yet.
@@ -524,6 +586,8 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
 
 ## What to do next
 
+First see "Open after 0.16.0" near the top.
+
 1. **Chord names in GP8** (the owner agreed 2026-11-28, then put the release first). Nothing
    changed yet. Have the owner open a copy of `samples/Morning Walk.gp` in GP8
    (`shots/Chord check.gp` was made for it), picture bars 5-8 (ours has G, D, Em there), click the
@@ -539,13 +603,20 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.16.0` now). When it is
-  ready: pull request into `main` with a merge commit, then
+- **Never commit or push to `main`.** Work on the version branch (`version-0.17.0` now).
+- **"Release to GitHub"** (also "commit and release to github") means all of this, without stopping
+  to ask in between, unless a step fails (the owner, 2026-11-28 and again 2026-11-29, after a
+  release was wrongly left as a draft): commit and push, pull request into `main` with a merge
+  commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
-  workflow to draft the release, check the checksums, publish it. Then delete the merged branch
-  locally and on GitHub, make the next `version-X.Y.0` branch from `main` and bump it with
-  `cargo xtask version set`. Details in `docs/releasing.md`.
+  workflow to draft the release, check the checksums, **publish it**. Then make the next
+  `version-X.Y.0` branch from `main`, switch to it, bump it with `cargo xtask version set`, and
+  delete the merged branch locally and on GitHub. Details in `docs/releasing.md`, whose step of
+  trying the MSI before publishing the owner's flow leaves out unless they ask to test first.
 - **Don't commit or push unless asked**; the person says "commit that" or "push to github".
+- **Files the owner is asked to open or save** all go in `shots/` (ignored by git); give the full
+  path, and ask them to save there too.
+- **Say before a long command** (a test run or build can take minutes with nothing to show).
 - **When asking the owner to try something, start the app for them**, normally (no file on the
   command line) unless they ask, and say which app and which file to use. Don't ask them to repeat
   a check they have done.
@@ -560,7 +631,7 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
   up to date** when a feature changes; 0.13.0's features were added as they were built.
 - **Keep the AI panel simple.** The owner dislikes controls they have to reason about and anything
   that spends room on setup details. Decide in code; put settings in Preferences.
-- **Don't edit files in `%APPDATA%\GuitarCraft` by hand** without the person's say-so (the tool
+- **Don't edit files in `%APPDATA%\Adua` by hand** without the person's say-so (the tool
   refused once); tell them what to change instead.
 - **The app locks its own exe on Windows** while it is open: `cargo run --release` and
   `cargo build --release` fail with "Access is denied" until it is closed. Ask the owner to

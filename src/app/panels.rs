@@ -424,6 +424,7 @@ impl App {
     fn dialogs(&mut self, ctx: &egui::Context) {
         self.set_list_window(ctx);
         self.ear_window(ctx);
+        self.pitch_window(ctx);
         // A message is answered before anything else is asked.
         let busy = super::notice::show(ctx);
         if !busy && let Some(p) = self.pending {
@@ -609,6 +610,7 @@ impl App {
             }
             self.pending = Some(Pending::Quit);
         }
+        self.handle_midi_input(&ctx);
         if self.stage.is_some() {
             // A question about unsaved changes needs the usual screen.
             if self.pending.is_some() {
@@ -625,7 +627,6 @@ impl App {
         } else {
             self.handle_global_keys(&ctx);
         }
-        self.handle_midi_input(&ctx);
         self.sounding = self.poll_playback();
         if self.playing || !self.sounding.is_empty() {
             ctx.request_repaint();

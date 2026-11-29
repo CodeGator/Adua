@@ -32,6 +32,7 @@ mod clipmenu;
 mod cursor;
 mod drumview;
 mod earui;
+mod pitchui;
 mod home;
 mod icons;
 mod keys;
@@ -308,6 +309,10 @@ pub struct App {
     midi_error: Option<String>,
     /// Notes played on the MIDI input that are waiting for the rest of their chord.
     midi_pending: Vec<(u8, std::time::Instant)>,
+    /// The page turns asked for by the MIDI input in this frame (true: on).
+    midi_turns: Vec<bool>,
+    /// The value each MIDI control sent last, to tell a press from the rest.
+    midi_last: std::collections::HashMap<crate::midi::Control, u8>,
     /// The Preferences window, while open.
     prefs_dlg: Option<prefs::PrefsDlg>,
     /// Stage mode, while on.
@@ -322,6 +327,8 @@ pub struct App {
     sound_changes_open: bool,
     /// The Ear Training tool.
     ear: earui::Ear,
+    /// The Pitch Trainer tool.
+    pitch: pitchui::PitchTrainer,
     /// The Set List window, while open.
     set_list: Option<setlistui::SetListWindow>,
     /// Something was copied this frame: mark the system clipboard so pasting is offered.
@@ -508,9 +515,12 @@ impl App {
             guide_pictures: Default::default(),
             sound_changes_open: false,
             ear: Default::default(),
+            pitch: Default::default(),
             midi: Default::default(),
             midi_error: None,
             midi_pending: vec![],
+            midi_turns: vec![],
+            midi_last: Default::default(),
             clip_mark: false,
         };
         if own_settings {
@@ -874,6 +884,13 @@ impl App {
                     app.open_ear_training();
                     app.ear.question = Some(crate::ear::Question { kind: crate::ear::Kind::Intervals, root: 57, answer: 6, direction: crate::ear::Direction::Up });
                     app.ear.answer(earui::Given::Choice(4));
+                    app.status.clear();
+                }
+                // A note named wrongly.
+                "pitch" => {
+                    app.open_pitch_trainer();
+                    app.pitch.question = Some(55);
+                    app.pitch.answer(9);
                     app.status.clear();
                 }
                 // The guitar with a second sound, changed to and back.

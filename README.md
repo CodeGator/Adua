@@ -52,10 +52,6 @@ Download the installer or the portable zip from the [Releases page](https://gith
 
 The most useful help is to try Adua with your own songs and report what goes wrong on the Issues page, with the song file when you can share it. Adua isn't taking code contributions or pull requests for now.
 
-## Development
-
-Adua is written in Rust, and I'm a .NET developer using it as a way to learn the language, so suggestions are welcome. To build it, see the [development notes](docs/development.md).
-
 ## License
 
 Adua is free software under the [GNU General Public License, version 3 or later](LICENSE).

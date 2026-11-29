@@ -29,10 +29,18 @@ hold the old files.
 
 Checked: tests, a local package (Windows PowerShell 5.1), and the new MSI's tables beside the
 old one's. The owner then ran the new installer: "works great" (they didn't say whether it was
-over GitHub's 0.14.0, or about uninstalling). **Not tried:** PowerShell 7 (which the workflow
-uses); signing; a run of the new workflow on GitHub. Committed and pushed as `94955a9`. The
+over GitHub's 0.14.0, or about uninstalling). Committed and pushed (`94955a9` onwards). The
 GitHub environment `release` lets only the `release` branch use it, so the workflow asks for it
 only on that branch (the owner's choice); test runs elsewhere are unsigned.
+
+**Test run passed** (2026-11-29, run 46277815564 on `version-0.15.0`, `e8c83d3`): PowerShell 7
+build and package; the downloaded files match their checksums and the MSI's tables match the
+local build's. The first run failed because `wix extension list` errors on a machine with no
+extensions (fixed). **Not tried:** the draft-release job (it runs only on `release`), and signing.
+
+**Releasing 0.15.0, the first Adua release (started 2026-11-29):** release tests passed (334 and
+the 9 of `xtask`; clippy as before). Pull request into `main`, then `main` pushed to `release`.
+The owner tests the draft before it is published.
 
 ## Where things stand
 

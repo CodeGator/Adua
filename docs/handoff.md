@@ -540,7 +540,8 @@ undated): **unclear for us**. It lets an end user sign in to the unmodified prog
 subscription, but also says third-party developers may not "route requests through Free, Pro, Max,
 or Ultra plan credentials on behalf of their users", and doesn't say whether starting the user's
 own program counts. The owner was told as 0.13.0 was released. Check again before a release.
-**Not rechecked before 0.16.0** (2026-11-29).
+**Not rechecked before 0.16.0** (2026-11-29). **Rechecked before 0.17.0** (2026-11-29): the page
+still doesn't say whether starting the user's own program counts. Still unclear for us.
 
 ## Known problems and things not checked
 

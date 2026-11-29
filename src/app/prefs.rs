@@ -12,6 +12,7 @@ use super::stylesheet::{BODY_BG, heading, row_w, switch, tab_row};
 use super::App;
 use super::shortcuts::{ACTIONS, Act, Binding, Group, Keymap, action, keymap, set_keymap};
 use crate::audio::Audio;
+use crate::midi::{Control, ControlKind, Heard};
 use crate::model::Song;
 use crate::score::PlayCursor;
 use egui::{Align2, Color32, FontId, RichText, Ui, Vec2};
@@ -53,6 +54,15 @@ impl UpdateCheck {
             UpdateCheck::Monthly => Some(30 * DAY),
         }
     }
+}
+
+/// A MIDI control chosen to turn pages.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
+pub struct PageSwitch {
+    pub control: Control,
+    /// Every message is a press: for a switch that sends on and off by turns.
+    #[serde(default)]
+    pub every: bool,
 }
 
 const CURSORS: [(PlayCursor, &str, &str); 4] = [
@@ -150,6 +160,10 @@ pub struct Prefs {
     pub midi_input: Option<String>,
     /// The built-in sound keeps playing while a MIDI output is open.
     pub midi_builtin_too: bool,
+    /// The controls on the MIDI input that turn back and on: pages in stage mode, songs in
+    /// the Set List window.
+    pub midi_previous: Option<PageSwitch>,
+    pub midi_next: Option<PageSwitch>,
     // ----- AI -----
     /// Ollama is switched on as an AI provider.
     pub ollama_on: bool,
@@ -217,6 +231,8 @@ impl Default for Prefs {
             midi_output: None,
             midi_input: None,
             midi_builtin_too: false,
+            midi_previous: None,
+            midi_next: None,
             ollama_on: false,
             ollama_url: super::ai::OLLAMA_URL.into(),
             ollama_model: String::new(),
@@ -334,6 +350,8 @@ pub struct PrefsDlg {
     devices: Vec<String>,
     /// The MIDI output and input ports found when the window opened (or Refresh was pressed).
     midi_ports: (Vec<String>, Vec<String>),
+    /// Page turning: waiting for a switch to be pressed (true: the one for Next).
+    pub(super) learning: Option<bool>,
     /// Shortcuts: the filter typed in the search box.
     search: String,
     /// Shortcuts: waiting for a key for this action (true: added to its keys).
@@ -367,6 +385,36 @@ const LABEL_W: f32 = 210.0;
 
 fn note(ui: &mut Ui, t: &str) {
     ui.label(RichText::new(t).size(12.0).color(Color32::from_gray(150)));
+}
+
+/// The control that turns pages one way: what it is, with Learn to choose it by pressing it
+/// and Clear to take it away.
+fn switch_row(ui: &mut Ui, label: &str, next: bool, chosen: &mut Option<PageSwitch>, learning: &mut Option<bool>, listening: bool) {
+    row_w(ui, LABEL_W, label, |ui| {
+        let waiting = *learning == Some(next);
+        let shown = match chosen {
+            _ if waiting => "Press the switch now\u{2026}".to_string(),
+            Some(s) => s.control.label(),
+            None => "Not set".to_string(),
+        };
+        // A fixed width, so that the buttons of both rows stay in line.
+        ui.allocate_ui_with_layout(Vec2::new(190.0, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
+            ui.set_min_width(190.0);
+            ui.add(egui::Label::new(RichText::new(shown).size(13.0)).truncate());
+        });
+        let button = ui.add_enabled(listening, egui::Button::new(if waiting { "Cancel" } else { "Learn" }));
+        if button.on_disabled_hover_text("Choose a MIDI input first").clicked() {
+            *learning = (!waiting).then_some(next);
+        }
+        if ui.add_enabled(chosen.is_some(), egui::Button::new("Clear")).clicked() {
+            *chosen = None;
+        }
+        if let Some(s) = chosen
+            && s.control.kind == ControlKind::Controller
+        {
+            ui.checkbox(&mut s.every, "Toggle switch").on_hover_text("For a switch that turns on with one press and off with the next. Turn this on if only every other press works.");
+        }
+    });
 }
 
 /// A choice of MIDI port: "None" and the ports found, with a button to look again.
@@ -614,7 +662,7 @@ impl App {
                         1 => self.interface_tab(ui),
                         2 => self.errors_tab(ui),
                         3 => self.user_tab(ui),
-                        4 => self.audio_tab(ui, &mut dlg.devices, &mut dlg.midi_ports, &mut restart_audio, &mut test_sound, &mut midi_changed),
+                        4 => self.audio_tab(ui, &mut dlg, &mut restart_audio, &mut test_sound, &mut midi_changed),
                         5 => self.ai_tab(ui, &mut dlg),
                         _ => self.shortcuts_tab(ui, &mut dlg),
                     });
@@ -632,8 +680,12 @@ impl App {
         if midi_changed {
             self.connect_midi();
         }
-        // Esc closes the window, except the Esc that cancels recording a key.
-        let esc = recorded.is_none() && dlg.recording.is_none() && ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        // Esc closes the window, except the Esc that cancels recording a key or learning a switch.
+        let pressed = ctx.input(|i| i.key_pressed(egui::Key::Escape));
+        let esc = recorded.is_none() && dlg.recording.is_none() && dlg.learning.is_none() && pressed;
+        if pressed || dlg.tab != 4 || !self.midi.listening() {
+            dlg.learning = None;
+        }
         if open && !close && !esc {
             self.prefs_dlg = Some(dlg);
         }
@@ -680,6 +732,8 @@ impl App {
                 p.midi_output = d.midi_output;
                 p.midi_input = d.midi_input;
                 p.midi_builtin_too = d.midi_builtin_too;
+                p.midi_previous = d.midi_previous;
+                p.midi_next = d.midi_next;
             }
             5 => {
                 p.ollama_on = d.ollama_on;
@@ -965,7 +1019,8 @@ impl App {
         text_row(ui, "Instructions:", &mut p.instructions);
     }
 
-    fn audio_tab(&mut self, ui: &mut Ui, devices: &mut Vec<String>, midi: &mut (Vec<String>, Vec<String>), restart: &mut bool, test: &mut bool, midi_changed: &mut bool) {
+    fn audio_tab(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg, restart: &mut bool, test: &mut bool, midi_changed: &mut bool) {
+        let PrefsDlg { devices, midi_ports: midi, learning, .. } = dlg;
         let p = &mut self.prefs;
         heading(ui, "Audio");
         row_w(ui, LABEL_W, "Output device:", |ui| {
@@ -1018,24 +1073,79 @@ impl App {
             note(ui, "Off: only the MIDI device plays while an output is chosen");
         });
         if self.midi.input_open() {
-            note(ui, &format!("MIDI input connected: {} message(s) received. Play a key to check.", self.midi.activity()));
+            note(ui, &format!("MIDI input connected: {} message(s) received. Play a key or press a switch to check.", self.midi.activity()));
             ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
         }
         if self.midi.output_open() {
             note(ui, "MIDI output connected: notes and playback go there. The setting applies when playback starts.");
         }
+        heading(ui, "Page turning");
+        let listening = self.midi.listening();
+        note(ui, if listening {
+            "A footswitch or other control on the MIDI input turns pages in stage mode and moves through a set list."
+        } else {
+            "Choose a MIDI input above to set up a footswitch for turning pages in stage mode and set lists."
+        });
+        let p = &mut self.prefs;
+        switch_row(ui, "Previous:", false, &mut p.midi_previous, learning, listening);
+        switch_row(ui, "Next:", true, &mut p.midi_next, learning, listening);
     }
 
-    /// Enters the notes played on the MIDI input at the cursor: notes pressed together make one
-    /// chord in one beat, then the cursor moves on like the right arrow. Called every frame.
-    /// Nothing is entered while the song plays or when no score shows.
+    /// Gives one way of turning pages to a control just pressed, taking it from the other.
+    fn learn_switch(&mut self, next: bool, control: Control) {
+        let p = &mut self.prefs;
+        let (this, other) = if next { (&mut p.midi_next, &mut p.midi_previous) } else { (&mut p.midi_previous, &mut p.midi_next) };
+        if other.is_some_and(|s| s.control == control) {
+            *other = None;
+        }
+        *this = Some(PageSwitch { control, every: false });
+        if let Some(d) = &mut self.prefs_dlg {
+            d.learning = None;
+        }
+        if self.screenshot.is_none() {
+            self.prefs.save();
+        }
+    }
+
+    /// One message from the MIDI input: the switch being learned, a page turn, or else a note
+    /// to enter in the score. A control chosen for turning pages is never entered as a note.
+    fn midi_message(&mut self, heard: Heard) {
+        let Heard { control, value, at } = heard;
+        let last = self.midi_last.insert(control, value);
+        if let Some(next) = self.prefs_dlg.as_ref().and_then(|d| d.learning) {
+            if control.can_be_learned() {
+                self.learn_switch(next, control);
+            }
+            return;
+        }
+        for (forward, switch) in [(false, self.prefs.midi_previous), (true, self.prefs.midi_next)] {
+            if let Some(s) = switch.filter(|s| s.control == control) {
+                if self.prefs_dlg.is_none() && control.is_press(value, last, s.every) {
+                    self.midi_turns.push(forward);
+                }
+                return;
+            }
+        }
+        if control.kind == ControlKind::Note {
+            self.midi_pending.push((control.number, at));
+        }
+    }
+
+    /// Acts on what the MIDI input has sent. Page turns are left in `midi_turns` for this
+    /// frame. Notes are entered at the cursor: those pressed together make one chord in one
+    /// beat, then the cursor moves on like the right arrow. Called every frame, before stage
+    /// mode and the windows are drawn. Nothing is entered while the song plays or when no
+    /// score shows.
     pub(super) fn handle_midi_input(&mut self, ctx: &egui::Context) {
-        if !self.midi.input_open() {
+        self.midi_turns.clear();
+        if !self.midi.listening() {
             self.midi_pending.clear();
             return;
         }
-        self.midi_pending.extend(self.midi.take_played());
-        if self.playing || self.show_home || self.chart.is_some() || self.prefs_dlg.is_some() {
+        for heard in self.midi.take_heard() {
+            self.midi_message(heard);
+        }
+        if self.playing || self.show_home || self.chart.is_some() || self.stage.is_some() || self.prefs_dlg.is_some() {
             self.midi_pending.clear();
         }
         let now = std::time::Instant::now();

@@ -847,6 +847,87 @@ fn stage_mode_turns_pages_with_pedal_keys_and_leaves_with_esc() {
 }
 
 #[test]
+fn midi_switches_are_learned_and_turn_the_pages() {
+    let mut r = Rig::new();
+    // Preferences waits for a switch; a bank select isn't one.
+    r.app.midi.pretend(&[0xB0, 0, 0]);
+    r.app.open_prefs();
+    let d = r.app.prefs_dlg.as_mut().unwrap();
+    (d.tab, d.learning) = (4, Some(true));
+    r.frames(2);
+    assert!(r.app.prefs.midi_next.is_none() && r.app.prefs_dlg.as_ref().unwrap().learning == Some(true));
+    r.app.midi.pretend(&[0xB0, 80, 127]);
+    r.app.midi.pretend(&[0xB0, 80, 0]);
+    r.frames(2);
+    assert_eq!(r.app.prefs.midi_next.map(|s| s.control.number), Some(80));
+    assert!(r.app.prefs_dlg.as_ref().unwrap().learning.is_none());
+    // The other way is a pad that sends a note.
+    r.app.prefs_dlg.as_mut().unwrap().learning = Some(false);
+    r.app.midi.pretend(&[0x90, 36, 90]);
+    r.frames(2);
+    assert_eq!(r.app.prefs.midi_previous.map(|s| s.control.number), Some(36));
+    // Esc stops waiting and leaves the window open.
+    r.app.prefs_dlg.as_mut().unwrap().learning = Some(false);
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(r.app.prefs_dlg.as_ref().is_some_and(|d| d.learning.is_none()));
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(r.app.prefs_dlg.is_none());
+
+    // With a score showing, the pad is not entered as a note.
+    r.app.show_home = false;
+    r.app.song = Song::demo();
+    r.frames(2);
+    let cursor = (r.app.bar, r.app.beat);
+    r.app.midi.pretend(&[0x90, 36, 90]);
+    std::thread::sleep(crate::midi::CHORD_WINDOW * 2);
+    r.frames(3);
+    assert_eq!(((r.app.bar, r.app.beat), r.app.dirty), (cursor, false));
+
+    // In stage mode over that score: one page for each press, and notes played there aren't
+    // typed into the score afterwards.
+    let mut chart = crate::chart::ChordChart::sample();
+    chart.sections[1].text = vec!["[G]A line of words to [C]sing"; 80].join("\n");
+    let ctx = r.ctx.clone();
+    r.app.start_stage(&ctx, vec![chart]);
+    r.frames(2);
+    let page = |r: &Rig| r.app.stage.as_ref().map(|s| s.page);
+    for (message, now) in [([0xB0, 80, 127], 1), ([0xB0, 80, 0], 1), ([0xB0, 80, 127], 2), ([0x90, 36, 90], 1)] {
+        r.app.midi.pretend(&message);
+        r.frames(2);
+        assert_eq!(page(&r), Some(now), "after {message:?}");
+    }
+    r.app.midi.pretend(&[0x90, 64, 90]);
+    r.frames(1);
+    r.key(Key::Escape, Modifiers::NONE);
+    std::thread::sleep(crate::midi::CHORD_WINDOW * 2);
+    r.frames(3);
+    assert!(r.app.stage.is_none());
+    assert_eq!(((r.app.bar, r.app.beat), r.app.dirty), (cursor, false));
+}
+
+#[test]
+fn midi_switches_move_through_a_set_list() {
+    let mut r = Rig::new();
+    let dir = std::env::temp_dir().join(format!("adua-flow-midi-set-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let list = dir.join("Gig.setlist");
+    crate::setlist::SetList::default().save(&list).unwrap();
+    r.app.open_path(list);
+    r.app.add_to_set_list(["One.cho", "Two.cho", "Three.cho"].iter().map(|n| dir.join(n)).collect());
+    let switch = |bytes: &[u8]| Some(super::prefs::PageSwitch { control: crate::midi::control_message(bytes).unwrap().0, every: false });
+    r.app.prefs.midi_previous = switch(&[0xC0, 1]);
+    r.app.prefs.midi_next = switch(&[0xC0, 2]);
+    r.frames(2);
+    // It stops at each end.
+    for (program, selected) in [(1, 0), (2, 1), (2, 2), (2, 2), (1, 1)] {
+        r.app.midi.pretend(&[0xC0, program]);
+        r.frames(2);
+        assert_eq!(r.app.set_list.as_ref().map(|w| w.selected), Some(selected), "after program {program}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn a_set_list_plays_its_songs_in_order() {
     let mut r = Rig::new();
     let dir = std::env::temp_dir().join(format!("adua-flow-set-{}", std::process::id()));

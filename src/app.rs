@@ -309,6 +309,10 @@ pub struct App {
     midi_error: Option<String>,
     /// Notes played on the MIDI input that are waiting for the rest of their chord.
     midi_pending: Vec<(u8, std::time::Instant)>,
+    /// The page turns asked for by the MIDI input in this frame (true: on).
+    midi_turns: Vec<bool>,
+    /// The value each MIDI control sent last, to tell a press from the rest.
+    midi_last: std::collections::HashMap<crate::midi::Control, u8>,
     /// The Preferences window, while open.
     prefs_dlg: Option<prefs::PrefsDlg>,
     /// Stage mode, while on.
@@ -515,6 +519,8 @@ impl App {
             midi: Default::default(),
             midi_error: None,
             midi_pending: vec![],
+            midi_turns: vec![],
+            midi_last: Default::default(),
             clip_mark: false,
         };
         if own_settings {

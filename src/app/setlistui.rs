@@ -153,8 +153,17 @@ impl App {
 
     pub(super) fn set_list_window(&mut self, ctx: &Context) {
         let open_chart = self.chart.is_some() && self.path.as_deref().is_some_and(setlist::is_song_path);
+        // MIDI switches move the selection, unless a question or Preferences is in front.
+        let turns = std::mem::take(&mut self.midi_turns);
+        let turns = if self.pending.is_some() { vec![] } else { turns };
         let Some(w) = &mut self.set_list else { return };
-        let name = if Some(&w.path) == unnamed().as_ref() { "Not named yet".to_string() } else { stem(&w.path) };
+        let was = w.selected;
+        for forward in turns {
+            let last = w.list.songs.len().saturating_sub(1);
+            w.selected = if forward { (w.selected + 1).min(last) } else { w.selected.saturating_sub(1) };
+        }
+        let moved = w.selected != was;
+        let name =if Some(&w.path) == unnamed().as_ref() { "Not named yet".to_string() } else { stem(&w.path) };
         let mut open = true;
         let mut action = None;
         let button = |ui: &mut egui::Ui, on: bool, text: &str| ui.add_enabled(on, egui::Button::new(RichText::new(text).size(15.0)).min_size(Vec2::new(0.0, 28.0)));
@@ -194,6 +203,9 @@ impl App {
                             text = text.color(Color32::from_rgb(240, 160, 80));
                         }
                         let row = ui.selectable_label(w.selected == i, text).on_hover_text(song.display().to_string());
+                        if moved && w.selected == i {
+                            row.scroll_to_me(None);
+                        }
                         if row.clicked() {
                             w.selected = i;
                         }

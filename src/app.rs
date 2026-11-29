@@ -849,6 +849,8 @@ impl App {
                     app.circle.key = 2;
                     app.circle.minor = false;
                     app.circle.chord = 4;
+                    // The status message would cover part of the wheel in the picture.
+                    app.status.clear();
                 }
                 "scales" => app.open_chord_scales(chordscales::Mode::Scales),
                 "arpeggios" => {

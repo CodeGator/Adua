@@ -44,6 +44,10 @@ Not there yet: importing TablEdit and Power Tab files. Not planned for now: Guit
 <img src="docs/readme/identify.png" alt="Identify: three clicked notes named F sharp sus4, with other names and matching scales" width="49%">
 </p>
 
+**The circle of fifths: each key's signature, scale and chords**
+
+![The circle of fifths with D major chosen, showing its signature, scale, chords and nearby keys](docs/readme/circle.png)
+
 ## Install
 
 Download the installer or the portable zip from the [Releases page](https://github.com/CodeGator/Adua/releases). The installer isn't signed yet, so Windows may warn that the publisher is unknown: choose **More info → Run anyway**.

@@ -78,8 +78,15 @@ The owner tested 1 and 2: "it all looks good".
    with `--show ear`. Tests make no sound; the owner asked for the resizing and then said "that's
    fine", without saying how it sounds.
 
-The user guide covers each tool and shows pictures (`GUIDE_PICTURES` in `tools.rs`, the files in
-`docs/readme/`, which the README shows too).
+The user guide covers each tool and shows pictures (`GUIDE_PICTURES` in `tools.rs`; files in
+`docs/readme/`, which the README shows too, and in `docs/guide/`). The owner then asked for a
+**table of contents** and more pictures: the contents are a column on the left of the guide (the
+section being read is marked), and most sections now have a picture. Moving around, MIDI, Views,
+ChordPro files and Preferences have none. How to retake them is in `docs/development.md`. The
+owner has not reported on it. The README then got a **How Adua started** section (the owner's
+wish: a clean-room clone of Guitar Pro 8 made with Craft Anything, with all changes and
+additions made afterwards). All of this is committed and pushed on `version-0.16.0`; it reaches
+`main`, and GitHub's front page, with the next merge.
 
 Still to build: **instrument changes during a song** (a GP8 gap: needs files the owner saves in
 GP8; give GP8 steps one at a time).

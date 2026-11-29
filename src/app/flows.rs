@@ -926,7 +926,15 @@ fn the_user_guide_shows_its_pictures() {
     let mut r = Rig::new();
     r.app.guide_open = true;
     r.frames(3);
-    assert_eq!(r.app.guide_pictures.len(), 6);
+    assert_eq!(r.app.guide_at, "The main screen");
+    // Pictures are read as they come into view.
+    assert!(r.app.guide_pictures.contains_key("readme/editing.png"));
+    assert!(!r.app.guide_pictures.contains_key("readme/ear.png"));
+    // The contents lead to a section.
+    r.app.guide_goto = Some("Ear training");
+    r.frames(60);
+    assert_eq!((r.app.guide_goto, r.app.guide_at), (None, "Ear training"));
+    assert!(r.app.guide_pictures.contains_key("readme/ear.png"));
 }
 
 #[test]

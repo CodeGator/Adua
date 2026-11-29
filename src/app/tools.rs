@@ -660,50 +660,136 @@ impl App {
     }
 
     pub(super) fn guide_window(&mut self, ctx: &egui::Context) {
-        let pictures = &mut self.guide_pictures;
         if !self.guide_open {
             return;
         }
+        let pictures = &mut self.guide_pictures;
+        let (goto, at) = (&mut self.guide_goto, &mut self.guide_at);
         let mut open = true;
         // Wide and tall, in the middle: it is for reading. It can be resized and moved.
         let screen = ctx.content_rect();
-        let size = Vec2::new((screen.width() - 80.0).clamp(320.0, 900.0), (screen.height() - 140.0).max(240.0));
+        let size = Vec2::new((screen.width() - 80.0).clamp(320.0, 1120.0), (screen.height() - 140.0).max(240.0));
         egui::Window::new("Adua user guide")
             .open(&mut open)
             .default_size(size)
             .pivot(Align2::CENTER_TOP)
             .default_pos(screen.center_top() + Vec2::new(0.0, 40.0))
             .show(ctx, |ui| {
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    for (title, body) in GUIDE {
-                        ui.label(RichText::new(title).strong().size(15.0));
-                        ui.label(super::shortcuts::fill_keys(body));
-                        if let Some(&(name, png)) = GUIDE_PICTURES.iter().find(|p| p.0 == title) {
-                            guide_picture(ui, pictures, name, png);
-                        }
-                        ui.add_space(8.0);
-                    }
-                    ui.label(RichText::new("All keyboard shortcuts").strong().size(15.0));
-                    super::actions::shortcut_rows(ui);
+                let height = ui.available_height();
+                ui.horizontal_top(|ui| {
+                    // The table of contents: a click goes to the section.
+                    ui.allocate_ui_with_layout(Vec2::new(CONTENTS_WIDTH, height), egui::Layout::top_down(egui::Align::Min), |ui| {
+                        ui.set_width(CONTENTS_WIDTH);
+                        ui.label(RichText::new("Contents").strong().size(16.0));
+                        ui.add_space(4.0);
+                        egui::ScrollArea::vertical().id_salt("guide-contents").auto_shrink([false, false]).show(ui, |ui| {
+                            for title in GUIDE.iter().map(|s| s.0).chain([ALL_SHORTCUTS]) {
+                                if ui.selectable_label(*at == title, RichText::new(title).size(14.0)).clicked() {
+                                    *goto = Some(title);
+                                }
+                            }
+                        });
+                    });
+                    ui.separator();
+                    ui.vertical(|ui| {
+                        egui::ScrollArea::vertical().id_salt("guide-text").auto_shrink([false, false]).show(ui, |ui| {
+                            // The section being read: the last one whose title is at or above the top.
+                            let top = ui.clip_rect().top() + 40.0;
+                            let mut reading = GUIDE[0].0;
+                            let mut heading = |ui: &mut egui::Ui, title: &'static str| {
+                                let r = ui.label(RichText::new(title).strong().size(15.0));
+                                if r.rect.top() <= top {
+                                    reading = title;
+                                }
+                                if *goto == Some(title) {
+                                    r.scroll_to_me(Some(egui::Align::TOP));
+                                    *goto = None;
+                                }
+                            };
+                            for (title, body) in GUIDE {
+                                heading(ui, title);
+                                ui.label(super::shortcuts::fill_keys(body));
+                                for &(_, name, png) in GUIDE_PICTURES.iter().filter(|p| p.0 == title) {
+                                    guide_picture(ui, pictures, name, png);
+                                }
+                                ui.add_space(12.0);
+                            }
+                            heading(ui, ALL_SHORTCUTS);
+                            super::actions::shortcut_rows(ui);
+                            *at = reading;
+                        });
+                    });
                 });
             });
         self.guide_open = open;
     }
 }
 
-/// The pictures shown under sections of the guide, by their titles: the README's own.
-const GUIDE_PICTURES: [(&str, &[u8]); 6] = [
-    ("Chords and scales", include_bytes!("../../docs/readme/scales.png")),
-    ("Circle of fifths", include_bytes!("../../docs/readme/circle.png")),
-    ("Ear training", include_bytes!("../../docs/readme/ear.png")),
-    ("Number charts", include_bytes!("../../docs/readme/numbers.png")),
-    ("Stage mode", include_bytes!("../../docs/readme/stage.png")),
-    ("Set lists", include_bytes!("../../docs/readme/setlist.png")),
+/// The width of the guide's table of contents.
+const CONTENTS_WIDTH: f32 = 230.0;
+/// The title of the guide's last part, the list of keys.
+const ALL_SHORTCUTS: &str = "All keyboard shortcuts";
+
+/// A picture under a section of the guide: the section's title, the file's name and the file.
+macro_rules! picture {
+    ($section:literal, $file:literal) => {
+        ($section, $file, include_bytes!(concat!("../../docs/", $file)) as &[u8])
+    };
+}
+
+/// The guide's pictures, built into the app, in the order they show. Those in `readme` are
+/// the README's too.
+const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
+    picture!("The main screen", "readme/editing.png"),
+    picture!("Writing notes", "guide/palette.png"),
+    picture!("Drums", "readme/drums.png"),
+    picture!("Effects and symbols", "guide/bend.png"),
+    picture!("Audio note settings", "guide/audio-note-settings.png"),
+    picture!("Lyrics and chords", "guide/chord.png"),
+    picture!("Bars, repeats and directions", "guide/directions.png"),
+    picture!("Sections", "guide/section.png"),
+    picture!("Tempo and automations", "guide/tempo.png"),
+    picture!("Tracks and the mixer", "guide/mixer.png"),
+    picture!("Tracks and the mixer", "guide/add-track.png"),
+    picture!("Tuning and the tuner", "guide/tuner.png"),
+    picture!("Voices", "guide/voices.png"),
+    picture!("Copy and paste", "guide/special-paste.png"),
+    picture!("Playing back", "guide/transport.png"),
+    picture!("Files, tabs and templates", "guide/start-screen.png"),
+    picture!("Import and export", "guide/batch.png"),
+    picture!("Printing and the stylesheet", "guide/print-preview.png"),
+    picture!("Panels", "guide/keyboard.png"),
+    picture!("Command palette", "guide/command-palette.png"),
+    picture!("Chords and scales", "readme/scales.png"),
+    picture!("Chords and scales", "readme/chords.png"),
+    picture!("Chords and scales", "readme/identify.png"),
+    picture!("Circle of fifths", "readme/circle.png"),
+    picture!("Ear training", "readme/ear.png"),
+    picture!("Chord charts", "readme/chart.png"),
+    picture!("Number charts", "readme/numbers.png"),
+    picture!("Stage mode", "readme/stage.png"),
+    picture!("Set lists", "readme/setlist.png"),
+    picture!("Suggest chords for a chord chart", "guide/suggest-chords.png"),
+    picture!("The AI assistant", "guide/assistant.png"),
 ];
 
-/// A picture of the guide, no wider than its text or than itself. It is read the first
-/// time it is shown.
-fn guide_picture(ui: &mut egui::Ui, loaded: &mut HashMap<&'static str, egui::TextureHandle>, name: &'static str, png: &[u8]) {
+/// A PNG's width and height, from its header.
+fn png_size(png: &[u8]) -> Option<Vec2> {
+    let number = |at: usize| Some(u32::from_be_bytes(png.get(at..at + 4)?.try_into().ok()?) as f32);
+    Some(Vec2::new(number(16)?, number(20)?))
+}
+
+/// A picture of the guide, no wider than its text or than itself. Its room is kept from
+/// the start, so that the contents lead to the right place, and it is read when it first
+/// comes into view.
+fn guide_picture(ui: &mut egui::Ui, loaded: &mut HashMap<&'static str, egui::TextureHandle>, name: &'static str, png: &'static [u8]) {
+    let Some(full) = png_size(png) else { return };
+    ui.add_space(6.0);
+    let width = full.x.min(ui.available_width());
+    let (rect, _) = ui.allocate_exact_size(full * (width / full.x), egui::Sense::hover());
+    if !ui.is_rect_visible(rect) {
+        return;
+    }
     let texture = loaded.entry(name).or_insert_with(|| {
         let image = image::load_from_memory(png).map(|i| i.to_rgba8()).unwrap_or_default();
         let size = [image.width() as usize, image.height() as usize];
@@ -712,21 +798,17 @@ fn guide_picture(ui: &mut egui::Ui, loaded: &mut HashMap<&'static str, egui::Tex
         let smooth = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
         ui.ctx().load_texture(name, pixels, smooth)
     });
-    let full = texture.size_vec2();
-    if full.x < 1.0 {
-        return;
-    }
-    let width = full.x.min(ui.available_width());
-    ui.add_space(4.0);
-    ui.add(egui::Image::new((texture.id(), full * (width / full.x))));
+    egui::Image::new((texture.id(), rect.size())).paint_at(ui, rect);
 }
 
 #[cfg(test)]
 #[test]
 fn every_guide_picture_has_its_section_and_can_be_read() {
-    for (title, png) in GUIDE_PICTURES {
-        assert_eq!(GUIDE.iter().filter(|s| s.0 == title).count(), 1, "{title}");
-        assert!(image::load_from_memory(png).is_ok(), "{title}");
+    for &(title, name, png) in GUIDE_PICTURES {
+        assert_eq!(GUIDE.iter().filter(|s| s.0 == title).count(), 1, "{name}: {title}");
+        let image = image::load_from_memory(png).unwrap_or_else(|e| panic!("{name}: {e}"));
+        assert_eq!(png_size(png), Some(Vec2::new(image.width() as f32, image.height() as f32)), "{name}");
+        assert_eq!(GUIDE_PICTURES.iter().filter(|p| p.1 == name).count(), 1, "{name} is there once");
     }
 }
 

@@ -311,6 +311,10 @@ pub struct App {
     prefs_dlg: Option<prefs::PrefsDlg>,
     /// Stage mode, while on.
     stage: Option<stage::Stage>,
+    /// The section of the user guide asked for from its contents, until it is shown.
+    guide_goto: Option<&'static str>,
+    /// The section of the user guide being read.
+    guide_at: &'static str,
     /// The user guide's pictures, as they are first shown.
     guide_pictures: std::collections::HashMap<&'static str, egui::TextureHandle>,
     /// The Ear Training tool.
@@ -496,6 +500,8 @@ impl App {
             prefs_dlg: None,
             stage: None,
             set_list: None,
+            guide_goto: None,
+            guide_at: "",
             guide_pictures: Default::default(),
             ear: Default::default(),
             midi: Default::default(),
@@ -866,6 +872,8 @@ impl App {
                     app.ear.answer(earui::Given::Choice(4));
                     app.status.clear();
                 }
+                // No status message across the picture. Named after what it is to clear.
+                "quiet" => app.status.clear(),
                 // The sample chart in Nashville numbers, with the setting showing.
                 "numberchart" => {
                     let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());

@@ -108,10 +108,9 @@ try {
     }
     $found = Invoke-Native { & $wix --version }
     if ($found -notlike "$wixVersion*") { throw "WiX $wixVersion is needed; $wix is $found." }
+    # Added every time, which does no harm: "extension list" fails when there are none yet.
     $extension = 'WixToolset.UI.wixext'
-    if (@(Invoke-Native { & $wix extension list --global }) -notcontains "$extension $wixVersion") {
-        Invoke-Native { & $wix extension add --global "$extension/$wixVersion" }
-    }
+    Invoke-Native { & $wix extension add --global "$extension/$wixVersion" }
 
     # The zip's folder, which also holds the signed copy of the exe that goes into the MSI.
     $name = "adua-$version-windows-$Arch"

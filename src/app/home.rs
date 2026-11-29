@@ -405,6 +405,26 @@ fn preview_of(p: &Path) -> Preview {
     read.unwrap_or(Preview::Unreadable)
 }
 
+/// The app icon, made `px` pixels square. It is scaled down here, from the large picture,
+/// because drawn small straight from that its edges come out jagged. Kept until another size
+/// is asked for (the window moving to a screen with a different scale).
+fn icon_texture(ctx: &egui::Context, px: u32) -> egui::TextureHandle {
+    let id = egui::Id::new("home-icon");
+    if let Some(t) = ctx.data(|d| d.get_temp::<egui::TextureHandle>(id))
+        && t.size() == [px as usize; 2]
+    {
+        return t;
+    }
+    let png: &[u8] = include_bytes!("../../assets/app-icon/adua-256.png");
+    let img = image::load_from_memory(png)
+        .map(|i| i.resize_exact(px, px, image::imageops::FilterType::Lanczos3).to_rgba8())
+        .unwrap_or_else(|_| image::RgbaImage::new(px, px));
+    let pixels = egui::ColorImage::from_rgba_unmultiplied([px as usize; 2], img.as_raw());
+    let t = ctx.load_texture("home-icon", pixels, egui::TextureOptions::LINEAR);
+    ctx.data_mut(|d| d.insert_temp(id, t.clone()));
+    t
+}
+
 /// The "Back" link with its top left corner at `at`: a circled arrow, the word and its
 /// shortcut. Says whether it was clicked.
 fn back_link(ui: &Ui, at: Pos2) -> bool {
@@ -479,11 +499,18 @@ impl App {
         if !self.tabs.is_empty() && back_link(ui, full.left_top() + Vec2::new(14.0, 14.0)) {
             self.back_from_home();
         }
-        // App name.
-        let p = ui.painter();
-        let name = super::panels::name_galley(p);
-        let x0 = full.center().x - name.size().x * 0.5;
-        p.galley(Pos2::new(x0, y), name, Color32::WHITE);
+        // App icon and name, centred together.
+        let name = super::panels::name_galley(ui.painter());
+        let (side, gap) = (48.0, 12.0);
+        let scale = ui.ctx().pixels_per_point();
+        let icon = icon_texture(ui.ctx(), (side * scale).round() as u32);
+        let x0 = full.center().x - (side + gap + name.size().x) * 0.5;
+        let ir = Rect::from_min_size(Pos2::new(x0, y + (name.size().y - side) * 0.5), Vec2::splat(side));
+        // On whole pixels, so the picture isn't blurred.
+        let ir = Rect::from_min_size(((ir.min.to_vec2() * scale).round() / scale).to_pos2(), ir.size());
+        let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        ui.painter().image(icon.id(), ir, uv, Color32::WHITE);
+        ui.painter().galley(Pos2::new(x0 + side + gap, y), name, Color32::WHITE);
         y += 92.0;
         let mut open_new = false;
         let mut open_file = false;

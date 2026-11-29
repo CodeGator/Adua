@@ -53,9 +53,11 @@ checksums. The owner is to test it and say "publish it" (`gh release edit v0.15.
   at a time. MSI and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums
   were checked (they match).
 - **Working branch:** `version-0.16.0`, made from `main` while 0.15.0 was still a draft, version
-  bumped to 0.16.0; it drops the README's Development section. **Not yet pushed to GitHub** when
-  this was written. `version-0.15.0` is deleted.
-- **Branches on GitHub:** `main` and `release`.
+  bumped to 0.16.0 and pushed; it drops the README's Development section, and (the owner's wish)
+  the "Free software" line and "All rights reserved" from Help > About, whose License tab still
+  gives the GPL, and it adds a Circle of Fifths picture to the README. `version-0.15.0` is
+  deleted.
+- **Branches on GitHub:** `main`, `release` and `version-0.16.0`.
 - **Released before:** v0.13.0, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
   start screen; numbered notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices;

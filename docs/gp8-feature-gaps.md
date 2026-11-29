@@ -81,9 +81,9 @@ exist under another name. Check before starting work on one, and tick items off 
       Sound Automations window. A track holds further sounds; changes are at the start of bars,
       played by the built-in sound, MIDI output and MIDI export, and read from and written to .gp
       (with the `<Variation>` GP8 puts on each beat of another sound). Not done: changes within a
-      bar (kept on saving, not listed or played), sound labels on the score, .gp5, drum kits. Not
-      yet checked: GP8 opening a file whose further sound was chosen in Adua
-      (`--convert demo:sounds <path>` makes one).
+      bar (kept on saving, not listed or played), sound labels on the score, .gp5, drum kits.
+      Checked by the owner 2026-11-29: GP8 opens a file whose further sound was chosen in Adua,
+      lists the changes and plays them (`--convert demo:sounds <path>` makes such a file).
 - [x] **The rest of the track panel** (pointed out by the owner 2026-11-28): transposition
       under More, MIDI Settings, the sound row with its bank and preview, and the Stringed switch.
       Design, approved 2026-11-28: `track-panel-design.md`. All four stages (transposition, MIDI

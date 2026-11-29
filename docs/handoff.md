@@ -1,7 +1,6 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-29, after drafting 0.15.0 and starting
-`version-0.16.0`.
+Written 2026-11-27; last updated 2026-11-29, as 0.16.0 was sent to be drafted.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
@@ -105,12 +104,20 @@ All five suggested features are built. How the files for the last one were got:
    every beat played with sound n. Choices of ours: changes only at the start of a bar; a sound
    chosen here is saved with the path "Midi/<General MIDI name>", so only a file's *first* sound
    now tells our files from GP8's. Committed and
-   pushed at the owner's word. **They have reported nothing yet on trying it; GP8 is not known to
-   have opened a file with a sound chosen here** (`shots/Adua sounds.gp` was made for that); not
-   heard.
+   pushed at the owner's word. The owner has not reported on the editing screens.
+   **GP8 check, 2026-11-29:** the owner reports `Adua sounds.gp` opens without warnings and the
+   trombone is heard in bars 5-8. Their first picture of the Sound Automations window showed only
+   a starting row (probably the bass's); with Steel Guitar selected it shows all three (bars 1, 5,
+   9) and both sounds. **Passed.** In the copy GP8 saved (`shots/Adua sounds from GP8.gp`) our
+   "Midi/..." paths are replaced by GP8's own ("Orchestra/Winds/Trombone"), and Adua opens and
+   re-saves that copy with the same sounds, changes and `<Variation>` marks.
 
 ## Where things stand
 
+- **0.16.0** (the five features above): the owner asked on 2026-11-29 to commit and release it.
+  `gh release list` says whether it is still a draft. v0.15.0 was also still a draft then. Tests:
+  365 in the app, 7 more ignored, and the 9 of `xtask`; clippy 12 warnings in the app, 2 more in
+  its tests.
 - **Released:** v0.14.0, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.14.0), from PR #25: **Tools > Circle of
   Fifths**; Esc no longer locks up the app in Chords & Scales; scales and arpeggios play one note
@@ -522,8 +529,9 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
    (`shots/Chord check.gp` was made for it), picture bars 5-8 (ours has G, D, Em there), click the
    first note of bar 1, press A, picture the chord window as it opens, add a C, picture bars 1-3
    and save. Compare its chord encoding with ours (`diagram_xml` in `gpifwrite.rs`).
-2. **Still missing from Guitar Pro 8** (see the gap list): instrument change automation, Design
-   mode, and importing TablEdit and Power Tab. File password protection was decided against.
+2. **Still missing from Guitar Pro 8** (see the gap list): Design mode, and importing TablEdit and
+   Power Tab; of instrument changes, those within a bar and drum kits. File password protection
+   was decided against.
 3. **Waiting on the owner:** the drum stick/brush stroke types (proposed to leave out) and own
    sounds for the percussion that shares one noise; Suggest Chords in real use.
 4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no

@@ -1,6 +1,7 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-29, after drafting 0.16.0.
+Written 2026-11-27; last updated 2026-11-29, after releasing 0.16.0 and starting
+`version-0.17.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
@@ -37,14 +38,13 @@ build and package; the downloaded files match their checksums and the MSI's tabl
 local build's. The first run failed because `wix extension list` errors on a machine with no
 extensions (fixed). **Not tried:** the draft-release job (it runs only on `release`), and signing.
 
-**0.15.0, the first Adua release, is a draft, not yet published** (2026-11-29). Release tests
+**0.15.0, the first Adua build, was drafted and never published** (2026-11-29); 0.16.0, the first
+Adua release to be published, holds everything in it. Release tests
 passed (334 and the 9 of `xtask`; clippy as before). PR #26 into `main`, then `main` pushed to
 `release` (`e663efb`); run 46279081496 drafted `Adua v0.15.0`, whose files match their
-checksums. The owner is to test it and say "publish it" (`gh release edit v0.15.0 --draft=false
---latest`). Suggested notes were offered in place of the generated ones; not decided. A fix to
-0.15.0 before publishing would need a branch from `main`, not `version-0.16.0`.
+checksums. Its draft is still there.
 
-## Five new features (the owner agreed 2026-11-29; on `version-0.16.0`)
+## Five new features (the owner agreed 2026-11-29; released in 0.16.0)
 
 From a list we suggested, in this order. The first four were built and committed the same day:
 
@@ -84,8 +84,7 @@ section being read is marked), and most sections now have a picture. Moving arou
 ChordPro files and Preferences have none. How to retake them is in `docs/development.md`. The
 owner has not reported on it. The README then got a **How Adua started** section (the owner's
 wish: a clean-room clone of Guitar Pro 8 made with Craft Anything, with all changes and
-additions made afterwards). All of this is committed and pushed on `version-0.16.0`; it reaches
-`main`, and GitHub's front page, with the next merge.
+additions made afterwards). All of this was released in 0.16.0.
 
 All five suggested features are built. How the files for the last one were got:
 
@@ -114,33 +113,30 @@ All five suggested features are built. How the files for the last one were got:
 
 ## Where things stand
 
-- **0.16.0** (the five features above) **is a draft, not yet published** (2026-11-29). PR #27 into
-  `main`, then `main` pushed to `release` (`1d37d37`); run 46300295968 drafted `Adua v0.16.0`,
-  whose files match their checksums. The MSI is unsigned and wasn't installed by hand. The owner
-  is to test it and say "publish it" (`gh release edit v0.16.0 --draft=false --latest`); then
-  delete `version-0.16.0` and start `version-0.17.0` from `main`. v0.15.0 is also still a draft;
-  0.16.0 holds everything in it. Tests:
-  365 in the app, 7 more ignored, and the 9 of `xtask`; clippy 12 warnings in the app, 2 more in
-  its tests.
-- **Released:** v0.14.0, published 2026-11-28
+- **Working branch:** `version-0.17.0`, made from `main` after 0.16.0 was published, version bumped
+  to 0.17.0 and pushed. Nothing new on it yet. `version-0.16.0` is deleted.
+- **Branches on GitHub:** `main`, `release` and `version-0.17.0`.
+- **Released:** v0.16.0, published 2026-11-29
+  (https://github.com/CodeGator/Adua/releases/tag/v0.16.0), from PR #27: the five features above,
+  and Guitar Pro 8 opens instrument changes made here; also the README without its Development
+  section, and (the owner's wish) no "Free software" line or "All rights reserved" in Help >
+  About, whose License tab still gives the GPL. MSI and portable zip, unsigned, with
+  GitHub's generated notes (fuller notes were offered). The public downloads match their
+  checksums; the MSI wasn't installed by hand before publishing. Tests: 365 in the app, 7 more
+  ignored, and the 9 of `xtask`; clippy 12 warnings in the app, 2 more in its tests.
+- **Released before:** v0.14.0, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.14.0), from PR #25: **Tools > Circle of
   Fifths**; Esc no longer locks up the app in Chords & Scales; scales and arpeggios play one note
   at a time. MSI and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums
   were checked (they match).
-- **Working branch:** `version-0.16.0`, made from `main` while 0.15.0 was still a draft, version
-  bumped to 0.16.0 and pushed; it drops the README's Development section, and (the owner's wish)
-  the "Free software" line and "All rights reserved" from Help > About, whose License tab still
-  gives the GPL, and it adds a Circle of Fifths picture to the README. `version-0.15.0` is
-  deleted.
-- **Branches on GitHub:** `main`, `release` and `version-0.16.0`.
-- **Released before:** v0.13.0, published 2026-11-28
+- **Released earlier:** v0.13.0, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
   start screen; numbered notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices;
   the drum view finished; clefs; `.gp` pitches no longer an octave low; the rest of the track panel
   (transposition, MIDI Settings, sounds and banks, Stringed); room for notes far off a staff. MSI
   and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums were checked
   (they match).
-- **Released earlier:** v0.12.0, published 2026-11-27
+- **And before that:** v0.12.0, published 2026-11-27
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.12.0), from PR #23: the Contributors
   tab, shaded buttons in Chords & Scales and the README's pictures of that tool. MSI and portable
   zip, unsigned. The MSI was never installed by hand; only the checksums were checked. v0.11.0,
@@ -543,12 +539,15 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.16.0` now). When it is
-  ready: pull request into `main` with a merge commit, then
+- **Never commit or push to `main`.** Work on the version branch (`version-0.17.0` now).
+- **"Release to GitHub"** (also "commit and release to github") means all of this, without stopping
+  to ask in between, unless a step fails (the owner, 2026-11-28 and again 2026-11-29, after a
+  release was wrongly left as a draft): commit and push, pull request into `main` with a merge
+  commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
-  workflow to draft the release, check the checksums, publish it. Then delete the merged branch
-  locally and on GitHub, make the next `version-X.Y.0` branch from `main` and bump it with
-  `cargo xtask version set`. Details in `docs/releasing.md`.
+  workflow to draft the release, check the checksums, **publish it**. Then make the next
+  `version-X.Y.0` branch from `main`, switch to it, bump it with `cargo xtask version set`, and
+  delete the merged branch locally and on GitHub. Details in `docs/releasing.md`.
 - **Don't commit or push unless asked**; the person says "commit that" or "push to github".
 - **When asking the owner to try something, start the app for them**, normally (no file on the
   command line) unless they ask, and say which app and which file to use. Don't ask them to repeat

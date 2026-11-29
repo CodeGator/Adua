@@ -385,6 +385,8 @@ struct TrackInfo {
     tunings: Vec<Vec<u8>>,
     /// The track's changes over time, to be put on its bars once they are read.
     changes: crate::gpkeep::TrackChanges,
+    /// The changes of sound at the start of bars, as (bar, sound).
+    switches: Vec<(usize, u8)>,
 }
 
 /// The open strings of each staff of a track, lowest first.
@@ -615,6 +617,9 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 let ours = text(child(el, "Path")).starts_with("Midi/") && patch.label == text(child(el, "Name"));
                 tr.set_patch(if ours { Patch { label: String::new(), ..patch } } else { patch });
             }
+            // Further sounds and the changes between them (a drum track has one kit).
+            let (further, switches) = if drum { Default::default() } else { crate::sounds::read(t) };
+            tr.sounds = further;
             if let Some(el) = child(t, "MidiConnection") {
                 let number = |tag: &str, most: u8| text(child(el, tag)).trim().parse::<u8>().unwrap_or(0).min(most);
                 tr.midi = Some(MidiSetup {
@@ -722,6 +727,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 kit: if drum { kit_sounds(t) } else { vec![] },
                 tunings: if pitched.is_some() { staff_strings(t) } else { vec![] },
                 changes,
+                switches,
             });
             tracks.push(tr);
             staff_offset += staves;
@@ -928,6 +934,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
     }
     for (track, info) in tracks.iter_mut().zip(&mut infos) {
         crate::gpkeep::place_changes(&mut track.bars, std::mem::take(&mut info.changes));
+        crate::sounds::place(track, &info.switches);
     }
     if let Some(&(_, t)) = tempos.iter().find(|(b, _)| *b == 0) {
         song.tempo = t;

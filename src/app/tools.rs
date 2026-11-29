@@ -216,7 +216,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 33] = [
+const GUIDE: [(&str, &str); 34] = [
     (
         "The main screen",
         "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
@@ -260,6 +260,10 @@ const GUIDE: [(&str, &str); 33] = [
     (
         "Tracks and the mixer",
         "Add a track with {AddTrack}, Track \u{25B8} Add or the + in the tracks list: stringed instruments, keyboards, vocals, orchestra instruments or drums. The Track menu duplicates, moves and deletes tracks, and right-clicking a track does too. Each row has show or hide (the eye, in multitrack view), mute, solo, volume, pan and an equalizer (EQ), with a master row below. The TRACK settings set the colour, icon, names, notation (standard, tablature, numbered with the 2 button, one staff or a grand staff; switch the others off to show numbered notation alone, where 1 to 7 types that note of the key and 0 a rest; .gc and .gp files keep the choice), tuning and capo, the transposition (under More: what a written C sounds as, and in which octave; it changes the notation, not the sound), the sound (any General MIDI sound, with its bank and score label under the row below it; the Instrument list under the name changes the instrument itself), the interpretation (playing style, palm mute, accentuation, auto let ring, auto brush and Stringed: on, a note stops when another starts on its string; off, it rings on) and the MIDI settings (port, a first channel, a second channel for bends, slides and vibrato, and Force 11-16 for a channel per string).",
+    ),
+    (
+        "Changing instruments during a song",
+        "A track can change its sound partway through, such as a guitar that becomes a trombone for a verse. In the TRACK settings, under SOUNDS, press + Add Sound and choose the sound from its list; the \u{2715} beside it takes it off again. Then press Changes: the Sound Changes window lists the sound at the start and each bar where it changes. Click a bar in the score and press Add a Change at that bar, choose the sound for each row, drag or type a bar number to move a change, or Remove it. A change begins with its bar and lasts until the next one. Playback, MIDI output and MIDI export follow the changes, and .gp files keep them as Guitar Pro 8 does. Changes within a bar made in Guitar Pro are kept when saving but aren't listed or played here. Older .gp5 files and MusicXML can't hold them, and drum tracks have one kit.",
     ),
     (
         "Tuning and the tuner",
@@ -751,6 +755,8 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Tempo and automations", "guide/tempo.png"),
     picture!("Tracks and the mixer", "guide/mixer.png"),
     picture!("Tracks and the mixer", "guide/add-track.png"),
+    picture!("Changing instruments during a song", "guide/sounds.png"),
+    picture!("Changing instruments during a song", "guide/sound-changes.png"),
     picture!("Tuning and the tuner", "guide/tuner.png"),
     picture!("Voices", "guide/voices.png"),
     picture!("Copy and paste", "guide/special-paste.png"),

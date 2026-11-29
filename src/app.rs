@@ -45,6 +45,7 @@ mod shortcuts;
 mod printing;
 mod setlistui;
 mod side;
+mod soundchanges;
 mod stage;
 mod stylesheet;
 mod templates;
@@ -317,6 +318,8 @@ pub struct App {
     guide_at: &'static str,
     /// The user guide's pictures, as they are first shown.
     guide_pictures: std::collections::HashMap<&'static str, egui::TextureHandle>,
+    /// The Sound Changes window is open.
+    sound_changes_open: bool,
     /// The Ear Training tool.
     ear: earui::Ear,
     /// The Set List window, while open.
@@ -503,6 +506,7 @@ impl App {
             guide_goto: None,
             guide_at: "",
             guide_pictures: Default::default(),
+            sound_changes_open: false,
             ear: Default::default(),
             midi: Default::default(),
             midi_error: None,
@@ -872,6 +876,15 @@ impl App {
                     app.ear.answer(earui::Given::Choice(4));
                     app.status.clear();
                 }
+                // The guitar with a second sound, changed to and back.
+                "soundchanges" => {
+                    let t = &mut app.song.tracks[0];
+                    let trombone = t.add_sound(57) as u8;
+                    t.bars[4].sound = Some(trombone);
+                    t.bars[8].sound = Some(0);
+                    app.sound_changes_open = true;
+                    app.status.clear();
+                }
                 // No status message across the picture. Named after what it is to clear.
                 "quiet" => app.status.clear(),
                 // The sample chart in Nashville numbers, with the setting showing.
@@ -1099,7 +1112,7 @@ impl App {
         }
         // A MIDI output, when one is chosen, hears the note as well.
         if self.midi.output_open() {
-            let t = &self.song.tracks[self.track];
+            let t = self.song.tracks[self.track].as_heard_at(self.bar);
             let channels = crate::midi::playing(&self.song.tracks)[self.track];
             self.midi.preview_note(
                 channels.of(n.string, false),
@@ -1117,7 +1130,7 @@ impl App {
             && a.error.is_none()
         {
             let sr = a.sample_rate();
-            let ev = audio::note_preview(&self.song.tracks[self.track], self.track, n, sr);
+            let ev = audio::note_preview(&self.song.tracks[self.track].as_heard_at(self.bar), self.track, n, sr);
             if let Ok(mut st) = a.state.lock() {
                 st.preview.push(ev);
             }

@@ -32,6 +32,7 @@ mod musicxml;
 mod render;
 mod score;
 mod setlist;
+mod sounds;
 mod style;
 mod synth;
 mod theory;
@@ -153,6 +154,13 @@ fn main() -> eframe::Result {
                     ":jazz" => s.style = style::Stylesheet::jazz(),
                     // For checking the numbered lane against Guitar Pro 8.
                     ":numbers" => s.numbers_check(),
+                    // For checking changes of instrument in Guitar Pro 8.
+                    ":sounds" => {
+                        let t = &mut s.tracks[0];
+                        let trombone = t.add_sound(57) as u8;
+                        t.bars[4].sound = Some(trombone);
+                        t.bars[8].sound = Some(0);
+                    }
                     _ => {}
                 }
                 Ok(s)

@@ -938,6 +938,25 @@ fn the_user_guide_shows_its_pictures() {
 }
 
 #[test]
+fn the_sound_changes_window_works_with_the_current_track() {
+    let mut r = on_the_demo();
+    r.app.sound_changes_open = true;
+    // With one sound it says what to do first.
+    r.frames(2);
+    r.app.edit(|s, t, _, _, _| {
+        let k = s.tracks[t].add_sound(57) as u8;
+        s.tracks[t].bars[4].sound = Some(k);
+    });
+    r.frames(2);
+    assert!(r.app.sound_changes_open && r.app.song.tracks[0].switches());
+    // One undo step takes the whole edit back.
+    r.app.do_undo();
+    assert!(!r.app.song.tracks[0].switches());
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(!r.app.sound_changes_open);
+}
+
+#[test]
 fn a_popped_out_panel_stays_out_until_docked() {
     use super::dock::Pane;
     let mut r = Rig::new();

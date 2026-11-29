@@ -102,6 +102,65 @@ fn with_sound(element: &str, patch: &Patch) -> String {
     out
 }
 
+/// A change of sound at the start of bar `bar`, to the sound named "path;name;role".
+pub fn sound_change(bar: usize, sound: &str) -> String {
+    format!(
+        "<Automation>\n<Type>Sound</Type>\n<Linear>false</Linear>\n<Bar>{bar}</Bar>\n<Position>0</Position>\n<Visible>true</Visible>\n<Value>{}</Value>\n</Automation>\n",
+        cdata(sound)
+    )
+}
+
+/// A track's `<Sounds>` with its further sounds: `first` as it would be written alone (or as
+/// the file had it, with all its sounds), followed by the track's others. A further sound
+/// the file had is written as it was; one chosen here is given a name of its own. Returns
+/// the element and how a change names each sound.
+fn with_further_sounds(first: &str, t: &Track) -> (String, Vec<String>) {
+    let Ok(doc) = roxmltree::Document::parse(first) else { return (first.to_string(), vec![]) };
+    let had: Vec<(String, &str)> = doc.root_element().children().filter(|c| c.has_tag_name("Sound")).map(|c| (crate::sounds::identity(c), &first[c.range()])).collect();
+    let Some((first_name, first_sound)) = had.first() else { return (first.to_string(), vec![]) };
+    let mut names = vec![first_name.clone()];
+    let mut out = format!("<Sounds>\n{first_sound}");
+    for s in &t.sounds {
+        let mine = (!s.path.is_empty()).then(|| format!("{};{};{}", s.path, s.name, s.role));
+        let theirs = mine.as_ref().and_then(|m| had.iter().skip(1).find(|(n, _)| n == m));
+        match theirs {
+            Some((name, element)) if !names.contains(name) => {
+                out.push('\n');
+                out.push_str(&with_sound(element, &s.patch));
+                names.push(name.clone());
+            }
+            _ => {
+                let gm = crate::gm::name(s.patch.program);
+                let (path, role) = match &mine {
+                    Some(_) => (s.path.clone(), s.role.clone()),
+                    None => (format!("Midi/{gm}"), "User".to_string()),
+                };
+                // Two sounds of one name couldn't be told apart.
+                let wanted = if mine.is_some() { s.name.clone() } else { gm.to_string() };
+                let mut name = wanted.clone();
+                let mut n = 2;
+                while names.contains(&format!("{path};{name};{role}")) {
+                    name = format!("{wanted} {n}");
+                    n += 1;
+                }
+                let label = if s.patch.label.is_empty() { gm } else { &s.patch.label };
+                let _ = write!(
+                    out,
+                    "\n<Sound>\n<Name>{}</Name>\n<Label>{}</Label>\n<Path>{path}</Path>\n<Role>{role}</Role>\n<MIDI>\n<LSB>{}</LSB>\n<MSB>{}</MSB>\n<Program>{}</Program>\n</MIDI>\n</Sound>",
+                    cdata(&name),
+                    cdata(label),
+                    s.patch.lsb,
+                    s.patch.msb,
+                    s.patch.program
+                );
+                names.push(format!("{path};{name};{role}"));
+            }
+        }
+    }
+    out.push_str("\n</Sounds>");
+    (out, names)
+}
+
 /// Guitar Pro's name for its drum kit sound.
 const DRUM_SOUND: &str = "Drums/Drums/Drumkit";
 
@@ -219,6 +278,8 @@ fn write_drum_kit(x: &mut String) {
 type Kit = Vec<Option<u8>>;
 
 struct Ids {
+    /// The sound (0: the first) playing the beats being written.
+    variation: usize,
     beats: String,
     notes: String,
     rhythms: Vec<(Dur, bool, bool, u8)>,
@@ -480,19 +541,30 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         } else {
             format!("<RSE><SoundbankPatch>{patch}</SoundbankPatch><Pickups><OverloudPosition>0</OverloudPosition><Volumes>1 1</Volumes><Tones>1 1</Tones></Pickups></RSE>")
         };
-        match kept.and_then(|k| k.sounds(t)) {
-            Some(element) => x.push_str(&with_sound(element, &t.patch())),
+        let element = match kept.and_then(|k| k.sounds(t)) {
+            Some(element) => with_sound(element, &t.patch()),
             None => {
                 let chosen = t.patch();
                 let program = if drum { 0 } else { chosen.program };
                 let shown = if chosen.label.is_empty() && sound.starts_with("Midi/") { sound_name.to_string() } else { chosen.label.clone() };
                 let (msb, lsb, shown) = (chosen.msb, chosen.lsb, cdata(&shown));
-                let _ = write!(
-                    x,
-                    "<Sounds><Sound><Name>{sound_name}</Name><Label>{shown}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>{lsb}</LSB><MSB>{msb}</MSB><Program>{program}</Program></MIDI>{patch}</Sound></Sounds>"
-                );
+                format!("<Sounds><Sound><Name>{sound_name}</Name><Label>{shown}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>{lsb}</LSB><MSB>{msb}</MSB><Program>{program}</Program></MIDI>{patch}</Sound></Sounds>")
             }
-        }
+        };
+        // A drum track's kit is written as it is.
+        let (element, names) = if drum {
+            let first = with_further_sounds(&element, t).1.into_iter().take(1).collect();
+            (element, first)
+        } else {
+            with_further_sounds(&element, t)
+        };
+        x.push_str(&element);
+        // How the changes name the sounds: at the start, then on the bars that change.
+        let first_name = names.first().cloned().unwrap_or_else(|| format!("{sound};{sound_name};Factory"));
+        let name_of = |k: usize| names.get(k).cloned().unwrap_or_else(|| first_name.clone());
+        let mut wanted = vec![(0, name_of(t.first_sound()))];
+        wanted.extend(t.bars.iter().enumerate().skip(1).filter_map(|(i, b)| b.sound.map(usize::from).filter(|&k| k < names.len()).map(|k| (i, name_of(k)))));
+        let sound_changes = (wanted, names);
         let m = connections[k];
         let _ = write!(
             x,
@@ -600,20 +672,27 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
             }
             x.push_str("</Properties></Staff>");
         }
-        let automations = match kept.and_then(|k| k.automations(t)) {
-            Some(element) => element,
-            None if kept.and_then(|k| k.sounds(t)).is_some() => String::new(),
-            None => format!(
-                "<Automations><Automation><Type>Sound</Type><Linear>false</Linear><Bar>0</Bar><Position>0</Position><Visible>true</Visible><Value>{}</Value></Automation></Automations>",
-                cdata(&format!("{sound};{sound_name};Factory"))
-            ),
+        let (mut wanted, names) = sound_changes;
+        // A file that listed no changes is given none, until the song has some.
+        if kept.is_some_and(|k| k.sounds(t).is_some() && !k.has_automations()) && !t.switches() {
+            wanted.clear();
+        }
+        let has = |sound: &str| names.is_empty() || names.iter().any(|n| n == sound);
+        let mut list = match kept {
+            // A drum track's changes stay as the file had them.
+            Some(k) if drum && k.sounds(t).is_some() => k.changes_as_read(t),
+            Some(k) => k.automations(t, &wanted, has),
+            None => wanted.iter().map(|(bar, sound)| (*bar, sound_change(*bar, sound))).collect(),
         };
+        list.sort_by_key(|c| c.0);
+        let automations = if list.is_empty() { String::new() } else { format!("<Automations>\n{}</Automations>", list.into_iter().map(|c| c.1).collect::<String>()) };
         let _ = writeln!(x, "</Staves>{automations}</Track>");
     }
     x.push_str("</Tracks>\n");
 
     // Bars, voices, beats and notes.
     let mut ids = Ids {
+        variation: 0,
         beats: String::new(),
         notes: String::new(),
         rhythms: vec![],
@@ -654,6 +733,8 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                 vec![(None, clef)]
             };
             ids.kit = from_file[ti].clone();
+            // Guitar Pro also notes on every beat which of the track's sounds plays it.
+            ids.variation = if t.instrument == Instrument::Drums { 0 } else { t.sound_at(bi) };
             for (low, clef) in staves {
                 let strings = tunings.get((low == Some(true)) as usize).map(Vec::as_slice);
                 let bar = &t.bars[bi];
@@ -996,6 +1077,9 @@ fn write_beat_ex(
             2 => x.push_str("<Hairpin>Decrescendo</Hairpin>"),
             _ => {}
         }
+    }
+    if ids.variation != 0 {
+        let _ = write!(x, "<Variation>{}</Variation>", ids.variation);
     }
     match beat.ottava {
         2 => x.push_str("<Ottavia>15ma</Ottavia>"),

@@ -435,6 +435,9 @@ pub struct Bar {
     /// The clef from this bar's first note, where it isn't the instrument's usual one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clef: Option<BarClef>,
+    /// The track changes to this sound of its own as the bar begins (see `sounds.rs`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sound: Option<u8>,
     /// What the bar holds in the Guitar Pro file it was read from that the app doesn't use, to be
     /// written back (see `gpkeep.rs`). It moves with the bar.
     #[serde(skip)]
@@ -448,6 +451,7 @@ impl Bar {
             simile: 0,
             clef: None,
             voices: vec![],
+            sound: None,
             kept: None,
         }
     }
@@ -1288,6 +1292,11 @@ pub struct Track {
     /// The track's sound where it isn't the instrument's usual one (see `patch`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub patch: Option<Patch>,
+    /// Further sounds the track changes to during the song, and the one it starts with
+    /// (0: its first). See `sounds.rs`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sounds: Vec<crate::sounds::TrackSound>,
+    pub start_sound: u8,
     /// A capo over only some strings: its fret (0 = none) and the strings it
     /// covers (bit 0 = string 1, the highest).
     pub partial_capo: u8,
@@ -1338,6 +1347,8 @@ impl Default for Track {
             transpose: None,
             midi: None,
             patch: None,
+            sounds: vec![],
+            start_sound: 0,
             partial_capo: 0,
             partial_capo_strings: 0,
             auto_brush: false,
@@ -2175,6 +2186,7 @@ impl Song {
                         voices: vec![],
                         simile: 0,
                         clef: None,
+                        sound: None,
                         kept: None,
                         beats: vec![Beat {
                             dur: Dur::Whole,
@@ -2187,6 +2199,7 @@ impl Song {
                         voices: vec![],
                         simile: 0,
                         clef: None,
+                        sound: None,
                         kept: None,
                         beats: vec![
                             Beat {
@@ -2206,6 +2219,7 @@ impl Song {
                         voices: vec![],
                         simile: 0,
                         clef: None,
+                        sound: None,
                         kept: None,
                         beats: vec![
                             q(vec![n(s, f)]),

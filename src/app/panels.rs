@@ -692,6 +692,7 @@ impl App {
         self.popup_window(&ctx);
         self.zoom_custom_window(&ctx);
         self.voices_window(&ctx);
+        self.sound_changes_window(&ctx);
         self.automation_window(&ctx);
         if let Some(id) = self.focus_request.take() {
             ctx.memory_mut(|m| m.request_focus(egui::Id::new(id)));

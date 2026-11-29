@@ -88,8 +88,26 @@ wish: a clean-room clone of Guitar Pro 8 made with Craft Anything, with all chan
 additions made afterwards). All of this is committed and pushed on `version-0.16.0`; it reaches
 `main`, and GitHub's front page, with the next merge.
 
-Still to build: **instrument changes during a song** (a GP8 gap: needs files the owner saves in
-GP8; give GP8 steps one at a time).
+All five suggested features are built. How the files for the last one were got:
+
+- Step 1, done 2026-11-29: `shots/Two sounds.gp` (GP8 8.1.5, our demo song) and a picture of its
+  track panel (SOUNDS: RSE/MIDI, **+**, **A**, one row per sound). The track's `<Sounds>` holds
+  both: the added one has `Name` "Trombone", `Label` "Solo", `Role` User, `MIDI` program 57; the
+  first has an empty `Name` and `Role` Factory. Adding it made no new automation: only the one at
+  bar 0, `<Value>` "Path;Name;Role" of the first sound.
+- Step 2, done: changes made through **Edit > Sounds** (Trombone at bar 5, back at bar 9) and a
+  picture of the **A** window (Bar, Position (ticks), Sound; "Add an automation at the cursor").
+  The file is now the fixture `tests/fixtures/gp8/Sound change.gp`.
+
+5. **Instrument changes, built 2026-11-29** (`src/sounds.rs`, `src/app/soundchanges.rs`; the
+   guide's "Changing instruments during a song"; details and what's left in the gap list).
+   GP8 writes a `Sound` automation per change (`<Value>` "path;name;role") and `<Variation>` n on
+   every beat played with sound n. Choices of ours: changes only at the start of a bar; a sound
+   chosen here is saved with the path "Midi/<General MIDI name>", so only a file's *first* sound
+   now tells our files from GP8's. Committed and
+   pushed at the owner's word. **They have reported nothing yet on trying it; GP8 is not known to
+   have opened a file with a sound chosen here** (`shots/Adua sounds.gp` was made for that); not
+   heard.
 
 ## Where things stand
 

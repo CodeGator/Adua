@@ -28,8 +28,11 @@ the signing variables are now `ADUA_SIGN_*` (none are set). Git history and the 
 hold the old files.
 
 Checked: tests, a local package (Windows PowerShell 5.1), and the new MSI's tables beside the
-old one's. **Not tried:** any install, update or uninstall with the new installer; PowerShell 7
-(which the workflow uses); signing; a run of the new workflow on GitHub.
+old one's. The owner then ran the new installer: "works great" (they didn't say whether it was
+over GitHub's 0.14.0, or about uninstalling). **Not tried:** PowerShell 7 (which the workflow
+uses); signing; a run of the new workflow on GitHub. Committed and pushed as `94955a9`. The
+GitHub environment `release` lets only the `release` branch use it, so the workflow asks for it
+only on that branch (the owner's choice); test runs elsewhere are unsigned.
 
 ## Where things stand
 

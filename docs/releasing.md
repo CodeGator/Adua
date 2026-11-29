@@ -40,8 +40,8 @@ the run's artifacts. The optional version replaces the one in `Cargo.toml` for t
 Only a run on the `release` branch drafts a release (also when started by hand, with whatever
 version was entered).
 
-The build uses the GitHub environment `release`. If you limit that environment to certain
-branches, test runs from other branches will be refused.
+Only runs on the `release` branch use the GitHub environment `release`, which admits no other
+branch. Test runs from other branches don't get its secrets, so what they build is unsigned.
 
 ## Building locally
 

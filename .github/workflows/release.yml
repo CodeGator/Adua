@@ -23,7 +23,9 @@ jobs:
   build:
     name: Build
     runs-on: windows-latest
-    environment: release # holds the signing secrets
+    # The environment holds the signing secrets and admits only the release branch, so test runs
+    # on other branches go without it (and build unsigned).
+    environment: ${{ github.ref == 'refs/heads/release' && 'release' || '' }}
     timeout-minutes: 60
     outputs:
       version: ${{ steps.version.outputs.version }}

@@ -1,7 +1,6 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-29, after releasing 0.16.0 and starting
-`version-0.17.0`.
+Written 2026-11-27; last updated 2026-11-29, after the first work on `version-0.17.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
@@ -14,14 +13,49 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   reserved" in Help > About, whose License tab still gives the GPL. MSI and portable zip,
   unsigned, with GitHub's generated notes. The public downloads match their checksums.
 - **Working branch:** `version-0.17.0`, made from `main` after 0.16.0 was published, with the
-  version bumped. No new work on it yet. `version-0.16.0` is deleted.
+  version bumped. It holds the work under "New in 0.17.0", committed and pushed.
+  `version-0.16.0` is deleted.
 - **Branches on GitHub:** `main`, `release` and `version-0.17.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
-- **Tests** (2026-11-29): `cargo test --release --workspace` passes: 365 in the app, 7 more
-  ignored live tests that need a model, a key or a Claude Code sign-in, and the 9 of `xtask`.
-  `cargo clippy --release --all-targets` gives 12 style warnings in the app and 2 more in its
-  tests. In a debug build (`cargo test`) three `dock` tests failed ("Dropped TexturesDelta with 1
-  unapplied deltas", from `epaint`); seen 2026-11-27, not rechecked.
+- **Tests** (2026-11-29, with all the 0.17.0 work): `cargo test --release --workspace` passes:
+  372 in the app, 7 more ignored live tests that need a model, a key or a Claude Code sign-in,
+  and the 9 of `xtask`. `cargo clippy --release --all-targets` gives 11 style warnings in the
+  app and 2 more in its tests.
+- **Debug tests** (`cargo test`, last run before MIDI page turning): three `dock` tests fail
+  ("Dropped TexturesDelta with 1 unapplied deltas", from `epaint`; first seen 2026-11-27). The
+  likely fix is for the tests' `drawn` helper in `dock.rs` to clear the output it throws away;
+  offered to the owner, not tried.
+
+### New in 0.17.0 (not released)
+
+All asked for by the owner on 2026-11-29, who hasn't yet reported on any of it.
+
+- **The app icon before the name** on the start screen (`icon_texture` in `src/app/home.rs`),
+  the two centred together. It is scaled from `adua-256.png` to the screen's scale. The icon's
+  dark tile is close to the background; a thin outline was offered.
+- **Help > Help Center is gone.** It opened the same window as **User Guide...**, which now shows
+  F1. **F1 differs by screen** (as before): the user guide with a score showing, Keyboard
+  shortcuts on the start screen and in a chord chart, so the menu's F1 is wrong on the start
+  screen. Making F1 open the guide everywhere was offered.
+- **Pitch trainer** (**Tools > Pitch Trainer**, also in a chord chart's Tools menu;
+  `src/pitch.rs`, `src/app/pitchui.rs`; the guide's "Pitch trainer"): plays one note, named with
+  a button or on the fretboard, with a score. Choices of ours: its own window beside Ear
+  Training, whose sound and sizing it shares; piano; notes from the C below middle C to the B
+  above middle C; any octave counts; starts with the seven notes without a sharp or flat (saved
+  as `pitch_notes`); after an answer the fretboard shows where the heard note can be played. A
+  **Hear C** reference button was offered. Pictured with `--show pitch`
+  (`docs/readme/pitch.png`). Nobody has listened to it yet, as far as we know.
+- **MIDI page turning** (the guide's "Stage mode"; `Control` in `src/midi.rs`, `switch_row` and
+  `midi_message` in `src/app/prefs.rs`): two switches, Previous and Next, learned in
+  **Preferences > Audio & MIDI > Page turning** (the owner agreed to Preferences). They turn
+  pages in stage mode and move the selection in the Set List window. A switch may send a
+  controller, program change or note. Choices of ours: whole pages, not columns or smooth
+  scrolling (both were described to the owner, who agreed to pages); a controller counts when it
+  reaches 64 or more, with **Toggle switch** for one that sends on and off by turns. Also fixed:
+  notes played during stage mode could be typed into a score afterwards (found by reading the
+  code). **Never tried with a real device:** the owner has none, and the tests only simulate
+  messages. Bluetooth MIDI devices may not show up on Windows (not checked). A device plugged
+  in after Adua starts has to be chosen again.
 
 ### Open after 0.16.0
 

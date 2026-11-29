@@ -424,6 +424,7 @@ impl App {
     fn dialogs(&mut self, ctx: &egui::Context) {
         self.set_list_window(ctx);
         self.ear_window(ctx);
+        self.pitch_window(ctx);
         // A message is answered before anything else is asked.
         let busy = super::notice::show(ctx);
         if !busy && let Some(p) = self.pending {

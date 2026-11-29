@@ -595,6 +595,10 @@ impl App {
                     self.open_ear_training();
                     ui.close();
                 }
+                if item(ui, true, "Pitch Trainer...", "") {
+                    self.open_pitch_trainer();
+                    ui.close();
+                }
                 if item(ui, true, "Set List...", "") {
                     self.open_set_list(None);
                     ui.close();

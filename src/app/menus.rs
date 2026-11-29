@@ -804,6 +804,10 @@ impl App {
             self.open_ear_training();
             ui.close();
         }
+        if item(ui, "Pitch Trainer...", "").clicked() {
+            self.open_pitch_trainer();
+            ui.close();
+        }
         if item(ui, "Set List...", "").clicked() {
             self.open_set_list(None);
             ui.close();

@@ -216,7 +216,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 34] = [
+const GUIDE: [(&str, &str); 35] = [
     (
         "The main screen",
         "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
@@ -320,6 +320,10 @@ const GUIDE: [(&str, &str); 34] = [
     (
         "Ear training",
         "Tools \u{25B8} Ear Training plays an interval or a chord for you to name. Drag the window's edge or corner to resize it: its buttons, lettering and fretboard grow with it. Choose Intervals or Chords, pick at least two to practise, and press Start. Answer with its button; for an interval you can instead click the second note on the fretboard, where the first note is shown in blue. The right answer turns green and a wrong one red, and Next plays another. Play Again repeats the question, and One Note at a Time spreads a chord out. An interval's notes can go up, go down or sound together. The score counts how many were right; Start Over clears it. What you practise is remembered, the score isn't.",
+    ),
+    (
+        "Pitch trainer",
+        "Tools \u{25B8} Pitch Trainer plays one note for you to name. Pick at least two notes to practise (at first those without a sharp or flat) and press Start. The note comes from the octave below middle C or the one starting on it. Answer with its button, or click the note anywhere on the fretboard: any octave counts. The right answer turns green and a wrong one red, the fretboard then shows where the note you heard can be played, and Next plays another. Play Again repeats the note. The score counts how many were right; Start Over clears it. What you practise is remembered, the score isn't. Drag the window's edge or corner to resize it.",
     ),
     (
         "Chord charts",
@@ -771,6 +775,7 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Chords and scales", "readme/identify.png"),
     picture!("Circle of fifths", "readme/circle.png"),
     picture!("Ear training", "readme/ear.png"),
+    picture!("Pitch trainer", "readme/pitch.png"),
     picture!("Chord charts", "readme/chart.png"),
     picture!("Number charts", "readme/numbers.png"),
     picture!("Stage mode", "readme/stage.png"),

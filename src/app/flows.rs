@@ -922,6 +922,29 @@ fn ear_training_asks_takes_one_answer_and_keeps_score() {
 }
 
 #[test]
+fn the_pitch_trainer_asks_takes_one_answer_and_keeps_score() {
+    let mut r = Rig::new();
+    r.app.open_pitch_trainer();
+    r.frames(2);
+    assert!(r.app.pitch.question.is_none(), "nothing plays until asked");
+    r.app.pitch_next();
+    r.frames(2);
+    let q = r.app.pitch.question.expect("a note");
+    // The same note an octave higher is right; a second answer doesn't count.
+    r.app.pitch.answer(q + 12);
+    r.app.pitch.answer(q + 1);
+    assert_eq!((r.app.pitch.right, r.app.pitch.asked), (1, 1));
+    r.app.pitch_next();
+    let q = r.app.pitch.question.unwrap();
+    assert_eq!(r.app.pitch.given, None);
+    r.app.pitch.answer(q + 1);
+    assert_eq!((r.app.pitch.right, r.app.pitch.asked), (1, 2));
+    r.frames(2);
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(!r.app.pitch.open);
+}
+
+#[test]
 fn the_user_guide_shows_its_pictures() {
     let mut r = Rig::new();
     r.app.guide_open = true;

@@ -110,6 +110,8 @@ pub struct Prefs {
     pub ear_intervals: u16,
     pub ear_chords: u16,
     pub ear_direction: u8,
+    /// Pitch trainer: the notes practised (one bit each, from C).
+    pub pitch_notes: u16,
     /// What the drumkit view shows (its gear button).
     pub drum_view: super::drumview::DrumViewPrefs,
     /// Reopen the files that were open when Adua was last closed.
@@ -191,6 +193,7 @@ impl Default for Prefs {
             ear_intervals: crate::ear::FIRST_INTERVALS,
             ear_chords: crate::ear::FIRST_CHORDS,
             ear_direction: 0,
+            pitch_notes: crate::pitch::FIRST_NOTES,
             drum_view: Default::default(),
             reopen_last: false,
             update_check: UpdateCheck::Never,

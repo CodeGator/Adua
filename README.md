@@ -75,6 +75,12 @@ Not there yet: importing TablEdit and Power Tab files. Not planned for now: Guit
 <img src="docs/readme/ear.png" alt="Ear training after an answer, with the right interval in green and the notes on the fretboard" width="80%">
 </p>
 
+**Pitch trainer: hear a note and name it**
+
+<p align="center">
+<img src="docs/readme/pitch.png" alt="The pitch trainer after a wrong answer, with the right note in green and its places on the fretboard" width="80%">
+</p>
+
 ## Install
 
 Download the installer or the portable zip from the [Releases page](https://github.com/CodeGator/Adua/releases). The installer isn't signed yet, so Windows may warn that the publisher is unknown: choose **More info → Run anyway**.

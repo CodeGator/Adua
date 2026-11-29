@@ -1,7 +1,7 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-28, after releasing 0.14.0 and starting
-`version-0.15.0`.
+Written 2026-11-27; last updated 2026-11-29, after drafting 0.15.0 and starting
+`version-0.16.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
@@ -38,9 +38,12 @@ build and package; the downloaded files match their checksums and the MSI's tabl
 local build's. The first run failed because `wix extension list` errors on a machine with no
 extensions (fixed). **Not tried:** the draft-release job (it runs only on `release`), and signing.
 
-**Releasing 0.15.0, the first Adua release (started 2026-11-29):** release tests passed (334 and
-the 9 of `xtask`; clippy as before). Pull request into `main`, then `main` pushed to `release`.
-The owner tests the draft before it is published.
+**0.15.0, the first Adua release, is a draft, not yet published** (2026-11-29). Release tests
+passed (334 and the 9 of `xtask`; clippy as before). PR #26 into `main`, then `main` pushed to
+`release` (`e663efb`); run 46279081496 drafted `Adua v0.15.0`, whose files match their
+checksums. The owner is to test it and say "publish it" (`gh release edit v0.15.0 --draft=false
+--latest`). Suggested notes were offered in place of the generated ones; not decided. A fix to
+0.15.0 before publishing would need a branch from `main`, not `version-0.16.0`.
 
 ## Where things stand
 
@@ -49,8 +52,9 @@ The owner tests the draft before it is published.
   Fifths**; Esc no longer locks up the app in Chords & Scales; scales and arpeggios play one note
   at a time. MSI and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums
   were checked (they match).
-- **Working branch:** `version-0.15.0`, made from `main` after the release, version bumped to
-  0.15.0. **Not yet pushed to GitHub** when this was written. `version-0.14.0` is deleted.
+- **Working branch:** `version-0.16.0`, made from `main` while 0.15.0 was still a draft, version
+  bumped to 0.16.0; it drops the README's Development section. **Not yet pushed to GitHub** when
+  this was written. `version-0.15.0` is deleted.
 - **Branches on GitHub:** `main` and `release`.
 - **Released before:** v0.13.0, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
@@ -461,7 +465,7 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.15.0` now). When it is
+- **Never commit or push to `main`.** Work on the version branch (`version-0.16.0` now). When it is
   ready: pull request into `main` with a merge commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
   workflow to draft the release, check the checksums, publish it. Then delete the merged branch

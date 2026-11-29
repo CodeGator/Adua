@@ -1,129 +1,160 @@
 <#
 .SYNOPSIS
-  Build, sign and package GuitarCraft for Windows.
+Builds Adua's Windows installer and portable zip into dist\release.
 
 .DESCRIPTION
-  Produces, in $env:DIST (default: dist/release):
-    guitarcraft-<version>-windows-<arch>.msi            installer (WiX v5), for one user or everyone
-    guitarcraft-<version>-windows-<arch>-portable.zip   guitarcraft.exe + README + LICENSE
+Needs Rust (MSVC), the Windows SDK and WiX 5.0.2:
+  dotnet tool install --global wix --version 5.0.2
+Signs the exe and the MSI if signing is configured (see sign.ps1).
 
-  The version comes from `version` in the root Cargo.toml (`cargo xtask version`), or from
-  $env:GUITARCRAFT_VERSION for a one-off test build.
-
-  The exe links the C runtime statically (+crt-static), so neither the MSI nor the portable zip
-  needs the Visual C++ redistributable. Signing is delegated to sign.ps1 (skipped with a warning
-  when no signing secrets are set).
-
-  Adapted from storytold's packaging/windows/package.ps1. Only x64 is built for now.
-
-  Needs: Rust (MSVC toolchain), the Windows SDK (rc.exe, signtool.exe), and WiX v5:
-    dotnet tool install --global wix --version 5.0.2
-
-.EXAMPLE
-  powershell -File packaging/windows/package.ps1
-  powershell -File packaging/windows/package.ps1 -SkipBuild
+.PARAMETER SkipBuild
+Package the release exe that is already built.
 #>
+[CmdletBinding()]
 param(
-  [ValidateSet('x64')] [string] $Arch = 'x64',
-  [switch] $SkipBuild
+    [ValidateSet('x64')]
+    [string]$Arch = 'x64',
+    [switch]$SkipBuild
 )
+
 $ErrorActionPreference = 'Stop'
-$Root = (Resolve-Path (Join-Path $PSScriptRoot '..\..')).Path
-$WixVersion = '5.0.2'
+Set-StrictMode -Version Latest
 
-function Invoke-Native([string] $What, [scriptblock] $Block) {
-  Write-Output "==> $What"
-  & $Block
-  if ($LASTEXITCODE -ne 0) { throw "$What failed with exit code $LASTEXITCODE" }
+$wixVersion = '5.0.2'
+$target = @{ x64 = @{ Triple = 'x86_64-pc-windows-msvc'; Machine = 0x8664 } }[$Arch]
+
+# Runs a native program (cargo, wix) and stops if it fails.
+function Invoke-Native([scriptblock]$Command) {
+    $ErrorActionPreference = 'Continue'   # judge by the exit code, even if stderr is redirected
+    $global:LASTEXITCODE = $null
+    & $Command
+    if ($LASTEXITCODE -ne 0) { throw "Failed (exit code $LASTEXITCODE): $Command" }
 }
 
-# The version lives in one place: [package] version in the root Cargo.toml.
-$Version = $env:GUITARCRAFT_VERSION
-if (-not $Version) {
-  $inPkg = $false
-  foreach ($line in Get-Content (Join-Path $Root 'Cargo.toml')) {
-    if ($line -match '^\s*\[') { $inPkg = ($line.Trim() -eq '[package]'); continue }
-    if ($inPkg -and $line -match '^\s*version\s*=\s*"([^"]+)"') { $Version = $Matches[1]; break }
-  }
-}
-if (-not $Version) { throw 'could not read [package] version from Cargo.toml' }
-# MSI ProductVersion is numeric (major.minor.build); pre-release tags are dropped there.
-$MsiVersion = ($Version -split '-')[0]
-
-$Target = switch ($Arch) { 'x64' { 'x86_64-pc-windows-msvc' } }
-$Dist = if ($env:DIST) { $env:DIST } else { Join-Path $Root 'dist\release' }
-$TargetDir = if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $Root 'target' }
-New-Item -ItemType Directory -Force -Path $Dist | Out-Null
-
-Write-Output "GuitarCraft $Version for Windows $Arch ($Target)"
-
-if (-not $SkipBuild) {
-  # Static CRT: no VC++ redistributable needed. Scoped to the target so host build scripts and
-  # proc-macros are unaffected.
-  $flagVar = 'CARGO_TARGET_' + ($Target.ToUpper() -replace '-', '_') + '_RUSTFLAGS'
-  [Environment]::SetEnvironmentVariable($flagVar, '-C target-feature=+crt-static')
-  # Fail the build (rather than warn) if the icon/VERSIONINFO can't be embedded.
-  $env:GUITARCRAFT_REQUIRE_WINRES = '1'
-  # A test-run version override must reach the binary too, not just the file names.
-  if ($env:GUITARCRAFT_VERSION) { Write-Warning "GUITARCRAFT_VERSION=$Version only names the files; the exe reports Cargo.toml's version" }
-  Invoke-Native "cargo build ($Target)" { cargo build --release --locked -p guitarcraft --target $Target }
+# Checks that the exe is a GUI program for the right machine and says it is this version.
+function Assert-Exe([string]$Exe, [int]$Machine, [string]$Version) {
+    $bytes = [IO.File]::ReadAllBytes($Exe)
+    $pe = [BitConverter]::ToInt32($bytes, 0x3C)   # the "PE\0\0" header
+    if ([BitConverter]::ToUInt32($bytes, $pe) -ne 0x4550) { throw "$Exe isn't a Windows program." }
+    $found = [BitConverter]::ToUInt16($bytes, $pe + 4)
+    if ($found -ne $Machine) { throw ('{0} is for machine type 0x{1:X4}, not 0x{2:X4}.' -f $Exe, $found, $Machine) }
+    # Subsystem, in the optional header: 2 is GUI, 3 is console.
+    if ([BitConverter]::ToUInt16($bytes, $pe + 24 + 68) -ne 2) { throw "$Exe isn't a GUI program: it would open a console." }
+    $reported = [Diagnostics.FileVersionInfo]::GetVersionInfo($Exe).ProductVersion
+    if ($reported -ne $Version) { throw "$Exe reports version '$reported', not '$Version'. Build it again." }
 }
 
-$Bin = Join-Path $TargetDir "$Target\release"
-$Exe = Join-Path $Bin 'guitarcraft.exe'
-
-# Check the PE header before packaging. Machine (COFF header) must match -Arch, and the
-# subsystem (optional header) must be 2 = Windows GUI, so no console window opens with the app.
-function Get-PeHeader([string] $Path) {
-  $bytes = [System.IO.File]::ReadAllBytes($Path)
-  $pe = [BitConverter]::ToInt32($bytes, 0x3C)
-  return @{ Machine = [BitConverter]::ToUInt16($bytes, $pe + 4); Subsystem = [BitConverter]::ToUInt16($bytes, $pe + 0x5C) }
+# Clears "no elevation needed" (bit 3 of the summary's Word Count), which WiX sets along with
+# the per-user default. Without this, installing for everyone couldn't ask for an administrator.
+function Enable-Elevation([string]$Msi) {
+    function Invoke-Com($Object, [string]$Name, [string]$Kind, [object[]]$Arguments) {
+        $Object.GetType().InvokeMember($Name, $Kind, $null, $Object, $Arguments)
+    }
+    $installer = New-Object -ComObject WindowsInstaller.Installer
+    $database = Invoke-Com $installer OpenDatabase InvokeMethod @($Msi, 1)   # 1: transacted
+    $summary = Invoke-Com $database SummaryInformation GetProperty @(1)      # 1 property to change
+    $words = Invoke-Com $summary Property GetProperty @(15)
+    Invoke-Com $summary Property SetProperty @(15, ($words -band -bnot 8)) | Out-Null
+    Invoke-Com $summary Persist InvokeMethod @() | Out-Null
+    Invoke-Com $database Commit InvokeMethod @() | Out-Null
+    # Let go of the file, so that it can be signed.
+    foreach ($object in $summary, $database, $installer) {
+        [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($object)
+    }
 }
-$Machine = switch ($Arch) { 'x64' { 0x8664 } }
-$h = Get-PeHeader $Exe
-if ($h.Machine -ne $Machine) { throw "guitarcraft.exe is for machine 0x$('{0:X}' -f $h.Machine), expected 0x$('{0:X}' -f $Machine) ($Arch)" }
-if ($h.Subsystem -ne 2) { throw "guitarcraft.exe has PE subsystem $($h.Subsystem), expected 2 (Windows GUI)" }
-Write-Output "ok guitarcraft.exe: $Arch, PE subsystem $($h.Subsystem)"
-# The exe must report the version being packaged.
-$fileVersion = (Get-Item $Exe).VersionInfo.ProductVersion
-if (-not $env:GUITARCRAFT_VERSION -and $fileVersion -ne $Version) { throw "guitarcraft.exe reports version '$fileVersion', expected $Version (rebuild without -SkipBuild)" }
 
-$Stage = Join-Path $TargetDir "windows-package\$Arch"
-Remove-Item -Recurse -Force $Stage -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force -Path $Stage | Out-Null
-Copy-Item $Exe $Stage
-Copy-Item -LiteralPath (Join-Path $Root 'LICENSE') -Destination $Stage
+$root = (Resolve-Path -LiteralPath "$PSScriptRoot\..\..").ProviderPath
+$sign = Join-Path $PSScriptRoot 'sign.ps1'
 
-& (Join-Path $PSScriptRoot 'sign.ps1') (Join-Path $Stage 'guitarcraft.exe')
-
-# ---- MSI ---------------------------------------------------------------------------------------
-$Msi = Join-Path $Dist "guitarcraft-$Version-windows-$Arch.msi"
-Invoke-Native 'WiX UI extension' { wix extension add -g "WixToolset.UI.wixext/$WixVersion" }
-Invoke-Native 'wix build' {
-  wix build (Join-Path $PSScriptRoot 'guitarcraft.wxs') -arch $Arch -ext WixToolset.UI.wixext `
-    -d "Version=$MsiVersion" -d "BinDir=$Stage" -d "IconPath=$(Join-Path $Root 'assets\app-icon\guitarcraft.ico')" `
-    -o $Msi
+# Environment variables changed below are put back at the end.
+$saved = @{}
+$names = @('CARGO_TARGET_DIR', 'RUSTFLAGS', 'CARGO_ENCODED_RUSTFLAGS', 'ADUA_REQUIRE_WINRES')
+$names | ForEach-Object { $saved[$_] = [Environment]::GetEnvironmentVariable($_) }
+# A relative CARGO_TARGET_DIR is relative to where the script was started.
+if ($env:CARGO_TARGET_DIR) {
+    $env:CARGO_TARGET_DIR = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($env:CARGO_TARGET_DIR)
 }
-# wix writes its debug symbols (.wixpdb) next to the MSI; keep them out of the release assets.
-Remove-Item -Force -ErrorAction SilentlyContinue ([IO.Path]::ChangeExtension($Msi, '.wixpdb'))
-& (Join-Path $PSScriptRoot 'sign.ps1') $Msi
 
-# ---- portable zip ------------------------------------------------------------------------------
-$Portable = Join-Path $TargetDir "windows-package\guitarcraft-$Version-windows-$Arch-portable"
-Remove-Item -Recurse -Force $Portable -ErrorAction SilentlyContinue
-New-Item -ItemType Directory -Force -Path $Portable | Out-Null
-Copy-Item (Join-Path $Stage 'guitarcraft.exe') $Portable
-foreach ($f in 'README.md', 'LICENSE') {
-  $p = Join-Path $Root $f
-  if (Test-Path $p) { Copy-Item $p $Portable }
+Push-Location -LiteralPath $root
+try {
+    $metadata = Invoke-Native { cargo metadata --locked --no-deps --format-version 1 } | ConvertFrom-Json
+    $version = ($metadata.packages | Where-Object { $_.name -eq 'adua' }).version
+    $targetDir = $metadata.target_directory
+    $exe = Join-Path $targetDir "$($target.Triple)\release\adua.exe"
+
+    if (-not $SkipBuild) {
+        # Keep signing secrets away from the build: build scripts and macros could read them.
+        $secrets = @(Get-ChildItem env:ADUA_SIGN_*)
+        try {
+            $secrets | ForEach-Object { Remove-Item "env:$($_.Name)" }
+            # Link the C runtime statically. With --target, RUSTFLAGS leave the host's build
+            # scripts and proc-macros alone.
+            $env:RUSTFLAGS = "$env:RUSTFLAGS -C target-feature=+crt-static".Trim()
+            $env:CARGO_ENCODED_RUSTFLAGS = $null   # would override RUSTFLAGS
+            $env:ADUA_REQUIRE_WINRES = '1'
+            Invoke-Native { cargo build --release --locked --target $target.Triple --package adua --bin adua }
+        } finally {
+            $secrets | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name, $_.Value) }
+        }
+    }
+    if (-not (Test-Path -LiteralPath $exe)) { throw "$exe doesn't exist. Run without -SkipBuild." }
+    Assert-Exe $exe $target.Machine $version
+
+    $wix = Get-Command wix -CommandType Application -ErrorAction SilentlyContinue |
+        Select-Object -First 1 -ExpandProperty Source
+    if (-not $wix) { $wix = Join-Path $HOME '.dotnet\tools\wix.exe' }
+    if (-not (Test-Path -LiteralPath $wix)) {
+        throw "WiX wasn't found: dotnet tool install --global wix --version $wixVersion"
+    }
+    $found = Invoke-Native { & $wix --version }
+    if ($found -notlike "$wixVersion*") { throw "WiX $wixVersion is needed; $wix is $found." }
+    # Added every time, which does no harm: "extension list" fails when there are none yet.
+    $extension = 'WixToolset.UI.wixext'
+    Invoke-Native { & $wix extension add --global "$extension/$wixVersion" }
+
+    # The zip's folder, which also holds the signed copy of the exe that goes into the MSI.
+    $name = "adua-$version-windows-$Arch"
+    $work = Join-Path $targetDir "package\$Arch"
+    $folder = Join-Path $work "$name-portable"
+    $output = Join-Path $root 'dist\release'
+    # Only the working folder is emptied: dist may hold other versions' packages.
+    if (Test-Path -LiteralPath $work) { Remove-Item -LiteralPath $work -Recurse -Force }
+    New-Item -ItemType Directory -Force $folder, $output | Out-Null
+    Copy-Item -LiteralPath $exe, 'README.md', 'LICENSE' -Destination $folder
+    $staged = Join-Path $folder 'adua.exe'
+    & $sign $staged
+
+    $msi = Join-Path $output "$name.msi"
+    $msiVersion = $version -replace '[-+].*$'   # an MSI version is numbers only
+    Invoke-Native {
+        & $wix build "$PSScriptRoot\adua.wxs" -arch $Arch -d "Version=$msiVersion" -d "ExePath=$staged" `
+            -ext "$extension/$wixVersion" -pdbtype none -intermediatefolder "$work\obj" -out $msi `
+            -sw1008   # "FindRelatedProducts is being suppressed": adua.wxs means to
+    }
+    Enable-Elevation $msi
+    & $sign $msi
+
+    # Zip entries are added one by one to get "/" in their names under Windows PowerShell too.
+    Add-Type -AssemblyName System.IO.Compression, System.IO.Compression.FileSystem
+    $zip = Join-Path $output "$name-portable.zip"
+    if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }   # 'Create' won't overwrite
+    $archive = [IO.Compression.ZipFile]::Open($zip, 'Create')
+    try {
+        foreach ($file in Get-ChildItem -LiteralPath $folder -File) {
+            [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive, $file.FullName, "$name-portable/$($file.Name)")
+        }
+    } finally {
+        $archive.Dispose()
+    }
+
+    # sha256sum's format: lower-case hash, two spaces, bare name, LF.
+    $sums = foreach ($file in $msi, $zip) {
+        "{0}  {1}`n" -f (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant(), (Split-Path $file -Leaf)
+    }
+    [IO.File]::WriteAllText((Join-Path $output 'SHA256SUMS.txt'), ($sums -join ''))
+    Write-Host "Packaged Adua $version in $output"
+    Get-ChildItem -LiteralPath $output | Format-Table Name, Length -AutoSize | Out-Host
+} finally {
+    Pop-Location
+    $names | ForEach-Object { [Environment]::SetEnvironmentVariable($_, $saved[$_]) }
 }
-$Zip = Join-Path $Dist "guitarcraft-$Version-windows-$Arch-portable.zip"
-Remove-Item -Force $Zip -ErrorAction SilentlyContinue
-Compress-Archive -Path $Portable -DestinationPath $Zip
-
-# Checksums for the release page.
-$Sums = Join-Path $Dist 'SHA256SUMS.txt'
-Get-Item $Msi, $Zip | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant())  $($_.Name)" } |
-  Set-Content -Path $Sums -Encoding ascii
-
-Get-Item $Msi, $Zip, $Sums | Format-Table Name, Length

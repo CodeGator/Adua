@@ -270,7 +270,7 @@ pub fn pdf(pages: &[PageImage], w_mm: f32, h_mm: f32, title: &str) -> Vec<u8> {
     let kids: Vec<String> = (0..n).map(|k| format!("{} 0 R", page_obj(k))).collect();
     obj(&mut out, &mut offsets, format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).as_bytes());
     let safe: String = title.chars().filter(|c| c.is_ascii() && !matches!(c, '(' | ')' | '\\')).collect();
-    obj(&mut out, &mut offsets, format!("<< /Title ({safe}) /Producer (GuitarCraft) >>").as_bytes());
+    obj(&mut out, &mut offsets, format!("<< /Title ({safe}) /Producer (Adua) >>").as_bytes());
     for (k, img) in pages.iter().enumerate() {
         let (iw, ih) = img.dimensions();
         obj(

@@ -330,7 +330,7 @@ impl App {
                 }
             });
             ui.add_enabled_ui(false, |ui| {
-                glyph_button(ui, false, "\u{231C}n:m\u{231D}", ital(8.5), "Nested n-tuplet (not in GuitarCraft yet)");
+                glyph_button(ui, false, "\u{231C}n:m\u{231D}", ital(8.5), "Nested n-tuplet (not in Adua yet)");
             });
             if glyph_button(ui, n.tie, "\u{203F}", FontId::proportional(18.0), "Tie to the previous note (I)").clicked() {
                 self.toggle_note_flag("Tie", |n| &mut n.tie);
@@ -908,10 +908,10 @@ impl App {
             }
             ui.add_enabled_ui(false, |ui| {
                 for (master, pan, tip) in [
-                    (true, false, "Master volume automation (not in GuitarCraft yet)"),
-                    (true, true, "Master pan automation (not in GuitarCraft yet)"),
-                    (false, false, "Track volume automation (not in GuitarCraft yet)"),
-                    (false, true, "Track pan automation (not in GuitarCraft yet)"),
+                    (true, false, "Master volume automation (not in Adua yet)"),
+                    (true, true, "Master pan automation (not in Adua yet)"),
+                    (false, false, "Track volume automation (not in Adua yet)"),
+                    (false, true, "Track pan automation (not in Adua yet)"),
                 ] {
                     paint_button(ui, false, tip, |p, r, c| level_bars(p, r, c, master, pan));
                 }

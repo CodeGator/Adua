@@ -11,9 +11,15 @@ pub const TOOLBAR_BG: Color32 = Color32::from_rgb(58, 63, 76);
 pub const PANEL_BG: Color32 = Color32::from_rgb(42, 45, 53);
 pub const STRIP_BG: Color32 = Color32::from_rgb(136, 148, 176);
 pub const BLUE: Color32 = Color32::from_rgb(61, 123, 224);
-/// The orange of the pick in the logo (`assets/app-icon/icon.svg`, the middle of its shading):
-/// the "Craft" of the name wherever it is drawn.
+/// The orange of the note in the icon (`assets/app-icon/icon.svg`, the middle of its shading):
+/// the colour of the name wherever it is drawn large.
 pub const LOGO_ORANGE: Color32 = Color32::from_rgb(242, 155, 66);
+
+/// The app's name as drawn large, on the start screen and in the About window.
+pub(super) fn name_galley(p: &egui::Painter) -> std::sync::Arc<egui::Galley> {
+    let font = egui::FontId::new(40.0, egui::FontFamily::Name("bold".into()));
+    p.layout_no_wrap("Adua".into(), font, LOGO_ORANGE)
+}
 
 impl App {
     fn toolbar(&mut self, ui: &mut Ui) {
@@ -497,7 +503,7 @@ impl App {
             None => self.song.title.clone(),
         };
         let t = format!(
-            "{}{} - GuitarCraft",
+            "{}{} - Adua",
             if self.dirty { "* " } else { "" },
             if name.is_empty() { "Untitled" } else { &name }
         );

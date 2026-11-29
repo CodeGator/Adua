@@ -3,16 +3,16 @@
 members = [".", "xtask"]
 
 [package]
-name = "guitarcraft"
+name = "adua"
 # The one place the version lives. Change it with `cargo xtask version set X.Y.Z`; the app,
 # the .exe's version info and the installer all read it from here.
-version = "0.14.0"
+version = "0.15.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
 
 [[bin]]
-name = "guitarcraft"
+name = "adua"
 path = "src/main.rs"
 
 [dependencies]
@@ -30,7 +30,7 @@ flate2 = "1"
 zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [build-dependencies]
-# Icon + VERSIONINFO for guitarcraft.exe; build.rs only uses it when the target is Windows.
+# Icon + VERSIONINFO for adua.exe; build.rs only uses it when the target is Windows.
 winresource = "0.1"
 # The About window's list of open-source components: read from Cargo.lock, stored compressed.
 serde_json = "1"

@@ -144,7 +144,7 @@ pub fn load_song(path: &std::path::Path) -> Result<Song, String> {
             crate::textmidi::import_ascii(&String::from_utf8_lossy(&data))?,
             &stem,
         ),
-        _ => return Err("GuitarCraft opens Guitar Pro (.gp, .gpx, .gp3-.gp5), MusicXML (.musicxml, .xml, .mxl), MIDI and text tab files.".into()),
+        _ => return Err("Adua opens Guitar Pro (.gp, .gpx, .gp3-.gp5), MusicXML (.musicxml, .xml, .mxl), MIDI and text tab files.".into()),
     };
     song.normalize();
     Ok(song)
@@ -351,7 +351,7 @@ mod tests {
 
     /// A fresh, empty folder for one test's files.
     fn temp_dir(name: &str) -> std::path::PathBuf {
-        let d = std::env::temp_dir().join(format!("guitarcraft-{name}-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("adua-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
         d

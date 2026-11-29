@@ -55,7 +55,7 @@ impl Sel {
         self.bass.map(|(l, a)| (LETTERS[l].1 + a as i32).rem_euclid(12)).filter(|b| *b != self.root_pc())
     }
 
-    /// The name after the root and before the bass ("m7b5"), when it is a chord GuitarCraft reads.
+    /// The name after the root and before the bass ("m7b5"), when it is a chord Adua reads.
     pub fn suffix(&self) -> Option<String> {
         let ext = EXTS[self.ext];
         let base: String = match (TYPES[self.ty].1, ext) {
@@ -619,7 +619,7 @@ impl App {
 
                             heading(ui, "OMISSIONS");
                             if tones.is_empty() {
-                                ui.label(RichText::new("Type a chord name GuitarCraft knows.").weak());
+                                ui.label(RichText::new("Type a chord name Adua knows.").weak());
                             } else {
                                 let shown: Vec<i32> = order.iter().copied().take(6).collect();
                                 ui.horizontal(|ui| {

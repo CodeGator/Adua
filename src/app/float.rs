@@ -24,7 +24,7 @@ pub fn popped_window(ctx: &Context, pane: Pane, body: impl FnOnce(&mut Ui)) -> O
     let mut body = Some(body);
     let title = pane.title();
     let [w, h] = pane.window_size();
-    let builder = ViewportBuilder::default().with_title(format!("{title} \u{2013} GuitarCraft")).with_inner_size([w, h]).with_min_inner_size([160.0, 80.0]);
+    let builder = ViewportBuilder::default().with_title(format!("{title} \u{2013} Adua")).with_inner_size([w, h]).with_min_inner_size([160.0, 80.0]);
     ctx.show_viewport_immediate(ViewportId::from_hash_of(("pane", title)), builder, |ctx, _class| {
         // When the system can't make a second window egui wraps this in a floating one; the
         // contents are drawn the same way.

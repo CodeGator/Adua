@@ -501,7 +501,7 @@ fn the_update_window_shows_each_answer_and_closes_with_escape() {
     let mut r = song_with_a_note();
     for o in [
         Outcome::UpToDate { latest: "0.4.0".into() },
-        Outcome::Newer { latest: "9.9.9".into(), url: "https://github.com/CodeGator/GuitarCraft/releases".into(), notes: "Notes".into() },
+        Outcome::Newer { latest: "9.9.9".into(), url: "https://github.com/CodeGator/Adua/releases".into(), notes: "Notes".into() },
         Outcome::NoReleases,
         Outcome::Failed("Couldn't reach GitHub.".into()),
     ] {
@@ -1263,7 +1263,7 @@ fn the_start_screens_menu_windows_show_there() {
     r.frames(2);
     // A window is known by its title.
     let shown = |r: &Rig, title: &str| r.ctx.memory(|m| m.area_rect(egui::Id::new(Some(title)))).is_some();
-    let titles = ["GuitarCraft user guide", "Tuner", "Batch Converter"];
+    let titles = ["Adua user guide", "Tuner", "Batch Converter"];
     assert!(titles.iter().all(|t| !shown(&r, t)));
     // Help > User Guide, Tools > Tuner and File > Batch Converter.
     r.app.guide_open = true;
@@ -1339,5 +1339,5 @@ fn the_user_guide_shows_over_a_chord_chart() {
     // Help > User Guide.
     r.app.guide_open = true;
     r.frames(3);
-    assert!(r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("GuitarCraft user guide")))).is_some());
+    assert!(r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Adua user guide")))).is_some());
 }

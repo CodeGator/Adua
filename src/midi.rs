@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
 use std::time::{Duration, Instant};
 
-const CLIENT: &str = "GuitarCraft";
+const CLIENT: &str = "Adua";
 
 /// The channel (0-based) that carries drums.
 pub const DRUM_CHANNEL: u8 = 9;
@@ -444,7 +444,7 @@ impl Midi {
             .into_iter()
             .find(|p| m.port_name(p).is_ok_and(|n| n == name))
             .ok_or_else(|| format!("MIDI output \"{name}\" isn't connected"))?;
-        let conn = m.connect(&port, "GuitarCraft output").map_err(|e| e.to_string())?;
+        let conn = m.connect(&port, "Adua output").map_err(|e| e.to_string())?;
         let (tx, rx) = sync_channel(4096);
         std::thread::Builder::new()
             .name("midi-out".into())
@@ -474,7 +474,7 @@ impl Midi {
         self.input = Some(
             m.connect(
                 &port,
-                "GuitarCraft input",
+                "Adua input",
                 move |_, bytes, _| {
                     count.fetch_add(1, Ordering::Relaxed);
                     // Only the notes pressed matter; the screen picks them up on its next frame.

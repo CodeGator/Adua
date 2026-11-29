@@ -8,7 +8,7 @@
 //! of their own (see `float.rs`). Panes popped out are kept in [`Layout::popped`], not in the
 //! dock.
 //!
-//! The arrangement is saved in `layout.json` in GuitarCraft's settings folder.
+//! The arrangement is saved in `layout.json` in Adua's settings folder.
 
 use super::home::app_dir;
 use egui_dock::{DockState, Node, NodeIndex, NodePath, Split, SurfaceIndex};
@@ -98,7 +98,7 @@ const TRACKS_SHARE: f32 = 0.24;
 /// Share of the height the drumkit view starts with: a staff and a long list.
 const DRUMS_SHARE: f32 = 0.42;
 
-/// The arrangement GuitarCraft starts with, and what View > Reset Panel Layout returns to: the
+/// The arrangement Adua starts with, and what View > Reset Panel Layout returns to: the
 /// score in the middle, the palette on the left, the inspector on the right and the tracks along
 /// the bottom. The fretboard and keyboard are off until switched on.
 ///

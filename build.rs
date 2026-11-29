@@ -1,46 +1,47 @@
-//! Two jobs, done before the app is compiled:
-//!
-//! 1. Windows only: embed the app icon and version info (VERSIONINFO) into `guitarcraft.exe`, so
-//!    it shows in Explorer, the taskbar, the Start menu and Alt-Tab. winresource takes the file
-//!    and product version from `CARGO_PKG_VERSION`. A missing resource compiler is a warning, so
-//!    a plain `cargo build` still links, unless `GUITARCRAFT_REQUIRE_WINRES=1` turns it into an
-//!    error (packaging/windows/package.ps1 sets it for release builds).
-//!
-//! 2. Every target: the list of open-source components GuitarCraft is built from, for the About
-//!    window's Open Source tab. It is read from Cargo.lock and each component's own package
-//!    (name, version, description, website, license and license files), so it keeps itself up
-//!    to date whenever the components change. Stored compressed in OUT_DIR/licenses.json.z.
+//! Build script: embeds the icon and version information in adua.exe, and makes the list of
+//! open-source components that Help > About shows.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 
+const ICON: &str = "assets/app-icon/adua.ico";
+/// When set (packaging sets it), failing to embed the Windows resources fails the build.
+const REQUIRE: &str = "ADUA_REQUIRE_WINRES";
+
 fn main() {
-    println!("cargo:rerun-if-changed=build.rs");
-    println!("cargo:rerun-if-changed=Cargo.lock");
-    println!("cargo:rerun-if-changed=assets/app-icon/guitarcraft.ico");
-    println!("cargo:rerun-if-env-changed=GUITARCRAFT_REQUIRE_WINRES");
-    licenses();
-    if std::env::var("CARGO_CFG_TARGET_OS").as_deref() != Ok("windows") {
-        return;
+    for file in ["build.rs", "Cargo.lock", ICON] {
+        println!("cargo:rerun-if-changed={file}");
     }
-    let mut res = winresource::WindowsResource::new();
-    res.set_icon("assets/app-icon/guitarcraft.ico")
-        .set("ProductName", "GuitarCraft")
-        .set("FileDescription", "GuitarCraft")
+    println!("cargo:rerun-if-env-changed={REQUIRE}");
+    // The target's system, not the host's: a build script is compiled for the host.
+    if std::env::var("CARGO_CFG_TARGET_OS").is_ok_and(|os| os == "windows")
+        && let Err(e) = windows_resources()
+    {
+        assert!(
+            std::env::var_os(REQUIRE).is_none(),
+            "couldn't embed the Windows resources: {e}"
+        );
+        println!("cargo:warning=couldn't embed the Windows resources: {e}");
+    }
+    licenses();
+}
+
+// ----- the Windows resources -----
+
+/// winresource takes the file and product versions from the package version.
+fn windows_resources() -> std::io::Result<()> {
+    winresource::WindowsResource::new()
+        .set_icon(ICON)
+        .set("ProductName", "Adua")
+        .set("FileDescription", "Adua")
         .set("CompanyName", "CodeGator")
         .set(
             "LegalCopyright",
-            "Copyright (c) the GuitarCraft authors. GPL-3.0-or-later.",
+            "Copyright (C) the Adua authors. Licensed under GPL-3.0-or-later.",
         )
-        .set("OriginalFilename", "guitarcraft.exe")
-        .set("InternalName", "guitarcraft");
-    if let Err(e) = res.compile() {
-        if std::env::var_os("GUITARCRAFT_REQUIRE_WINRES").is_some() {
-            eprintln!("embedding Windows resources failed: {e}");
-            std::process::exit(1);
-        }
-        println!("cargo:warning=guitarcraft.exe built without icon/version resources: {e}");
-    }
+        .set("OriginalFilename", "adua.exe")
+        .set("InternalName", "adua")
+        .compile()
 }
 
 // ----- the open-source components -----

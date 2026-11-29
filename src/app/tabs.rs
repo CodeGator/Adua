@@ -370,7 +370,7 @@ impl App {
                 act = Some(TabAct::New);
             }
             if labels.is_empty() {
-                ui.painter().text(full.center(), Align2::CENTER_CENTER, "GuitarCraft", FontId::new(12.5, bold), Color32::WHITE);
+                ui.painter().text(full.center(), Align2::CENTER_CENTER, "Adua", FontId::new(12.5, bold), Color32::WHITE);
             }
         });
         match act {

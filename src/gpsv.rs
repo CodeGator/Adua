@@ -189,7 +189,7 @@ mod tests {
     /// Against the demo song saved by Guitar Pro 8 (two tracks, 12 bars). Its part views
     /// were never opened, so they hold only the track's name; the full score view starts
     /// with the bar list, then layout this file doesn't let us check (Guitar Pro 8 adds
-    /// more there than GuitarCraft writes).
+    /// more there than Adua writes).
     #[test]
     fn matches_views_saved_by_guitar_pro() {
         assert_eq!(view("Steel Guitar", &[], 0, 1), part("Content/ScoreViews/2.gpsv"));

@@ -47,7 +47,7 @@ changes, recording in real time against the metronome, MIDI learn for shortcuts.
 - Previews: `App::preview` pushes a one-shot `NoteEvent` into `PlayerState.preview`.
 - Entering notes: `App::set_fret(string, fret)` (`app.rs`) sets a note at the cursor and goes
   through `App::edit`, so undo works.
-- Preferences: `Prefs` is saved to `%APPDATA%\GuitarCraft\preferences.json` with
+- Preferences: `Prefs` is saved to `%APPDATA%\Adua\preferences.json` with
   `#[serde(default)]`, so new fields are safe to add. The two MIDI boxes are placeholders in
   `audio_tab` in `src/app/prefs.rs`.
 - MIDI file import/export already exists (`fileio.rs`). Live MIDI shares nothing with it.

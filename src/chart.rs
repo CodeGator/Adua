@@ -98,7 +98,7 @@ pub fn color(c: Rgb) -> Color32 {
 }
 
 /// The file format written now.
-pub const FORMAT: &str = "GuitarCraft chord chart 2";
+pub const FORMAT: &str = "Adua chord chart 2";
 
 /// How one kind of text on the chart looks: font, size (points at 100 %),
 /// bold, italic and colour.
@@ -357,7 +357,7 @@ impl ChordChart {
         ChordChart {
             format: FORMAT.into(),
             title: "Morning Walk".into(),
-            artist: "GuitarCraft demo".into(),
+            artist: "Adua demo".into(),
             capo: "None".into(),
             tuning: "-1 whole step".into(),
             bpm: 63,
@@ -378,7 +378,7 @@ impl ChordChart {
             ],
             map: vec![m(1, 1), m(2, 1), m(3, 1), m(4, 1), m(5, 1), m(6, 1), m(8, 1), m(4, 1), m(9, 1), m(10, 1), m(7, 2), m(4, 1), m(9, 1)],
             diagrams: vec!["E5".into(), "A".into(), "C#".into(), "B".into()],
-            copyright: "\u{00A9} 2026 GuitarCraft demo. Words and music made up for this example.".into(),
+            copyright: "\u{00A9} 2026 Adua demo. Words and music made up for this example.".into(),
             // As in the person's picture: with chord diagrams.
             look: ChartLook { show_diagrams: true, ..ChartLook::standard() },
         }
@@ -1335,7 +1335,7 @@ mod tests {
 
     #[test]
     fn saved_chart_keeps_its_choices() {
-        let p = std::env::temp_dir().join(format!("guitarcraft-chart-v2-{}.gcx", std::process::id()));
+        let p = std::env::temp_dir().join(format!("adua-chart-v2-{}.gcx", std::process::id()));
         // A chart keeps a section without colour, and its look.
         let mut d = ChordChart::sample();
         d.sections[1].color = None;
@@ -1414,8 +1414,8 @@ mod tests {
 
     #[test]
     fn loading_fills_in_kind_colours() {
-        let p = std::env::temp_dir().join(format!("guitarcraft-chart-kinds-{}.gcx", std::process::id()));
-        std::fs::write(&p, r#"{"format":"GuitarCraft chord chart 2","title":"T","look":{"shade":true},"sections":[],"map":[]}"#).unwrap();
+        let p = std::env::temp_dir().join(format!("adua-chart-kinds-{}.gcx", std::process::id()));
+        std::fs::write(&p, r#"{"format":"Adua chord chart 2","title":"T","look":{"shade":true},"sections":[],"map":[]}"#).unwrap();
         let c = ChordChart::load(&p).unwrap();
         let _ = std::fs::remove_file(&p);
         assert_eq!(c.look.kind_colors.len(), Kind::ALL.len());
@@ -1560,7 +1560,7 @@ mod tests {
     #[test]
     fn saves_and_reads_back() {
         let c = ChordChart::sample();
-        let p = std::env::temp_dir().join(format!("guitarcraft-chart-{}.gcx", std::process::id()));
+        let p = std::env::temp_dir().join(format!("adua-chart-{}.gcx", std::process::id()));
         c.save(&p).unwrap();
         assert_eq!(ChordChart::load(&p).unwrap(), c);
         let _ = std::fs::remove_file(&p);

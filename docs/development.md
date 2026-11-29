@@ -1,4 +1,4 @@
-# Developing GuitarCraft
+# Developing Adua
 
 ## Supported systems
 
@@ -28,7 +28,7 @@ cargo build --release   # the program, in target/release/
 cargo test --workspace  # the tests, including the xtask helper commands
 ```
 
-The tests check, among other things, that songs survive a round trip through `.gp` and `.gp5` files, and that GuitarCraft reads and writes marks, track settings and other parts of a `.gp` file the way Guitar Pro 8 does (checked against files saved by Guitar Pro 8, in `tests/fixtures/`; its README lists each file and the test that reads it). The tests are silent: they open no sound device or microphone.
+The tests check, among other things, that songs survive a round trip through `.gp` and `.gp5` files, and that Adua reads and writes marks, track settings and other parts of a `.gp` file the way Guitar Pro 8 does (checked against files saved by Guitar Pro 8, in `tests/fixtures/`; its README lists each file and the test that reads it). The tests are silent: they open no sound device or microphone.
 
 ## Command-line options
 
@@ -43,7 +43,7 @@ A few options help with checking and converting:
 | `--gp-tests <folder>` | Writes the demo song as several `.gp` test files |
 | `--gpx-tests <folder>` | Writes `.gpx` test files, made from the demo song and from a `.gpx` saved by Guitar Pro 8 |
 
-On Windows, GuitarCraft is a windowed app, so a terminal doesn't wait for it: its messages appear after the prompt returns. To wait for a run and get its exit code, use `Start-Process -Wait` in PowerShell or `start /wait` in cmd.
+On Windows, Adua is a windowed app, so a terminal doesn't wait for it: its messages appear after the prompt returns. To wait for a run and get its exit code, use `Start-Process -Wait` in PowerShell or `start /wait` in cmd.
 
 The readme's pictures are in `docs/readme/`, made with `--screenshot`: `editing.png` (no `--show`), `drums.png` (`--show band,drums,single`), `chart.png` (`--show chart`), and `scales.png`, `arpeggios.png`, `chords.png` and `identify.png` (`--show` with the same name), cropped to the Chords & Scales window.
 

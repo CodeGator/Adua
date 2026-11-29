@@ -61,7 +61,7 @@ whose value from a file is kept. The sample files were made again (`--convert de
 Guitar Pro 8's TRACK settings (the Inspector's TRACK tab) have controls ours lack. From the
 owner's pictures of Guitar Pro 8.1.5 (a steel guitar, MIDI sound engine):
 
-| Section | Guitar Pro 8 | GuitarCraft today |
+| Section | Guitar Pro 8 | Adua today |
 |---|---|---|
 | Information | Colour, icon, name, short name | The same |
 | Musical Notation | Notation buttons, one staff or grand staff | The same |
@@ -77,7 +77,7 @@ owner's pictures of Guitar Pro 8.1.5 (a steel guitar, MIDI sound engine):
 The **⋮** menu has Rename, Move up, Move down, Remove, Copy, Paste and Save as User Sound
 Preset. With one sound on the track, all but Copy and Save were greyed out.
 
-## What GuitarCraft keeps today
+## What Adua keeps today
 
 A `.gp` file's own values survive saving (`src/gpkeep.rs`, `KeptTrack`) while the track keeps
 its instrument: `Transpose`, `Sounds`, `MidiConnection`, `AudioEngineState`,
@@ -97,7 +97,7 @@ From a file saved by Guitar Pro 8 (the demo's steel guitar):
   <Role>Factory</Role><MIDI><LSB>0</LSB><MSB>0</MSB><Program>25</Program></MIDI>...</Sound></Sounds>
 ```
 
-For MIDI output GuitarCraft assigns channels itself: one for each track in turn, drums on 10
+For MIDI output Adua assigns channels itself: one for each track in turn, drums on 10
 (`midi::channel_for`), and it opens one output device.
 
 ## What the guide says

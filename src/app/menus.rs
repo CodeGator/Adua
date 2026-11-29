@@ -220,7 +220,7 @@ impl App {
         }
         for (name, why) in [("TablEdit...", "TablEdit"), ("PowerTab...", "Power Tab")] {
             ui.add_enabled(false, egui::Button::new(name))
-                .on_disabled_hover_text(format!("Not available: the {why} file format isn't publicly documented, so GuitarCraft can't read it yet."));
+                .on_disabled_hover_text(format!("Not available: the {why} file format isn't publicly documented, so Adua can't read it yet."));
         }
     }
 
@@ -258,7 +258,7 @@ impl App {
             self.open_export(super::printing::ExportKind::Png);
             ui.close();
         }
-        if ui.button("Audio...").on_hover_text("A WAV recording of the song, played by GuitarCraft").clicked() {
+        if ui.button("Audio...").on_hover_text("A WAV recording of the song, played by Adua").clicked() {
             self.export_wav();
             ui.close();
         }
@@ -1054,7 +1054,7 @@ impl App {
     }
 
     fn help_menu(&mut self, ui: &mut Ui) {
-        if item(ui, "About GuitarCraft", "").clicked() {
+        if item(ui, "About Adua", "").clicked() {
             self.show_about = true;
             ui.close();
         }

@@ -26,7 +26,7 @@ the rules every one of them follows.
 - **Plumbing:** `ai.rs` talks to Ollama and Claude by running `curl`, and to Claude Code by
   running `claude`, on a separate thread, handing the answer back over a channel (`Probe`,
   `Pending`), so the window never freezes. The address and the key go to `curl` on its standard
-  input, never on the command line. The Claude API key is the only secret GuitarCraft keeps (in
+  input, never on the command line. The Claude API key is the only secret Adua keeps (in
   the system credential store); `preferences.json` is plain text, so a user name and password in
   the Ollama address are removed (`ai::without_password`) and a server that needs them can't be
   used.
@@ -49,7 +49,7 @@ the rules every one of them follows.
    it, so the first answer is faster. That request names the model and the context size and
    carries nothing else, and Preferences > AI > Keep model loaded turns it off.
 2. **Send the least.** The selection or the current bar range by default, never the whole song
-   unless asked. GuitarCraft never adds file names, paths or the person's details (Preferences >
+   unless asked. Adua never adds file names, paths or the person's details (Preferences >
    Misc). An online provider needs some personal information, with no way round it: the key or
    sign-in says who is asking, and Claude Code also adds the account's email address, the
    operating system, the date and the folder it runs in (the top folder of the system drive, so
@@ -72,7 +72,7 @@ the rules every one of them follows.
 6. **Cancel and time out.** Every request can be cancelled; every request has a limit (the
    test uses 15 seconds; a real request needs longer, with a visible Stop button).
 7. **Failures are plain.** "Ollama isn't running at http://localhost:11434", "Claude says the
-   key is invalid", "the answer wasn't music GuitarCraft could read" with the provider's own
+   key is invalid", "the answer wasn't music Adua could read" with the provider's own
    message when it gave one.
 8. **A feature that works without AI keeps working without it.** The AI is an extra route
    into a tool, not a replacement for its controls.
@@ -117,7 +117,7 @@ Ranked by how well they fit the rules above. Effort is small (days), medium or l
    the candidates the app produces. Probably better done without AI. *Effort: medium.*
 8. **Name the sections.** Suggest Intro, Verse, Chorus markers from the repeat structure and
    the chords. Small, cheap, easy to undo. *Effort: small.*
-9. **Help** (built): ask a question about GuitarCraft and answer from the user guide (the text already
+9. **Help** (built): ask a question about Adua and answer from the user guide (the text already
    in `tools.rs`, `GUIDE`). Send the whole guide as context to Claude, the best matching
    sections to a local model. *Effort: small.*
 10. **Explain a notation warning.** The bar-duration and notation checks say what is wrong;
@@ -185,17 +185,17 @@ claude -p --output-format json --system-prompt <ours> --tools "" --strict-mcp-co
   failure (the `subtype` can still say "success").
 - No tools, MCP servers, plugins, hooks or `CLAUDE.md`. Never `--bare`: it ignores the sign-in
   and demands an API key.
-- GuitarCraft never reads the sign-in. "Test connection" runs `claude auth status --json`, which
+- Adua never reads the sign-in. "Test connection" runs `claude auth status --json`, which
   asks Claude nothing, and shows the plan or that an API key is in use, never the email address.
   A person's `ANTHROPIC_API_KEY` is left in place, so it is what gets billed when set.
 - The program is looked for on the search path and where its installers put it. On Windows an npm
   install's `claude.cmd` is followed to its `claude.exe` (line breaks can't pass through a
   script), and the Claude desktop app's `claude.exe` is passed over.
 - Stop and a five minute limit end the process.
-- Variables a surrounding Claude Code session sets are removed, for when GuitarCraft is started
+- Variables a surrounding Claude Code session sets are removed, for when Adua is started
   from one.
 - **Terms:** this runs the unmodified program the person installed and signed in to themselves.
-  GuitarCraft must not offer a Claude login, handle tokens or resell usage. Anthropic's terms
+  Adua must not offer a Claude login, handle tokens or resell usage. Anthropic's terms
   were not checked first hand when this was built; read the current ones before releasing it, and
   again before any paid version. Read 2026-11-28
   (https://code.claude.com/docs/en/legal-and-compliance): unclear whether an app that runs the
@@ -231,14 +231,14 @@ Suggest Chords.
 | Ollama `qwen3.5:4b`, thinking off | words garbled in 2 of 4, about 3 s |
 
 **Tidying pasted tab was tried and not built.** Four damaged copies of `Morning Walk` tab (75
-beats), counted by GuitarCraft's importer: a few lines of plain clean-up code read 75 beats in
+beats), counted by Adua's importer: a few lines of plain clean-up code read 75 beats in
 three of them (the code was written knowing the damage), Claude 75, 54, 69 and 75, the local
 model at most 67. Claude's errors imported without complaint. Ragged columns were the one case
 where only Claude helped (69 against 40). Better to teach the importer those clean-up rules. (Done 2026-11-27 in `textmidi.rs`: quoting,
 typographic dashes, spaces for dashes and blank lines inside a system. Ragged columns are not
 handled.)
 
-Ollama note: GuitarCraft leaves a model's thinking on, and `qwen3.5:4b` then sometimes answered
+Ollama note: Adua leaves a model's thinking on, and `qwen3.5:4b` then sometimes answered
 nothing in the trial, so the panel may show "The model sent an empty answer." with it.
 
 ## Testing

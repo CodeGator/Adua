@@ -55,6 +55,8 @@ mod voices;
 mod widgets;
 mod zoom;
 
+pub use home::bring_old_settings;
+
 use crate::audio::{self, Audio, ScheduleOptions, TimelineBar};
 use crate::fileio;
 use crate::model::*;
@@ -709,7 +711,7 @@ impl App {
                         "update2" => update::Outcome::UpToDate { latest: env!("CARGO_PKG_VERSION").into() },
                         "update3" => update::Outcome::Newer {
                             latest: "9.9.9".into(),
-                            url: "https://github.com/CodeGator/GuitarCraft/releases".into(),
+                            url: "https://github.com/CodeGator/Adua/releases".into(),
                             notes: "A sample of what a release's notes look like.".into(),
                         },
                         _ => update::Outcome::NoReleases,
@@ -1585,7 +1587,7 @@ impl App {
             )
             .add_filter("Guitar Pro files", &["gp", "gpx", "gp3", "gp4", "gp5"])
             .add_filter(
-                "GuitarCraft chord charts",
+                "Adua chord charts",
                 &[crate::chart::EXT],
             )
             .pick_file();
@@ -1602,7 +1604,7 @@ impl App {
             self.refuse("That file is already open.");
             return;
         }
-        // Gone since the list was made (deleted or moved while GuitarCraft was open): say so, and
+        // Gone since the list was made (deleted or moved while Adua was open): say so, and
         // stop offering it.
         if !p.exists() {
             self.recent.retain(|x| full_path(x) != p);

@@ -1,4 +1,4 @@
-//! Help > Check for Updates...: asks GitHub which release of GuitarCraft is the newest
+//! Help > Check for Updates...: asks GitHub which release of Adua is the newest
 //! and says whether this copy is up to date. It looks when the person asks, or at start
 //! when they chose so in Preferences > General (then the window only appears if there is
 //! a newer version). Nothing about the person or their files is sent.
@@ -10,9 +10,9 @@ use egui::{Align2, Color32, RichText, Vec2};
 use std::sync::mpsc::{Receiver, channel};
 
 /// Where the newest release is announced.
-const LATEST_RELEASE: &str = "https://api.github.com/repos/CodeGator/GuitarCraft/releases/latest";
+const LATEST_RELEASE: &str = "https://api.github.com/repos/CodeGator/Adua/releases/latest";
 /// The page to open when there is no better link.
-const RELEASES_PAGE: &str = "https://github.com/CodeGator/GuitarCraft/releases";
+const RELEASES_PAGE: &str = "https://github.com/CodeGator/Adua/releases";
 
 #[derive(Clone, Debug, PartialEq)]
 pub enum Outcome {
@@ -55,7 +55,7 @@ pub fn is_newer(latest: &str, current: &str) -> bool {
 /// Reads GitHub's answer for "the latest release" and compares it with `current`.
 pub fn read_release(json: &str, current: &str) -> Outcome {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(json) else {
-        return Outcome::Failed("GitHub's answer wasn't something GuitarCraft understands.".into());
+        return Outcome::Failed("GitHub's answer wasn't something Adua understands.".into());
     };
     let Some(tag) = v.get("tag_name").and_then(|t| t.as_str()) else {
         // A repository without releases answers "Not Found".
@@ -91,7 +91,7 @@ fn fetch(url: &str) -> Result<String, String> {
     let mut cmd = std::process::Command::new("curl");
     cmd.args(["--silent", "--location", "--max-time", "15"])
         .args(["--header", "Accept: application/vnd.github+json"])
-        .args(["--header", "User-Agent: GuitarCraft"])
+        .args(["--header", "User-Agent: Adua"])
         .arg(url);
     #[cfg(windows)]
     {
@@ -100,7 +100,7 @@ fn fetch(url: &str) -> Result<String, String> {
     }
     let out = cmd
         .output()
-        .map_err(|_| "GuitarCraft couldn't start the program it uses to go online (curl).".to_string())?;
+        .map_err(|_| "Adua couldn't start the program it uses to go online (curl).".to_string())?;
     if !out.status.success() {
         return Err("Couldn't reach GitHub. Check the internet connection and try again.".into());
     }
@@ -176,7 +176,7 @@ impl App {
             .constrain(true)
             .show(ctx, |ui| {
                 let current = env!("CARGO_PKG_VERSION");
-                ui.label(RichText::new(format!("You have GuitarCraft {current}.")).color(Color32::from_gray(200)));
+                ui.label(RichText::new(format!("You have Adua {current}.")).color(Color32::from_gray(200)));
                 ui.add_space(8.0);
                 match &self.update.outcome {
                     None => {
@@ -187,13 +187,13 @@ impl App {
                     }
                     Some(Outcome::UpToDate { latest }) => {
                         ui.label(
-                            RichText::new(format!("GuitarCraft is up to date (the newest version is {latest})."))
+                            RichText::new(format!("Adua is up to date (the newest version is {latest})."))
                                 .color(Color32::from_rgb(110, 200, 130)),
                         );
                     }
                     Some(Outcome::Newer { latest, url, notes }) => {
                         ui.label(
-                            RichText::new(format!("A new version is available: GuitarCraft {latest}."))
+                            RichText::new(format!("A new version is available: Adua {latest}."))
                                 .strong()
                                 .color(Color32::from_rgb(240, 180, 80)),
                         );
@@ -260,7 +260,7 @@ mod tests {
 
     #[test]
     fn a_release_answer_says_newer_or_up_to_date() {
-        let newer = r#"{"tag_name":"v0.5.0","html_url":"https://github.com/CodeGator/GuitarCraft/releases/tag/v0.5.0","body":"New things"}"#;
+        let newer = r#"{"tag_name":"v0.5.0","html_url":"https://github.com/CodeGator/Adua/releases/tag/v0.5.0","body":"New things"}"#;
         match read_release(newer, "0.4.0") {
             Outcome::Newer { latest, url, notes } => {
                 assert_eq!(latest, "0.5.0");

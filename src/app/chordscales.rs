@@ -832,7 +832,7 @@ impl ChordScales {
                         }
                         None => {
                             ui.add_space(8.0);
-                            ui.label(RichText::new("These notes don't make a chord GuitarCraft knows.").color(Color32::from_gray(170)));
+                            ui.label(RichText::new("These notes don't make a chord Adua knows.").color(Color32::from_gray(170)));
                         }
                     }
                     if found.len() > 1 {

@@ -289,7 +289,7 @@ impl App {
                     .desired_width(f32::INFINITY)
                     .hint_text(
                         // Clearly greyer than typed text, so the two can't be mixed up.
-                        RichText::new("Ask about the music, or about GuitarCraft. Press Return to send, Shift+Return for a new line.")
+                        RichText::new("Ask about the music, or about Adua. Press Return to send, Shift+Return for a new line.")
                             .color(egui::Color32::from_gray(110)),
                     ),
             );
@@ -313,7 +313,7 @@ impl App {
                     ui.add_space(6.0);
                     ui.label(
                         RichText::new(
-                            "Ask a question about your music or about GuitarCraft. Nothing is sent until you press Return. \
+                            "Ask a question about your music or about Adua. Nothing is sent until you press Return. \
                              It answers only: it doesn\u{2019}t change your score.\n\n\
                              Try: \u{201C}What key is this song in?\u{201D}, \
                              \u{201C}What scale fits these bars?\u{201D} (select some bars first), \

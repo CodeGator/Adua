@@ -1994,8 +1994,8 @@ impl Song {
         let mut song = Song::new_blank();
         song.title = "Morning Walk".into();
         song.subtitle = "Demo piece".into();
-        song.artist = "GuitarCraft".into();
-        song.music_by = "GuitarCraft demo".into();
+        song.artist = "Adua".into();
+        song.music_by = "Adua demo".into();
         song.tempo = 96;
         let nbars = 12;
         song.master = (0..nbars).map(|_| MasterBar::default()).collect();

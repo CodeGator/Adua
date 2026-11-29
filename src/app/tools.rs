@@ -210,7 +210,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
 /// brackets out when it has none (see `shortcuts::fill_keys`). Keys that can't be
 /// changed (arrows, digits, Tab) are written as they are.
 /// The user guide as (title, text) with the shortcuts filled in from the keymap, for the AI
-/// assistant to answer questions about GuitarCraft from.
+/// assistant to answer questions about Adua from.
 pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
@@ -282,7 +282,7 @@ const GUIDE: [(&str, &str); 28] = [
     ),
     (
         "Files, tabs and templates",
-        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3) and chord charts; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and GuitarCraft says what was left out. Saving a .gp file keeps most of the Guitar Pro settings that GuitarCraft doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs.",
+        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3) and chord charts; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and Adua says what was left out. Saving a .gp file keeps most of the Guitar Pro settings that Adua doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs.",
     ),
     (
         "Import and export",
@@ -326,7 +326,7 @@ const GUIDE: [(&str, &str); 28] = [
     ),
     (
         "The AI assistant",
-        "View \u{25B8} Panels \u{25B8} Show AI Assistant opens a panel where you can ask a question about your music or about GuitarCraft. Turn on one provider in Preferences \u{25B8} AI: Ollama (a model on your computer), Claude Code (Claude through the Claude Code program you have installed and signed in to, with no API key; questions count against your plan) or Claude with an API key. If more than one is on, the first in that order answers. Claude Code and Claude send what you ask over the internet to Anthropic, and Claude Code adds your account's email address, your operating system, the date and the top folder of your system drive. Nothing is sent until you press Return. There is nothing to tick: with each question it sends an outline of your song (the track and section names), a summary of the track (its key, every note used and the scales that fit best) and the bars you have selected, or the one the cursor is on, as tablature. Questions about using GuitarCraft are also answered from this guide. It answers questions only: it doesn't change your score. To change something, use the menus and tools (ask the assistant how). New chat clears the conversation.",
+        "View \u{25B8} Panels \u{25B8} Show AI Assistant opens a panel where you can ask a question about your music or about Adua. Turn on one provider in Preferences \u{25B8} AI: Ollama (a model on your computer), Claude Code (Claude through the Claude Code program you have installed and signed in to, with no API key; questions count against your plan) or Claude with an API key. If more than one is on, the first in that order answers. Claude Code and Claude send what you ask over the internet to Anthropic, and Claude Code adds your account's email address, your operating system, the date and the top folder of your system drive. Nothing is sent until you press Return. There is nothing to tick: with each question it sends an outline of your song (the track and section names), a summary of the track (its key, every note used and the scales that fit best) and the bars you have selected, or the one the cursor is on, as tablature. Questions about using Adua are also answered from this guide. It answers questions only: it doesn't change your score. To change something, use the menus and tools (ask the assistant how). New chat clears the conversation.",
     ),
 ];
 
@@ -646,7 +646,7 @@ impl App {
         // Wide and tall, in the middle: it is for reading. It can be resized and moved.
         let screen = ctx.content_rect();
         let size = Vec2::new((screen.width() - 80.0).clamp(320.0, 900.0), (screen.height() - 140.0).max(240.0));
-        egui::Window::new("GuitarCraft user guide")
+        egui::Window::new("Adua user guide")
             .open(&mut open)
             .default_size(size)
             .pivot(Align2::CENTER_TOP)

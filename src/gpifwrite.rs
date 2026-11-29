@@ -907,7 +907,9 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
 
 /// Marks the stylesheet comment in score.gpif; the JSON follows in hexadecimal
 /// (which can never contain "--", the one thing a comment may not hold).
-pub const STYLE_MARK: &str = "GuitarCraftStylesheet:";
+pub const STYLE_MARK: &str = "AduaStylesheet:";
+/// The mark in files saved under the app's old name.
+const OLD_STYLE_MARK: &str = "GuitarCraftStylesheet:";
 
 fn hex(b: &[u8]) -> String {
     b.iter().map(|x| format!("{x:02x}")).collect()
@@ -915,7 +917,7 @@ fn hex(b: &[u8]) -> String {
 
 /// Reads the stylesheet comment back from a score's XML, if there is one.
 pub fn style_from_xml(xml: &str) -> Option<crate::style::Stylesheet> {
-    let start = xml.find(STYLE_MARK)? + STYLE_MARK.len();
+    let start = [STYLE_MARK, OLD_STYLE_MARK].iter().find_map(|m| Some(xml.find(m)? + m.len()))?;
     let end = start + xml[start..].find("-->")?;
     let digits = xml[start..end].trim().as_bytes();
     let bytes: Option<Vec<u8>> = digits
@@ -1453,7 +1455,7 @@ mod tests {
         let xml = gpif_xml(&song);
         assert!(xml.contains("<Wah>Open</Wah><Notes>"));
         assert!(xml.contains("<Wah>Closed</Wah><Notes>"));
-        assert!(!xml.contains("GuitarCraftExtras"));
+        assert!(!xml.contains("AduaExtras"));
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert_eq!(back.tracks[1].bars[0].beats[0].fx.wah, 1);
         assert_eq!(back.tracks[1].bars[0].beats[1].fx.wah, 2);
@@ -1523,7 +1525,7 @@ mod tests {
         assert!(xml.contains("<Arpeggio>Down</Arpeggio><Notes>"));
         assert!(xml.contains("<Arpeggio>Up</Arpeggio><Notes>"));
         assert!(xml.contains("<XProperty id=\"687931393\"><Int>479</Int></XProperty>"));
-        assert!(!xml.contains("GuitarCraftExtras"));
+        assert!(!xml.contains("AduaExtras"));
         assert!(roxmltree::Document::parse(&xml).is_ok());
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert_eq!(back.tracks[1].bars[0].beats[0].fx.arpeggio, 1);
@@ -1571,7 +1573,7 @@ mod tests {
         let xml = gpif_xml(&song);
         assert!(xml.contains("<Golpe>Finger</Golpe><Notes>"));
         assert!(xml.contains("<Golpe>Thumb</Golpe><Notes>"));
-        assert!(!xml.contains("GuitarCraftExtras"));
+        assert!(!xml.contains("AduaExtras"));
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert_eq!(back.tracks[1].bars[0].beats[0].fx.golpe, 1);
         assert_eq!(back.tracks[1].bars[0].beats[1].fx.golpe, 2);
@@ -1595,7 +1597,7 @@ mod tests {
         let xml = gpif_xml(&song);
         assert!(xml.contains("<Property name=\"Slide\"><Flags>64</Flags></Property>"));
         assert!(xml.contains("<Property name=\"Slide\"><Flags>128</Flags></Property>"));
-        assert!(!xml.contains("GuitarCraftExtras"));
+        assert!(!xml.contains("AduaExtras"));
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         let b = &back.tracks[1].bars[0].beats;
         assert_eq!((b[0].fx.scrape, b[1].fx.scrape), (2, 1));
@@ -1628,7 +1630,7 @@ mod tests {
         let xml = gpif_xml(&song);
         assert!(xml.contains("><LeftFingering>C</LeftFingering>"));
         assert!(xml.contains("><RightFingering>I</RightFingering>"));
-        assert!(!xml.contains("GuitarCraftExtras"));
+        assert!(!xml.contains("AduaExtras"));
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert_eq!(back.tracks[1].bars[0].beats[0].notes[0].fx.lh_finger, 5);
         assert_eq!(back.tracks[1].bars[0].beats[1].notes[0].fx.rh_finger, 2);
@@ -1655,7 +1657,7 @@ mod tests {
         let xml = gpif_xml(&song);
         assert!(xml.contains("<Timer>0</Timer><Notes>"));
         assert!(xml.contains("<Timer>5</Timer><Notes>"));
-        assert!(!xml.contains("GuitarCraftExtras"));
+        assert!(!xml.contains("AduaExtras"));
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert!(back.tracks[1].bars[0].beats[0].fx.timer && back.tracks[1].bars[2].beats[0].fx.timer);
         let data = crate::fixture("gp8/Morning Walk - timer.gp");
@@ -2268,7 +2270,7 @@ mod tests {
         assert_eq!(of(&crate::gpif::parse_gpif(&xml).unwrap()), set);
     }
 
-    /// The demo song saved by Guitar Pro 8 opens as the demo song, and GuitarCraft's part
+    /// The demo song saved by Guitar Pro 8 opens as the demo song, and Adua's part
     /// settings are byte for byte the ones Guitar Pro 8 wrote.
     #[test]
     fn opens_the_demo_saved_by_guitar_pro() {

@@ -185,7 +185,7 @@ pub fn export_musicxml(song: &Song) -> String {
     if !song.copyright.is_empty() {
         let _ = writeln!(x, "    <rights>{}</rights>", esc(&song.copyright));
     }
-    x.push_str("    <encoding><software>GuitarCraft</software></encoding>\n  </identification>\n");
+    x.push_str("    <encoding><software>Adua</software></encoding>\n  </identification>\n");
     // The parts.
     x.push_str("  <part-list>\n");
     for (k, tr) in song.tracks.iter().enumerate() {

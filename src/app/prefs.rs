@@ -2,9 +2,9 @@
 //! the five tabs of Guitar Pro 8's Preferences window (General, Interface, Notation
 //! Errors, Misc (was User Information), Audio & MIDI), plus AI and Shortcuts. As in the original, a change takes effect
 //! straight away: there is no OK or Cancel. The settings are saved in
-//! `preferences.json` in GuitarCraft's settings folder.
+//! `preferences.json` in Adua's settings folder.
 //!
-//! Options GuitarCraft can't act on yet are shown greyed out with the reason, so the
+//! Options Adua can't act on yet are shown greyed out with the reason, so the
 //! window has the original's shape and it is clear what is missing.
 
 use super::home::{TEMPLATES, app_dir};
@@ -103,10 +103,10 @@ pub struct Prefs {
     pub split_score: bool,
     /// What the drumkit view shows (its gear button).
     pub drum_view: super::drumview::DrumViewPrefs,
-    /// Reopen the files that were open when GuitarCraft was last closed.
+    /// Reopen the files that were open when Adua was last closed.
     pub reopen_last: bool,
     pub update_check: UpdateCheck,
-    /// When GuitarCraft last looked for a newer version by itself (seconds since 1970).
+    /// When Adua last looked for a newer version by itself (seconds since 1970).
     pub last_update_check: u64,
     // ----- Interface -----
     pub play_cursor: PlayCursor,
@@ -575,7 +575,7 @@ impl App {
                     .resizable(false)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            if ui.button("Restore defaults").on_hover_text("Every setting on this tab back to how GuitarCraft starts").clicked() {
+                            if ui.button("Restore defaults").on_hover_text("Every setting on this tab back to how Adua starts").clicked() {
                                 self.restore_tab(dlg.tab);
                                 dlg.recording = None;
                                 dlg.clash = None;
@@ -762,7 +762,7 @@ impl App {
                     }
                 });
         });
-        note(ui, "The check asks GitHub for the newest version number when GuitarCraft starts; it sends nothing about you or your files.");
+        note(ui, "The check asks GitHub for the newest version number when Adua starts; it sends nothing about you or your files.");
     }
 
     fn interface_tab(&mut self, ui: &mut Ui) {
@@ -836,7 +836,7 @@ impl App {
             dlg.password_removed = true;
         }
         if dlg.password_removed {
-            ui.label(RichText::new("A user name and password can't be part of the address, so they were removed. GuitarCraft can't use a server that asks for them.").size(12.0).color(Color32::from_rgb(210, 90, 80)));
+            ui.label(RichText::new("A user name and password can't be part of the address, so they were removed. Adua can't use a server that asks for them.").size(12.0).color(Color32::from_rgb(210, 90, 80)));
         }
         model_row(ui, "ollama-model", &mut p.ollama_model, &dlg.ollama_test);
         row_w(ui, LABEL_W, "Context size:", |ui| {
@@ -932,7 +932,7 @@ impl App {
             dlg.claude_test.test_claude(&ctx, &super::ai::key::get().unwrap_or_default());
         }
         ui.add_space(8.0);
-        note(ui, "The key is kept in the Windows Credential Manager, never in GuitarCraft's preferences file.");
+        note(ui, "The key is kept in the Windows Credential Manager, never in Adua's preferences file.");
     }
 
     fn user_tab(&mut self, ui: &mut Ui) {
@@ -1225,7 +1225,7 @@ impl App {
                     let keys = RichText::new(super::shortcuts::all_keys(x.act)).strong();
                     let keys = if custom { keys.color(Color32::from_rgb(110, 170, 250)) } else { keys };
                     left_cell(ui, 170.0, egui::Label::new(keys).truncate())
-                        .on_hover_text(if custom { "Changed by you" } else { "GuitarCraft's key" });
+                        .on_hover_text(if custom { "Changed by you" } else { "Adua's key" });
                     ui.horizontal(|ui| {
                         if x.fixed {
                             ui.label(RichText::new("can't be changed").size(12.0).color(Color32::from_gray(120)));
@@ -1244,7 +1244,7 @@ impl App {
                                 self.change_keys(|km| km.set(x.act, vec![]));
                                 dlg.key_note = format!("\u{201C}{}\u{201D} has no shortcut now.", x.name);
                             }
-                            if custom && ui.small_button("\u{21BA}").on_hover_text("Back to GuitarCraft's key").clicked() {
+                            if custom && ui.small_button("\u{21BA}").on_hover_text("Back to Adua's key").clicked() {
                                 self.change_keys(|km| km.reset(x.act));
                                 dlg.key_note = format!("\u{201C}{}\u{201D} is {} again.", x.name, super::shortcuts::all_keys(x.act));
                             }

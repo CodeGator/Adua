@@ -1,4 +1,4 @@
-//! Connecting GuitarCraft to an AI provider: Ollama (a model running on this computer or one
+//! Connecting Adua to an AI provider: Ollama (a model running on this computer or one
 //! the person runs), Claude Code (the person's own signed-in `claude` program, see `aicode`)
 //! and Claude (Anthropic's service, with an API key). Preferences > AI holds the settings and
 //! has a "Test connection" button for each; the AI Assistant panel asks the questions.
@@ -19,7 +19,7 @@ use std::time::Duration;
 /// Where Ollama listens unless it was set up otherwise.
 pub const OLLAMA_URL: &str = "http://localhost:11434";
 /// How much text an Ollama model reads at once, in tokens, unless another size is chosen.
-/// Ollama's own default is far too small for most of what GuitarCraft could send it.
+/// Ollama's own default is far too small for most of what Adua could send it.
 pub const OLLAMA_CONTEXT: u32 = 16_384;
 /// The smallest and largest sizes the Preferences window allows.
 pub const OLLAMA_CONTEXT_RANGE: std::ops::RangeInclusive<u32> = 2048..=131_072;
@@ -31,20 +31,37 @@ const CLAUDE_MODELS_URL: &str = "https://api.anthropic.com/v1/models?limit=100";
 pub mod key {
     #[cfg(any(windows, target_os = "macos"))]
     mod store {
-        fn entry() -> Result<keyring::Entry, String> {
-            keyring::Entry::new("GuitarCraft", "claude-api-key").map_err(|e| e.to_string())
+        const NAME: &str = "Adua";
+        fn entry(app: &str) -> Result<keyring::Entry, String> {
+            keyring::Entry::new(app, "claude-api-key").map_err(|e| e.to_string())
         }
-        pub fn get() -> Option<String> {
-            entry().ok()?.get_password().ok().filter(|k| !k.is_empty())
+        fn read(app: &str) -> Option<String> {
+            entry(app).ok()?.get_password().ok().filter(|k| !k.is_empty())
         }
-        pub fn set(key: &str) -> Result<(), String> {
-            entry()?.set_password(key).map_err(|e| e.to_string())
-        }
-        pub fn remove() -> Result<(), String> {
-            match entry()?.delete_credential() {
+        fn delete(app: &str) -> Result<(), String> {
+            match entry(app)?.delete_credential() {
                 Ok(()) | Err(keyring::Error::NoEntry) => Ok(()),
                 Err(e) => Err(e.to_string()),
             }
+        }
+        pub fn get() -> Option<String> {
+            if let Some(k) = read(NAME) {
+                return Some(k);
+            }
+            // A key saved under the app's old name is moved to ours.
+            let k = read(crate::OLD_NAME)?;
+            if set(&k).is_ok() {
+                let _ = delete(crate::OLD_NAME);
+            }
+            Some(k)
+        }
+        pub fn set(key: &str) -> Result<(), String> {
+            entry(NAME)?.set_password(key).map_err(|e| e.to_string())
+        }
+        pub fn remove() -> Result<(), String> {
+            // Both, or a key under the old name would come back.
+            delete(crate::OLD_NAME)?;
+            delete(NAME)
         }
     }
     /// Nowhere safe to keep a key here yet, so none is kept.
@@ -54,7 +71,7 @@ pub mod key {
             None
         }
         pub fn set(_: &str) -> Result<(), String> {
-            Err("This system has no credential store GuitarCraft can use yet.".into())
+            Err("This system has no credential store Adua can use yet.".into())
         }
         pub fn remove() -> Result<(), String> {
             Ok(())
@@ -183,14 +200,14 @@ pub fn read_ollama(json: &str) -> Test {
 /// Anthropic's answer to "which models are there", or its complaint.
 pub fn read_claude(json: &str) -> Test {
     let Ok(v) = serde_json::from_str::<Value>(json) else {
-        return Test::Failed("Anthropic's answer wasn't something GuitarCraft understands.".into());
+        return Test::Failed("Anthropic's answer wasn't something Adua understands.".into());
     };
     if let Some(msg) = v.pointer("/error/message").and_then(|m| m.as_str()) {
         return Test::Failed(msg.to_string());
     }
     match v.get("data").and_then(|m| m.as_array()) {
         Some(list) => Test::Ok(list.iter().filter_map(|m| m.get("id").and_then(|n| n.as_str())).map(String::from).collect()),
-        None => Test::Failed("Anthropic's answer wasn't something GuitarCraft understands.".into()),
+        None => Test::Failed("Anthropic's answer wasn't something Adua understands.".into()),
     }
 }
 
@@ -240,8 +257,8 @@ pub struct Ask {
 }
 
 /// What the assistant is told about itself.
-pub const SYSTEM: &str = "You are the assistant inside GuitarCraft, a desktop editor for guitar tablature and \
-music notation in the style of Guitar Pro. Answer briefly and concretely, for a guitarist. When bars of music \
+pub const SYSTEM: &str = "You are the assistant inside Adua, a desktop music, tablature, and chord chart \
+editor in the style of Guitar Pro. Answer briefly and concretely, for a musician. When bars of music \
 are included they are ASCII tablature: the lines are the strings from the highest to the lowest, numbers are \
 frets, x is a dead note, h a hammer-on, p a pull-off, / and \\ slides, b a bend, ~ vibrato and L a tied note. \
 Below the tablature there may be facts the program worked out from the notes (the notes used, the scales that \
@@ -249,11 +266,11 @@ contain them, the chords they spell). Use them instead of working these out your
 when several fit, say so, and the key signature may not match the music. A block headed \"The whole track\" \
 describes every bar of the track, not only the bars asked about: a few bars can use very few notes, so use it \
 to decide the key and say which scale fits the whole piece as well as the bars. \
-A question may also come with parts of the GuitarCraft user guide. For a question about using GuitarCraft, answer \
+A question may also come with parts of the Adua user guide. For a question about using Adua, answer \
 from that text: use its menu names and shortcuts exactly, and if it doesn't cover the question, say so rather \
-than guessing at menus or features GuitarCraft might have. \
+than guessing at menus or features Adua might have. \
 You answer questions only: you can't change the score or anything else in the program. If you are asked to make a \
-change, say that you can't, and explain how to do it in GuitarCraft, from the user guide text if it covers it. \
+change, say that you can't, and explain how to do it in Adua, from the user guide text if it covers it. \
 If you aren't sure, say so.";
 
 /// The result of a question: the answer, or why there isn't one.
@@ -409,13 +426,13 @@ pub fn read_ollama_chat(json: &str) -> Answer {
 /// Claude's answer to a message, or its complaint.
 pub fn read_claude_message(json: &str) -> Answer {
     let Ok(v) = serde_json::from_str::<Value>(json) else {
-        return Err("Anthropic's answer wasn't something GuitarCraft understands.".into());
+        return Err("Anthropic's answer wasn't something Adua understands.".into());
     };
     if let Some(msg) = v.pointer("/error/message").and_then(|m| m.as_str()) {
         return Err(msg.to_string());
     }
     let Some(parts) = v.get("content").and_then(|c| c.as_array()) else {
-        return Err("Anthropic's answer wasn't something GuitarCraft understands.".into());
+        return Err("Anthropic's answer wasn't something Adua understands.".into());
     };
     let text: String = parts.iter().filter_map(|p| p.get("text").and_then(|t| t.as_str())).collect::<Vec<_>>().join("");
     if text.trim().is_empty() { Err("Claude sent an empty answer.".into()) } else { Ok(text.trim().to_string()) }
@@ -449,7 +466,7 @@ fn curl(url: &str, config: &str) -> Result<String, String> {
 fn curl_for(url: &str, config: &str, secs: u32) -> Result<String, String> {
     let config = format!("url = \"{}\"\n{config}", conf_quote(url));
     let mut cmd = Command::new("curl");
-    cmd.args(["--silent", "--max-time", &secs.to_string(), "--user-agent", "GuitarCraft", "--config", "-"])
+    cmd.args(["--silent", "--max-time", &secs.to_string(), "--user-agent", "Adua", "--config", "-"])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
@@ -458,7 +475,7 @@ fn curl_for(url: &str, config: &str, secs: u32) -> Result<String, String> {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // no console window flashing up
     }
-    let mut child = cmd.spawn().map_err(|_| "GuitarCraft couldn't start the program it uses to go online (curl).".to_string())?;
+    let mut child = cmd.spawn().map_err(|_| "Adua couldn't start the program it uses to go online (curl).".to_string())?;
     if let Some(mut stdin) = child.stdin.take() {
         let _ = stdin.write_all(config.as_bytes());
     }
@@ -583,7 +600,7 @@ mod tests {
     /// Through the real `curl`, reading a file so no network is needed.
     #[test]
     fn curl_takes_the_address_from_its_settings() {
-        let file = std::env::temp_dir().join(format!("guitarcraft curl {}.txt", std::process::id()));
+        let file = std::env::temp_dir().join(format!("adua curl {}.txt", std::process::id()));
         std::fs::write(&file, "fetched").unwrap();
         let path = file.to_string_lossy().replace('\\', "/").replace(' ', "%20");
         let url = format!("file:///{}", path.trim_start_matches('/'));

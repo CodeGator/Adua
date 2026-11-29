@@ -1,5 +1,5 @@
 //! Asking Claude through Claude Code, the `claude` program the person installed and signed in to
-//! themselves, so GuitarCraft needs no API key and never sees their sign-in. Each question runs
+//! themselves, so Adua needs no API key and never sees their sign-in. Each question runs
 //! the program once, without its tools, plugins, hooks or saved sessions: the question goes in on
 //! standard input and one JSON reply comes back.
 //!
@@ -116,7 +116,7 @@ fn neutral_folder() -> PathBuf {
 }
 
 /// Environment variables that a running Claude Code session sets for the programs it starts. If
-/// GuitarCraft was started from one, they would make `claude` act as part of that session, so
+/// Adua was started from one, they would make `claude` act as part of that session, so
 /// they are removed. The person's own settings (`ANTHROPIC_*`, `CLAUDE_CONFIG_DIR`, the choice of
 /// provider in `CLAUDE_CODE_USE_*`) are kept.
 fn session_vars(names: impl Iterator<Item = OsString>) -> Vec<OsString> {
@@ -218,7 +218,7 @@ fn run(mut cmd: Command, input: String, limit: Duration, stop: &Stop) -> Result<
         if r.stopped {
             return Err("Stopped.".into());
         }
-        let mut child = cmd.spawn().map_err(|e| format!("GuitarCraft couldn't start Claude Code: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| format!("Adua couldn't start Claude Code: {e}"))?;
         // Written on its own thread: a program that doesn't read must still be stoppable.
         if let Some(mut stdin) = child.stdin.take() {
             std::thread::spawn(move || {
@@ -291,7 +291,7 @@ fn read_reply(stdout: &str, stderr: &str) -> Answer {
     });
     let Some(v) = reply else {
         if stderr.contains("unknown option") {
-            return Err("This Claude Code is too old for GuitarCraft. Open a terminal, run `claude update`, then try again.".into());
+            return Err("This Claude Code is too old for Adua. Open a terminal, run `claude update`, then try again.".into());
         }
         return Err(match stderr.lines().map(str::trim).find(|l| !l.is_empty()) {
             Some(why) => format!("Claude Code stopped: {why}"),
@@ -310,7 +310,7 @@ fn read_reply(stdout: &str, stderr: &str) -> Answer {
     match v["result"].as_str() {
         Some(_) if !text.is_empty() => Ok(text.to_string()),
         Some(_) => Err("Claude sent an empty answer.".into()),
-        None => Err("Claude Code's answer wasn't something GuitarCraft understands.".into()),
+        None => Err("Claude Code's answer wasn't something Adua understands.".into()),
     }
 }
 
@@ -415,7 +415,7 @@ mod tests {
 
     #[test]
     fn the_program_is_found_but_not_the_desktop_app() {
-        let root = std::env::temp_dir().join(format!("guitarcraft-claude-find-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("adua-claude-find-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&root);
         let put = |p: &Path| {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();

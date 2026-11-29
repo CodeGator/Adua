@@ -1,13 +1,57 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-28, as 0.14.0 was being released.
+Written 2026-11-27; last updated 2026-11-28, after releasing 0.14.0 and starting
+`version-0.15.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
+## The app is now Adua (2026-11-29)
+
+There is already a GuitarCraft on the market, so the owner renamed the repository to
+`CodeGator/Adua` and asked for the app to be renamed. On `version-0.15.0`: the name throughout,
+a single eighth note as the app icon in place of the guitar pick (the owner: the app isn't
+really just about guitars any more), and the carry-over for existing users listed under "The old
+name" in `docs/releasing.md`. Help > About keeps the CodeGator crocodile. Releases 0.1.0 to
+0.14.0 were turned into drafts the same day (tags kept). Notes below say "GuitarCraft" where
+they record what happened under that name. The local folder is still under `GuitarCraft`.
+
+Checked: tests; pictures of the start screen, About and a 0.14.0 chart; the settings copy with a
+made-up old folder. **Not tried:** installing over 0.14.0, and the move of a saved API key.
+
+**The build, packaging and release files were rewritten the same day.** The owner didn't want
+copies of storytold's files (their `release.yml` came from a repository with no license file
+found). A fresh agent wrote `release.yml`, `packaging/windows/`, `xtask/src/`, the Windows part
+of `build.rs` and `docs/releasing.md` from a list of requirements, without the old files or
+storytold's. Compared afterwards with six storytold repositories, only a few standard lines
+matched. **Don't copy from them again.** `install-policy.wxi` and `cargo xtask ico` are gone;
+the signing variables are now `ADUA_SIGN_*` (none are set). Git history and the old tags still
+hold the old files.
+
+Checked: tests, a local package (Windows PowerShell 5.1), and the new MSI's tables beside the
+old one's. The owner then ran the new installer: "works great" (they didn't say whether it was
+over GitHub's 0.14.0, or about uninstalling). Committed and pushed (`94955a9` onwards). The
+GitHub environment `release` lets only the `release` branch use it, so the workflow asks for it
+only on that branch (the owner's choice); test runs elsewhere are unsigned.
+
+**Test run passed** (2026-11-29, run 46277815564 on `version-0.15.0`, `e8c83d3`): PowerShell 7
+build and package; the downloaded files match their checksums and the MSI's tables match the
+local build's. The first run failed because `wix extension list` errors on a machine with no
+extensions (fixed). **Not tried:** the draft-release job (it runs only on `release`), and signing.
+
+**Releasing 0.15.0, the first Adua release (started 2026-11-29):** release tests passed (334 and
+the 9 of `xtask`; clippy as before). Pull request into `main`, then `main` pushed to `release`.
+The owner tests the draft before it is published.
+
 ## Where things stand
 
-- **Being released:** v0.14.0, from `version-0.14.0`: **Tools > Circle of Fifths**; Esc no longer
-  locks up the app in Chords & Scales; scales and arpeggios play one note at a time.
+- **Released:** v0.14.0, published 2026-11-28
+  (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.14.0), from PR #25: **Tools > Circle of
+  Fifths**; Esc no longer locks up the app in Chords & Scales; scales and arpeggios play one note
+  at a time. MSI and portable zip, unsigned. The MSI wasn't installed by hand; only the checksums
+  were checked (they match).
+- **Working branch:** `version-0.15.0`, made from `main` after the release, version bumped to
+  0.15.0. **Not yet pushed to GitHub** when this was written. `version-0.14.0` is deleted.
+- **Branches on GitHub:** `main` and `release`.
 - **Released before:** v0.13.0, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.13.0), from PR #24: **Back** on the
   start screen; numbered notation kept in `.gp` files and shown alone; Guitar Pro's zoom choices;
@@ -255,7 +299,8 @@ strings (`tab_blocks` in `textmidi.rs`). Tested on the demo song's own tab, dama
 checked by the owner. Also fixed: an ASCII import from the start screen went into a song hidden
 behind it; it now opens as a new song. With a song showing it adds a track, as before.
 
-**The name's colour** (2026-11-27, owner): "Craft" is the orange of the logo's pick
+**The name's colour** (2026-11-27, owner; before the rename, and "Adua" is now all in that
+orange): "Craft" is the orange of the logo's pick
 (`LOGO_ORANGE` in `panels.rs`), on the start screen and in the About window. It was blue, too much
 like Guitar Pro. Use the constant anywhere else the name is drawn in colour.
 
@@ -416,7 +461,7 @@ own program counts. The owner was told as 0.13.0 was released. Check again befor
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.14.0` now). When it is
+- **Never commit or push to `main`.** Work on the version branch (`version-0.15.0` now). When it is
   ready: pull request into `main` with a merge commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
   workflow to draft the release, check the checksums, publish it. Then delete the merged branch

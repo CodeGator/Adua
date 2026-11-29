@@ -1,6 +1,6 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-29, as 0.16.0 was sent to be drafted.
+Written 2026-11-27; last updated 2026-11-29, after drafting 0.16.0.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
@@ -114,8 +114,12 @@ All five suggested features are built. How the files for the last one were got:
 
 ## Where things stand
 
-- **0.16.0** (the five features above): the owner asked on 2026-11-29 to commit and release it.
-  `gh release list` says whether it is still a draft. v0.15.0 was also still a draft then. Tests:
+- **0.16.0** (the five features above) **is a draft, not yet published** (2026-11-29). PR #27 into
+  `main`, then `main` pushed to `release` (`1d37d37`); run 46300295968 drafted `Adua v0.16.0`,
+  whose files match their checksums. The MSI is unsigned and wasn't installed by hand. The owner
+  is to test it and say "publish it" (`gh release edit v0.16.0 --draft=false --latest`); then
+  delete `version-0.16.0` and start `version-0.17.0` from `main`. v0.15.0 is also still a draft;
+  0.16.0 holds everything in it. Tests:
   365 in the app, 7 more ignored, and the 9 of `xtask`; clippy 12 warnings in the app, 2 more in
   its tests.
 - **Released:** v0.14.0, published 2026-11-28

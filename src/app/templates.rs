@@ -1,11 +1,11 @@
 //! Templates: empty documents with ready-made tracks.
 //!
 //! The standard templates (File > New from Template, and the start screen's
-//! Templates tab) are built into GuitarCraft. Your own are made with File > Save
+//! Templates tab) are built into Adua. Your own are made with File > Save
 //! As Template, which keeps the song's tracks, tunings and styles with empty
 //! bars, and saves it, through the standard Save dialog, as a .gpt file (as Guitar
-//! Pro 8 names templates), starting in the `My Templates` folder of GuitarCraft's
-//! settings folder (on Windows `%APPDATA%\GuitarCraft\My Templates`). Only your
+//! Pro 8 names templates), starting in the `My Templates` folder of Adua's
+//! settings folder (on Windows `%APPDATA%\Adua\My Templates`). Only your
 //! own templates are kept there; the standard ones are part of the program.
 
 use super::App;
@@ -63,7 +63,7 @@ pub fn write_template(song: &Song, path: &Path) -> Result<PathBuf, String> {
 
 impl App {
     /// Your own templates, by name: the .gpt files in My Templates, and the .gp
-    /// templates earlier versions of GuitarCraft saved (there and in the older
+    /// templates earlier versions of Adua saved (there and in the older
     /// Templates folder).
     pub(super) fn user_templates() -> Vec<PathBuf> {
         let mut v = super::home::files_with_ext(my_templates_dir(), fileio::GPT_EXT);
@@ -91,7 +91,7 @@ impl App {
         let name = if self.song.title.trim().is_empty() || self.song.title == "Untitled" { "My template".to_string() } else { self.song.title.trim().to_string() };
         let mut d = rfd::FileDialog::new()
             .set_title("Save As Template")
-            .add_filter("GuitarCraft template", &[fileio::GPT_EXT])
+            .add_filter("Adua template", &[fileio::GPT_EXT])
             .set_file_name(format!("{}.{}", super::widgets::sanitize(&name), fileio::GPT_EXT));
         if let Some(dir) = my_templates_dir() {
             let _ = std::fs::create_dir_all(&dir);
@@ -163,7 +163,7 @@ mod tests {
 
     #[test]
     fn a_saved_template_is_a_gpt_file_with_the_tracks_and_empty_bars() {
-        let dir = std::env::temp_dir().join(format!("guitarcraft-tmpl-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("adua-tmpl-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         let song = Song::demo();
         // Whatever ending is typed, a template ends in .gpt.

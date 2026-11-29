@@ -1,208 +1,277 @@
-//! `cargo xtask version [set X.Y.Z[-pre]]`: the app's version, the single source of truth.
-//!
-//! The version lives in `[package] version` in the root `Cargo.toml`. The app shows it through
-//! `CARGO_PKG_VERSION`, build.rs puts it in the .exe's version info, and the packaging scripts
-//! read it from here. (Adapted from storytold's `xtask version`, which reads
-//! `[workspace.package]` instead.)
+//! `cargo xtask version`: the one version, `version` under `[package]` in the root Cargo.toml.
 
+use std::fs;
+use std::io::Write;
+use std::ops::Range;
 use std::path::Path;
 use std::process::Command;
 
-const SECTION: &str = "[package]";
-
-/// The `version = "…"` value inside `[package]`.
-pub fn read(manifest: &str) -> Result<String, String> {
-    let (_, line) = find_line(manifest)?;
-    let v = line.split_once('=').map(|(_, v)| v.trim().trim_matches('"').to_string()).unwrap_or_default();
-    if v.is_empty() {
-        return Err(format!("empty {SECTION} version"));
-    }
-    Ok(v)
+/// The version, if it is one that can be released.
+pub fn get(root: &Path) -> Result<String, String> {
+    let manifest = read(&root.join("Cargo.toml"))?;
+    let version = &manifest[find(&manifest)?];
+    check(version)?;
+    Ok(version.to_string())
 }
 
-/// `manifest` with the version replaced; everything else is byte-for-byte unchanged.
-pub fn replace(manifest: &str, new: &str) -> Result<String, String> {
-    validate(new)?;
-    let (idx, _) = find_line(manifest)?;
-    let mut out = String::with_capacity(manifest.len() + 8);
-    for (i, line) in manifest.split_inclusive('\n').enumerate() {
-        if i == idx {
-            let eol = if line.ends_with("\r\n") {
-                "\r\n"
-            } else if line.ends_with('\n') {
-                "\n"
-            } else {
-                ""
-            };
-            out.push_str(&format!("version = \"{new}\"{eol}"));
-        } else {
-            out.push_str(line);
+/// Changes the version and then Cargo.lock; if the lock can't follow, nothing changes.
+pub fn set(
+    root: &Path,
+    new: &str,
+    update_lock: impl FnOnce(&Path) -> Result<(), String>,
+) -> Result<(), String> {
+    check(new)?;
+    let path = root.join("Cargo.toml");
+    let old = read(&path)?;
+    let mut changed = old.clone();
+    changed.replace_range(find(&old)?, new);
+    replace(&path, &changed)?;
+    update_lock(root).map_err(|e| match replace(&path, &old) {
+        Ok(()) => format!("{e}; Cargo.toml is left as it was"),
+        Err(restore) => format!("{e}; and Cargo.toml couldn't be restored: {restore}"),
+    })
+}
+
+/// Brings the workspace's own entries in Cargo.lock up to date, leaving dependencies alone.
+pub fn update_lock(root: &Path) -> Result<(), String> {
+    let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
+    // Offline first; go online only if the local cache isn't enough.
+    for extra in [&["--offline"][..], &[]] {
+        let status = Command::new(&cargo)
+            .current_dir(root)
+            .args(["update", "--workspace"])
+            .args(extra)
+            .status()
+            .map_err(|e| format!("couldn't run cargo: {e}"))?;
+        if status.success() {
+            return Ok(());
         }
     }
-    Ok(out)
+    Err("`cargo update --workspace` failed".into())
 }
 
-/// Semver without build metadata: `MAJOR.MINOR.PATCH` plus an optional `-pre.release` tag.
-/// The installer also needs each number to fit an MSI version (major and minor up to 255,
-/// patch up to 65535).
-pub fn validate(v: &str) -> Result<(), String> {
-    let bad = || Err(format!("`{v}` is not a version like 1.2.3 or 1.2.3-rc.1"));
-    let (core, pre) = match v.split_once('-') {
-        Some((c, p)) => (c, Some(p)),
-        None => (v, None),
+/// Accepts MAJOR.MINOR.PATCH[-PRERELEASE] (semver without build metadata) within the limits
+/// of a Windows Installer version.
+fn check(version: &str) -> Result<(), String> {
+    let bad = |why: &str| Err(format!("invalid version {version:?}: {why}"));
+    let (numbers, pre) = match version.split_once('-') {
+        Some((numbers, pre)) => (numbers, Some(pre)),
+        None => (version, None),
     };
-    let nums: Vec<&str> = core.split('.').collect();
-    if nums.len() != 3 || nums.iter().any(|n| !n.bytes().all(|b| b.is_ascii_digit()) || (n.len() > 1 && n.starts_with('0')) || n.parse::<u64>().is_err()) {
-        return bad();
-    }
-    // A numeric prerelease identifier has no leading zero (any length is fine); alphanumeric ones may start with `0`.
-    let bad_id = |id: &str| {
-        id.is_empty()
-            || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
-            || (id.len() > 1 && id.starts_with('0') && id.bytes().all(|b| b.is_ascii_digit()))
+    let numbers: Vec<&str> = numbers.split('.').collect();
+    let [major, minor, patch] = numbers[..] else {
+        return bad("expected MAJOR.MINOR.PATCH, such as 1.2.3 or 1.2.3-rc.1");
     };
-    if let Some(p) = pre
-        && (p.is_empty() || p.split('.').any(bad_id))
-    {
-        return bad();
+    for (number, max) in [(major, 255), (minor, 255), (patch, 65535)] {
+        if !is_number(number) {
+            return bad("each part must be a number without leading zeros");
+        }
+        if !number.parse::<u32>().is_ok_and(|n| n <= max) {
+            return bad("an installer allows at most 255.255.65535");
+        }
     }
-    let n: Vec<u64> = nums.iter().map(|n| n.parse().unwrap_or(u64::MAX)).collect();
-    if n[0] > 255 || n[1] > 255 || n[2] > 65535 {
-        return Err(format!("`{v}` is too big for an MSI version (at most 255.255.65535)"));
+    for id in pre.into_iter().flat_map(|p| p.split('.')) {
+        if id.is_empty() || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') {
+            return bad("the pre-release part must be letters, digits and '-', separated by '.'");
+        }
+        if id.bytes().all(|b| b.is_ascii_digit()) && !is_number(id) {
+            return bad("a numeric pre-release identifier can't have a leading zero");
+        }
     }
     Ok(())
 }
 
-/// Index and text of the `version` line in `[package]`.
-fn find_line(manifest: &str) -> Result<(usize, &str), String> {
-    let mut in_section = false;
-    for (i, line) in manifest.lines().enumerate() {
-        let t = line.trim();
-        if t.starts_with('[') {
-            in_section = t == SECTION;
-            continue;
-        }
-        if in_section
-            && let Some(rest) = t.strip_prefix("version")
-            && rest.trim_start().starts_with('=')
+fn is_number(s: &str) -> bool {
+    !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit()) && (s == "0" || !s.starts_with('0'))
+}
+
+/// Where the text of `version = "..."` under `[package]` is in a manifest.
+fn find(manifest: &str) -> Result<Range<usize>, String> {
+    let mut in_package = false;
+    let mut end = 0;
+    for line in manifest.split_inclusive('\n') {
+        end += line.len();
+        let text = line.trim_start();
+        if text.starts_with('[') {
+            in_package = text
+                .split('#')
+                .next()
+                .is_some_and(|t| t.trim() == "[package]");
+        } else if in_package
+            && let Some(rest) = text.strip_prefix("version")
+            && let Some(value) = rest.trim_start().strip_prefix('=')
+            && let value = value.trim_start()
+            && let Some(quoted) = value.strip_prefix(['"', '\''])
+            && let Some(length) = quoted.find(&value[..1])
         {
-            return Ok((i, line));
+            // `quoted` runs to the end of the line.
+            let start = end - quoted.len();
+            return Ok(start..start + length);
         }
     }
-    Err(format!("no `version = \"…\"` in {SECTION} of the root Cargo.toml"))
+    Err("Cargo.toml has no `version = \"...\"` under [package]".into())
 }
 
-fn cargo_update(root: &Path, offline: bool) -> Result<(), String> {
-    let mut c = Command::new(std::env::var("CARGO").unwrap_or_else(|_| "cargo".into()));
-    c.args(["update", "--workspace"]).current_dir(root);
-    if offline {
-        c.arg("--offline");
-    }
-    let st = c.status().map_err(|e| format!("cargo update: {e}"))?;
-    if st.success() { Ok(()) } else { Err(format!("cargo update --workspace{} failed", if offline { " --offline" } else { "" })) }
+fn read(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|e| format!("couldn't read {}: {e}", path.display()))
 }
 
-/// Write atomically: a half-written root manifest breaks every build.
-fn write_manifest(root: &Path, path: &Path, content: &str) -> Result<(), String> {
-    let dir = root.join("target");
-    std::fs::create_dir_all(&dir).map_err(|e| format!("create {}: {e}", dir.display()))?;
-    let tmp = dir.join("Cargo.toml.xtask-version");
-    std::fs::write(&tmp, content).map_err(|e| format!("write {}: {e}", tmp.display()))?;
-    std::fs::rename(&tmp, path).map_err(|e| format!("replace {}: {e}", path.display()))
-}
-
-/// Writes version `new` into the manifest at `path` (current text `text`), then runs `update`.
-/// If `update` fails the old manifest is put back. Returns the old version.
-fn set(root: &Path, path: &Path, text: &str, new: &str, update: impl FnOnce() -> Result<(), String>) -> Result<String, String> {
-    let old = read(text)?;
-    let updated = replace(text, new)?;
-    write_manifest(root, path, &updated)?;
-    if let Err(e) = update() {
-        // Put the old manifest back so a failed update does not leave the repo changed.
-        return Err(match write_manifest(root, path, text) {
-            Ok(()) => format!("{e}; Cargo.toml restored to {old}"),
-            Err(r) => format!("{e}; could not restore Cargo.toml: {r}"),
-        });
-    }
-    Ok(old)
-}
-
-/// `cargo xtask version [set X.Y.Z[-pre]]`; `args` are the words after `version`.
-pub fn run(args: &[String]) -> Result<(), String> {
-    let root = crate::root();
-    let path = root.join("Cargo.toml");
-    let text = std::fs::read_to_string(&path).map_err(|e| format!("read {}: {e}", path.display()))?;
-    let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    match args.as_slice() {
-        [] => {
-            println!("{}", read(&text)?);
-            Ok(())
-        }
-        ["set", new] => {
-            // Refresh the workspace's own entries in Cargo.lock (no dependency upgrades).
-            let old = set(&root, &path, &text, new, || cargo_update(&root, true).or_else(|_| cargo_update(&root, false)))?;
-            println!("version: {old} -> {new}");
-            Ok(())
-        }
-        _ => Err("usage: cargo xtask version [set X.Y.Z[-pre]]".into()),
-    }
+/// Replaces a file in one step (write beside it, then rename), so a crash can't leave half.
+fn replace(path: &Path, text: &str) -> Result<(), String> {
+    let temp = path.with_extension("toml.tmp");
+    let write = || {
+        let mut file = fs::File::create(&temp)?;
+        file.write_all(text.as_bytes())?;
+        file.sync_all()?;
+        drop(file);
+        fs::rename(&temp, path)
+    };
+    write().map_err(|e: std::io::Error| format!("couldn't write {}: {e}", path.display()))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::PathBuf;
 
-    const MANIFEST: &str = "[workspace]\nmembers = [\".\", \"xtask\"]\n\n[package]\nname = \"a\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\n[dependencies]\nfoo = { version = \"1\" }\n";
+    const MANIFEST: &str = "[workspace.package]\r\nversion = \"9.9.9\"\r\n\r\n\
+        [package]  # the app\r\nname = \"adua\"\r\nrust-version = \"1.95\"\r\n\
+        version=\"0.1.0\" # the one place\r\n\r\n\
+        [package.metadata.x]\r\nversion = \"8.8.8\"\r\n\r\n\
+        [dependencies]\r\nserde = { version = \"1\" }\r\n\r\n\
+        [dependencies.zip]\r\nversion = \"2\"\r\n";
 
-    #[test]
-    fn reads_the_package_version() {
-        assert_eq!(read(MANIFEST).unwrap(), "0.1.0");
-        assert!(read("[workspace.package]\nversion = \"1.0.0\"\n").is_err());
-    }
+    /// An empty folder holding the given files, removed afterwards.
+    struct Folder(PathBuf);
 
-    #[test]
-    fn replaces_only_the_package_version() {
-        let out = replace(MANIFEST, "1.2.3-rc.1").unwrap();
-        assert_eq!(read(&out).unwrap(), "1.2.3-rc.1");
-        assert_eq!(out, MANIFEST.replace("version = \"0.1.0\"", "version = \"1.2.3-rc.1\""));
-        assert!(out.contains("foo = { version = \"1\" }"));
-    }
-
-    #[test]
-    fn keeps_crlf_line_endings() {
-        let crlf = MANIFEST.replace('\n', "\r\n");
-        let out = replace(&crlf, "2.0.0").unwrap();
-        assert_eq!(out, crlf.replace("\"0.1.0\"", "\"2.0.0\""));
-    }
-
-    #[test]
-    fn validates_versions() {
-        for ok in ["0.1.0", "1.20.300", "1.0.0-rc.1", "1.0.0-alpha", "1.0.0-x-y.2", "255.255.65535"] {
-            assert!(validate(ok).is_ok(), "{ok}");
+    impl Folder {
+        fn new(name: &str, files: &[(&str, &str)]) -> Folder {
+            let dir =
+                std::env::temp_dir().join(format!("adua-xtask-{name}-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&dir);
+            for (file, text) in files {
+                let path = dir.join(file);
+                fs::create_dir_all(path.parent().unwrap()).unwrap();
+                fs::write(path, text).unwrap();
+            }
+            Folder(dir)
         }
-        for bad in ["1.0", "1.0.0.0", "v1.0.0", "01.0.0", "1.0.0-", "1.0.0-a..b", "1.0.0+meta", "1.a.0", "", "1.0.0-rc.01", "256.0.0", "1.0.65536"] {
-            assert!(validate(bad).is_err(), "{bad}");
+        fn read(&self, file: &str) -> String {
+            fs::read_to_string(self.0.join(file)).unwrap()
         }
-        assert!(replace(MANIFEST, "nope").is_err());
+    }
+
+    impl Drop for Folder {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
     }
 
     #[test]
-    fn a_failed_update_restores_the_manifest() {
-        let root = std::env::temp_dir().join(format!("xtask-version-restore-{}", std::process::id()));
-        std::fs::create_dir_all(&root).unwrap();
-        let path = root.join("Cargo.toml");
-        std::fs::write(&path, MANIFEST).unwrap();
-        let err = set(&root, &path, MANIFEST, "2.0.0", || Err("cargo update failed".into())).unwrap_err();
-        assert!(err.contains("restored to 0.1.0"), "{err}");
-        assert_eq!(std::fs::read_to_string(&path).unwrap(), MANIFEST);
-        assert_eq!(set(&root, &path, MANIFEST, "2.0.0", || Ok(())).unwrap(), "0.1.0");
-        assert_eq!(read(&std::fs::read_to_string(&path).unwrap()).unwrap(), "2.0.0");
-        std::fs::remove_dir_all(&root).unwrap();
+    fn accepts_releasable_versions() {
+        for v in [
+            "0.0.0",
+            "0.15.0",
+            "255.255.65535",
+            "1.2.3-rc.1",
+            "1.2.3-0",
+            "1.2.3-alpha-2.x",
+            "1.2.3-0a.-",
+        ] {
+            assert_eq!(check(v), Ok(()), "{v}");
+        }
     }
 
     #[test]
-    fn the_real_manifest_has_a_valid_version() {
-        let text = std::fs::read_to_string(crate::root().join("Cargo.toml")).unwrap();
-        validate(&read(&text).unwrap()).unwrap();
+    fn rejects_other_versions() {
+        for v in [
+            "",
+            "1",
+            "1.2",
+            "1.2.3.4",
+            "v1.2.3",
+            "+1.2.3",
+            "-1.2.3",
+            "1.2.x",
+            "1..3",
+            "01.2.3",
+            "1.02.3",
+            "1.2.03",
+            "256.0.0",
+            "0.256.0",
+            "0.0.65536",
+            "0.0.99999999999",
+            "1.2.3+build",
+            "1.2.3-rc.1+build",
+            "1.2.3-",
+            "1.2.3-rc..1",
+            "1.2.3-01",
+            "1.2.3-rc.00",
+            "1.2.3-rc_1",
+            "1.2.3-é",
+            " 1.2.3",
+            "1.2.3 ",
+            "1.2.3\n",
+            "1.2.3\nkey=value",
+            "1.2.3-$(id)",
+            "1.2.3\"",
+        ] {
+            assert!(check(v).is_err(), "{v:?}");
+        }
+    }
+
+    #[test]
+    fn changes_only_the_package_version() {
+        let folder = Folder::new("set", &[("Cargo.toml", MANIFEST)]);
+        assert_eq!(get(&folder.0).unwrap(), "0.1.0");
+        set(&folder.0, "2.0.0-rc.1", |_| Ok(())).unwrap();
+        assert_eq!(
+            folder.read("Cargo.toml"),
+            MANIFEST.replace("\"0.1.0\"", "\"2.0.0-rc.1\"")
+        );
+        assert!(!folder.0.join("Cargo.toml.tmp").exists());
+    }
+
+    #[test]
+    fn leaves_the_manifest_when_refused() {
+        let folder = Folder::new("refused", &[("Cargo.toml", MANIFEST)]);
+        assert!(set(&folder.0, "v2.0.0", |_| panic!("the lock isn't touched")).is_err());
+        let error = set(&folder.0, "2.0.0", |_| Err("no network".into())).unwrap_err();
+        assert!(error.contains("no network"), "{error}");
+        assert_eq!(folder.read("Cargo.toml"), MANIFEST);
+    }
+
+    #[test]
+    fn needs_a_package_version() {
+        assert!(find("[dependencies]\nversion = \"1.0.0\"\n").is_err());
+        assert!(find("[package]\nversion.workspace = true\n").is_err());
+        let literal = "[package]\nversion = '1.0.0'";
+        assert_eq!(&literal[find(literal).unwrap()], "1.0.0");
+    }
+
+    #[test]
+    fn this_repository_has_a_valid_version() {
+        get(crate::repository()).unwrap();
+    }
+
+    #[test]
+    fn brings_the_lock_file_along() {
+        let folder = Folder::new(
+            "lock",
+            &[
+                (
+                    "Cargo.toml",
+                    "[workspace]\n[package]\nname = \"sample\"\nversion = \"0.1.0\"\nedition = \"2024\"\n",
+                ),
+                ("src/lib.rs", ""),
+            ],
+        );
+        update_lock(&folder.0).unwrap();
+        set(&folder.0, "0.2.0-rc.1", update_lock).unwrap();
+        assert!(
+            folder
+                .read("Cargo.lock")
+                .contains("version = \"0.2.0-rc.1\"")
+        );
     }
 }

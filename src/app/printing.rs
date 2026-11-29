@@ -340,7 +340,7 @@ impl App {
             ctx.set_embed_viewports(true);
         }
         let builder = egui::ViewportBuilder::default()
-            .with_title(format!("Print Preview: {name} - GuitarCraft"))
+            .with_title(format!("Print Preview: {name} - Adua"))
             .with_inner_size(size)
             .with_min_inner_size([480.0, 360.0]);
         let page_bg = Color32::from_rgb(27, 29, 34);

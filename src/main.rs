@@ -1,4 +1,4 @@
-//! GuitarCraft: a guitar and bass tablature editor.
+//! Adua: a music, tablature, and chord chart editor.
 
 // A Windows GUI app: no console window opens with it. Command-line runs (--export, --convert)
 // reattach to the terminal they were started from; see `attach_parent_console`.
@@ -32,6 +32,10 @@ mod style;
 mod synth;
 mod theory;
 mod tuner;
+
+/// The name the app had up to version 0.14.0. What was made under it is still read: the
+/// settings folder, the saved Claude API key and the hidden notes in `.gp` files.
+pub const OLD_NAME: &str = "GuitarCraft";
 
 /// A file from tests/fixtures/ for a test; the test fails if it is missing (see
 /// tests/fixtures/README.md for what each file is).
@@ -156,7 +160,7 @@ fn main() -> eframe::Result {
             );
             let _ = std::fs::create_dir_all(&dir);
             let demo = model::Song::demo();
-            let mut made = vec![("Check GPX 1 - GuitarCraft export", gpx::export_gpx(&demo))];
+            let mut made = vec![("Check GPX 1 - Adua export", gpx::export_gpx(&demo))];
             let gp8 = std::fs::read("tests/fixtures/gp8/Morning Walk - GP8.gpx")
                 .map_err(|e| e.to_string())
                 .and_then(|d| gpif::gpx_files(&d));
@@ -166,7 +170,7 @@ fn main() -> eframe::Result {
                         let f: Vec<(&str, Vec<u8>)> = v.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
                         gpx::pack(&f)
                     };
-                    made.push(("Check GPX 2 - GP8 files, GuitarCraft packing", pack(&theirs)));
+                    made.push(("Check GPX 2 - GP8 files, Adua packing", pack(&theirs)));
                     let ours = gpx::files(&demo);
                     let mixed: Vec<(String, Vec<u8>)> = theirs
                         .iter()
@@ -175,7 +179,7 @@ fn main() -> eframe::Result {
                             None => (n.clone(), d.clone()),
                         })
                         .collect();
-                    made.push(("Check GPX 3 - GuitarCraft score, GP8 other files", pack(&mixed)));
+                    made.push(("Check GPX 3 - Adua score, GP8 other files", pack(&mixed)));
                 }
                 Err(e) => eprintln!("Morning Walk - GP8.gpx not read ({e}); writing only check 1."),
             }
@@ -228,7 +232,7 @@ fn main() -> eframe::Result {
     }
     let screenshot = launch.screenshot.is_some();
     let mut viewport = egui::ViewportBuilder::default()
-        .with_title("GuitarCraft")
+        .with_title("Adua")
         .with_inner_size([1440.0, 900.0])
         .with_min_inner_size([900.0, 600.0]);
     if let Some(icon) = app_icon() {
@@ -254,8 +258,10 @@ fn main() -> eframe::Result {
             b.with_activate_ignoring_other_apps(false);
         }));
     }
+    // Before anything reads the settings.
+    app::bring_old_settings();
     eframe::run_native(
-        "GuitarCraft",
+        "Adua",
         options,
         Box::new(move |cc| Ok(Box::new(app::App::new(cc, launch)))),
     )
@@ -263,7 +269,7 @@ fn main() -> eframe::Result {
 
 /// The window, taskbar and Alt-Tab icon. Regenerate it with `cargo xtask icons`.
 fn app_icon() -> Option<egui::IconData> {
-    let png: &[u8] = include_bytes!("../assets/app-icon/guitarcraft-256.png");
+    let png: &[u8] = include_bytes!("../assets/app-icon/adua-256.png");
     eframe::icon_data::from_png_bytes(png).ok()
 }
 

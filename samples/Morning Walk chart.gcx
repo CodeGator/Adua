@@ -1,10 +1,11 @@
 {
-  "format": "GuitarCraft chord chart 2",
+  "format": "Adua chord chart 2",
   "title": "Morning Walk",
-  "artist": "GuitarCraft demo",
+  "artist": "Adua demo",
   "capo": "None",
   "tuning": "-1 whole step",
   "bpm": 63,
+  "bpm_ramp": false,
   "time": "4/4",
   "key": "E",
   "sections": [
@@ -130,79 +131,105 @@
       "section": 1,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 2,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 3,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 4,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 5,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 6,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 8,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 4,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 9,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 10,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 7,
       "repeat": 2,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 4,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     },
     {
       "section": 9,
       "repeat": 1,
       "label": "",
-      "color": null
+      "color": null,
+      "tempo": null,
+      "tempo_ramp": false
     }
   ],
   "diagrams": [
@@ -211,7 +238,7 @@
     "C#",
     "B"
   ],
-  "copyright": "© 2026 GuitarCraft demo. Words and music made up for this example.",
+  "copyright": "© 2026 Adua demo. Words and music made up for this example.",
   "look": {
     "title": {
       "family": "Arial",

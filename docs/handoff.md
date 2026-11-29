@@ -5,6 +5,32 @@ Written 2026-11-27; last updated 2026-11-28, after releasing 0.14.0 and starting
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
+## The app is now Adua (2026-11-29)
+
+There is already a GuitarCraft on the market, so the owner renamed the repository to
+`CodeGator/Adua` and asked for the app to be renamed. On `version-0.15.0`: the name throughout,
+a single eighth note as the app icon in place of the guitar pick (the owner: the app isn't
+really just about guitars any more), and the carry-over for existing users listed under "The old
+name" in `docs/releasing.md`. Help > About keeps the CodeGator crocodile. Releases 0.1.0 to
+0.14.0 were turned into drafts the same day (tags kept). Notes below say "GuitarCraft" where
+they record what happened under that name. The local folder is still under `GuitarCraft`.
+
+Checked: tests; pictures of the start screen, About and a 0.14.0 chart; the settings copy with a
+made-up old folder. **Not tried:** installing over 0.14.0, and the move of a saved API key.
+
+**The build, packaging and release files were rewritten the same day.** The owner didn't want
+copies of storytold's files (their `release.yml` came from a repository with no license file
+found). A fresh agent wrote `release.yml`, `packaging/windows/`, `xtask/src/`, the Windows part
+of `build.rs` and `docs/releasing.md` from a list of requirements, without the old files or
+storytold's. Compared afterwards with six storytold repositories, only a few standard lines
+matched. **Don't copy from them again.** `install-policy.wxi` and `cargo xtask ico` are gone;
+the signing variables are now `ADUA_SIGN_*` (none are set). Git history and the old tags still
+hold the old files.
+
+Checked: tests, a local package (Windows PowerShell 5.1), and the new MSI's tables beside the
+old one's. **Not tried:** any install, update or uninstall with the new installer; PowerShell 7
+(which the workflow uses); signing; a run of the new workflow on GitHub.
+
 ## Where things stand
 
 - **Released:** v0.14.0, published 2026-11-28
@@ -262,7 +288,8 @@ strings (`tab_blocks` in `textmidi.rs`). Tested on the demo song's own tab, dama
 checked by the owner. Also fixed: an ASCII import from the start screen went into a song hidden
 behind it; it now opens as a new song. With a song showing it adds a track, as before.
 
-**The name's colour** (2026-11-27, owner): "Craft" is the orange of the logo's pick
+**The name's colour** (2026-11-27, owner; before the rename, and "Adua" is now all in that
+orange): "Craft" is the orange of the logo's pick
 (`LOGO_ORANGE` in `panels.rs`), on the start screen and in the About window. It was blue, too much
 like Guitar Pro. Use the constant anywhere else the name is drawn in colour.
 

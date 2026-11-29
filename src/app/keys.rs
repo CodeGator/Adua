@@ -125,7 +125,7 @@ impl App {
         }
         // Copying puts a mark on the system clipboard, so pasting later is offered.
         if std::mem::take(&mut self.clip_mark) {
-            ctx.copy_text("guitarcraft-beats".into());
+            ctx.copy_text("adua-beats".into());
         }
     }
 

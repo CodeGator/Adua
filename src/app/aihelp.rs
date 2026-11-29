@@ -1,4 +1,4 @@
-//! Help from the assistant: questions about using GuitarCraft are answered from the user guide
+//! Help from the assistant: questions about using Adua are answered from the user guide
 //! (the text of the Help window), not from what the model happens to remember about other
 //! programs. The best matching sections of the guide go along with the question; the model is
 //! told to answer from them and to say so when they don't cover it.
@@ -65,7 +65,7 @@ pub fn guide_context(question: &str, sections: &[(String, String)]) -> Option<St
     picked.sort();
     let text: Vec<String> = picked.iter().map(|i| format!("## {}\n{}", sections[*i].0, sections[*i].1)).collect();
     Some(format!(
-        "From the GuitarCraft user guide (answer questions about using GuitarCraft from this; if it doesn't cover the question, say so instead of guessing):\n\n{}",
+        "From the Adua user guide (answer questions about using Adua from this; if it doesn't cover the question, say so instead of guessing):\n\n{}",
         text.join("\n\n")
     ))
 }
@@ -119,7 +119,7 @@ mod tests {
     fn the_context_names_its_source_and_keeps_the_guide_order() {
         let g = guide();
         let c = guide_context("repeats and tuning", &g).unwrap();
-        assert!(c.starts_with("From the GuitarCraft user guide"));
+        assert!(c.starts_with("From the Adua user guide"));
         let (a, b) = (c.find("## Bars, repeats").unwrap(), c.find("## Tracks and the mixer").unwrap());
         assert!(a < b, "sections are in the guide's order, not the order of the match");
     }
@@ -152,7 +152,7 @@ mod tests {
         assert_eq!(top("How do I move a panel?"), "Panels");
     }
 
-    /// Asks the Ollama on this computer a GuitarCraft question with the guide sections attached,
+    /// Asks the Ollama on this computer a Adua question with the guide sections attached,
     /// through the real request path. Run by hand:
     /// `cargo test help_answers_live -- --ignored --nocapture` (set OLLAMA_MODEL to choose).
     #[test]

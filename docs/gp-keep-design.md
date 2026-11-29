@@ -7,11 +7,11 @@ Pro 8 (after step 2, saved copies sound the same and differ in layout).
 
 ## The problem
 
-GuitarCraft reads a `.gp` file into its own model of a song and writes a new file from that model.
+Adua reads a `.gp` file into its own model of a song and writes a new file from that model.
 Whatever the model doesn't hold is gone. A song that starts in Guitar Pro, is saved by
-GuitarCraft and goes back comes back with its notes, but not as it was.
+Adua and goes back comes back with its notes, but not as it was.
 
-Measured on 2026-11-27 by saving 19 files through GuitarCraft with no edits: 16 files saved by
+Measured on 2026-11-27 by saving 19 files through Adua with no edits: 16 files saved by
 Guitar Pro 8 (the fixtures, the two multirest tests), two Guitar Pro 8 copies of a drum test file
 of ours, and one drum song of the owner's saved by Guitar Pro 7.
 
@@ -36,7 +36,7 @@ String and fret values on drum notes are also not written, but Guitar Pro 8 adds
 2. Edit it, and lose only what the edit makes wrong.
 3. Never write a file Guitar Pro can't open. A lost setting is better than a broken file.
 
-Not goals: showing or editing the kept settings in GuitarCraft; keeping them in `.gp5`, MIDI or
+Not goals: showing or editing the kept settings in Adua; keeping them in `.gp5`, MIDI or
 MusicXML exports; `.gpx` files (a later step, if wanted).
 
 ## Choosing the approach
@@ -88,7 +88,7 @@ Special cases:
 - **A duplicated track** keeps its sound and automations.
 - **Bars pasted from another song** keep their bar settings, not automations that name a sound the
   track doesn't have.
-- **Hidden marks:** the stylesheet and extra marks GuitarCraft already stores in the file
+- **Hidden marks:** the stylesheet and extra marks Adua already stores in the file
   (`style_from_xml`, `extras.rs`) stay as they are and win over kept values.
 
 ## Steps
@@ -100,7 +100,7 @@ Guitar Pro 8.
 |---|---|---|
 | 0 | **A round-trip test** that saves each fixture unchanged and lists every difference, with a list of accepted ones (`ACCEPTED` in `gpkeep.rs`). No change in behaviour. The list shrinks with each step. **Built** | Small |
 | 1 | **Whole-file settings:** preferences, stylesheet merge, header and footer, master effects, pickup bar, `MultiVoice`, an empty title. **Built** | Medium |
-| 2 | **Track settings:** sound engine, sounds, effects, mixer strip, instrument set, transposition. Nothing about the instrument is kept from files earlier versions of GuitarCraft wrote (sounds named `Midi/...`). **Built** | Medium |
+| 2 | **Track settings:** sound engine, sounds, effects, mixer strip, instrument set, transposition. Nothing about the instrument is kept from files earlier versions of Adua wrote (sounds named `Midi/...`). **Built** | Medium |
 | 3 | **Settings tied to bars:** automations, flats choice, bar `XProperties`. **Built** | Medium |
 | 4 | **Layout:** bars per line, zoom, score views. **Built** | Medium |
 | 5 | **Per-beat settings** (pickup volume and tone, stem directions). **Not wanted** (owner) | Small gain |
@@ -131,6 +131,6 @@ Steps 1 and 2 recover most of what a person would notice.
 
 ## Decisions (owner, 2026-11-27)
 
-1. A Guitar Pro file keeps its sound engine (RSE) after GuitarCraft saves it (step 2).
+1. A Guitar Pro file keeps its sound engine (RSE) after Adua saves it (step 2).
 2. A kept setting that an edit has made wrong is dropped silently.
 3. Step 5 is not wanted.

@@ -1,12 +1,5 @@
-# Builds GuitarCraft's Windows installer and drafts a GitHub Release.
-#
-# Every push to the `release` branch builds the MSI and portable zip, then creates or updates a
-# DRAFT release "GuitarCraft v<version>" tagged v<version>, with SHA256SUMS.txt and notes generated
-# from the merged PRs. Nobody sees a draft until it is published by hand. See docs/releasing.md.
-#
-# Adapted from storytold's shared craft-common-actions release workflow (its version, windows and
-# release jobs, and the resolve-version, install-wix and draft-release actions), inlined so this
-# repo depends on nothing outside itself. Windows x64 only for now.
+# Builds Adua's installer and portable zip. On the release branch it also drafts the GitHub
+# release; publishing it is done by hand (docs/releasing.md).
 name: Release
 
 on:
@@ -15,150 +8,124 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version override for a test run, e.g. 0.2.0-rc.1 (empty: Cargo.toml)"
+        description: Version to build instead of the one in Cargo.toml (this run only)
+        required: false
         type: string
-        default: ""
+
+permissions:
+  contents: read
 
 concurrency:
   group: release-${{ github.ref }}
   cancel-in-progress: false
 
-permissions:
-  contents: read
-
 jobs:
-  version:
-    name: Version
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+  build:
+    name: Build
+    runs-on: windows-latest
+    environment: release # holds the signing secrets
+    timeout-minutes: 60
     outputs:
-      version: ${{ steps.v.outputs.version }}
-      prerelease: ${{ steps.v.outputs.prerelease }}
+      version: ${{ steps.version.outputs.version }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Lock file is up to date
+        with:
+          persist-credentials: false
+
+      - name: Install stable Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # Before anything that could quietly rewrite the lock file.
+      - name: Check that Cargo.lock is up to date
         run: cargo metadata --locked --format-version 1 > /dev/null
-      - id: v
-        name: Resolve version
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # The input reaches the script only as a variable; xtask rejects anything but a version.
+      - name: Set the version
+        id: version
         env:
           INPUT_VERSION: ${{ inputs.version }}
         run: |
-          set -euo pipefail
-          if [[ "$INPUT_VERSION" =~ [$'\r\n'] ]]; then
-            echo "::error::version must not contain carriage returns or newlines"; exit 1
+          if [ -n "$INPUT_VERSION" ]; then
+            cargo xtask version set "$INPUT_VERSION"
           fi
-          # The version lives in one place: [package] version in the root Cargo.toml.
-          cargo_version="$(awk '/^\[/ { in_pkg = ($0 == "[package]"); next } in_pkg && $1 == "version" { gsub(/[" ]/, "", $3); print $3; exit }' Cargo.toml)"
-          v="${INPUT_VERSION#v}"
-          v="${v:-$cargo_version}"
-          semver='^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$'
-          if [[ ! "$v" =~ $semver ]]; then
-            echo "::error::'$v' is not a version like 1.2.3 or 1.2.3-rc.1"; exit 1
-          fi
-          case "$v" in *-*) pre=true ;; *) pre=false ;; esac
-          { echo "version=$v"; echo "prerelease=$pre"; } >>"$GITHUB_OUTPUT"
-          printf '### GuitarCraft v%s (`%s`)\n' "$v" "${GITHUB_SHA::9}" >>"$GITHUB_STEP_SUMMARY"
+          version=$(cargo xtask version)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
-  windows:
-    name: Windows x64
-    needs: version
-    runs-on: windows-latest
-    timeout-minutes: 90
-    # Signing secrets (when there are any) live in the `release` environment.
-    environment: release
-    env:
-      CARGO_TERM_COLOR: always
-      CARGO_INCREMENTAL: 0
-      VERSION: ${{ needs.version.outputs.version }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: dtolnay/rust-toolchain@683b588c487a69d01f6c6ddf40f036ff682cc2c8 # v1
-        with:
-          toolchain: stable
-          targets: x86_64-pc-windows-msvc
-      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
-        with:
-          key: release-windows-x64
-      - name: Apply version override
-        if: inputs.version != ''
-        shell: bash
-        run: cargo xtask version set "$VERSION"
       - name: Install WiX
-        shell: pwsh
-        run: |
-          dotnet tool install --global wix --version 5.0.2
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Build, sign, package
+        run: dotnet tool install --global wix --version 5.0.2
+
+      - name: Build and package
         shell: pwsh
         env:
-          WINDOWS_CERTIFICATE: ${{ secrets.WINDOWS_CERTIFICATE }}
-          WINDOWS_CERTIFICATE_PASSWORD: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
-          AZURE_TENANT_ID: ${{ secrets.AZURE_TENANT_ID }}
-          AZURE_CLIENT_ID: ${{ secrets.AZURE_CLIENT_ID }}
-          AZURE_CLIENT_SECRET: ${{ secrets.AZURE_CLIENT_SECRET }}
-          AZURE_SIGNING_ENDPOINT: ${{ secrets.AZURE_SIGNING_ENDPOINT }}
-          AZURE_SIGNING_ACCOUNT: ${{ secrets.AZURE_SIGNING_ACCOUNT }}
-          AZURE_CERT_PROFILE: ${{ secrets.AZURE_CERT_PROFILE }}
-        run: ./packaging/windows/package.ps1 -Arch x64
+          ADUA_SIGN_PFX_BASE64: ${{ secrets.ADUA_SIGN_PFX_BASE64 }}
+          ADUA_SIGN_PFX_PASSWORD: ${{ secrets.ADUA_SIGN_PFX_PASSWORD }}
+          ADUA_SIGN_AZURE_TENANT_ID: ${{ secrets.ADUA_SIGN_AZURE_TENANT_ID }}
+          ADUA_SIGN_AZURE_CLIENT_ID: ${{ secrets.ADUA_SIGN_AZURE_CLIENT_ID }}
+          ADUA_SIGN_AZURE_CLIENT_SECRET: ${{ secrets.ADUA_SIGN_AZURE_CLIENT_SECRET }}
+          ADUA_SIGN_AZURE_ENDPOINT: ${{ secrets.ADUA_SIGN_AZURE_ENDPOINT }}
+          ADUA_SIGN_AZURE_ACCOUNT: ${{ secrets.ADUA_SIGN_AZURE_ACCOUNT }}
+          ADUA_SIGN_AZURE_PROFILE: ${{ secrets.ADUA_SIGN_AZURE_PROFILE }}
+        run: ./packaging/windows/package.ps1
+
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: release-windows-x64
-          # The release job writes its own SHA256SUMS.txt over every asset.
-          path: |
-            dist/release/*.msi
-            dist/release/*.zip
+          name: adua-${{ steps.version.outputs.version }}-windows-x64
+          path: dist/release/
           if-no-files-found: error
 
-  release:
-    name: Draft GitHub Release
-    needs: [version, windows]
-    # Only the release branch drafts a release; other runs (workflow_dispatch elsewhere) just build.
-    if: github.ref == 'refs/heads/release' && !cancelled() && !contains(needs.*.result, 'failure')
+  draft:
+    name: Draft the release
+    needs: build
+    if: github.ref == 'refs/heads/release'
     runs-on: ubuntu-latest
     timeout-minutes: 10
-    environment: release
     permissions:
       contents: write
     steps:
-      - name: Download all release artifacts
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          pattern: release-*
-          path: artifacts
-          merge-multiple: true
-      - name: Compute checksums
-        working-directory: artifacts
-        run: sha256sum -- * | tee SHA256SUMS.txt
-      - name: Create or update draft release
-        working-directory: artifacts
+          name: adua-${{ needs.build.outputs.version }}-windows-x64
+          path: dist
+
+      - name: Create or update the draft release
+        working-directory: dist
         env:
-          VERSION: ${{ needs.version.outputs.version }}
-          PRERELEASE: ${{ needs.version.outputs.prerelease }}
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
+          VERSION: ${{ needs.build.outputs.version }}
         run: |
-          set -euo pipefail
+          sha256sum --check --strict SHA256SUMS.txt
           tag="v$VERSION"
-          title="GuitarCraft v$VERSION"
-          pre=()
-          if [ "$PRERELEASE" = "true" ]; then pre=(--prerelease); fi
-          if draft="$(gh release view "$tag" --json isDraft --jq .isDraft 2>/dev/null)"; then
-            if [ "$draft" != "true" ]; then
-              echo "::error::Release $tag is already published. Bump the version (cargo xtask version set) before pushing to release."
-              exit 1
-            fi
-            echo "Updating draft $tag: replacing its assets"
-            gh release view "$tag" --json assets --jq '.assets[].name' | while read -r asset; do
-              gh release delete-asset "$tag" "$asset" --yes
-            done
-            gh release edit "$tag" --draft --title "$title" --target "$GITHUB_SHA" --prerelease="$PRERELEASE"
-            gh release upload "$tag" --clobber -- *
+          title="Adua $tag"
+          prerelease=false
+          if [[ $VERSION == *-* ]]; then prerelease=true; fi
+          files=(*.msi *.zip SHA256SUMS.txt)
+          refuse() {
+            echo "::error::$1 A published release is never changed: raise the version (cargo xtask version set X.Y.Z)."
+            exit 1
+          }
+
+          # One line for each release of this tag, saying whether it is a draft. (Looking a
+          # release up by its tag doesn't find drafts.)
+          drafts=$(gh api --paginate "repos/$GH_REPO/releases" --jq ".[] | select(.tag_name == \"$tag\") | .draft")
+          if grep -qx false <<< "$drafts"; then refuse "$tag is already released."; fi
+          tagged=$(gh api "repos/$GH_REPO/git/matching-refs/tags/$tag" --jq ".[] | select(.ref == \"refs/tags/$tag\") | .object.sha")
+          if [[ -n $tagged && $tagged != "$GITHUB_SHA" ]]; then refuse "The tag $tag already exists on another commit."; fi
+
+          if [[ -z $drafts ]]; then
+            gh release create "$tag" "${files[@]}" --draft --prerelease="$prerelease" \
+              --target "$GITHUB_SHA" --title "$title" --generate-notes
           else
-            echo "Creating draft $tag"
-            gh release create "$tag" --draft --title "$title" --target "$GITHUB_SHA" --generate-notes "${pre[@]}" -- *
+            notes=$(gh api "repos/$GH_REPO/releases/generate-notes" \
+              -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" --jq .body)
+            gh release upload "$tag" "${files[@]}" --clobber
+            gh release edit "$tag" --target "$GITHUB_SHA" --title "$title" \
+              --prerelease="$prerelease" --notes "$notes"
           fi
-          {
-            echo "Draft release **$title** at \`${GITHUB_SHA::9}\`:"
-            echo
-            sed 's/^/    /' SHA256SUMS.txt
-          } >>"$GITHUB_STEP_SUMMARY"

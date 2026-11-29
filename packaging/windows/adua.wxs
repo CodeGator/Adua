@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Adua's installer (WiX 5). Build it with package.ps1, which passes
+    Version  the numeric X.Y.Z
+    ExePath  the adua.exe to install
+  and finishes the MSI (see Scope below).
+-->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <?define Repository = "https://github.com/CodeGator/Adua" ?>
+  <?define Description = "A music, tablature, and chord chart editor" ?>
+
+  <!-- A copy installed in one scope or the other, under this name or the old one. -->
+  <?define UserCopy = "(ADUA_USER_DIR OR OLD_USER_DIR)" ?>
+  <?define MachineCopy = "(ADUA_MACHINE_DIR OR OLD_MACHINE_DIR)" ?>
+  <?define UserCopyMessage = "Adua (or GuitarCraft, as it was called) is already installed only for you. To update it, choose Only for me. To install for everyone, uninstall that copy first." ?>
+  <?define MachineCopyMessage = "Adua (or GuitarCraft, as it was called) is already installed for everyone on this computer. To update it, choose Everyone on this computer (msiexec: ALLUSERS=1). To install only for you, uninstall that copy first." ?>
+
+  <?define UserFolder = "[LocalAppDataFolder]Programs\CodeGator\Adua\" ?>
+  <?define MachineFolder = "[ADUA_PROGRAM_FILES]\CodeGator\Adua\" ?>
+
+  <!-- In the wizard: the choice, and whether the other scope's copy rules it out. -->
+  <?define ChoseUser = 'ADUASCOPE="user"' ?>
+  <?define ChoseMachine = 'ADUASCOPE="machine"' ?>
+  <?define Taken = "(($(ChoseUser) AND $(MachineCopy)) OR ($(ChoseMachine) AND $(UserCopy)))" ?>
+
+  <!--
+    Scope="perUser" leaves ALLUSERS unset, which means "only for me"; ALLUSERS=1 installs for
+    everyone. (ALLUSERS=2 must not be used: the search for older versions would then miss a
+    per-user copy.) WiX also marks such a package as never needing elevation, so package.ps1
+    clears that bit, or installing for everyone couldn't elevate.
+    The UpgradeCode never changes.
+  -->
+  <Package Name="Adua" Manufacturer="CodeGator" Version="$(Version)"
+           UpgradeCode="82E6056C-F62C-41C2-A2C2-DE5F329175D9" Scope="perUser">
+    <SummaryInformation Description="Adua music, tablature, and chord chart editor" />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of Adua is already installed. To install this older one, uninstall the newer one first." />
+
+    <Icon Id="adua.ico" SourceFile="$(sys.SOURCEFILEDIR)..\..\assets\app-icon\adua.ico" />
+    <Property Id="ARPPRODUCTICON" Value="adua.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="$(Repository)" />
+    <Property Id="ARPURLUPDATEINFO" Value="$(Repository)/releases" />
+    <Property Id="ARPHELPLINK" Value="$(Repository)/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <!-- Where earlier copies are. Secure: passed on to the elevated part of an install. -->
+    <Property Id="ADUA_USER_DIR" Secure="yes">
+      <RegistrySearch Root="HKCU" Key="Software\Adua" Name="InstallDir" Type="raw" />
+    </Property>
+    <Property Id="ADUA_MACHINE_DIR" Secure="yes">
+      <RegistrySearch Root="HKLM" Key="Software\Adua" Name="InstallDir" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="OLD_USER_DIR" Secure="yes">
+      <RegistrySearch Root="HKCU" Key="Software\GuitarCraft" Name="InstallDir" Type="raw" />
+    </Property>
+    <Property Id="OLD_MACHINE_DIR" Secure="yes">
+      <RegistrySearch Root="HKLM" Key="Software\GuitarCraft" Name="InstallDir" Type="raw" Bitness="always64" />
+    </Property>
+    <!-- Read from the registry because ProgramFiles64Folder can depend on the install's scope. -->
+    <Property Id="ADUA_PROGRAM_FILES" Secure="yes">
+      <RegistrySearch Root="HKLM" Key="SOFTWARE\Microsoft\Windows\CurrentVersion" Name="ProgramFilesDir" Type="raw" Bitness="always64" />
+    </Property>
+    <Property Id="INSTALLFOLDER" Secure="yes" />
+    <Property Id="ADUA_WIZARD_SCOPE" Secure="yes" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="CODEGATORDIR" Name="CodeGator">
+        <Directory Id="INSTALLFOLDER" Name="Adua" />
+      </Directory>
+    </StandardDirectory>
+
+    <!--
+      The full wizard searches for older versions only after the scope is chosen: the search
+      runs once, and looks only in the current scope. So it is left to the execute sequence.
+    -->
+    <InstallUISequence>
+      <FindRelatedProducts Suppress="yes" />
+    </InstallUISequence>
+    <!-- "Only for me" chosen in the wizard overrides an ALLUSERS=1 from the command line. -->
+    <SetProperty Action="WizardChoseUser" Id="ALLUSERS" Value="{}" Before="FindRelatedProducts"
+                 Sequence="execute" Condition='ADUA_WIZARD_SCOPE="user"' />
+
+    <!-- The wizard preselects the scope of the copy there is, and keeps a folder given to msiexec. -->
+    <SetProperty Action="PreselectMachine" Id="ADUASCOPE" Value="machine" After="AppSearch" Sequence="ui"
+                 Condition="NOT Installed AND (ALLUSERS OR ($(MachineCopy) AND NOT $(UserCopy)))" />
+    <SetProperty Action="NoteGivenFolder" Id="ADUA_GIVEN_DIR" Value="[INSTALLFOLDER]" After="PreselectMachine"
+                 Sequence="ui" Condition="INSTALLFOLDER AND NOT Installed" />
+
+    <!--
+      The folder, unless one was given: where Adua already is in this scope, else the scope's
+      default. Repair and uninstall need this too. An old GuitarCraft folder isn't reused.
+    -->
+    <SetProperty Action="KeepUserFolder" Id="INSTALLFOLDER" Value="[ADUA_USER_DIR]" After="AppSearch"
+                 Condition="NOT INSTALLFOLDER AND NOT ALLUSERS AND ADUA_USER_DIR" />
+    <SetProperty Action="KeepMachineFolder" Id="INSTALLFOLDER" Value="[ADUA_MACHINE_DIR]" After="KeepUserFolder"
+                 Condition="NOT INSTALLFOLDER AND ALLUSERS AND ADUA_MACHINE_DIR" />
+    <SetProperty Action="DefaultUserFolder" Id="INSTALLFOLDER" Value="$(UserFolder)" After="KeepMachineFolder"
+                 Condition="NOT INSTALLFOLDER AND NOT ALLUSERS" />
+    <SetProperty Action="DefaultMachineFolder" Id="INSTALLFOLDER" Value="$(MachineFolder)" After="DefaultUserFolder"
+                 Condition="NOT INSTALLFOLDER AND ALLUSERS" />
+    <SetProperty Action="UserCodeGatorFolder" Id="CODEGATORDIR" Value="[LocalAppDataFolder]Programs\CodeGator\"
+                 After="DefaultMachineFolder" Sequence="execute" Condition="NOT ALLUSERS" />
+
+    <!-- Never a second copy in the other scope. Repair and uninstall (Installed) aren't checked. -->
+    <CustomAction Id="RefuseUserInstall" Error="$(MachineCopyMessage)" />
+    <CustomAction Id="RefuseMachineInstall" Error="$(UserCopyMessage)" />
+    <InstallExecuteSequence>
+      <Custom Action="RefuseUserInstall" After="LaunchConditions"
+              Condition="NOT Installed AND NOT ALLUSERS AND $(MachineCopy)" />
+      <Custom Action="RefuseMachineInstall" After="RefuseUserInstall"
+              Condition="NOT Installed AND ALLUSERS AND $(UserCopy)" />
+    </InstallExecuteSequence>
+
+    <Feature Id="Adua" Title="Adua">
+      <Component Id="Exe" Directory="INSTALLFOLDER" Guid="7A761E10-263C-480A-8215-D7E839479B6C">
+        <File Id="AduaExe" Source="$(ExePath)" Name="adua.exe" />
+        <!-- Also remove the CodeGator folder, if it is left empty. -->
+        <RemoveFolder Id="CodeGator" Directory="CODEGATORDIR" On="uninstall" />
+      </Component>
+      <Component Id="License" Directory="INSTALLFOLDER">
+        <File Source="$(sys.SOURCEFILEDIR)..\..\LICENSE" Name="LICENSE" />
+      </Component>
+
+      <!-- HKMU: HKCU or HKLM, according to the scope. -->
+      <Component Id="Registration" Directory="INSTALLFOLDER">
+        <RegistryValue Root="HKMU" Key="Software\Adua" Name="InstallDir" Type="string"
+                       Value="[INSTALLFOLDER]" KeyPath="yes" />
+        <Shortcut Id="StartMenu" Directory="ProgramMenuFolder" Name="Adua" Description="$(Description)"
+                  Target="[#AduaExe]" WorkingDirectory="INSTALLFOLDER" />
+        <RegistryValue Root="HKMU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\adua.exe"
+                       Type="string" Value="[#AduaExe]" />
+
+        <?define Open = '"[#AduaExe]" "%1"' ?>
+        <RegistryKey Root="HKMU" Key="Software\Classes">
+          <!-- Chord charts: Adua is the default program. -->
+          <RegistryValue Key=".gcx" Type="string" Value="Adua.Chart" />
+          <RegistryValue Key=".gcx" Name="Content Type" Type="string" Value="application/x-adua-chart" />
+          <RegistryValue Key=".gcx\OpenWithProgids" Name="Adua.Chart" Type="string" Value="" />
+          <RegistryValue Key="Adua.Chart" Type="string" Value="Adua Chord Chart" />
+          <RegistryValue Key="Adua.Chart\DefaultIcon" Type="string" Value="[#AduaExe],0" />
+          <RegistryValue Key="Adua.Chart\shell\open\command" Type="string" Value="$(Open)" />
+
+          <!-- Other formats: only offered under "Open with"; their default is left alone. -->
+          <RegistryValue Key="Adua.Song" Type="string" Value="Guitar Pro File" />
+          <RegistryValue Key="Adua.Song\DefaultIcon" Type="string" Value="[#AduaExe],0" />
+          <RegistryValue Key="Adua.Song\shell\open\command" Type="string" Value="$(Open)" />
+          <?foreach ext in gp;gp3;gp4;gp5;gpx ?>
+          <RegistryValue Key=".$(ext)\OpenWithProgids" Name="Adua.Song" Type="string" Value="" />
+          <?endforeach?>
+          <RegistryValue Key="Adua.Midi" Type="string" Value="MIDI File" />
+          <RegistryValue Key="Adua.Midi\DefaultIcon" Type="string" Value="[#AduaExe],0" />
+          <RegistryValue Key="Adua.Midi\shell\open\command" Type="string" Value="$(Open)" />
+          <?foreach ext in mid;midi ?>
+          <RegistryValue Key=".$(ext)\OpenWithProgids" Name="Adua.Midi" Type="string" Value="" />
+          <?endforeach?>
+
+          <RegistryValue Key="Applications\adua.exe" Name="FriendlyAppName" Type="string" Value="Adua" />
+          <RegistryValue Key="Applications\adua.exe\shell\open\command" Type="string" Value="$(Open)" />
+          <?foreach ext in gcx;gp;gp3;gp4;gp5;gpx;mid;midi ?>
+          <RegistryValue Key="Applications\adua.exe\SupportedTypes" Name=".$(ext)" Type="string" Value="" />
+          <?endforeach?>
+        </RegistryKey>
+      </Component>
+    </Feature>
+
+    <!--
+      The wizard: Welcome, Scope, Folder, Ready. No licence page. It is the UI extension's
+      "install folder" set with the scope page in place of the licence.
+    -->
+    <Property Id="ADUASCOPE" Value="user" />
+    <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
+    <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
+    <UI Id="AduaUI">
+      <TextStyle Id="WixUI_Font_Normal" FaceName="Tahoma" Size="8" />
+      <TextStyle Id="WixUI_Font_Bigger" FaceName="Tahoma" Size="12" />
+      <TextStyle Id="WixUI_Font_Title" FaceName="Tahoma" Size="9" Bold="yes" />
+      <UIRef Id="WixUI_Common" />
+      <DialogRef Id="BrowseDlg" />
+      <DialogRef Id="DiskCostDlg" />
+      <DialogRef Id="ErrorDlg" />
+      <DialogRef Id="FatalError" />
+      <DialogRef Id="FilesInUse" />
+      <DialogRef Id="MsiRMFilesInUse" />
+      <DialogRef Id="PrepareDlg" />
+      <DialogRef Id="ProgressDlg" />
+      <DialogRef Id="ResumeDlg" />
+      <DialogRef Id="UserExit" />
+
+      <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
+
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="ScopeDlg" Condition="NOT Installed" />
+      <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="ScopeDlg" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="DoAction" Value="WixUIValidatePath_X64" Order="2" />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="SpawnDialog" Value="InvalidDirDlg" Order="3"
+               Condition='WIXUI_INSTALLDIR_VALID&lt;&gt;"1"' />
+      <Publish Dialog="InstallDirDlg" Control="Next" Event="NewDialog" Value="VerifyReadyDlg" Order="4"
+               Condition='WIXUI_INSTALLDIR_VALID="1"' />
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Property="_BrowseProperty" Value="[WIXUI_INSTALLDIR]" Order="1" />
+      <Publish Dialog="InstallDirDlg" Control="ChangeFolder" Event="SpawnDialog" Value="BrowseDlg" Order="2" />
+      <Publish Dialog="BrowseDlg" Control="OK" Event="DoAction" Value="WixUIValidatePath_X64" Order="3" />
+      <Publish Dialog="BrowseDlg" Control="OK" Event="SpawnDialog" Value="InvalidDirDlg" Order="4"
+               Condition='WIXUI_INSTALLDIR_VALID&lt;&gt;"1"' />
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="InstallDirDlg" Condition="NOT Installed" />
+
+      <Publish Dialog="VerifyReadyDlg" Control="Back" Event="NewDialog" Value="MaintenanceTypeDlg" Condition="Installed" />
+      <Publish Dialog="MaintenanceWelcomeDlg" Control="Next" Event="NewDialog" Value="MaintenanceTypeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="Back" Event="NewDialog" Value="MaintenanceWelcomeDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RepairButton" Event="NewDialog" Value="VerifyReadyDlg" />
+      <Publish Dialog="MaintenanceTypeDlg" Control="RemoveButton" Event="NewDialog" Value="VerifyReadyDlg" />
+
+      <Dialog Id="ScopeDlg" Width="370" Height="270" Title="[ProductName] Setup">
+        <Control Id="BannerBitmap" Type="Bitmap" X="0" Y="0" Width="370" Height="44" TabSkip="no" Text="WixUI_Bmp_Banner" />
+        <Control Id="Title" Type="Text" X="15" Y="6" Width="340" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="{\WixUI_Font_Title}Who is it for?" />
+        <Control Id="Description" Type="Text" X="25" Y="23" Width="340" Height="15" Transparent="yes" NoPrefix="yes"
+                 Text="Choose who can use Adua on this computer." />
+        <Control Id="BannerLine" Type="Line" X="0" Y="44" Width="370" Height="0" />
+        <Control Id="Scope" Type="RadioButtonGroup" X="25" Y="70" Width="320" Height="50" Property="ADUASCOPE">
+          <RadioButtonGroup Property="ADUASCOPE">
+            <RadioButton Value="user" X="0" Y="0" Width="320" Height="17" Text="Only for &amp;me (no administrator needed)" />
+            <RadioButton Value="machine" X="0" Y="25" Width="320" Height="17" Text="&amp;Everyone on this computer (needs an administrator)" />
+          </RadioButtonGroup>
+        </Control>
+        <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
+        <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
+          <Publish Event="NewDialog" Value="WelcomeDlg" />
+        </Control>
+        <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
+          <Publish Event="SpawnDialog" Value="ScopeTakenDlg" Condition="$(Taken)" />
+          <Publish Property="ALLUSERS" Value="1" Condition="$(ChoseMachine) AND NOT $(Taken)" />
+          <Publish Property="ALLUSERS" Value="{}" Condition="$(ChoseUser) AND NOT $(Taken)" />
+          <Publish Property="ADUA_WIZARD_SCOPE" Value="[ADUASCOPE]" Condition="NOT $(Taken)" />
+          <!--
+            Set the folder for the chosen scope: the directories were resolved before the
+            choice. Later lines win.
+          -->
+          <Publish Property="INSTALLFOLDER" Value="$(UserFolder)" Condition="$(ChoseUser) AND NOT $(Taken)" />
+          <Publish Property="INSTALLFOLDER" Value="$(MachineFolder)" Condition="$(ChoseMachine) AND NOT $(Taken)" />
+          <Publish Property="INSTALLFOLDER" Value="[ADUA_USER_DIR]"
+                   Condition="$(ChoseUser) AND ADUA_USER_DIR AND NOT $(Taken)" />
+          <Publish Property="INSTALLFOLDER" Value="[ADUA_MACHINE_DIR]"
+                   Condition="$(ChoseMachine) AND ADUA_MACHINE_DIR AND NOT $(Taken)" />
+          <Publish Property="INSTALLFOLDER" Value="[ADUA_GIVEN_DIR]" Condition="ADUA_GIVEN_DIR AND NOT $(Taken)" />
+          <Publish Event="SetTargetPath" Value="INSTALLFOLDER" Condition="NOT $(Taken)" />
+          <Publish Event="NewDialog" Value="InstallDirDlg" Condition="NOT $(Taken)" />
+        </Control>
+        <Control Id="Cancel" Type="PushButton" X="304" Y="243" Width="56" Height="17" Cancel="yes" Text="!(loc.WixUICancel)">
+          <Publish Event="SpawnDialog" Value="CancelDlg" />
+        </Control>
+      </Dialog>
+
+      <Dialog Id="ScopeTakenDlg" Width="260" Height="110" Title="[ProductName] Setup">
+        <Control Id="UserTaken" Type="Text" X="15" Y="12" Width="230" Height="65" NoPrefix="yes"
+                 Text="$(MachineCopyMessage)" Hidden="yes" ShowCondition="$(ChoseUser)" />
+        <Control Id="MachineTaken" Type="Text" X="15" Y="12" Width="230" Height="65" NoPrefix="yes"
+                 Text="$(UserCopyMessage)" Hidden="yes" ShowCondition="$(ChoseMachine)" />
+        <Control Id="OK" Type="PushButton" X="102" Y="86" Width="56" Height="17" Default="yes" Cancel="yes" Text="!(loc.WixUIOK)">
+          <Publish Event="EndDialog" Value="Return" />
+        </Control>
+      </Dialog>
+    </UI>
+  </Package>
+</Wix>

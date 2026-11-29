@@ -267,7 +267,7 @@ impl App {
             Some(p) if !save_as && is_chart(p) => Some(p.clone()),
             _ => self
                 .file_dialog()
-                .add_filter("GuitarCraft chord chart", &[chart::EXT])
+                .add_filter("Adua chord chart", &[chart::EXT])
                 .set_file_name(format!("{}.{}", super::widgets::sanitize(&st.doc.title), chart::EXT))
                 .save_file()
                 .map(|p| if is_chart(&p) { p } else { p.with_extension(chart::EXT) }),
@@ -530,7 +530,7 @@ impl App {
                     self.guide_open = true;
                     ui.close();
                 }
-                if ui.button("About GuitarCraft").clicked() {
+                if ui.button("About Adua").clicked() {
                     self.show_about = true;
                     ui.close();
                 }

@@ -1,11 +1,11 @@
-//! Help > About GuitarCraft, laid out like the original's About window but with
-//! GuitarCraft's own content: the Application tab (icon, name, version,
+//! Help > About Adua, laid out like the original's About window but with
+//! Adua's own content: the Application tab (icon, name, version,
 //! copyright), the Contributors tab (the people, AI models and tools in the
-//! project's CONTRIBUTORS.md, built into the program), the License tab (GuitarCraft is free software under the GNU GPL,
+//! project's CONTRIBUTORS.md, built into the program), the License tab (Adua is free software under the GNU GPL,
 //! version 3 or later: a plain-English summary, then the full text from the
-//! project's LICENSE file) and the Open Source tab (every component GuitarCraft
+//! project's LICENSE file) and the Open Source tab (every component Adua
 //! is built from, with its license; the list is made by build.rs from
-//! Cargo.lock each time GuitarCraft is built, so it never needs updating by hand).
+//! Cargo.lock each time Adua is built, so it never needs updating by hand).
 //! No license key, social media links or team page.
 
 use super::App;
@@ -13,9 +13,9 @@ use egui::{Align, Align2, Color32, FontFamily, FontId, Layout, RichText, Sense, 
 use serde::Deserialize;
 
 const TABS: [&str; 4] = ["APPLICATION", "CONTRIBUTORS", "LICENSE", "OPEN SOURCE"];
-/// Who made GuitarCraft: the list the Contributors tab shows.
+/// Who made Adua: the list the Contributors tab shows.
 const CONTRIBUTORS: &str = include_str!("../../CONTRIBUTORS.md");
-/// GuitarCraft's own license (the GNU GPL, version 3).
+/// Adua's own license (the GNU GPL, version 3).
 const GPL: &str = include_str!("../../LICENSE");
 const COMPONENTS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/licenses.json.z"));
 
@@ -64,7 +64,7 @@ impl App {
         let mut open = true;
         let screen = ctx.content_rect();
         let st = &mut self.about;
-        egui::Window::new("About GuitarCraft")
+        egui::Window::new("About Adua")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
@@ -133,17 +133,10 @@ fn application_tab(ui: &mut egui::Ui, st: &mut AboutState) {
         ui.add_space(14.0);
         ui.add(egui::Image::new((icon.id(), Vec2::splat(84.0))));
         ui.add_space(6.0);
-        // The name as on the start screen: "Guitar" plain, "Craft" bold in the logo's orange.
-        ui.horizontal(|ui| {
-            let g1 = ui.painter().layout_no_wrap("Guitar".into(), FontId::new(40.0, FontFamily::Proportional), Color32::from_gray(235));
-            let g2 = ui.painter().layout_no_wrap("Craft".into(), FontId::new(40.0, FontFamily::Name("bold".into())), super::panels::LOGO_ORANGE);
-            let w = g1.size().x + g2.size().x;
-            ui.add_space(((ui.available_width() - w) * 0.5).max(0.0));
-            let (r, _) = ui.allocate_exact_size(Vec2::new(w, g1.size().y), Sense::hover());
-            let w1 = g1.size().x;
-            ui.painter().galley(r.min, g1, Color32::WHITE);
-            ui.painter().galley(r.min + Vec2::new(w1, 0.0), g2, Color32::WHITE);
-        });
+        // The name as on the start screen.
+        let name = super::panels::name_galley(ui.painter());
+        let (r, _) = ui.allocate_exact_size(name.size(), Sense::hover());
+        ui.painter().galley(r.min, name, Color32::WHITE);
         ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(Color32::from_gray(130)));
         ui.add_space(18.0);
         ui.label(RichText::new("A music, tablature, and chord chart editor.").color(Color32::from_gray(210)));
@@ -233,7 +226,7 @@ fn alphabetical(mut people: Vec<Credit<'_>>) -> Vec<Credit<'_>> {
 fn contributors_tab(ui: &mut egui::Ui) {
     egui::ScrollArea::vertical().id_salt("about-contributors").auto_shrink([false, false]).show(ui, |ui| {
         ui.add_space(6.0);
-        ui.label(RichText::new("Thank you to everyone who has helped to make GuitarCraft. Point at a name to see what they did.").size(14.0).color(Color32::from_gray(190)));
+        ui.label(RichText::new("Thank you to everyone who has helped to make Adua. Point at a name to see what they did.").size(14.0).color(Color32::from_gray(190)));
         for (heading, people) in credits(CONTRIBUTORS) {
             ui.add_space(14.0);
             let count = if heading == "People" { format!("  ({})", people.len()) } else { String::new() };
@@ -279,7 +272,7 @@ fn license_tab(ui: &mut egui::Ui) {
 fn open_source_tab(ui: &mut egui::Ui, st: &mut AboutState) {
     let data = st.data.get_or_insert_with(components);
     ui.label(
-        RichText::new("GuitarCraft is built using these components:")
+        RichText::new("Adua is built using these components:")
             .size(12.0)
             .color(Color32::from_gray(170)),
     );

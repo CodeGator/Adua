@@ -1,26 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
-  <!-- GuitarCraft placeholder icon: a guitar pick over six strings. Original artwork.
+  <!-- Adua's icon: an eighth note. Original artwork.
        Regenerate the PNGs and the .ico with `cargo xtask icons`. -->
   <defs>
     <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0" stop-color="#2b3140"/>
       <stop offset="1" stop-color="#171b24"/>
     </linearGradient>
-    <linearGradient id="pick" x1="0" y1="0" x2="1" y2="1">
+    <linearGradient id="note" gradientUnits="userSpaceOnUse" x1="112" y1="64" x2="408" y2="448">
       <stop offset="0" stop-color="#ffbf5a"/>
       <stop offset="1" stop-color="#e5762a"/>
     </linearGradient>
   </defs>
   <rect width="512" height="512" rx="112" fill="url(#tile)"/>
-  <g stroke="#c9ced8" stroke-opacity="0.55" stroke-linecap="round">
-    <line x1="56" y1="136" x2="456" y2="136" stroke-width="5"/>
-    <line x1="56" y1="184" x2="456" y2="184" stroke-width="6"/>
-    <line x1="56" y1="232" x2="456" y2="232" stroke-width="7"/>
-    <line x1="56" y1="280" x2="456" y2="280" stroke-width="8"/>
-    <line x1="56" y1="328" x2="456" y2="328" stroke-width="9"/>
-    <line x1="56" y1="376" x2="456" y2="376" stroke-width="10"/>
+  <g fill="url(#note)">
+    <!-- The head: a tilted ellipse, as a path so that the shading isn't tilted with it. -->
+    <path d="M113 410 A96 72 -22 1 0 291 338 A96 72 -22 1 0 113 410 Z"/>
+    <!-- The stem and its flag, as one shape. -->
+    <path d="M251 84 C251 71 259 64 273 64 L287 64 C292 140 408 164 408 262 C408 292 399 318 385 340
+             C376 352 359 343 365 329 C391 260 350 212 295 200 L295 362 L251 362 Z"/>
   </g>
-  <path d="M256 440 C228 440 112 262 112 196 C112 132 186 96 256 96 C326 96 400 132 400 196 C400 262 284 440 256 440 Z"
-        fill="url(#pick)" stroke="#171b24" stroke-width="10" stroke-linejoin="round"/>
-  <path d="M256 128 C206 128 152 150 148 196" fill="none" stroke="#fff3dc" stroke-opacity="0.6" stroke-width="12" stroke-linecap="round"/>
 </svg>

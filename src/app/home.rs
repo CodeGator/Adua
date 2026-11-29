@@ -8,15 +8,50 @@ use crate::score::{self, Notation};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke as PStroke, Ui, Vec2};
 use std::path::{Path, PathBuf};
 
-/// GuitarCraft's settings folder: in APPDATA, otherwise in HOME.
+/// Adua's settings folder: in APPDATA, otherwise in HOME.
 pub(super) fn app_dir() -> Option<PathBuf> {
     // The tests get a folder of their own. They save preferences, the recent files and the panel
     // layout like the program does, and once did that over the person's real settings.
     if cfg!(test) {
-        return Some(std::env::temp_dir().join(format!("GuitarCraft-tests-{}", std::process::id())));
+        return Some(std::env::temp_dir().join(format!("Adua-tests-{}", std::process::id())));
     }
     let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
-    Some(PathBuf::from(base).join("GuitarCraft"))
+    Some(PathBuf::from(base).join("Adua"))
+}
+
+/// Run at start: brings the settings saved under the app's old name into our folder.
+pub fn bring_old_settings() {
+    let Some(new) = app_dir() else { return };
+    if let Err(e) = copy_old_settings(&new.with_file_name(crate::OLD_NAME), &new) {
+        eprintln!("The settings saved as {} couldn't be copied: {e}", crate::OLD_NAME);
+    }
+}
+
+/// Copies the folder `old` to `new`, once: only while there is no `new`. The old folder is
+/// left as it was.
+fn copy_old_settings(old: &Path, new: &Path) -> std::io::Result<()> {
+    if new.exists() || !old.is_dir() {
+        return Ok(());
+    }
+    // Copied beside it first and renamed when whole, so a copy cut short is made again.
+    let part = new.with_extension("copying");
+    let _ = std::fs::remove_dir_all(&part);
+    copy_dir(old, &part)?;
+    std::fs::rename(&part, new)
+}
+
+fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
+    std::fs::create_dir_all(to)?;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let target = to.join(entry.file_name());
+        if entry.file_type()?.is_dir() {
+            copy_dir(&entry.path(), &target)?;
+        } else {
+            std::fs::copy(entry.path(), target)?;
+        }
+    }
+    Ok(())
 }
 
 /// The files in `dir` ending in `.ext`, sorted (none if there is no folder).
@@ -444,21 +479,9 @@ impl App {
         }
         // App name.
         let p = ui.painter();
-        let g1 = p.layout_no_wrap(
-            "Guitar".into(),
-            FontId::new(40.0, egui::FontFamily::Proportional),
-            Color32::from_gray(235),
-        );
-        let g2 = p.layout_no_wrap(
-            "Craft".into(),
-            FontId::new(40.0, egui::FontFamily::Name("bold".into())),
-            super::panels::LOGO_ORANGE,
-        );
-        let tw = g1.size().x + g2.size().x;
-        let x0 = full.center().x - tw * 0.5;
-        let w1 = g1.size().x;
-        p.galley(Pos2::new(x0, y), g1, Color32::WHITE);
-        p.galley(Pos2::new(x0 + w1, y), g2, Color32::WHITE);
+        let name = super::panels::name_galley(p);
+        let x0 = full.center().x - name.size().x * 0.5;
+        p.galley(Pos2::new(x0, y), name, Color32::WHITE);
         y += 92.0;
         let mut open_new = false;
         let mut open_file = false;
@@ -823,11 +846,33 @@ mod tests {
     }
 
     #[test]
+    fn settings_saved_under_the_old_name_are_copied_once() {
+        let dir = std::env::temp_dir().join(format!("adua-old-settings-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let (old, new) = (dir.join(crate::OLD_NAME), dir.join("Adua"));
+        // Nothing to bring: no folder is made.
+        copy_old_settings(&old, &new).unwrap();
+        assert!(!new.exists());
+        std::fs::create_dir_all(old.join("My Templates")).unwrap();
+        std::fs::write(old.join("preferences.json"), "old").unwrap();
+        std::fs::write(old.join("My Templates").join("Band.gpt"), "band").unwrap();
+        copy_old_settings(&old, &new).unwrap();
+        assert_eq!(std::fs::read_to_string(new.join("preferences.json")).unwrap(), "old");
+        assert_eq!(std::fs::read_to_string(new.join("My Templates").join("Band.gpt")).unwrap(), "band");
+        assert!(old.join("preferences.json").exists(), "the old folder is left as it was");
+        // What has been saved since is not written over.
+        std::fs::write(new.join("preferences.json"), "new").unwrap();
+        copy_old_settings(&old, &new).unwrap();
+        assert_eq!(std::fs::read_to_string(new.join("preferences.json")).unwrap(), "new");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn tests_never_use_the_real_settings_folder() {
         // A test that saves preferences (or the recent files, or the layout) once replaced the
         // person's own with defaults. In a test the settings folder is a temporary one.
         let dir = app_dir().expect("a settings folder");
-        let real = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("GuitarCraft"));
+        let real = std::env::var_os("APPDATA").map(|a| PathBuf::from(a).join("Adua"));
         assert_ne!(Some(dir.clone()), real, "{}", dir.display());
         assert!(dir.starts_with(std::env::temp_dir()), "{}", dir.display());
     }

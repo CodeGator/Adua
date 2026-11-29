@@ -1,7 +1,7 @@
-# Guitar Pro 8 features not yet in GuitarCraft
+# Guitar Pro 8 features not yet in Adua
 
 Compiled 2026-11-20 by comparing the Guitar Pro 8 user guide
-(<https://www.guitar-pro.com/docs/gp8/basics>) against the GuitarCraft source.
+(<https://www.guitar-pro.com/docs/gp8/basics>) against the Adua source.
 
 **How reliable this is:** most of the guide was compared by chapter and section titles; only the
 main screen, mixer, tuner, bends and keyboard shortcuts pages were read in full. Features were
@@ -17,7 +17,7 @@ exist under another name. Check before starting work on one, and tick items off 
       yet tried with a real guitar. A string that isn't played can light up when another
       string's harmonic falls on its note.
 - [~] **Preferences window** (Ctrl+,, File > Preferences): started 2026-11-20 in
-      `src/app/prefs.rs`, saved to `%APPDATA%\GuitarCraft\preferences.json`. Working: default
+      `src/app/prefs.rs`, saved to `%APPDATA%\Adua\preferences.json`. Working: default
       template, force zoom, force page layout, reopen last session, update check frequency
       (default "only when I ask"), playing cursor style, highlight played bar, keyboard shortcuts (Shortcuts tab: change, add, remove, reset; clash check),
       notation-error checks (wrong bar length; added 2026-11-22: note out of range, incomplete

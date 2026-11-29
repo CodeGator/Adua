@@ -111,7 +111,9 @@ fn beat_mut(song: &mut Song, ti: usize, bi: usize, v: usize, j: usize) -> Option
 }
 
 /// Marks the hidden note in score.gpif; the JSON follows in hexadecimal.
-pub const MARK: &str = "GuitarCraftExtras:";
+pub const MARK: &str = "AduaExtras:";
+/// The mark in files saved under the app's old name.
+const OLD_MARK: &str = "GuitarCraftExtras:";
 
 /// The hidden note for the score, or nothing when the song has no such marks.
 pub fn comment(song: &Song) -> Option<String> {
@@ -126,7 +128,7 @@ pub fn comment(song: &Song) -> Option<String> {
 
 /// Reads the hidden note back from a score's XML.
 pub fn from_xml(xml: &str) -> Option<Extras> {
-    let start = xml.find(MARK)? + MARK.len();
+    let start = [MARK, OLD_MARK].iter().find_map(|m| Some(xml.find(m)? + m.len()))?;
     let end = start + xml[start..].find("-->")?;
     let digits = xml[start..end].trim().as_bytes();
     let bytes: Option<Vec<u8>> = digits
@@ -161,5 +163,22 @@ mod tests {
         assert!(back.master[3].free_time);
         // The score stays well-formed XML.
         assert!(roxmltree::Document::parse(&crate::gpifwrite::gpif_xml(&song)).is_ok());
+    }
+
+    #[test]
+    fn hidden_notes_saved_under_the_old_name_are_still_read() {
+        let mut song = Song::demo();
+        song.style = crate::style::Stylesheet::jazz();
+        song.tracks[0].bars[0].beats[0].notes[0].fx.legato = true;
+        song.master[3].free_time = true;
+        let now = crate::gpifwrite::gpif_xml(&song);
+        assert!(now.contains(MARK) && now.contains(crate::gpifwrite::STYLE_MARK));
+        // As version 0.14.0 and earlier wrote them.
+        let old = now.replace(MARK, "GuitarCraftExtras:").replace(crate::gpifwrite::STYLE_MARK, "GuitarCraftStylesheet:");
+        assert!(!old.contains(MARK) && !old.contains(crate::gpifwrite::STYLE_MARK));
+        for xml in [&now, &old] {
+            assert!(from_xml(xml).is_some());
+            assert_eq!(crate::gpifwrite::style_from_xml(xml), Some(crate::style::Stylesheet::jazz()));
+        }
     }
 }

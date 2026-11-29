@@ -1,7 +1,7 @@
 # Contributors
 
 <!--
-The app shows this list in Help > About GuitarCraft > Contributors; it is built into the program.
+The app shows this list in Help > About Adua > Contributors; it is built into the program.
 Each heading starting with ## is a group. Each person is one line, in one of these forms:
 
 - **Name** ([@handle](https://github.com/handle)): what they did

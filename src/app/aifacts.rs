@@ -45,7 +45,7 @@ pub fn passage_facts(beats: &[BeatNotes]) -> String {
     let name = |pc: u8| theory::ascii(&theory::note_name(pc, flats));
 
     let mut out = String::from(
-        "Worked out by GuitarCraft from these notes (possibilities to use, not the only answer):\n",
+        "Worked out by Adua from these notes (possibilities to use, not the only answer):\n",
     );
     let notes: Vec<String> = used.iter().map(|pc| format!("{} ({})", name(*pc), count[*pc as usize])).collect();
     out.push_str(&format!("Notes used, most often first: {}.\n", notes.join(", ")));
@@ -54,7 +54,7 @@ pub fn passage_facts(beats: &[BeatNotes]) -> String {
     pcs.sort();
     let scales = theory::scales_containing(&pcs, lead);
     if scales.is_empty() {
-        out.push_str("No single scale in GuitarCraft's list contains all of these notes.\n");
+        out.push_str("No single scale in Adua's list contains all of these notes.\n");
     } else {
         let list: Vec<String> = scales.iter().take(MAX_SCALES).map(|(r, k)| scale_name(*r, *k)).collect();
         out.push_str(&format!("Scales that contain all of them: {}.\n", list.join(", ")));

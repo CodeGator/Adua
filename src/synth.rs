@@ -1,4 +1,4 @@
-//! GuitarCraft's built-in instruments. No sound bank is needed: each instrument is a small
+//! Adua's built-in instruments. No sound bank is needed: each instrument is a small
 //! model of how the real one makes its sound.
 //!
 //! * Guitars, bass, ukulele and banjo: a plucked string (a looped delay line that is struck

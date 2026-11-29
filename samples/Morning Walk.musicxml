@@ -4,9 +4,9 @@
   <work><work-title>Morning Walk</work-title></work>
   <movement-title>Demo piece</movement-title>
   <identification>
-    <creator type="composer">GuitarCraft demo</creator>
-    <creator type="artist">GuitarCraft</creator>
-    <encoding><software>GuitarCraft</software></encoding>
+    <creator type="composer">Adua demo</creator>
+    <creator type="artist">Adua</creator>
+    <encoding><software>Adua</software></encoding>
   </identification>
   <part-list>
     <score-part id="P1"><part-name>Steel Guitar</part-name>

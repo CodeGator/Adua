@@ -21,10 +21,11 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 - **Keep your existing songs:** open Guitar Pro, MusicXML, MIDI and text tab files, and save songs that Guitar Pro 8 opens, keeping most of the settings its files already have.
 - **Export and print** to Guitar Pro, MIDI, MusicXML, text tab, PDF, images and audio, and convert many files at once.
 - **Find chords and scales** on the fretboard, or click some notes and see what chord they make.
-- **Train your ear:** name intervals and chords Adua plays, with buttons or on the fretboard.
+- **Train your ear:** name notes, intervals and chords Adua plays, answering with buttons or, for notes and intervals, on the fretboard.
+- **Tune up** through a microphone or line input, from one strum or one string at a time.
 - **See how keys relate** on the circle of fifths, with each key's signature, scale and chords.
 - **Make chord charts** from lyrics and chords, transpose them and print them, show them as Nashville numbers or Roman numerals, and bring songs in or send them out as ChordPro.
-- **Play from the screen:** show charts full screen in large type, turn pages with keys or a foot pedal, and line songs up in set lists.
+- **Play from the screen:** show charts full screen in large type, turn pages with keys, a foot pedal or a MIDI switch, and line songs up in set lists.
 - **Arrange your workspace** with panels you can move, float or pop out into their own windows.
 - **Ask an assistant** (optional) about your music or about Adua, or for chords to go with your lyrics.
 
@@ -59,7 +60,7 @@ Not there yet: importing TablEdit and Power Tab files. Not planned for now: Guit
 
 ![A chord chart with its chords shown as Nashville numbers, beside the setting that chooses them](docs/readme/numbers.png)
 
-**Stage mode: play from the screen, turning pages with keys or a foot pedal**
+**Stage mode: play from the screen, turning pages with keys, a foot pedal or a MIDI switch**
 
 ![A chord chart full screen in large type on a dark background, in two columns](docs/readme/stage.png)
 

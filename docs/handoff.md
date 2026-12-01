@@ -626,9 +626,17 @@ or the selected beats.
   last until the next; an unreadable name such as N.C. ends them. On a capo track the beat's notes
   decide whether a name is the shape or the sound; with no notes it is taken as written. A bar
   repeat sign stays only when the harmony under it is the same. These rules are all ours.
-- **Step 3, not built or asked for yet:** another voice on the same staff, and warnings outside a
-  singing range.
-- Checked: tests (406 pass, 7 ignored) and pictures (`--show harmony`). **Not heard or tried by
+- **From and Into** (the owner, after committing step 2: "it might be nice to be able to add the
+  harmony to an existing track, or pick a source and a destination"): the window picks the part
+  harmonized, and a new track or any pitched track (the same one too) with the voice to write.
+  This covers step 3's "another voice on the same staff". Choices of ours: the first free voice is
+  offered; only bars with something to harmonize are written, and only the selected beats, with
+  rests filling a longer note they cut into; notes there are written over after a warning with
+  their number; chord names and text there stay; a repeat sign on a changed bar is written out;
+  lyrics are merged only for voice 1; from an instrument without strings onto one with them, the
+  lowest fret is used. A new track still gets every voice.
+- **Not built or asked for:** warnings outside a singing range (the rest of step 3).
+- Checked: tests (414 pass, 7 ignored) and pictures (`--show harmony`). **Not heard or tried by
   the owner yet.** Not tried: opening a harmony track in Guitar Pro.
 - Seen while reading and then fixed (the owner: "yes fix that bug"): **Tools > Transpose**
   worked out pitches without the capo (`transpose_song` in `src/app/actions.rs`), so **Steps of

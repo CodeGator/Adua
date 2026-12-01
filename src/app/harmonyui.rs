@@ -1,14 +1,22 @@
-//! Tools > Add Harmony: a new track under the one at the cursor, singing or
-//! playing a harmony to all of it or to the selected beats (see `harmony.rs`).
+//! Tools > Add Harmony: a harmony to one part of a score, as a new track under
+//! it or written into a voice of a track that exists, for all of it or for the
+//! selected beats (see `harmony.rs`).
 
 use super::App;
 use super::stylesheet::BLUE;
-use crate::harmony::{self, Interval, Span};
-use crate::model::InstrumentType;
+use crate::harmony::{self, Harmony, Interval, Place, Span};
+use crate::model::{InstrumentType, Track, VOICES};
 use egui::{Align, Align2, Color32, Layout, RichText, Vec2};
 
 /// The window's state.
 pub struct HarmonyDlg {
+    /// The track harmonized.
+    pub source: usize,
+    /// The track the harmony goes into (none: a new one).
+    pub into: Option<usize>,
+    /// The voice harmonized and the voice written, when it goes into a track.
+    pub from_voice: usize,
+    pub voice: usize,
     pub interval: Interval,
     /// Only the selected beats (otherwise the whole track).
     pub selected: bool,
@@ -16,18 +24,54 @@ pub struct HarmonyDlg {
     pub chords: bool,
 }
 
+fn pitched(t: &Track) -> bool {
+    t.kind() != InstrumentType::Drums
+}
+
+fn used(t: &Track, v: usize) -> bool {
+    t.bars.iter().any(|b| b.voice_used(v))
+}
+
+impl HarmonyDlg {
+    /// The voice to harmonize: the first with notes.
+    fn choose_from(&mut self, tracks: &[Track]) {
+        self.from_voice = (0..VOICES).find(|&v| used(&tracks[self.source], v)).unwrap_or(0);
+    }
+
+    /// The voice to write: the first free one that isn't the one harmonized, or
+    /// else the first that isn't.
+    fn choose_voice(&mut self, tracks: &[Track]) {
+        let Some(into) = self.into else { return };
+        let (same, from) = (into == self.source, self.from_voice);
+        let possible = move |v: &usize| !(same && *v == from);
+        let free = (0..VOICES).filter(possible).find(|&v| !used(&tracks[into], v));
+        self.voice = free.or_else(|| (0..VOICES).find(possible)).unwrap_or(0);
+    }
+}
+
 impl App {
     pub(super) fn open_harmony(&mut self) {
         if self.show_home || self.chart.is_some() {
             return;
         }
-        if self.tr().kind() == InstrumentType::Drums {
+        // The cursor's track, or the first with pitches.
+        let tracks = &self.song.tracks;
+        let source = Some(self.track).filter(|&t| pitched(&tracks[t])).or_else(|| tracks.iter().position(pitched));
+        let Some(source) = source else {
             self.refuse("Drum tracks have no pitches to harmonize.");
             return;
-        }
-        let selected = self.selection().is_some();
-        let chords = !self.harmony_key_only;
-        self.harmony_open = Some(HarmonyDlg { interval: self.harmony_last, selected, chords });
+        };
+        let mut dlg = HarmonyDlg {
+            source,
+            into: None,
+            from_voice: 0,
+            voice: 1,
+            interval: self.harmony_last,
+            selected: self.selection().is_some(),
+            chords: !self.harmony_key_only,
+        };
+        dlg.choose_from(tracks);
+        self.harmony_open = Some(dlg);
     }
 
     /// The beats selected, as a stretch of time. The selection is made in the
@@ -41,38 +85,65 @@ impl App {
         Some(Span { from: (b0, from), to: (b1, to) })
     }
 
-    pub(super) fn add_harmony(&mut self, interval: Interval, selected: bool, chords: bool) {
-        let ti = self.track;
-        let span = if selected { self.selected_span() } else { None };
-        let made = harmony::make(&self.song, ti, interval, span, chords);
+    /// The harmony the window asks for, worked out but not yet written.
+    fn harmony_of(&self, d: &HarmonyDlg) -> Harmony {
+        let span = if d.selected { self.selected_span() } else { None };
+        let chords = d.chords && harmony::has_chords(&self.song);
+        match d.into {
+            Some(track) => {
+                let place = Place { from_voice: d.from_voice, track, voice: d.voice };
+                harmony::add(&self.song, d.source, place, d.interval, span, chords)
+            }
+            None => harmony::make(&self.song, d.source, d.interval, span, chords),
+        }
+    }
+
+    pub(super) fn add_harmony(&mut self, d: &HarmonyDlg) {
+        let made = self.harmony_of(d);
         if made.notes == 0 {
-            self.refuse(if made.left_out > 0 { "None of the harmony notes fit on this instrument." } else { "There are no notes there to harmonize." });
+            self.refuse(if made.left_out > 0 { "None of the harmony notes fit on that instrument." } else { "There are no notes there to harmonize." });
             return;
         }
-        let (name, left_out, moved) = (made.track.name.clone(), made.left_out, made.moved);
-        self.edit(move |s, _, _, _, _| s.tracks.insert(ti + 1, made.track));
-        self.track = ti + 1;
+        let (name, into) = (made.track.name.clone(), d.into);
+        let at = into.unwrap_or(d.source + 1);
+        let track = made.track;
+        self.edit(move |s, _, _, _, _| match into {
+            Some(t) => s.tracks[t] = track,
+            None => s.tracks.insert(at, track),
+        });
+        self.track = at;
+        if into.is_some() {
+            self.voice = d.voice;
+        }
         self.sel_anchor = None;
         self.clamp_cursor();
         self.scroll_to_cursor = true;
-        let fitted = match moved {
-            0 => String::new(),
-            1 => " The chords moved one note.".into(),
-            n => format!(" The chords moved {n} notes."),
+        let mut said = match into {
+            Some(_) => format!("Added a harmony to voice {} of {name}.", d.voice + 1),
+            None => format!("Added {name}."),
         };
-        self.status = match left_out {
-            0 => format!("Added {name}.{fitted} Edit > Undo takes it back."),
-            1 => format!("Added {name}.{fitted} One note didn't fit on the instrument and was left out."),
-            n => format!("Added {name}.{fitted} {n} notes didn't fit on the instrument and were left out."),
-        };
+        let count = |n: usize| if n == 1 { "one note".to_string() } else { format!("{n} notes") };
+        if made.replaced > 0 {
+            said += &format!(" It replaced {}.", count(made.replaced));
+        }
+        if made.moved > 0 {
+            said += &format!(" The chords moved {}.", count(made.moved));
+        }
+        if made.left_out > 0 {
+            said += &format!(" Left out, as they didn't fit on the instrument: {}.", count(made.left_out));
+        }
+        self.status = said + " Edit > Undo takes it back.";
     }
 
     pub(super) fn harmony_window(&mut self, ctx: &egui::Context) {
         let Some(mut dlg) = self.harmony_open.take() else { return };
         let span = self.selected_span();
         dlg.selected &= span.is_some();
-        let name = self.tr().name.clone();
         let named = harmony::has_chords(&self.song);
+        let tracks = &self.song.tracks;
+        let title = |i: usize| format!("{}. {}", i + 1, tracks[i].name);
+        // What would be lost, worked out only when writing into a track.
+        let replaced = dlg.into.map(|_| self.harmony_of(&dlg).replaced).unwrap_or(0);
         let (mut open, mut ok, mut cancel) = (true, false, false);
         egui::Window::new("Add Harmony")
             .open(&mut open)
@@ -81,7 +152,64 @@ impl App {
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.set_width(super::widgets::DIALOG_W);
-                ui.label(format!("A new track in harmony with {name}."));
+                let before = (dlg.source, dlg.into, dlg.from_voice);
+                egui::Grid::new("harmony-tracks").spacing(Vec2::new(10.0, 6.0)).show(ui, |ui| {
+                    ui.label(RichText::new("FROM").strong());
+                    egui::ComboBox::from_id_salt("harmony-from").selected_text(title(dlg.source)).width(200.0).show_ui(ui, |ui| {
+                        for (i, t) in tracks.iter().enumerate() {
+                            if pitched(t) {
+                                ui.selectable_value(&mut dlg.source, i, title(i));
+                            }
+                        }
+                    });
+                    // Which voice, when it matters.
+                    let many = (0..VOICES).filter(|&v| used(&tracks[dlg.source], v)).count() > 1;
+                    if dlg.into.is_some() && many {
+                        ui.horizontal(|ui| {
+                            ui.label("Voice");
+                            for v in 0..VOICES {
+                                let has = used(&tracks[dlg.source], v);
+                                if ui.add_enabled(has, egui::Button::selectable(dlg.from_voice == v, format!("{}", v + 1))).clicked() {
+                                    dlg.from_voice = v;
+                                }
+                            }
+                        });
+                    }
+                    ui.end_row();
+                    ui.label(RichText::new("INTO").strong());
+                    let chosen = dlg.into.map(title).unwrap_or_else(|| "A new track".into());
+                    egui::ComboBox::from_id_salt("harmony-into").selected_text(chosen).width(200.0).show_ui(ui, |ui| {
+                        ui.selectable_value(&mut dlg.into, None, "A new track");
+                        for (i, t) in tracks.iter().enumerate() {
+                            if pitched(t) {
+                                ui.selectable_value(&mut dlg.into, Some(i), title(i));
+                            }
+                        }
+                    });
+                    if let Some(into) = dlg.into {
+                        ui.horizontal(|ui| {
+                            ui.label("Voice");
+                            for v in 0..VOICES {
+                                let possible = !(into == dlg.source && v == dlg.from_voice);
+                                if ui.add_enabled(possible, egui::Button::selectable(dlg.voice == v, format!("{}", v + 1))).clicked() {
+                                    dlg.voice = v;
+                                }
+                            }
+                        });
+                    }
+                    ui.end_row();
+                });
+                // A new choice of tracks picks the voices again.
+                if dlg.source != before.0 {
+                    dlg.choose_from(tracks);
+                }
+                if (dlg.source, dlg.into, dlg.from_voice) != before {
+                    dlg.choose_voice(tracks);
+                }
+                if replaced > 0 {
+                    let notes = if replaced == 1 { "a note".to_string() } else { format!("{replaced} notes") };
+                    ui.colored_label(Color32::from_rgb(255, 217, 120), format!("This writes over {notes} already in that voice."));
+                }
                 ui.add_space(6.0);
                 ui.label(RichText::new("HARMONY").strong());
                 egui::Grid::new("harmony-intervals").spacing(Vec2::new(28.0, 6.0)).show(ui, |ui| {
@@ -127,7 +255,7 @@ impl App {
         if ok {
             self.harmony_last = dlg.interval;
             self.harmony_key_only = !dlg.chords;
-            self.add_harmony(dlg.interval, dlg.selected, dlg.chords && named);
+            self.add_harmony(&dlg);
         } else if open && !cancel && !super::widgets::escape_pressed(ctx) {
             self.harmony_open = Some(dlg);
         }

@@ -1673,7 +1673,8 @@ fn a_harmony_track_goes_in_under_the_track_and_undoes() {
     r.app.beat = 0;
     r.app.open_harmony();
     assert!(r.app.harmony_open.as_ref().is_some_and(|d| d.selected));
-    r.app.add_harmony(crate::harmony::Interval::ThirdAbove, true, true);
+    let dlg = r.app.harmony_open.take().unwrap();
+    r.app.add_harmony(&dlg);
     r.frames(3);
     assert_eq!((r.app.song.tracks.len(), r.app.track), (before.tracks.len() + 1, 1));
     let part = &r.app.song.tracks[1];
@@ -1746,6 +1747,37 @@ fn transposing_with_the_key_signature_is_one_undo_step() {
     r.app.transpose_key = true;
     r.app.transpose_song(2, true);
     assert!(r.app.song.master[0].key != before.master[0].key && r.app.song.tracks != before.tracks);
+    r.app.do_undo();
+    assert!(r.app.song == before);
+}
+
+#[test]
+fn a_harmony_goes_into_a_voice_of_a_track_and_undoes() {
+    let mut r = on_the_demo();
+    let before = r.app.song.clone();
+    r.app.track = 0;
+    // Into voice 2 of the same track.
+    r.app.open_harmony();
+    let dlg = r.app.harmony_open.as_mut().unwrap();
+    (dlg.into, dlg.voice) = (Some(0), 1);
+    r.frames(3);
+    let dlg = r.app.harmony_open.take().unwrap();
+    r.app.add_harmony(&dlg);
+    r.frames(3);
+    let t = &r.app.song.tracks[0];
+    assert_eq!((r.app.song.tracks.len(), r.app.track, r.app.voice), (before.tracks.len(), 0, 1));
+    assert!(t.swapped == 0 && t.bars.iter().any(|b| b.voice_used(1)));
+    assert!(t.bars.iter().zip(&before.tracks[0].bars).all(|(a, b)| a.beats == b.beats));
+    // Into voice 3 while the cursor is in voice 2.
+    r.app.open_harmony();
+    let dlg = r.app.harmony_open.as_mut().unwrap();
+    (dlg.into, dlg.voice) = (Some(0), 2);
+    let dlg = r.app.harmony_open.take().unwrap();
+    r.app.add_harmony(&dlg);
+    let t = &r.app.song.tracks[0];
+    assert!(t.swapped == 0 && t.bars.iter().any(|b| b.voice_used(2)));
+    assert!(t.bars.iter().zip(&before.tracks[0].bars).all(|(a, b)| a.beats == b.beats));
+    r.app.do_undo();
     r.app.do_undo();
     assert!(r.app.song == before);
 }

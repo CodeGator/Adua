@@ -29,7 +29,7 @@ cargo test --workspace  # the tests, including the xtask helper commands
 cargo clippy --workspace --all-targets -- -D warnings  # the lints, with no warning allowed
 ```
 
-GitHub runs both on every push and pull request (`.github/workflows/ci.yml`).
+GitHub runs both on every push and pull request (`.github/workflows/ci.yml`), with the Rust version that file names. To run that version's lint here, install it with `rustup toolchain install <version> --profile minimal --component clippy` and put `+<version>` after `cargo`.
 
 The tests check, among other things, that songs survive a round trip through `.gp` and `.gp5` files, and that Adua reads and writes marks, track settings and other parts of a `.gp` file the way Guitar Pro 8 does (checked against files saved by Guitar Pro 8, in `tests/fixtures/`; its README lists each file and the test that reads it). The tests are silent: they open no sound device or microphone.
 

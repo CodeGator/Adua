@@ -28,8 +28,8 @@ impl App {
         // With a selection, every selected note changes.
         if let Some((sa, sb)) = self.selection() {
             self.edit(|s, t, _, _, _| {
-                for bi in sa.0..=sb.0 {
-                    let beats = &mut s.tracks[t].bars[bi].beats;
+                for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(sb.0 + 1).skip(sa.0) {
+                    let beats = &mut bar.beats;
                     let from = if bi == sa.0 { sa.1 } else { 0 };
                     let to = if bi == sb.0 {
                         sb.1
@@ -69,8 +69,8 @@ impl App {
         // With a selection, every selected beat changes.
         if let Some((sa, sb)) = self.selection() {
             self.edit(|s, t, _, _, _| {
-                for bi in sa.0..=sb.0 {
-                    let beats = &mut s.tracks[t].bars[bi].beats;
+                for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(sb.0 + 1).skip(sa.0) {
+                    let beats = &mut bar.beats;
                     let from = if bi == sa.0 { sa.1 } else { 0 };
                     let to = if bi == sb.0 {
                         sb.1

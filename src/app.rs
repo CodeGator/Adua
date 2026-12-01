@@ -1437,8 +1437,8 @@ impl App {
             }
             let on = !all_on;
             self.edit(|s, t, _, _, _| {
-                for bi in sa.0..=sb.0 {
-                    let beats = &mut s.tracks[t].bars[bi].beats;
+                for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(sb.0 + 1).skip(sa.0) {
+                    let beats = &mut bar.beats;
                     let from = if bi == sa.0 { sa.1 } else { 0 };
                     let to = if bi == sb.0 {
                         sb.1
@@ -1604,8 +1604,8 @@ impl App {
         let (a, b) = sel.unwrap_or(((self.bar, self.beat), (self.bar, self.beat)));
         let maxf = self.tr().frets as i32;
         self.edit(|s, t, _, _, _| {
-            for bi in a.0..=b.0 {
-                let beats = &mut s.tracks[t].bars[bi].beats;
+            for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(b.0 + 1).skip(a.0) {
+                let beats = &mut bar.beats;
                 let from = if bi == a.0 { a.1 } else { 0 };
                 let to = if bi == b.0 { b.1 } else { beats.len() - 1 };
                 let to = to.min(beats.len() - 1);

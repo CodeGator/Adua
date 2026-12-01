@@ -371,8 +371,7 @@ fn build(song: &Song, ti: usize, on: &Track, only: Option<usize>, interval: Inte
     let chords = if follow_chords { chords(song, ti) } else { Chords::new() };
     let mut count = Count::default();
     let mut held: [Held; VOICES] = Default::default();
-    for bi in 0..t.bars.len() {
-        let master = &song.master[bi];
+    for (bi, master) in song.master.iter().enumerate().take(t.bars.len()) {
         let from = played(source, bi);
         // Whether any beat starting in this bar is wanted.
         let wanted = |at: u32| span.is_none_or(|s| s.holds((bi, at)));

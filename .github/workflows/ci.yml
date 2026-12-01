@@ -26,10 +26,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install stable Rust
+      # A fixed version, so that a new Rust's lints can't fail the check while the code stays
+      # the same. Raise it on purpose, and run that version's lint first (docs/development.md).
+      - name: Install Rust
+        env:
+          RUST_VERSION: 1.100.1
         run: |
-          rustup toolchain install stable --profile minimal --component clippy
-          rustup default stable
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
+          rustup default "$RUST_VERSION"
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 

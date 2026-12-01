@@ -1926,8 +1926,8 @@ impl Song {
         }
         let syl = split_lyrics(&t.lyrics);
         let mut k = 0;
-        'outer: for bi in t.lyrics_bar.min(t.bars.len())..t.bars.len() {
-            for (bj, b) in t.bars[bi].beats.iter().enumerate() {
+        'outer: for (bi, bar) in t.bars.iter().enumerate().skip(t.lyrics_bar) {
+            for (bj, b) in bar.beats.iter().enumerate() {
                 if b.is_rest() || b.notes.iter().all(|n| n.tie) {
                     continue;
                 }

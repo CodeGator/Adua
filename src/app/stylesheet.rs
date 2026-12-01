@@ -1027,13 +1027,13 @@ fn notation_tab(ui: &mut Ui, s: &mut Stylesheet) {
         "Force horizontal beams on drum notation",
     );
     subheading(ui, "Position in tablature");
-    for v in 0..4 {
+    for (v, place) in s.rhythm_voice.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             ui.label(format!("Voice {}:", v + 1));
             choice(
                 ui,
                 &format!("n-rv{v}"),
-                &mut s.rhythm_voice[v],
+                place,
                 &["Above", "Below", "Hidden"],
                 90.0,
             );

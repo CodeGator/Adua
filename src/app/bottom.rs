@@ -501,13 +501,13 @@ Right brings the selected track ({name}) forward by                          tur
                     let t = &self.song.tracks[ti];
                     let col = Color32::from_rgb(t.color[0], t.color[1], t.color[2]);
                     let y = r.top() + HEAD_H + ti as f32 * ROW_H;
-                    for b in 0..bars {
+                    for (b, bar) in t.bars.iter().enumerate().take(bars) {
                         let cr = Rect::from_min_size(
                             Pos2::new(r.left() + b as f32 * CELL + 1.0, y + 1.0),
                             Vec2::new(CELL - 2.0, ROW_H - 2.0),
                         );
                         // A bar repeating the one before has music too.
-                        let filled = !t.bars[b].is_empty() || t.bars[b].simile > 0;
+                        let filled = !bar.is_empty() || bar.simile > 0;
                         p.rect_filled(
                             cr,
                             0.0,

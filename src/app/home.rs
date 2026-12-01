@@ -229,7 +229,7 @@ pub fn band_song() -> Song {
         ]);
     }
     // Drums: hi-hat eighths, bass drum on 1 and 3, snare on 2 and 4.
-    for bi in 0..4 {
+    for (bi, bar) in s.tracks[4].bars.iter_mut().enumerate().take(4) {
         let beats: Vec<Beat> = (0..8)
             .map(|k| {
                 let mut p = vec![42u8];
@@ -245,7 +245,7 @@ pub fn band_song() -> Song {
                 keys(Dur::Eighth, &p)
             })
             .collect();
-        s.tracks[4].bars[bi] = Bar::new(beats);
+        *bar = Bar::new(beats);
     }
     s.normalize();
     s

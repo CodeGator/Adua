@@ -26,7 +26,7 @@ impl App {
     pub(super) fn menu_bar(&mut self, ui: &mut Ui) {
         egui::MenuBar::new().ui(ui, |ui| {
             let file = ui.menu_button("File", |ui| self.file_menu(ui));
-            if self.file_menu_demo.is_some() {
+            if self.demo.file_menu.is_some() {
                 // Pictures for checks: the File menu shown open (with Import or Export).
                 let at = file.response.rect.left_bottom();
                 egui::Area::new(egui::Id::new("file-menu-demo")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
@@ -39,7 +39,7 @@ impl App {
             }
             // The start screen (Browse) has no song to work on: only File (open and
             // import), Tools (its song-free tools) and Help are available.
-            let home = self.show_home;
+            let home = self.browse.show;
             ui.add_enabled_ui(!home, |ui| {
                 ui.menu_button("Edit", |ui| self.edit_menu(ui));
                 ui.menu_button("Track", |ui| self.track_menu(ui));
@@ -61,7 +61,7 @@ impl App {
     fn file_menu(&mut self, ui: &mut Ui) {
         // On the start screen there is no open song: saving, closing, exporting,
         // printing and the stylesheet are greyed out.
-        let song = !self.show_home;
+        let song = !self.browse.show;
         if item(ui, "New", &sc(Act::New)).clicked() {
             self.request(Pending::New);
             ui.close();
@@ -130,7 +130,7 @@ impl App {
             }
         });
         if item(ui, "Browse", &sc(Act::Browse)).clicked() {
-            self.show_home = true;
+            self.browse.show = true;
             ui.close();
         }
         ui.separator();
@@ -161,7 +161,7 @@ impl App {
         ui.separator();
         // Import, Export and Batch Converter, in Guitar Pro 8's order. (Scores only:
         // a chord chart has its own File menu.)
-        let demo = self.file_menu_demo;
+        let demo = self.demo.file_menu;
         let import = ui.menu_button("Import", |ui| self.import_menu(ui));
         let export = ui.add_enabled_ui(song, |ui| ui.menu_button("Export", |ui| self.export_menu(ui))).inner;
         if let Some(e) = demo {
@@ -269,11 +269,11 @@ impl App {
     }
 
     fn edit_menu(&mut self, ui: &mut Ui) {
-        if item_if(ui, !self.undo.is_empty(), "Undo", &sc(Act::Undo)) {
+        if item_if(ui, !self.history.undo.is_empty(), "Undo", &sc(Act::Undo)) {
             self.do_undo();
             ui.close();
         }
-        if item_if(ui, !self.redo.is_empty(), "Redo", &sc(Act::Redo)) {
+        if item_if(ui, !self.history.redo.is_empty(), "Redo", &sc(Act::Redo)) {
             self.do_redo();
             ui.close();
         }
@@ -320,8 +320,8 @@ impl App {
             }
         });
         if item(ui, "Go to...", &sc(Act::GoTo)).clicked() {
-            self.goto_text = format!("{}", self.bar + 1);
-            self.goto_open = true;
+            self.goto.text = format!("{}", self.bar + 1);
+            self.goto.open = true;
             ui.close();
         }
     }
@@ -356,7 +356,7 @@ impl App {
         }
         ui.separator();
         if item(ui, "Show Lyrics Editor", "").clicked() {
-            self.lyrics_open = true;
+            self.lyrics.open = true;
             ui.close();
         }
         if item(ui, "Track Settings...", "").clicked() {
@@ -809,9 +809,9 @@ impl App {
             ui.close();
         }
         // On the start screen only the song-free tools work.
-        let song = !self.show_home;
+        let song = !self.browse.show;
         if item_if(ui, song, "Transpose...", "") {
-            self.transpose_open = true;
+            self.xpose.open = true;
             ui.close();
         }
         if item_if(ui, song, "Add Harmony...", "") {
@@ -820,14 +820,14 @@ impl App {
         }
         ui.separator();
         if item_if(ui, song, "Move/Swap Voices...", &sc(Act::MoveVoices)) {
-            self.vfrom = self.voice;
-            self.vto = if self.voice == 0 { 1 } else { 0 };
-            self.vrange = if self.selection().is_some() {
+            self.voice_ui.from = self.voice;
+            self.voice_ui.to = if self.voice == 0 { 1 } else { 0 };
+            self.voice_ui.range = if self.selection().is_some() {
                 super::voices::VoiceRange::Selection
             } else {
                 super::voices::VoiceRange::Bar
             };
-            self.voices_open = true;
+            self.voice_ui.open = true;
             ui.close();
         }
         if item_if(ui, song, "Check Bar Duration", &sc(Act::CheckBars)) {
@@ -840,8 +840,8 @@ impl App {
         }
         ui.separator();
         if item_if(ui, song, "Show Command Palette", &sc(Act::CommandPalette)) {
-            self.cmd_open = true;
-            self.cmd_text.clear();
+            self.cmdbar.open = true;
+            self.cmdbar.text.clear();
             ui.close();
         }
         if item_if(ui, song, "Show Action List", &sc(Act::ActionList)) {
@@ -855,7 +855,7 @@ impl App {
     }
 
     fn sound_menu(&mut self, ui: &mut Ui) {
-        if item(ui, if self.playing { "Pause" } else { "Play" }, &sc(Act::PlayPause)).clicked() {
+        if item(ui, if self.play.playing { "Pause" } else { "Play" }, &sc(Act::PlayPause)).clicked() {
             self.toggle_play();
             ui.close();
         }
@@ -896,45 +896,45 @@ impl App {
             ui.close();
         }
         ui.separator();
-        if check(ui, self.looping, "Loop", &sc(Act::Loop)).clicked() {
-            self.looping = !self.looping;
+        if check(ui, self.play.looping, "Loop", &sc(Act::Loop)).clicked() {
+            self.play.looping = !self.play.looping;
         }
-        if check(ui, self.count_in, "Count-in", "").clicked() {
-            self.count_in = !self.count_in;
+        if check(ui, self.play.count_in, "Count-in", "").clicked() {
+            self.play.count_in = !self.play.count_in;
         }
-        if check(ui, self.metronome, "Metronome", "").clicked() {
-            self.metronome = !self.metronome;
+        if check(ui, self.play.metronome, "Metronome", "").clicked() {
+            self.play.metronome = !self.play.metronome;
         }
         ui.separator();
-        if check(ui, self.play_while_editing, "Play While Editing", "").clicked() {
-            self.play_while_editing = !self.play_while_editing;
+        if check(ui, self.play.while_editing, "Play While Editing", "").clicked() {
+            self.play.while_editing = !self.play.while_editing;
         }
         ui.separator();
         ui.menu_button("Relative Speed", |ui| {
             for v in [25.0f32, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0] {
                 if check(
                     ui,
-                    (self.speed - v).abs() < 0.5,
+                    (self.play.speed - v).abs() < 0.5,
                     &format!("{}%", v as i32),
                     "",
                 )
                 .clicked()
                 {
-                    self.speed = v;
+                    self.play.speed = v;
                     ui.close();
                 }
             }
         });
         if item(ui, "Speed Trainer...", "").clicked() {
-            self.trainer_open = true;
+            self.trainer.open = true;
             ui.close();
         }
         ui.add(
-            egui::Slider::new(&mut self.speed, 10.0..=300.0)
+            egui::Slider::new(&mut self.play.speed, 10.0..=300.0)
                 .suffix("%")
                 .text("Speed"),
         );
-        ui.add(egui::Slider::new(&mut self.master_volume, 0.0..=1.5).text("Volume"));
+        ui.add(egui::Slider::new(&mut self.play.master_volume, 0.0..=1.5).text("Volume"));
     }
 
     fn view_menu(&mut self, ui: &mut Ui) {
@@ -962,7 +962,7 @@ impl App {
             ui.separator();
             ui.menu_button("Pop Out Panel", |ui| {
                 for pane in Pane::PANELS {
-                    let out = self.popped.contains(&pane);
+                    let out = self.layout.popped.contains(&pane);
                     if ui.selectable_label(out, pane.title()).on_hover_text("A panel in a window of its own, which can leave the main window").clicked() {
                         if out {
                             self.dock_panel(pane);
@@ -973,8 +973,8 @@ impl App {
                     }
                 }
             });
-            if ui.add_enabled(!self.popped.is_empty(), egui::Button::new("Dock All Panels")).clicked() {
-                for pane in std::mem::take(&mut self.popped) {
+            if ui.add_enabled(!self.layout.popped.is_empty(), egui::Button::new("Dock All Panels")).clicked() {
+                for pane in std::mem::take(&mut self.layout.popped) {
                     self.show_panel(pane);
                 }
                 ui.close();
@@ -1008,15 +1008,15 @@ impl App {
                 (3, "Screen - Vertical"),
                 (4, "Screen - Horizontal"),
             ] {
-                if check(ui, self.view_mode == v, l, "").clicked() {
-                    self.view_mode = v;
+                if check(ui, self.view.mode == v, l, "").clicked() {
+                    self.view.mode = v;
                     ui.close();
                 }
             }
             ui.separator();
             // The split view needs a layout that scrolls down; the choice is kept for when one is back.
             let split = ui
-                .add_enabled_ui(matches!(self.view_mode, 0 | 3), |ui| check(ui, self.prefs.split_score, "Split Score View", ""))
+                .add_enabled_ui(matches!(self.view.mode, 0 | 3), |ui| check(ui, self.prefs.split_score, "Split Score View", ""))
                 .inner;
             if split.clicked() {
                 self.prefs.split_score = !self.prefs.split_score;
@@ -1025,8 +1025,8 @@ impl App {
             }
             split.on_disabled_hover_text("Available in the Page - Vertical and Screen - Vertical layouts");
         });
-        if check(ui, self.follow, "Follow Playback", "").clicked() {
-            self.follow = !self.follow;
+        if check(ui, self.view.follow, "Follow Playback", "").clicked() {
+            self.view.follow = !self.view.follow;
         }
         ui.separator();
         if item(ui, "Zoom In", &sc(Act::ZoomIn)).clicked() {
@@ -1036,7 +1036,7 @@ impl App {
             self.zoom_step(-1);
         }
         ui.separator();
-        if check(ui, self.fullscreen, "Full Screen Mode", &sc(Act::FullScreen)).clicked() {
+        if check(ui, self.win.fullscreen, "Full Screen Mode", &sc(Act::FullScreen)).clicked() {
             self.toggle_fullscreen();
             ui.close();
         }
@@ -1045,7 +1045,7 @@ impl App {
     fn window_menu(&mut self, ui: &mut Ui) {
         // The open files, one to a tab.
         for (i, (name, _)) in self.tab_labels().into_iter().enumerate() {
-            let on = !self.show_home && i == self.active_tab;
+            let on = !self.browse.show && i == self.active_tab;
             if check(ui, on, &format!("{} {name}", i + 1), "").clicked() {
                 self.switch_to(i);
                 ui.close();
@@ -1063,23 +1063,23 @@ impl App {
             }
             ui.separator();
         }
-        if check(ui, self.show_home, "Start Screen", "").clicked() {
-            self.show_home = true;
+        if check(ui, self.browse.show, "Start Screen", "").clicked() {
+            self.browse.show = true;
             ui.close();
         }
     }
 
     fn help_menu(&mut self, ui: &mut Ui) {
         if item(ui, "About Adua", "").clicked() {
-            self.show_about = true;
+            self.help.show_about = true;
             ui.close();
         }
         if item(ui, "User Guide...", &sc(Act::Help)).clicked() {
-            self.guide_open = true;
+            self.help.guide_open = true;
             ui.close();
         }
         if item(ui, "Keyboard Shortcuts", "").clicked() {
-            self.show_help = true;
+            self.help.show_help = true;
             ui.close();
         }
         ui.separator();

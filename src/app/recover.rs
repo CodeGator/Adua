@@ -75,7 +75,7 @@ impl App {
         }
         self.save_hint = from.map(|p| p.with_extension(if self.chart.is_some() { chart::EXT } else { crate::fileio::GP_EXT }));
         self.dirty = true;
-        self.show_home = false;
+        self.browse.show = false;
         true
     }
 

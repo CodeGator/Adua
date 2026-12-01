@@ -124,7 +124,7 @@ impl App {
             }
         }
         // Copying puts a mark on the system clipboard, so pasting later is offered.
-        if std::mem::take(&mut self.clip_mark) {
+        if std::mem::take(&mut self.clip.mark) {
             ctx.copy_text("adua-beats".into());
         }
     }
@@ -137,7 +137,7 @@ impl App {
             self.last_digit = None;
         }
         // Esc always leaves full screen (and also runs Stop, its shortcut).
-        if key == Key::Escape && self.fullscreen {
+        if key == Key::Escape && self.win.fullscreen {
             self.toggle_fullscreen();
         }
         // 0-9 type fret numbers (or pick the string in notation); they can't be changed.
@@ -168,7 +168,7 @@ impl App {
             New => self.request(Pending::New),
             NewChart => self.request(Pending::NewChart),
             Open => self.request(Pending::Open),
-            Browse => self.show_home = true,
+            Browse => self.browse.show = true,
             Close => self.request(Pending::Close),
             CloseAll => self.request(Pending::CloseAll),
             Save => self.save(false),
@@ -182,23 +182,23 @@ impl App {
             Redo => self.do_redo(),
             Cut => {
                 self.copy();
-                self.last_copy_all = false;
+                self.clip.last_copy_all = false;
                 self.delete_at_cursor();
-                self.clip_mark = true;
+                self.clip.mark = true;
             }
             Copy => {
                 self.copy();
-                self.last_copy_all = false;
-                self.clip_mark = true;
+                self.clip.last_copy_all = false;
+                self.clip.mark = true;
             }
             Paste => self.paste_any(),
             AllTrackCut => {
                 self.all_track_cut();
-                self.clip_mark = true;
+                self.clip.mark = true;
             }
             AllTrackCopy => {
                 self.all_track_copy();
-                self.clip_mark = true;
+                self.clip.mark = true;
             }
             SpecialPaste => self.open_special_paste(),
             SelectAll => {
@@ -207,12 +207,12 @@ impl App {
                 self.beat = self.last_beat();
             }
             CommandPalette => {
-                self.cmd_open = !self.cmd_open;
-                self.cmd_text.clear();
+                self.cmdbar.open = !self.cmdbar.open;
+                self.cmdbar.text.clear();
             }
             ActionList => self.open_palette_with("@"),
             ExpressionText => self.open_palette_with(">"),
-            GoTo => self.goto_open = true,
+            GoTo => self.goto.open = true,
             CheckBars => self.check_bar_duration(),
             DeleteNote if self.std_cursor.is_some() => self.std_delete(),
             DeleteNote => self.delete_at_cursor(),
@@ -421,14 +421,14 @@ impl App {
             MoveToVoice3 => self.move_to_voice(2),
             MoveToVoice4 => self.move_to_voice(3),
             MoveVoices => {
-                self.vfrom = self.voice;
-                self.vto = if self.voice == 0 { 1 } else { 0 };
-                self.vrange = if self.selection().is_some() {
+                self.voice_ui.from = self.voice;
+                self.voice_ui.to = if self.voice == 0 { 1 } else { 0 };
+                self.voice_ui.range = if self.selection().is_some() {
                     super::voices::VoiceRange::Selection
                 } else {
                     super::voices::VoiceRange::Bar
                 };
-                self.voices_open = true;
+                self.voice_ui.open = true;
             }
             // ----- Tracks -----
             AddTrack => self.open_add_track(false),
@@ -439,14 +439,14 @@ impl App {
             PlayPause => self.toggle_play(),
             PlayFromStart => self.play_from_start(),
             Stop => {
-                if self.playing {
+                if self.play.playing {
                     self.stop();
                 }
                 self.sel_anchor = None;
             }
-            Loop => self.looping = !self.looping,
+            Loop => self.play.looping = !self.play.looping,
             // ----- Windows and view -----
-            Help => self.guide_open = true,
+            Help => self.help.guide_open = true,
             ShowPalette => self.toggle_panel(super::dock::Pane::Palette),
             ShowGlobalView => self.toggle_panel(super::dock::Pane::Tracks),
             SongInspector => self.toggle_inspector(InspectorTab::Song),

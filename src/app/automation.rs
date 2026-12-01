@@ -278,31 +278,31 @@ fn tempo_graph(ui: &mut Ui, ed: &mut TempoEdit, pts: &mut Vec<Point>, axis: &Tem
 impl App {
     /// Opens the editor with the tempo point that applies at a bar selected.
     pub(super) fn open_automations(&mut self, bar: usize) {
-        self.auto_open = true;
-        self.auto_sel = bar.min(self.song.bar_count() - 1);
-        self.auto_snap = false;
+        self.autom.open = true;
+        self.autom.sel = bar.min(self.song.bar_count() - 1);
+        self.autom.snap = false;
     }
 
     /// One undo step per gesture.
     fn auto_begin(&mut self) {
-        if !self.auto_snap {
+        if !self.autom.snap {
             self.snapshot();
-            self.auto_snap = true;
+            self.autom.snap = true;
         }
     }
 
     pub(super) fn automation_window(&mut self, ctx: &egui::Context) {
-        if !self.auto_open {
+        if !self.autom.open {
             return;
         }
         // A gesture ends when the mouse is released and nothing is being typed.
         if !ctx.input(|i| i.pointer.any_down()) && !ctx.egui_wants_keyboard_input() {
-            self.auto_snap = false;
+            self.autom.snap = false;
         }
         let mut open = true;
         let n = self.song.bar_count();
         let pts = self.song.tempo_points();
-        let mut ed = TempoEdit { sel: self.auto_sel, drag: self.auto_drag };
+        let mut ed = TempoEdit { sel: self.autom.sel, drag: self.autom.drag };
         let label = |b: usize| (b + 1).to_string();
         let axis = TempoAxis { unit: "Bar", n, label: &label, cursor: Some(self.bar) };
         let mut result = None;
@@ -315,8 +315,8 @@ impl App {
             .show(ctx, |ui| {
                 result = tempo_editor(ui, &mut ed, &pts, &axis);
             });
-        self.auto_sel = ed.sel;
-        self.auto_drag = ed.drag;
+        self.autom.sel = ed.sel;
+        self.autom.drag = ed.drag;
         if let Some(new) = result {
             self.auto_begin();
             let first = new.first().copied().unwrap_or((0, self.song.tempo, false));
@@ -331,12 +331,12 @@ impl App {
                 m.tempo_ramp = p.map(|p| p.2).unwrap_or(false);
             }
             self.dirty = true;
-            self.total_secs = self.song_seconds();
+            self.play.total_secs = self.song_seconds();
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             open = false;
         }
-        self.auto_open = open;
+        self.autom.open = open;
     }
 }
 

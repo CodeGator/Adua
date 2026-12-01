@@ -494,7 +494,7 @@ impl App {
         }
         if voice != before.0 {
             (self.prefs.voice_low, self.prefs.voice_high) = voice;
-            if self.screenshot.is_none() {
+            if self.demo.screenshot.is_none() {
                 self.prefs.save();
             }
         }

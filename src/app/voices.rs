@@ -158,50 +158,50 @@ impl App {
         self.voice = keep;
         if moved == 0 {
             // Nothing changed: drop the undo step.
-            self.undo.pop();
+            self.history.undo.pop();
         }
         (moved, blocked)
     }
 
     /// The Move/Copy/Swap Voices assistant.
     pub(super) fn voices_window(&mut self, ctx: &egui::Context) {
-        if !self.voices_open {
+        if !self.voice_ui.open {
             return;
         }
         let mut open = true;
         let mut apply = false;
         let has_sel = self.selection().is_some();
-        if !has_sel && self.vrange == VoiceRange::Selection {
-            self.vrange = VoiceRange::Bar;
+        if !has_sel && self.voice_ui.range == VoiceRange::Selection {
+            self.voice_ui.range = VoiceRange::Bar;
         }
         egui::Window::new("Move/Swap Voices").collapsible(false).resizable(false).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 140.0)).open(&mut open).show(ctx, |ui| {
             ui.horizontal(|ui| {
-                ui.radio_value(&mut self.vaction, VoiceAction::Move, "Move");
-                ui.radio_value(&mut self.vaction, VoiceAction::Copy, "Copy");
-                ui.radio_value(&mut self.vaction, VoiceAction::Swap, "Swap");
+                ui.radio_value(&mut self.voice_ui.action, VoiceAction::Move, "Move");
+                ui.radio_value(&mut self.voice_ui.action, VoiceAction::Copy, "Copy");
+                ui.radio_value(&mut self.voice_ui.action, VoiceAction::Swap, "Swap");
             });
             ui.horizontal(|ui| {
-                ui.label(if self.vaction == VoiceAction::Swap { "Swap voice" } else { "From voice" });
+                ui.label(if self.voice_ui.action == VoiceAction::Swap { "Swap voice" } else { "From voice" });
                 for v in 0..VOICES {
-                    ui.selectable_value(&mut self.vfrom, v, format!("{}", v + 1));
+                    ui.selectable_value(&mut self.voice_ui.from, v, format!("{}", v + 1));
                 }
             });
             ui.horizontal(|ui| {
-                ui.label(if self.vaction == VoiceAction::Swap { "with voice" } else { "To voice    " });
+                ui.label(if self.voice_ui.action == VoiceAction::Swap { "with voice" } else { "To voice    " });
                 for v in 0..VOICES {
-                    ui.selectable_value(&mut self.vto, v, format!("{}", v + 1));
+                    ui.selectable_value(&mut self.voice_ui.to, v, format!("{}", v + 1));
                 }
             });
             ui.horizontal(|ui| {
                 ui.label("In");
                 ui.add_enabled_ui(has_sel, |ui| {
-                    ui.radio_value(&mut self.vrange, VoiceRange::Selection, "the selection");
+                    ui.radio_value(&mut self.voice_ui.range, VoiceRange::Selection, "the selection");
                 });
-                ui.radio_value(&mut self.vrange, VoiceRange::Bar, "this bar");
-                ui.radio_value(&mut self.vrange, VoiceRange::Track, "the whole track");
+                ui.radio_value(&mut self.voice_ui.range, VoiceRange::Bar, "this bar");
+                ui.radio_value(&mut self.voice_ui.range, VoiceRange::Track, "the whole track");
             });
             ui.label(
-                RichText::new(match self.vaction {
+                RichText::new(match self.voice_ui.action {
                     VoiceAction::Swap => "Swapping exchanges the two voices of each bar in the range.",
                     _ => "Notes go to the same place in the other voice; a note can't go where that voice already plays a note.",
                 })
@@ -210,11 +210,11 @@ impl App {
             );
             ui.add_space(4.0);
             ui.horizontal(|ui| {
-                if ui.add_enabled(self.vfrom != self.vto, egui::Button::new(RichText::new("  OK  ").strong())).clicked() {
+                if ui.add_enabled(self.voice_ui.from != self.voice_ui.to, egui::Button::new(RichText::new("  OK  ").strong())).clicked() {
                     apply = true;
                 }
                 if ui.button("Cancel").clicked() {
-                    self.voices_open = false;
+                    self.voice_ui.open = false;
                 }
             });
         });
@@ -225,13 +225,13 @@ impl App {
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             open = false;
         }
-        self.voices_open = open && self.voices_open;
+        self.voice_ui.open = open && self.voice_ui.open;
     }
 
     fn run_voice_assistant(&mut self) {
-        let (from, to) = (self.vfrom, self.vto);
+        let (from, to) = (self.voice_ui.from, self.voice_ui.to);
         // Beats in range, as (bar, first beat, last beat) of the source voice.
-        let ranges: Vec<(usize, usize, usize)> = match self.vrange {
+        let ranges: Vec<(usize, usize, usize)> = match self.voice_ui.range {
             VoiceRange::Selection => match self.selection() {
                 Some((a, b)) => (a.0..=b.0)
                     .map(|bi| {
@@ -256,7 +256,7 @@ impl App {
                 .map(|b| (b, 0, usize::MAX))
                 .collect(),
         };
-        if self.vaction == VoiceAction::Swap {
+        if self.voice_ui.action == VoiceAction::Swap {
             let bars: Vec<usize> = ranges.iter().map(|r| r.0).collect();
             let ti = self.track;
             let keep = self.voice;
@@ -291,7 +291,7 @@ impl App {
                 }
             }
         }
-        let copy = self.vaction == VoiceAction::Copy;
+        let copy = self.voice_ui.action == VoiceAction::Copy;
         let (moved, blocked) = self.transfer(from, to, &items, copy);
         self.clamp_cursor();
         self.report(moved, blocked, to, if copy { "Copied" } else { "Moved" });

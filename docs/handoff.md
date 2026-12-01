@@ -652,8 +652,14 @@ tackle the issues that were found, now."
   as before; the app still shows them with `to_string()`, so nothing looks different. Not yet
   typed: the chart, set list, recovery and render code, which still use `String`.
 
-**Not done, to be put to the owner:** M9 (break up `App` and the long functions), L2 and L3
-(enums for integer codes and flags): large refactors.
+- **M9, `App` broken up (half done):** the 190-odd fields of `App` are now 78 plus 20 groups in
+  `src/app/state.rs` (`self.play.looping`, `self.view.zoom`, `self.layout.dock`, `self.clip.beats`,
+  `self.history.undo`, `self.browse.show`, `self.pop.*` and so on). Done by script, then by the
+  compiler: no behaviour changed, all tests pass. Still to do: the long functions, and more
+  groups (the song and cursor, tabs, the tool windows).
+
+**Not done, to be put to the owner:** the long functions of M9, and L2 and L3 (enums for
+integer codes and flags): large refactors.
 Also left: opening, exporting and printing still run on the window's thread (rest of M5); the
 audio callback still locks and allocates (rest of M4); `cfg!(test)` branches (L9); doc comments
 and cast lints (rest of L10); `cargo audit` / `cargo deny` (dependencies still unchecked).

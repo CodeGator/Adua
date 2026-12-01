@@ -204,7 +204,7 @@ impl App {
 
     /// The window; Apply and OK change the chart (one undo step each).
     pub(super) fn chart_style_window(&mut self, ctx: &egui::Context) {
-        let shot = self.screenshot.is_some();
+        let shot = self.demo.screenshot.is_some();
         let Some(st) = &mut self.chart else { return };
         let Some(mut dlg) = st.style_dlg.take() else { return };
         let mut open = true;

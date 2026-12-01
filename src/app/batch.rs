@@ -141,7 +141,7 @@ impl App {
 
     pub(super) fn batch_window(&mut self, ctx: &egui::Context) {
         self.poll_batch();
-        let shot = self.screenshot.is_some();
+        let shot = self.demo.screenshot.is_some();
         let start_dir = self.dialog_dir();
         let Some(dlg) = &mut self.batch else { return };
         let mut open = true;

@@ -51,7 +51,7 @@ impl HarmonyDlg {
 
 impl App {
     pub(super) fn open_harmony(&mut self) {
-        if self.show_home || self.chart.is_some() {
+        if self.browse.show || self.chart.is_some() {
             return;
         }
         // The cursor's track, or the first with pitches.
@@ -66,12 +66,12 @@ impl App {
             into: None,
             from_voice: 0,
             voice: 1,
-            interval: self.harmony_last,
+            interval: self.harm.last,
             selected: self.selection().is_some(),
-            chords: !self.harmony_key_only,
+            chords: !self.harm.key_only,
         };
         dlg.choose_from(tracks);
-        self.harmony_open = Some(dlg);
+        self.harm.open = Some(dlg);
     }
 
     /// The beats selected, as a stretch of time. The selection is made in the
@@ -117,7 +117,7 @@ impl App {
         }
         self.sel_anchor = None;
         self.clamp_cursor();
-        self.scroll_to_cursor = true;
+        self.view.scroll_to_cursor = true;
         let mut said = match into {
             Some(_) => format!("Added a harmony to voice {} of {name}.", d.voice + 1),
             None => format!("Added {name}."),
@@ -136,7 +136,7 @@ impl App {
     }
 
     pub(super) fn harmony_window(&mut self, ctx: &egui::Context) {
-        let Some(mut dlg) = self.harmony_open.take() else { return };
+        let Some(mut dlg) = self.harm.open.take() else { return };
         let span = self.selected_span();
         dlg.selected &= span.is_some();
         let named = harmony::has_chords(&self.song);
@@ -253,11 +253,11 @@ impl App {
                 });
             });
         if ok {
-            self.harmony_last = dlg.interval;
-            self.harmony_key_only = !dlg.chords;
+            self.harm.last = dlg.interval;
+            self.harm.key_only = !dlg.chords;
             self.add_harmony(&dlg);
         } else if open && !cancel && !super::widgets::escape_pressed(ctx) {
-            self.harmony_open = Some(dlg);
+            self.harm.open = Some(dlg);
         }
     }
 }

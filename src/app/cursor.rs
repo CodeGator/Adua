@@ -312,7 +312,7 @@ impl App {
         };
         self.set_fret(string, fret_on(string) as u8);
         if moved {
-            self.undo.pop();
+            self.history.undo.pop();
         }
         self.string = string;
         self.std_cursor = Some(pos);

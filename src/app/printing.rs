@@ -208,7 +208,7 @@ impl App {
                         let shown = dlg.folder.display().to_string();
                         ui.add(egui::Label::new(RichText::new(&shown)).truncate()).on_hover_text(&shown);
                         if ui.button("Choose\u{2026}").clicked()
-                            && self.screenshot.is_none()
+                            && self.demo.screenshot.is_none()
                             && let Some(d) = rfd::FileDialog::new().set_directory(&dlg.folder).pick_folder()
                         {
                             dlg.folder = d;
@@ -308,7 +308,7 @@ impl App {
     }
 
     fn export_pages(&mut self, kind: ExportKind, path: &std::path::Path, pages: &[usize], dpi: f32, transparent: bool, open_folder: bool) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let r = if kind == ExportKind::Svg {
@@ -357,7 +357,7 @@ impl App {
         let blue = super::panels::BLUE;
         // A window of its own, so it can be moved and resized beyond the main
         // window, as in Guitar Pro. (Pictures taken for checks keep it inside.)
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             ctx.set_embed_viewports(true);
         }
         let builder = egui::ViewportBuilder::default()
@@ -519,7 +519,7 @@ impl App {
 
     /// The printer's own dialog, then the pages it asks for.
     pub(super) fn print_now(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let pages = self.doc_pages();

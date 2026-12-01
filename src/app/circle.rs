@@ -801,7 +801,7 @@ impl Circle {
 impl App {
     /// A score is on show, with a cursor to read a key from and edit at.
     fn circle_has_score(&self) -> bool {
-        !self.show_home && self.chart.is_none()
+        !self.browse.show && self.chart.is_none()
     }
 
     /// Opens the Circle of Fifths, on the key at the cursor when a score is showing,
@@ -812,7 +812,7 @@ impl App {
             let (key, minor) = (m.key, m.key_minor);
             self.circle.choose(key, minor);
         } else if !self.circle.open
-            && !self.show_home
+            && !self.browse.show
             && let Some((key, minor)) = self.chart.as_ref().and_then(|st| super::chartui::chart_key(&st.doc.key))
         {
             self.circle.choose(key, minor);
@@ -830,12 +830,12 @@ impl App {
             Cursor { bar: self.bar, key: m.key, minor: m.key_minor }
         });
         // The current track's tuning when it is a six-string, else standard.
-        let tuning: [i32; 6] = if !self.show_home && tr.has_strings() && tr.strings() == 6 {
+        let tuning: [i32; 6] = if !self.browse.show && tr.has_strings() && tr.strings() == 6 {
             std::array::from_fn(|s| tr.tuning[5 - s] as i32)
         } else {
             [40, 45, 50, 55, 59, 64]
         };
-        let section = self.chart.as_ref().filter(|_| !self.show_home).and_then(|st| st.doc.sections.get(st.sel)).map(|s| s.name.clone());
+        let section = self.chart.as_ref().filter(|_| !self.browse.show).and_then(|st| st.doc.sections.get(st.sel)).map(|s| s.name.clone());
         let env = Env { cursor, tuning, music_font: self.music_font, section };
         let mut circle = std::mem::take(&mut self.circle);
         let mut act: Option<Act> = None;

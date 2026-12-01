@@ -251,7 +251,7 @@ impl App {
                     let iresp = iresp.on_hover_text("Track icon");
                     let mut pop = egui::Popup::menu(&iresp)
                         .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
-                    if self.icon_menu_open {
+                    if self.demo.icon_menu_open {
                         pop = pop.open(true);
                     }
                     pop.show(|ui| {
@@ -538,12 +538,12 @@ impl App {
             }
         }
         if changed {
-            self.undo.push(before);
-            self.redo.clear();
+            self.history.undo.push(before);
+            self.history.redo.clear();
             self.dirty = true;
             self.song.normalize();
             self.clamp_cursor();
-            self.total_secs = self.song_seconds();
+            self.play.total_secs = self.song_seconds();
         }
     }
 }

@@ -68,11 +68,11 @@ impl App {
 
     /// Plays open strings of the tuning being edited (all, from the lowest, or one).
     fn play_strings(&mut self, tuning: &[u8], capo: (u8, u8, u8), only: Option<usize>) {
-        if !self.sound_allowed {
+        if !self.play.sound_allowed {
             return;
         }
         self.ensure_audio();
-        let Some(a) = &self.audio else { return };
+        let Some(a) = &self.play.audio else { return };
         if a.error.is_some() {
             return;
         }
@@ -536,7 +536,7 @@ impl App {
             });
             self.song.normalize();
             self.clamp_cursor();
-            self.total_secs = self.song_seconds();
+            self.play.total_secs = self.song_seconds();
             self.status = if adjust {
                 "Tuning changed; the notes keep their pitch.".into()
             } else {

@@ -124,25 +124,25 @@ fn open_page(url: &str) {
 impl App {
     /// Help > Check for Updates...: opens the window and starts looking.
     pub(super) fn check_for_updates(&mut self, ctx: &egui::Context) {
-        self.update.open = true;
-        self.update.quiet = false;
+        self.help.update.open = true;
+        self.help.update.quiet = false;
         self.start_check(ctx);
     }
 
     /// The check at start (Preferences > General > Look for a new version).
     pub(super) fn check_for_updates_quietly(&mut self, ctx: &egui::Context) {
-        self.update.quiet = true;
+        self.help.update.quiet = true;
         self.start_check(ctx);
     }
 
     fn start_check(&mut self, ctx: &egui::Context) {
-        if self.update.checking {
+        if self.help.update.checking {
             return;
         }
-        self.update.checking = true;
-        self.update.outcome = None;
+        self.help.update.checking = true;
+        self.help.update.outcome = None;
         let (tx, rx) = channel();
-        self.update.rx = Some(rx);
+        self.help.update.rx = Some(rx);
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let outcome = match fetch(LATEST_RELEASE) {
@@ -155,15 +155,15 @@ impl App {
     }
 
     pub(super) fn update_window(&mut self, ctx: &egui::Context) {
-        if let Some(Ok(o)) = self.update.rx.as_ref().map(|rx| rx.try_recv()) {
-            self.update.outcome = Some(o);
-            self.update.checking = false;
-            self.update.rx = None;
-            if self.update.quiet && matches!(self.update.outcome, Some(Outcome::Newer { .. })) {
-                self.update.open = true;
+        if let Some(Ok(o)) = self.help.update.rx.as_ref().map(|rx| rx.try_recv()) {
+            self.help.update.outcome = Some(o);
+            self.help.update.checking = false;
+            self.help.update.rx = None;
+            if self.help.update.quiet && matches!(self.help.update.outcome, Some(Outcome::Newer { .. })) {
+                self.help.update.open = true;
             }
         }
-        if !self.update.open {
+        if !self.help.update.open {
             return;
         }
         let mut open = true;
@@ -181,7 +181,7 @@ impl App {
                 let current = env!("CARGO_PKG_VERSION");
                 ui.label(RichText::new(format!("You have Adua {current}.")).color(Color32::from_gray(200)));
                 ui.add_space(8.0);
-                match &self.update.outcome {
+                match &self.help.update.outcome {
                     None => {
                         ui.horizontal(|ui| {
                             ui.spinner();
@@ -220,16 +220,16 @@ impl App {
                 }
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(!self.update.checking, egui::Button::new("Check again")).clicked() {
+                    if ui.add_enabled(!self.help.update.checking, egui::Button::new("Check again")).clicked() {
                         again = true;
                     }
                     if ui.button("Close").clicked() {
-                        self.update.open = false;
+                        self.help.update.open = false;
                     }
                 });
             });
         if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.update.open = false;
+            self.help.update.open = false;
         }
         if let Some(u) = go {
             open_page(&u);
@@ -241,9 +241,9 @@ impl App {
 
     /// For pictures and tests: shows the window with a ready-made answer.
     pub(super) fn show_update_outcome(&mut self, o: Outcome) {
-        self.update.open = true;
-        self.update.checking = false;
-        self.update.outcome = Some(o);
+        self.help.update.open = true;
+        self.help.update.checking = false;
+        self.help.update.outcome = Some(o);
     }
 }
 

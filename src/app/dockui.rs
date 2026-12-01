@@ -126,25 +126,25 @@ fn filled(ui: &mut Ui, fill: Color32, margin: i8, body: impl FnOnce(&mut Ui)) {
 impl App {
     /// Whether the panel is showing, docked or in a window of its own.
     pub(super) fn panel_shown(&self, pane: Pane) -> bool {
-        dock::is_open(&self.dock, pane) || self.popped.contains(&pane) || self.dock_cmds.iter().rev().find(|c| c.0 == pane).is_some_and(|c| c.1)
+        dock::is_open(&self.layout.dock, pane) || self.layout.popped.contains(&pane) || self.layout.cmds.iter().rev().find(|c| c.0 == pane).is_some_and(|c| c.1)
     }
 
     /// Shows the panel (where it was, or where it starts) and brings it to the front.
     pub(super) fn show_panel(&mut self, pane: Pane) {
-        if self.dock_busy {
-            self.dock_cmds.push((pane, true));
-        } else if !self.popped.contains(&pane) {
-            dock::open(&mut self.dock, pane);
-            dock::bring_to_front(&mut self.dock, pane);
+        if self.layout.busy {
+            self.layout.cmds.push((pane, true));
+        } else if !self.layout.popped.contains(&pane) {
+            dock::open(&mut self.layout.dock, pane);
+            dock::bring_to_front(&mut self.layout.dock, pane);
         }
     }
 
     pub(super) fn hide_panel(&mut self, pane: Pane) {
-        if self.dock_busy {
-            self.dock_cmds.push((pane, false));
+        if self.layout.busy {
+            self.layout.cmds.push((pane, false));
         } else {
-            dock::close(&mut self.dock, pane);
-            self.popped.retain(|p| *p != pane);
+            dock::close(&mut self.layout.dock, pane);
+            self.layout.popped.retain(|p| *p != pane);
         }
     }
 
@@ -162,21 +162,21 @@ impl App {
             return;
         }
         self.hide_panel(pane);
-        if !self.popped.contains(&pane) {
-            self.popped.push(pane);
+        if !self.layout.popped.contains(&pane) {
+            self.layout.popped.push(pane);
         }
     }
 
     /// Puts a popped-out panel back in the main window.
     pub(super) fn dock_panel(&mut self, pane: Pane) {
-        self.popped.retain(|p| *p != pane);
+        self.layout.popped.retain(|p| *p != pane);
         self.show_panel(pane);
     }
 
     /// View > Reset Panel Layout.
     pub(super) fn reset_panel_layout(&mut self) {
-        self.popped.clear();
-        self.dock = dock::default_layout();
+        self.layout.popped.clear();
+        self.layout.dock = dock::default_layout();
     }
 
     /// The contents of one pane, as the dock or a window of its own shows it.
@@ -189,19 +189,19 @@ impl App {
             Pane::Inspector => filled(ui, PANEL_BG, 0, |ui| self.inspector_ui(ui)),
             Pane::Tracks => filled(ui, Color32::from_rgb(34, 36, 42), 0, |ui| self.tracks_panel(ui)),
             Pane::Fretboard => {
-                let sounding = std::mem::take(&mut self.sounding);
+                let sounding = std::mem::take(&mut self.play.sounding);
                 filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.fretboard_panel(ui, &sounding));
-                self.sounding = sounding;
+                self.play.sounding = sounding;
             }
             Pane::Keyboard => {
-                let sounding = std::mem::take(&mut self.sounding);
+                let sounding = std::mem::take(&mut self.play.sounding);
                 filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| self.keyboard_panel(ui, &sounding));
-                self.sounding = sounding;
+                self.play.sounding = sounding;
             }
             Pane::Drums => {
-                let sounding = std::mem::take(&mut self.sounding);
+                let sounding = std::mem::take(&mut self.play.sounding);
                 filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| self.drum_panel(ui, &sounding));
-                self.sounding = sounding;
+                self.play.sounding = sounding;
             }
             Pane::Ai => filled(ui, PANEL_BG, 0, |ui| self.ai_panel(ui)),
             Pane::Retired => {}
@@ -211,9 +211,9 @@ impl App {
     /// The panels and the score, filling what is left under the toolbar and the document tabs.
     /// Returns where the score was drawn.
     pub(super) fn dock_ui(&mut self, ui: &mut Ui) -> Rect {
-        let mut state = std::mem::replace(&mut self.dock, DockState::new(vec![]));
+        let mut state = std::mem::replace(&mut self.layout.dock, DockState::new(vec![]));
         dock::tidy_score_bar(&mut state);
-        self.dock_busy = true;
+        self.layout.busy = true;
         let style = dock_style(ui);
         let mut viewer = PaneViewer { app: self, score_rect: ui.max_rect(), pop: None };
         DockArea::new(&mut state)
@@ -223,10 +223,10 @@ impl App {
             .show_leaf_close_all_buttons(false)
             .show_inside(ui, &mut viewer);
         let (score_rect, pop) = (viewer.score_rect, viewer.pop);
-        self.dock = state;
-        self.dock_busy = false;
-        self.score_rect = score_rect;
-        for (pane, on) in std::mem::take(&mut self.dock_cmds) {
+        self.layout.dock = state;
+        self.layout.busy = false;
+        self.view.score_rect = score_rect;
+        for (pane, on) in std::mem::take(&mut self.layout.cmds) {
             if on {
                 self.show_panel(pane);
             } else {
@@ -241,12 +241,12 @@ impl App {
 
     /// The panels popped out into windows of their own.
     pub(super) fn popped_panels(&mut self, ctx: &egui::Context) {
-        for pane in self.popped.clone() {
+        for pane in self.layout.popped.clone() {
             let out = float::popped_window(ctx, pane, |ui| self.pane_ui(ui, pane));
             if out.dock_back {
                 self.dock_panel(pane);
             } else if out.closed {
-                self.popped.retain(|p| *p != pane);
+                self.layout.popped.retain(|p| *p != pane);
             }
         }
         self.save_layout(ctx);
@@ -254,14 +254,14 @@ impl App {
 
     /// Writes the layout to its file when it has changed (not while a drag is going on).
     fn save_layout(&mut self, ctx: &egui::Context) {
-        let Some(saved) = &self.layout_saved else { return };
+        let Some(saved) = &self.layout.saved else { return };
         if ctx.input(|i| i.pointer.any_down()) {
             return;
         }
-        let now = dock::to_json(&self.dock, &self.popped);
+        let now = dock::to_json(&self.layout.dock, &self.layout.popped);
         if &now != saved {
             dock::save(&now);
-            self.layout_saved = Some(now);
+            self.layout.saved = Some(now);
         }
     }
 }

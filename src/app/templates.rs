@@ -85,7 +85,7 @@ impl App {
             self.refuse("Templates are for songs; a chord chart can be saved as a copy instead.");
             return;
         }
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let name = if self.song.title.trim().is_empty() || self.song.title == "Untitled" { "My template".to_string() } else { self.song.title.trim().to_string() };
@@ -130,7 +130,7 @@ impl App {
                 self.song = s;
                 self.path = None;
                 self.reset_after_load();
-                self.show_home = false;
+                self.browse.show = false;
             }
             Err(e) => self.status = super::notice::failed(format!("Couldn't open the template: {e}")),
         }

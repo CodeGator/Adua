@@ -354,7 +354,7 @@ impl App {
                             ui.separator();
                             if ui.button("Load Style...").clicked() {
                                 ui.close();
-                                if self.screenshot.is_none() {
+                                if self.demo.screenshot.is_none() {
                                     let mut d = rfd::FileDialog::new().add_filter("Stylesheet", &["json"]);
                                     if let Some(dir) = styles_dir() {
                                         d = d.set_directory(dir);
@@ -372,7 +372,7 @@ impl App {
                             }
                             if ui.button("Save Style...").clicked() {
                                 ui.close();
-                                if self.screenshot.is_none() {
+                                if self.demo.screenshot.is_none() {
                                     let mut d = rfd::FileDialog::new().add_filter("Stylesheet", &["json"]).set_file_name("My style.json");
                                     if let Some(dir) = styles_dir() {
                                         let _ = std::fs::create_dir_all(&dir);

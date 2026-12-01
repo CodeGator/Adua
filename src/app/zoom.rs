@@ -56,12 +56,12 @@ fn percent(zoom: f32) -> u32 {
 impl App {
     /// A zoom of a set size (it no longer follows the window).
     pub(super) fn set_zoom(&mut self, zoom: f32) {
-        self.zoom = zoom.clamp(ZOOM_MIN, ZOOM_MAX);
-        self.zoom_fit = None;
+        self.view.zoom = zoom.clamp(ZOOM_MIN, ZOOM_MAX);
+        self.view.zoom_fit = None;
     }
 
     pub(super) fn zoom_step(&mut self, dir: i32) {
-        self.set_zoom(next_zoom(self.zoom, dir));
+        self.set_zoom(next_zoom(self.view.zoom, dir));
     }
 
     /// The zoom box of the toolbar.
@@ -69,33 +69,33 @@ impl App {
         egui::ComboBox::from_id_salt("zoom")
             .width(58.0)
             .height(600.0)
-            .selected_text(format!("{}%", percent(self.zoom)))
+            .selected_text(format!("{}%", percent(self.view.zoom)))
             .show_ui(ui, |ui| {
                 ui.set_min_width(120.0);
                 let tick = |on: bool, name: &str| format!("{}  {name}", if on { "\u{2714}" } else { "     " });
                 for fit in [ZoomFit::Width, ZoomFit::Page] {
-                    let on = self.zoom_fit == Some(fit);
+                    let on = self.view.zoom_fit == Some(fit);
                     if ui.selectable_label(on, tick(on, fit.name())).clicked() {
-                        self.zoom_fit = Some(fit);
+                        self.view.zoom_fit = Some(fit);
                     }
                 }
                 ui.separator();
                 for z in ZOOMS {
-                    let on = self.zoom_fit.is_none() && percent(self.zoom) == percent(z);
+                    let on = self.view.zoom_fit.is_none() && percent(self.view.zoom) == percent(z);
                     if ui.selectable_label(on, tick(on, &format!("{}%", percent(z)))).clicked() {
                         self.set_zoom(z);
                     }
                 }
                 ui.separator();
                 if ui.selectable_label(false, tick(false, "Custom\u{2026}")).clicked() {
-                    self.zoom_custom = Some(percent(self.zoom));
+                    self.view.zoom_custom = Some(percent(self.view.zoom));
                 }
             });
     }
 
     /// Zoom > Custom: a size in a box with up and down arrows, which can also be typed.
     pub(super) fn zoom_custom_window(&mut self, ctx: &egui::Context) {
-        let Some(mut value) = self.zoom_custom else { return };
+        let Some(mut value) = self.view.zoom_custom else { return };
         let (mut ok, mut cancel) = (false, false);
         egui::Window::new("Zoom")
             .collapsible(false)
@@ -120,12 +120,12 @@ impl App {
         ok |= ctx.input(|i| i.key_pressed(Key::Enter));
         cancel |= ctx.input(|i| i.key_pressed(Key::Escape));
         if cancel {
-            self.zoom_custom = None;
+            self.view.zoom_custom = None;
         } else if ok {
             self.set_zoom(value as f32 / 100.0);
-            self.zoom_custom = None;
+            self.view.zoom_custom = None;
         } else {
-            self.zoom_custom = Some(value);
+            self.view.zoom_custom = Some(value);
         }
     }
 }

@@ -56,7 +56,7 @@ impl App {
     fn remember_set_list(&mut self, path: &Path) {
         if self.prefs.set_list.as_deref() != Some(path) {
             self.prefs.set_list = Some(path.to_path_buf());
-            if self.screenshot.is_none() {
+            if self.demo.screenshot.is_none() {
                 self.prefs.save();
             }
         }
@@ -64,7 +64,7 @@ impl App {
 
     fn save_set_list(&mut self) {
         if let Some(w) = &self.set_list
-            && self.screenshot.is_none()
+            && self.demo.screenshot.is_none()
             && let Err(e) = w.list.save(&w.path)
         {
             self.status = super::notice::failed(format!("Couldn't save the set list: {e}"));
@@ -90,7 +90,7 @@ impl App {
                 changed = true;
             }
         }
-        if changed && self.screenshot.is_none() {
+        if changed && self.demo.screenshot.is_none() {
             self.prefs.save();
         }
     }
@@ -156,7 +156,7 @@ impl App {
                 self.save_set_list();
             }
             // The rest ask for files, which never happens while taking a picture.
-            _ if self.screenshot.is_some() => {}
+            _ if self.demo.screenshot.is_some() => {}
             Do::AddFiles => {
                 let mut kinds = vec![crate::chart::EXT];
                 kinds.extend(crate::chordpro::EXTS);
@@ -192,7 +192,7 @@ impl App {
         let waiting = self.waiting_hosts();
         let allowed = self.prefs.network_hosts.clone();
         // MIDI switches move the selection, unless a question or Preferences is in front.
-        let turns = std::mem::take(&mut self.midi_turns);
+        let turns = std::mem::take(&mut self.midi_in.turns);
         let turns = if self.pending.is_some() { vec![] } else { turns };
         let Some(w) = &mut self.set_list else { return };
         let was = w.selected;

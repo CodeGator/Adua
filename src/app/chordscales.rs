@@ -924,7 +924,7 @@ impl App {
         }
         let tr = self.tr();
         // On the start screen no song is showing: no track tuning, nothing to put notes into.
-        let song = !self.show_home;
+        let song = !self.browse.show;
         // The current track's tuning, lowest string first, when it is a six-string.
         let track_tuning: Option<[i32; 6]> = (song && tr.has_strings() && tr.strings() == 6).then(|| std::array::from_fn(|s| tr.tuning[5 - s] as i32));
         let can_put = song && self.chart.is_none();
@@ -970,11 +970,11 @@ impl App {
 
     /// Plays notes (when, string counted from the highest, fret) as a preview.
     pub(super) fn play_cs(&mut self, notes: &[(f32, u8, u8)], tuning: &[i32; 6]) {
-        if !self.sound_allowed {
+        if !self.play.sound_allowed {
             return;
         }
         self.ensure_audio();
-        let Some(a) = &self.audio else { return };
+        let Some(a) = &self.play.audio else { return };
         if a.error.is_some() {
             return;
         }

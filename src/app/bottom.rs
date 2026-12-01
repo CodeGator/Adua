@@ -165,7 +165,7 @@ impl App {
         let mut track_action: Option<(usize, u8)> = None;
         let mut section_sel: Option<(usize, usize)> = None;
         let mut changed = false;
-        let mut master = self.master_volume;
+        let mut master = self.play.master_volume;
         // Left columns.
         for ti in 0..=n {
             let y = full.top() + HEAD_H + ti as f32 * ROW_H;
@@ -424,28 +424,28 @@ impl App {
                     .on_hover_text(format!(
                         "Focus: {:+.0}%
 Right brings the selected track ({name}) forward by                          turning the others down; left pushes it back. Double-click to reset.",
-                        self.focus * 100.0
+                        self.mixer.focus * 100.0
                     ));
                 if fresp.dragged() {
                     let d = fresp.drag_delta();
-                    self.focus = (self.focus + d.x / 60.0 - d.y / 60.0).clamp(-1.0, 1.0);
+                    self.mixer.focus = (self.mixer.focus + d.x / 60.0 - d.y / 60.0).clamp(-1.0, 1.0);
                 }
                 if fresp.double_clicked() {
-                    self.focus = 0.0;
+                    self.mixer.focus = 0.0;
                 }
-                if self.focus.abs() > 0.005 {
+                if self.mixer.focus.abs() > 0.005 {
                     p.circle_stroke(fc, 10.5, PStroke::new(1.5, BLUE));
                 }
-                knob(&p, fc, 8.0, self.focus);
+                knob(&p, fc, 8.0, self.mixer.focus);
             }
         }
         if let Some(ti) = open_eq {
-            self.eq_track = if self.eq_track == Some(ti) { None } else { Some(ti) };
+            self.mixer.eq_track = if self.mixer.eq_track == Some(ti) { None } else { Some(ti) };
         }
         self.eq_window(ui.ctx());
-        if (master - self.master_volume).abs() > 1e-6 {
-            self.master_volume = master;
-            if let Some(a) = &self.audio
+        if (master - self.play.master_volume).abs() > 1e-6 {
+            self.play.master_volume = master;
+            if let Some(a) = &self.play.audio
                 && let Ok(mut st) = a.state.lock()
             {
                 st.master = master;
@@ -467,7 +467,7 @@ Right brings the selected track ({name}) forward by                          tur
                 // column lights up in every track, as in Guitar Pro.
                 let hover_bar = resp
                     .hover_pos()
-                    .or(self.bar_hover_demo.map(|b| Pos2::new(r.left() + (b as f32 + 0.5) * CELL, r.top() + 4.0)))
+                    .or(self.demo.bar_hover.map(|b| Pos2::new(r.left() + (b as f32 + 0.5) * CELL, r.top() + 4.0)))
                     .filter(|pp| head.contains(*pp))
                     .map(|pp| (((pp.x - r.left()) / CELL).max(0.0) as usize).min(bars.saturating_sub(1)));
                 if let Some(b) = hover_bar {
@@ -485,7 +485,7 @@ Right brings the selected track ({name}) forward by                          tur
                             Color32::from_gray(200),
                         );
                     }
-                    if self.play_beat.map(|x| x.0) == Some(b) || (!self.playing && b == self.bar) {
+                    if self.play.beat.map(|x| x.0) == Some(b) || (!self.play.playing && b == self.bar) {
                         p.add(egui::Shape::convex_polygon(
                             vec![
                                 Pos2::new(x + 6.0, r.top() + HEAD_H - 6.0),
@@ -525,7 +525,7 @@ Right brings the selected track ({name}) forward by                          tur
                                 egui::StrokeKind::Inside,
                             );
                         }
-                        if self.play_beat.map(|x| x.0) == Some(b) {
+                        if self.play.beat.map(|x| x.0) == Some(b) {
                             p.rect_filled(cr, 0.0, Color32::from_white_alpha(70));
                         }
                         if hover_bar == Some(b) {
@@ -631,7 +631,7 @@ Right brings the selected track ({name}) forward by                          tur
             }
             self.clamp_cursor();
             // Choosing a track brings the bar being worked on into view.
-            self.scroll_to_cursor = true;
+            self.view.scroll_to_cursor = true;
             if self.inspector == InspectorTab::Song {
                 self.inspector = InspectorTab::Track;
             }
@@ -672,7 +672,7 @@ Right brings the selected track ({name}) forward by                          tur
                 }
             }
         }
-        if self.playing {
+        if self.play.playing {
             let col = Color32::from_rgb(240, 130, 20);
             for &(t, s, f) in sounding {
                 if t == self.track {
@@ -715,16 +715,16 @@ Right brings the selected track ({name}) forward by                          tur
         if ui.rect_contains_pointer(ui.max_rect()) {
             let zd = ui.input(|i| i.zoom_delta());
             if (zd - 1.0).abs() > 0.001 {
-                self.set_zoom(self.zoom * zd);
+                self.set_zoom(self.view.zoom * zd);
             }
         }
-        let split = self.prefs.split_score && matches!(self.view_mode, 0 | 3);
+        let split = self.prefs.split_score && matches!(self.view.mode, 0 | 3);
         // A fitted zoom follows the view's size (with the split view, the upper view's).
-        if let Some(fit) = self.zoom_fit {
-            let view = Vec2::new(avail.x, if split { avail.y * self.split_frac } else { avail.y });
-            self.zoom = super::zoom::fit_zoom(fit, &self.song.style, view);
+        if let Some(fit) = self.view.zoom_fit {
+            let view = Vec2::new(avail.x, if split { avail.y * self.view.split_frac } else { avail.y });
+            self.view.zoom = super::zoom::fit_zoom(fit, &self.song.style, view);
         }
-        let screen_w = match self.view_mode {
+        let screen_w = match self.view.mode {
             3 => Some((avail.x - 2.0 * score::PAGE_GAP - 16.0).max(300.0)),
             4 => Some(1.0e6),
             _ => None,
@@ -733,12 +733,12 @@ Right brings the selected track ({name}) forward by                          tur
             &self.song,
             &shown,
             self.track,
-            self.zoom,
+            self.view.zoom,
             self.notation,
             screen_w,
-            self.view_mode == 4,
+            self.view.mode == 4,
         );
-        lay.cols = match self.view_mode {
+        lay.cols = match self.view.mode {
             1 => lay.pages,
             2 => (((avail.x - score::PAGE_GAP) / (lay.page_w() + score::PAGE_GAP)).floor()
                 as usize)
@@ -757,13 +757,13 @@ Right brings the selected track ({name}) forward by                          tur
         const BAR_H: f32 = 8.0;
         let full = ui.available_rect_before_wrap();
         let usable = (full.height() - BAR_H).max(2.0 * MIN_PANE);
-        let top_h = (usable * self.split_frac).clamp(MIN_PANE, usable - MIN_PANE);
+        let top_h = (usable * self.view.split_frac).clamp(MIN_PANE, usable - MIN_PANE);
         let top = Rect::from_min_size(full.min, Vec2::new(full.width(), top_h));
         let bar = Rect::from_min_size(Pos2::new(full.left(), top.bottom()), Vec2::new(full.width(), BAR_H));
         let bottom = Rect::from_min_max(Pos2::new(full.left(), bar.bottom()), full.max);
         let grab = ui.interact(bar, egui::Id::new("score-split"), Sense::drag());
         if grab.dragged() {
-            self.split_frac = ((top_h + grab.drag_delta().y) / usable).clamp(0.1, 0.9);
+            self.view.split_frac = ((top_h + grab.drag_delta().y) / usable).clamp(0.1, 0.9);
         }
         let hot = grab.hovered() || grab.dragged();
         if hot {
@@ -774,7 +774,7 @@ Right brings the selected track ({name}) forward by                          tur
             [Pos2::new(bar.center().x - 16.0, bar.center().y), Pos2::new(bar.center().x + 16.0, bar.center().y)],
             egui::Stroke::new(2.0, Color32::from_gray(if hot { 220 } else { 150 })),
         );
-        let active = self.score_active.min(1);
+        let active = self.view.score_active.min(1);
         for (i, area) in [top, bottom].into_iter().enumerate() {
             let mut pane = ui.new_child(egui::UiBuilder::new().max_rect(area));
             pane.set_clip_rect(area.intersect(ui.clip_rect()));
@@ -795,7 +795,7 @@ Right brings the selected track ({name}) forward by                          tur
                 let total = Vec2::new(lay.total_w().max(avail.x), lay.total_h());
                 let (rect, resp) = ui.allocate_exact_size(total, Sense::click_and_drag());
                 if resp.clicked() || resp.drag_started() || resp.secondary_clicked() {
-                    self.score_active = pane;
+                    self.view.score_active = pane;
                 }
                 let left =
                     rect.left() + ((rect.width() - lay.total_w()) * 0.5).max(0.0) + score::PAGE_GAP;
@@ -807,9 +807,9 @@ Right brings the selected track ({name}) forward by                          tur
                     ti: self.track,
                     cursor: (self.bar, self.beat, self.string),
                     selection: self.selection(),
-                    play_tick: if self.playing { self.play_tick } else { None },
+                    play_tick: if self.play.playing { self.play.tick } else { None },
                     music_font: self.music_font,
-                    show_cursor: !self.playing,
+                    show_cursor: !self.play.playing,
                     voice: self.voice,
                     cursor_std: self.std_cursor,
                     ring_playback: self.audio_notes.is_some(),
@@ -874,7 +874,7 @@ Right brings the selected track ({name}) forward by                          tur
                         } else {
                             self.sel_anchor = None;
                         }
-                        let was_playing = self.playing;
+                        let was_playing = self.play.playing;
                         if was_playing {
                             // A click while playing sets a new starting point.
                             self.stop();
@@ -965,7 +965,7 @@ Right brings the selected track ({name}) forward by                          tur
                     }
                 }
                 resp.context_menu(|ui| self.score_context_menu(ui));
-                if self.ctx_menu_demo
+                if self.demo.ctx_menu
                     && active
                     && let Some((page, r)) = lay.beat_rect(&self.song, self.bar, self.beat, self.voice)
                 {
@@ -980,14 +980,14 @@ Right brings the selected track ({name}) forward by                          tur
                         });
                     });
                 }
-                let following = self.playing && self.follow;
+                let following = self.play.playing && self.view.follow;
                 if following && active {
                     // Follow playback: keep the whole line of music being played in
                     // view (every track, with its section name above). When playback
                     // reaches a new line low in the window, that line moves to the
                     // top so the music coming next is visible below it.
-                    self.scroll_to_cursor = false;
-                    if let Some((pb, _)) = self.play_beat
+                    self.view.scroll_to_cursor = false;
+                    if let Some((pb, _)) = self.play.beat
                         && let Some(&(si, bi)) = lay.bar_pos.get(pb)
                         && let Some(sys) = lay.systems.get(si)
                         && let Some(bl) = sys.bars.get(bi)
@@ -998,18 +998,18 @@ Right brings the selected track ({name}) forward by                          tur
                             Pos2::new(o.x + bl.x + bl.w + 12.0, o.y + sys.y + sys.h),
                         );
                         let fully = clip.contains_rect(target);
-                        let new_line = self.follow_sys != Some(si);
+                        let new_line = self.play.follow_sys != Some(si);
                         let low = target.top() > clip.top() + clip.height() * 0.45;
                         if !fully || (new_line && low) {
                             ui.scroll_to_rect(target, Some(egui::Align::Min));
                         }
-                        self.follow_sys = Some(si);
+                        self.play.follow_sys = Some(si);
                     }
                 } else if !following {
-                    self.follow_sys = None;
+                    self.play.follow_sys = None;
                 }
-                if self.scroll_to_cursor && active {
-                    self.scroll_to_cursor = false;
+                if self.view.scroll_to_cursor && active {
+                    self.view.scroll_to_cursor = false;
                     let target = (self.bar, self.beat);
                     if let Some((page, r)) =
                         lay.beat_rect(&self.song, target.0, target.1, self.voice)
@@ -1089,9 +1089,9 @@ impl App {
     /// presets, and Low, Low Medium, Medium, High Medium and High knobs.
     fn eq_window(&mut self, ctx: &egui::Context) {
         use crate::model::{EQ_PRESETS, Equalizer};
-        let Some(ti) = self.eq_track else { return };
+        let Some(ti) = self.mixer.eq_track else { return };
         let Some(track) = self.song.tracks.get(ti) else {
-            self.eq_track = None;
+            self.mixer.eq_track = None;
             return;
         };
         let mut e = track.equalizer;
@@ -1172,7 +1172,7 @@ impl App {
                 }
             });
         if !open {
-            self.eq_track = None;
+            self.mixer.eq_track = None;
         }
         // The player picks the change up in sync_track_mix.
         if e != self.song.tracks[ti].equalizer {

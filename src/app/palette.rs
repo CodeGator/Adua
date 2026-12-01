@@ -164,7 +164,7 @@ impl App {
                     self.set_voice(v);
                 }
             }
-            if paint_button(ui, self.voices_open, "Move or swap voices\u{2026}", |p, r, c| {
+            if paint_button(ui, self.voice_ui.open, "Move or swap voices\u{2026}", |p, r, c| {
                 for i in 0..4 {
                     let y = r.top() + 3.0 + i as f32 * 3.5;
                     p.line_segment([Pos2::new(r.left(), y), Pos2::new(r.right(), y)], st(c, 0.8));
@@ -174,7 +174,7 @@ impl App {
             })
             .clicked()
             {
-                self.voices_open = true;
+                self.voice_ui.open = true;
             }
         });
         ui.add_space(2.0);
@@ -182,7 +182,7 @@ impl App {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.add_space(14.0);
             if ui.add(egui::Button::new(RichText::new("\u{1F3A4} Lyrics").size(12.0)).min_size(Vec2::new(74.0, 22.0))).on_hover_text("Lyrics editor").clicked() {
-                self.lyrics_open = true;
+                self.lyrics.open = true;
             }
             if ui.add(egui::Button::selectable(self.chord_lib_open, RichText::new("\u{25A6} Chords").size(12.0)).frame_when_inactive(true).min_size(Vec2::new(78.0, 22.0))).on_hover_text("The song's chord diagram library").clicked() {
                 self.chord_lib_open = !self.chord_lib_open;

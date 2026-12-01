@@ -538,7 +538,7 @@ impl App {
             self.set_zoom(self.prefs.zoom_pct as f32 / 100.0);
         }
         if self.prefs.force_layout {
-            self.view_mode = self.prefs.layout;
+            self.view.mode = self.prefs.layout;
         }
         // The forced stylesheet and notation change the song itself, so they count as a change
         // only when something differs.
@@ -1084,7 +1084,7 @@ impl App {
         heading(ui, "MIDI");
         midi_row(ui, "MIDI output:", "pref-midi-out", &mut p.midi_output, &mut midi.0, crate::midi::output_port_names, midi_changed);
         midi_row(ui, "MIDI input:", "pref-midi-in", &mut p.midi_input, &mut midi.1, crate::midi::input_port_names, midi_changed);
-        if let Some(e) = &self.midi_error {
+        if let Some(e) = &self.midi_in.error {
             note(ui, e);
         }
         row_w(ui, LABEL_W, "Built-in sound with MIDI output:", |ui| {
@@ -1121,7 +1121,7 @@ impl App {
         if let Some(d) = &mut self.prefs_dlg {
             d.learning = None;
         }
-        if self.screenshot.is_none() {
+        if self.demo.screenshot.is_none() {
             self.prefs.save();
         }
     }
@@ -1130,7 +1130,7 @@ impl App {
     /// to enter in the score. A control chosen for turning pages is never entered as a note.
     fn midi_message(&mut self, heard: Heard) {
         let Heard { control, value, at } = heard;
-        let last = self.midi_last.insert(control, value);
+        let last = self.midi_in.last.insert(control, value);
         if let Some(next) = self.prefs_dlg.as_ref().and_then(|d| d.learning) {
             if control.can_be_learned() {
                 self.learn_switch(next, control);
@@ -1140,13 +1140,13 @@ impl App {
         for (forward, switch) in [(false, self.prefs.midi_previous), (true, self.prefs.midi_next)] {
             if let Some(s) = switch.filter(|s| s.control == control) {
                 if self.prefs_dlg.is_none() && control.is_press(value, last, s.every) {
-                    self.midi_turns.push(forward);
+                    self.midi_in.turns.push(forward);
                 }
                 return;
             }
         }
         if control.kind == ControlKind::Note {
-            self.midi_pending.push((control.number, at));
+            self.midi_in.pending.push((control.number, at));
         }
     }
 
@@ -1156,24 +1156,24 @@ impl App {
     /// mode and the windows are drawn. Nothing is entered while the song plays or when no
     /// score shows.
     pub(super) fn handle_midi_input(&mut self, ctx: &egui::Context) {
-        self.midi_turns.clear();
+        self.midi_in.turns.clear();
         if !self.midi.listening() {
-            self.midi_pending.clear();
+            self.midi_in.pending.clear();
             return;
         }
         for heard in self.midi.take_heard() {
             self.midi_message(heard);
         }
-        if self.playing || self.show_home || self.chart.is_some() || self.stage.is_some() || self.prefs_dlg.is_some() {
-            self.midi_pending.clear();
+        if self.play.playing || self.browse.show || self.chart.is_some() || self.stage.is_some() || self.prefs_dlg.is_some() {
+            self.midi_in.pending.clear();
         }
         let now = std::time::Instant::now();
-        while let Some(chord) = crate::midi::take_ready_chord(&mut self.midi_pending, now, crate::midi::CHORD_WINDOW) {
+        while let Some(chord) = crate::midi::take_ready_chord(&mut self.midi_in.pending, now, crate::midi::CHORD_WINDOW) {
             self.enter_midi_chord(&chord);
         }
         // Nothing wakes the screen when a key is pressed, so look again soon (sooner while a
         // chord is still being played).
-        let again = if self.midi_pending.is_empty() { 50 } else { 10 };
+        let again = if self.midi_in.pending.is_empty() { 50 } else { 10 };
         ctx.request_repaint_after(std::time::Duration::from_millis(again));
     }
 
@@ -1210,17 +1210,17 @@ impl App {
         let out = self.midi.set_output(self.prefs.midi_output.as_deref());
         let inp = self.midi.set_input(self.prefs.midi_input.as_deref());
         let errs: Vec<String> = [out, inp].into_iter().filter_map(|r| r.err()).collect();
-        self.midi_error = if errs.is_empty() { None } else { Some(errs.join("  ")) };
+        self.midi_in.error = if errs.is_empty() { None } else { Some(errs.join("  ")) };
     }
 
     /// Starts the sound again with the chosen device and buffer.
     fn restart_audio(&mut self) {
-        if self.playing {
+        if self.play.playing {
             self.stop();
         }
-        if self.audio.take().is_some() {
+        if self.play.audio.take().is_some() {
             self.ensure_audio();
-            self.status = match self.audio.as_ref().and_then(|a| a.error.clone()) {
+            self.status = match self.play.audio.as_ref().and_then(|a| a.error.clone()) {
                 Some(e) => super::notice::failed(format!("Sound unavailable: {e}")),
                 None => "Sound output changed.".into(),
             };
@@ -1229,11 +1229,11 @@ impl App {
 
     /// Audio > Check: an open A string, through the chosen device.
     fn test_sound(&mut self) {
-        if self.playing || !self.sound_allowed {
+        if self.play.playing || !self.play.sound_allowed {
             return;
         }
         self.ensure_audio();
-        let Some(a) = &self.audio else { return };
+        let Some(a) = &self.play.audio else { return };
         if let Some(e) = &a.error {
             self.status = super::notice::failed(format!("Sound unavailable: {e}"));
             return;

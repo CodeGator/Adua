@@ -258,7 +258,7 @@ impl App {
         if targets.is_empty() || !targets.iter().all(here) {
             return;
         }
-        let steps = self.undo.len();
+        let steps = self.history.undo.len();
         let joins = self.audio_notes.as_ref().and_then(|w| w.last.as_ref()).is_some_and(|(t, n)| *t == targets && *n == steps);
         let apply = targets.clone();
         self.edit(move |song, _, _, _, _| {
@@ -271,16 +271,16 @@ impl App {
             }
         });
         if joins {
-            self.undo.pop();
+            self.history.undo.pop();
         }
-        let steps = self.undo.len();
+        let steps = self.history.undo.len();
         if let Some(w) = self.audio_notes.as_mut() {
             w.last = Some((targets, steps));
         }
     }
 
     pub(super) fn audio_notes_window(&mut self, ctx: &egui::Context) {
-        if self.audio_notes.is_none() || self.show_home || self.chart.is_some() {
+        if self.audio_notes.is_none() || self.browse.show || self.chart.is_some() {
             return;
         }
         let targets = self.audio_targets();

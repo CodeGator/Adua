@@ -60,12 +60,12 @@ pub struct AboutState {
 
 impl App {
     pub(super) fn about_window(&mut self, ctx: &egui::Context) {
-        if !self.show_about {
+        if !self.help.show_about {
             return;
         }
         let mut open = true;
         let screen = ctx.content_rect();
-        let st = &mut self.about;
+        let st = &mut self.help.about;
         egui::Window::new("About Adua")
             .open(&mut open)
             .collapsible(false)
@@ -111,7 +111,7 @@ impl App {
                 }
             });
         if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.show_about = false;
+            self.help.show_about = false;
         }
     }
 }

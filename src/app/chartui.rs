@@ -240,7 +240,7 @@ impl App {
         self.chart = Some(ChartState::new(doc));
         self.path = None;
         self.dirty = false;
-        self.show_home = false;
+        self.browse.show = false;
         self.status = "New chord chart. Write chords in [brackets] in the section text on the right.".into();
     }
 
@@ -251,7 +251,7 @@ impl App {
                 self.chart = Some(ChartState::new(doc));
                 self.path = Some(p.clone());
                 self.dirty = false;
-                self.show_home = false;
+                self.browse.show = false;
                 self.add_recent(&p);
                 self.status = format!("Opened {}.", p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default());
             }
@@ -268,7 +268,7 @@ impl App {
                 self.chart = Some(ChartState::new(doc));
                 self.path = None;
                 self.dirty = false;
-                self.show_home = false;
+                self.browse.show = false;
                 self.add_recent(&p);
                 let name = p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
                 self.status = format!("Imported {name}. Save it to keep it as a chord chart.");
@@ -279,7 +279,7 @@ impl App {
 
     /// File > Import > ChordPro.
     pub(super) fn import_chordpro_dialog(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         if let Some(p) = self.file_dialog().add_filter("ChordPro", &crate::chordpro::EXTS).pick_file() {
@@ -289,7 +289,7 @@ impl App {
 
     /// File > Export > ChordPro, from a chord chart.
     fn export_chordpro(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let Some(st) = &self.chart else { return };
@@ -304,7 +304,7 @@ impl App {
 
     /// Saves the chart (only ever as a chord chart file).
     pub(super) fn save_chart(&mut self, save_as: bool) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let Some(st) = &self.chart else { return };
@@ -378,7 +378,7 @@ impl App {
             Act::New => self.request(Pending::New),
             Act::NewChart => self.request(Pending::NewChart),
             Act::Open => self.request(Pending::Open),
-            Act::Browse => self.show_home = true,
+            Act::Browse => self.browse.show = true,
             Act::Close => self.request(Pending::Close),
             Act::Save => self.save_chart(false),
             Act::SaveAs => self.save_chart(true),
@@ -386,7 +386,7 @@ impl App {
             Act::Prefs => self.open_prefs(),
             Act::Undo => self.chart_undo(),
             Act::Redo => self.chart_redo(),
-            Act::Help => self.show_help = true,
+            Act::Help => self.help.show_help = true,
             Act::Stylesheet => self.open_chart_style(0),
             Act::Automations => {
                 if let Some(st) = &mut self.chart {
@@ -427,7 +427,7 @@ impl App {
                     ui.close();
                 }
                 if item(ui, true, "Browse", &sc(Act::Browse)) {
-                    self.show_home = true;
+                    self.browse.show = true;
                     ui.close();
                 }
                 ui.separator();
@@ -612,11 +612,11 @@ impl App {
                     ui.close();
                 }
                 if ui.button("User Guide...").clicked() {
-                    self.guide_open = true;
+                    self.help.guide_open = true;
                     ui.close();
                 }
                 if ui.button("About Adua").clicked() {
-                    self.show_about = true;
+                    self.help.show_about = true;
                     ui.close();
                 }
                 if ui.button("Check for Updates...").clicked() {
@@ -742,7 +742,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             if icon_toggle(ui, false, "Start screen", icon_home).clicked() {
-                self.show_home = true;
+                self.browse.show = true;
             }
             ui.add_space(8.0);
             let (u, r) = self.chart.as_ref().map(|s| (!s.undo.is_empty(), !s.redo.is_empty())).unwrap_or((false, false));

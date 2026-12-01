@@ -112,8 +112,8 @@ impl App {
                 return;
             }
             let t = self.tr();
-            self.pop_clef = t.bars[self.bar].clef.unwrap_or_else(|| t.usual_bar_clef());
-            self.pop_transpose = true;
+            self.pop.clef = t.bars[self.bar].clef.unwrap_or_else(|| t.usual_bar_clef());
+            self.pop.transpose = true;
         }
         let mut mb = self.song.master[self.bar].clone();
         if kind == Popup::Tempo && self.bar == 0 && mb.tempo.is_none() {
@@ -122,7 +122,7 @@ impl App {
         if kind == Popup::Repeat && mb.repeat_close == 0 {
             mb.repeat_close = 2;
         }
-        self.pop_text = match kind {
+        self.pop.text = match kind {
             Popup::Section => mb.marker.clone().unwrap_or_else(|| {
                 let k = self
                     .song
@@ -146,15 +146,15 @@ impl App {
             beat.fx.arp_len = 0;
             beat.fx.arp_falls = 0.0;
         }
-        self.pop_bar = mb;
-        self.pop_beat = beat;
-        self.pop_note = note;
-        self.pop_until_next = true;
-        self.popup = Some(kind);
+        self.pop.bar = mb;
+        self.pop.beat = beat;
+        self.pop.note = note;
+        self.pop.until_next = true;
+        self.pop.which = Some(kind);
     }
 
     pub(super) fn popup_window(&mut self, ctx: &egui::Context) {
-        let Some(kind) = self.popup else { return };
+        let Some(kind) = self.pop.which else { return };
         let mut ok = false;
         let mut cancel = false;
         let mut remove = false;
@@ -168,26 +168,26 @@ impl App {
                 match kind {
                     Popup::TimeSig => {
                         ui.label(RichText::new(format!("Bar {bar_no}")).weak());
-                        time_sig_body(ui, &mut self.pop_bar.num, &mut self.pop_bar.den);
-                        ui.checkbox(&mut self.pop_until_next, "Until the next change");
+                        time_sig_body(ui, &mut self.pop.bar.num, &mut self.pop.bar.den);
+                        ui.checkbox(&mut self.pop.until_next, "Until the next change");
                     }
                     Popup::Clef => {
                         ui.label(RichText::new("CLEF").strong().size(16.0));
                         ui.label(RichText::new(format!("From bar {bar_no} to the next change")).weak());
-                        clef_body(ui, &mut self.pop_clef, &mut self.pop_transpose, self.music_font);
+                        clef_body(ui, &mut self.pop.clef, &mut self.pop.transpose, self.music_font);
                     }
                     Popup::KeySig => {
                         ui.label(RichText::new("KEY SIGNATURE").strong().size(16.0));
                         ui.label(RichText::new(format!("Bar {bar_no}")).weak());
                         // The key on a staff, as it will look in the score.
                         let bass = self.song.tracks[self.track].instrument.is_bass();
-                        key_sig_body(ui, &mut self.pop_bar.key, &mut self.pop_bar.key_minor, bass, self.music_font);
-                        ui.checkbox(&mut self.pop_until_next, "Until the next change");
+                        key_sig_body(ui, &mut self.pop.bar.key, &mut self.pop.bar.key_minor, bass, self.music_font);
+                        ui.checkbox(&mut self.pop.until_next, "Until the next change");
                     }
                     Popup::Section => {
                         ui.label(RichText::new(format!("Section starting at bar {bar_no}")).weak());
                         let r = ui.add(
-                            egui::TextEdit::singleline(&mut self.pop_text).desired_width(280.0),
+                            egui::TextEdit::singleline(&mut self.pop.text).desired_width(280.0),
                         );
                         r.request_focus();
                         ui.horizontal_wrapped(|ui| {
@@ -202,7 +202,7 @@ impl App {
                                 "Outro",
                             ] {
                                 if ui.small_button(s).clicked() {
-                                    self.pop_text = s.to_string();
+                                    self.pop.text = s.to_string();
                                 }
                             }
                         });
@@ -215,21 +215,21 @@ impl App {
                     Popup::Tempo => {
                         if self.bar == 0 {
                             ui.label(RichText::new("Tempo of the song").weak());
-                            let mut t = self.pop_bar.tempo.unwrap_or(self.song.tempo);
+                            let mut t = self.pop.bar.tempo.unwrap_or(self.song.tempo);
                             ui.add(egui::DragValue::new(&mut t).range(20..=400).suffix(" bpm"));
-                            self.pop_bar.tempo = Some(t);
+                            self.pop.bar.tempo = Some(t);
                         } else {
                             ui.label(RichText::new(format!("Tempo change at bar {bar_no}")).weak());
-                            let mut on = self.pop_bar.tempo.is_some();
+                            let mut on = self.pop.bar.tempo.is_some();
                             ui.horizontal(|ui| {
                                 if ui.checkbox(&mut on, "Change to").changed() {
-                                    self.pop_bar.tempo = if on {
+                                    self.pop.bar.tempo = if on {
                                         Some(self.song.tempo_at(self.bar))
                                     } else {
                                         None
                                     };
                                 }
-                                if let Some(t) = &mut self.pop_bar.tempo {
+                                if let Some(t) = &mut self.pop.bar.tempo {
                                     ui.add(egui::DragValue::new(t).range(20..=400).suffix(" bpm"));
                                 }
                             });
@@ -240,7 +240,7 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.label("Play");
                             ui.add(
-                                egui::DragValue::new(&mut self.pop_bar.repeat_close).range(2..=16),
+                                egui::DragValue::new(&mut self.pop.bar.repeat_close).range(2..=16),
                             );
                             ui.label("times");
                         });
@@ -255,16 +255,16 @@ impl App {
                         );
                         ui.horizontal_wrapped(|ui| {
                             for k in 0..8u8 {
-                                let mut on = self.pop_bar.endings & (1 << k) != 0;
+                                let mut on = self.pop.bar.endings & (1 << k) != 0;
                                 if ui.checkbox(&mut on, format!("{}.", k + 1)).changed() {
-                                    self.pop_bar.endings ^= 1 << k;
+                                    self.pop.bar.endings ^= 1 << k;
                                 }
                             }
                         });
                     }
                     Popup::Text => {
                         let r = ui.add(
-                            egui::TextEdit::singleline(&mut self.pop_text)
+                            egui::TextEdit::singleline(&mut self.pop.text)
                                 .desired_width(280.0)
                                 .hint_text("e.g. rit., a tempo, slowly"),
                         );
@@ -274,8 +274,8 @@ impl App {
                         ui.label(
                             RichText::new(format!(
                                 "String {}, fret {}",
-                                self.pop_note.string + 1,
-                                self.pop_note.fret
+                                self.pop.note.string + 1,
+                                self.pop.note.fret
                             ))
                             .weak(),
                         );
@@ -288,14 +288,14 @@ impl App {
                                     (2, "Pre-bend"),
                                     (3, "Pre-bend + release"),
                                 ] {
-                                    ui.radio_value(&mut self.pop_note.bend_kind, v, l);
+                                    ui.radio_value(&mut self.pop.note.bend_kind, v, l);
                                 }
                             });
                             ui.end_row();
                             ui.label("Amount:");
                             ui.horizontal_wrapped(|ui| {
                                 for q in [1u8, 2, 4, 6, 8] {
-                                    ui.radio_value(&mut self.pop_note.bend, q, bend_name(q));
+                                    ui.radio_value(&mut self.pop.note.bend, q, bend_name(q));
                                 }
                             });
                             ui.end_row();
@@ -308,37 +308,37 @@ impl App {
                         ui.label(
                             RichText::new(format!(
                                 "String {}, fret {}",
-                                self.pop_note.string + 1,
-                                self.pop_note.fret
+                                self.pop.note.string + 1,
+                                self.pop.note.fret
                             ))
                             .weak(),
                         );
                         ui.horizontal(|ui| {
                             ui.label("Trill with fret");
-                            ui.add(egui::DragValue::new(&mut self.pop_note.trill).range(1..=30));
+                            ui.add(egui::DragValue::new(&mut self.pop.note.trill).range(1..=30));
                         });
                         if ui.button("Remove the trill").clicked() {
                             remove = true;
                         }
                     }
                     Popup::ArpeggioUp | Popup::ArpeggioDown => {
-                        arpeggio_editor(ui, kind == Popup::ArpeggioUp, &mut self.pop_beat.fx);
+                        arpeggio_editor(ui, kind == Popup::ArpeggioUp, &mut self.pop.beat.fx);
                     }
                     Popup::Grace => {
                         ui.label(
                             RichText::new(format!(
                                 "Before string {}, fret {}",
-                                self.pop_note.string + 1,
-                                self.pop_note.fret
+                                self.pop.note.string + 1,
+                                self.pop.note.fret
                             ))
                             .weak(),
                         );
-                        let mut g = self.pop_note.grace.unwrap_or(0);
+                        let mut g = self.pop.note.grace.unwrap_or(0);
                         ui.horizontal(|ui| {
                             ui.label("Grace note on fret");
                             ui.add(egui::DragValue::new(&mut g).range(0..=30));
                         });
-                        self.pop_note.grace = Some(g);
+                        self.pop.note.grace = Some(g);
                         if ui.button("Remove the grace note").clicked() {
                             remove = true;
                         }
@@ -382,17 +382,17 @@ impl App {
         }
         if remove {
             self.remove_popup_item(kind);
-            self.popup = None;
+            self.pop.which = None;
         } else if ok {
             self.apply_popup(kind);
-            self.popup = None;
+            self.pop.which = None;
         } else if cancel {
-            self.popup = None;
+            self.pop.which = None;
         }
     }
 
     fn remove_popup_item(&mut self, kind: Popup) {
-        let s = self.pop_note.string;
+        let s = self.pop.note.string;
         match kind {
             Popup::Repeat => self.bar_edit(|m| m.repeat_close = 0),
             Popup::Bend => self.edit(move |so, t, b, j, _| {
@@ -420,14 +420,14 @@ impl App {
     }
 
     fn apply_popup(&mut self, kind: Popup) {
-        let mb = self.pop_bar.clone();
+        let mb = self.pop.bar.clone();
         let bar = self.bar;
-        let until = self.pop_until_next;
-        let text = self.pop_text.trim().to_string();
-        let note = self.pop_note.clone();
+        let until = self.pop.until_next;
+        let text = self.pop.text.trim().to_string();
+        let note = self.pop.note.clone();
         if matches!(kind, Popup::ArpeggioUp | Popup::ArpeggioDown) {
             let dir = if kind == Popup::ArpeggioDown { 1 } else { 2 };
-            let (len, falls) = (self.pop_beat.fx.arp_len, self.pop_beat.fx.arp_falls);
+            let (len, falls) = (self.pop.beat.fx.arp_len, self.pop.beat.fx.arp_falls);
             self.beat_edit(move |b| {
                 b.fx.arpeggio = dir;
                 b.fx.arp_len = len;
@@ -461,7 +461,7 @@ impl App {
                 } else {
                     self.bar_edit(move |m| m.tempo = mb.tempo);
                 }
-                self.total_secs = self.song_seconds();
+                self.play.total_secs = self.song_seconds();
             }
             Popup::Repeat => self.bar_edit(move |m| m.repeat_close = mb.repeat_close.max(2)),
             Popup::Endings => self.bar_edit(move |m| m.endings = mb.endings),
@@ -470,7 +470,7 @@ impl App {
             }),
             // Handled above.
             Popup::ArpeggioUp | Popup::ArpeggioDown => {}
-            Popup::Clef => self.change_clef(self.pop_clef, self.pop_transpose),
+            Popup::Clef => self.change_clef(self.pop.clef, self.pop.transpose),
             Popup::Bend | Popup::Trill | Popup::Grace => {
                 let s = note.string;
                 self.edit(move |so, t, b, j, _| {

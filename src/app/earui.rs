@@ -134,12 +134,12 @@ impl App {
 
     /// Plays a training tool's notes on a piano: (when in seconds, how long, pitch).
     pub(super) fn play_training_notes(&mut self, notes: &[(f32, f32, u8)]) {
-        if !self.sound_allowed {
+        if !self.play.sound_allowed {
             return;
         }
         self.stop();
         self.ensure_audio();
-        let Some(a) = &self.audio else { return };
+        let Some(a) = &self.play.audio else { return };
         if a.error.is_some() {
             return;
         }
@@ -197,7 +197,7 @@ impl App {
         if (self.ear.kind, self.ear_bits(), self.prefs.ear_direction) != before {
             self.ear.question = None;
             self.ear.given = None;
-            if (self.ear.kind == before.0) && self.screenshot.is_none() {
+            if (self.ear.kind == before.0) && self.demo.screenshot.is_none() {
                 self.prefs.save();
             }
         }

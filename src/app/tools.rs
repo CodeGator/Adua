@@ -144,13 +144,13 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.dir_open = true
         }),
         ("chord: Chord name and diagram", |a| a.open_chord_tool()),
-        ("lyrics: Lyrics editor", |a| a.lyrics_open = true),
-        ("transpose: Transpose", |a| a.transpose_open = true),
+        ("lyrics: Lyrics editor", |a| a.lyrics.open = true),
+        ("transpose: Transpose", |a| a.xpose.open = true),
         ("harmony: Add harmony", |a| a.open_harmony()),
         ("scales: Chords & Scales", |a| a.open_chord_scales(super::chordscales::Mode::Scales)),
         ("circle: Circle of Fifths", |a| a.open_circle()),
         ("section: Name this section", |a| a.edit_section()),
-        ("go-to: Go to a bar", |a| a.goto_open = true),
+        ("go-to: Go to a bar", |a| a.goto.open = true),
         ("check-bars: Check bar duration", |a| a.check_bar_duration()),
         ("complete-bars: Complete bars with rests", |a| {
             a.complete_bars()
@@ -163,7 +163,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.move_to_voice(1)
         }),
         ("swap-voices: Move, copy or swap voices", |a| {
-            a.voices_open = true
+            a.voice_ui.open = true
         }),
         ("duplicate-track: Duplicate this track", |a| {
             a.duplicate_track()
@@ -185,9 +185,9 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
                 a.refuse("Add a drum track to use the drumkit view.");
             }
         }),
-        ("loop: Loop playback", |a| a.looping = !a.looping),
-        ("metronome: Metronome", |a| a.metronome = !a.metronome),
-        ("count-in: Count-in", |a| a.count_in = !a.count_in),
+        ("loop: Loop playback", |a| a.play.looping = !a.play.looping),
+        ("metronome: Metronome", |a| a.play.metronome = !a.play.metronome),
+        ("count-in: Count-in", |a| a.play.count_in = !a.play.count_in),
         ("play: Play / pause", |a| a.toggle_play()),
         ("play-from-start: Play from the beginning", |a| {
             a.play_from_start()
@@ -203,7 +203,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         ("save: Save", |a| a.save(false)),
         ("undo: Undo", |a| a.do_undo()),
         ("redo: Redo", |a| a.do_redo()),
-        ("user-guide: Open the user guide", |a| a.guide_open = true),
+        ("user-guide: Open the user guide", |a| a.help.guide_open = true),
     ]
 }
 
@@ -377,13 +377,13 @@ impl App {
         let Some(p) = self.export_path("WAV audio", "wav") else {
             return;
         };
-        let samples = crate::audio::render_song(&self.song, 44100.0, self.speed / 100.0);
+        let samples = crate::audio::render_song(&self.song, 44100.0, self.play.speed / 100.0);
         self.write_export(&p, crate::fileio::wav_bytes(&samples, 44100));
     }
 
     /// Adds a text tab file as a new track.
     pub(super) fn import_ascii_dialog(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let Some(p) = self
@@ -399,7 +399,7 @@ impl App {
     /// Adds a text tab to the song as a new track. With no song showing (the start screen, or a
     /// chord chart) it opens as a song of its own, as the other imports do.
     pub(super) fn import_ascii_file(&mut self, p: std::path::PathBuf) {
-        if self.show_home || self.chart.is_some() {
+        if self.browse.show || self.chart.is_some() {
             self.open_path(p);
             return;
         }
@@ -434,7 +434,7 @@ impl App {
 
     /// File > Import > MusicXML: .musicxml, .xml or compressed .mxl.
     pub(super) fn import_musicxml_dialog(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         if let Some(p) = self.file_dialog().add_filter("MusicXML", &["musicxml", "xml", "mxl"]).pick_file() {
@@ -443,7 +443,7 @@ impl App {
     }
 
     pub(super) fn import_midi_dialog(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         if let Some(p) = self
@@ -508,7 +508,7 @@ impl App {
     }
 
     fn lyrics_window(&mut self, ctx: &egui::Context) {
-        if !self.lyrics_open {
+        if !self.lyrics.open {
             return;
         }
         let mut open = true;
@@ -526,34 +526,34 @@ impl App {
         let t = &self.song.tracks[ti];
         if text != t.lyrics || start - 1 != t.lyrics_bar {
             // One undo step for the whole time the editor is open.
-            if !self.lyrics_snap {
+            if !self.lyrics.snap {
                 self.snapshot();
-                self.lyrics_snap = true;
+                self.lyrics.snap = true;
             }
             self.song.tracks[ti].lyrics = text;
             self.song.tracks[ti].lyrics_bar = start - 1;
             self.dirty = true;
         }
         if !open {
-            self.lyrics_snap = false;
+            self.lyrics.snap = false;
         }
-        self.lyrics_open = open;
+        self.lyrics.open = open;
     }
 
     /// Opens the command palette in a mode, which is a first character: "@" is the action list
     /// (the menu commands), ">" is expression text. Asking again for the mode it is in closes it.
     pub(super) fn open_palette_with(&mut self, prefix: &str) {
-        if self.cmd_open && self.cmd_text.starts_with(prefix) {
-            self.cmd_open = false;
+        if self.cmdbar.open && self.cmdbar.text.starts_with(prefix) {
+            self.cmdbar.open = false;
         } else {
-            self.cmd_open = true;
-            self.cmd_text = prefix.to_string();
+            self.cmdbar.open = true;
+            self.cmdbar.text = prefix.to_string();
         }
-        self.cmd_sel = 0;
+        self.cmdbar.sel = 0;
     }
 
     fn command_palette(&mut self, ctx: &egui::Context) {
-        if !self.cmd_open {
+        if !self.cmdbar.open {
             return;
         }
         /// What a row of the palette does.
@@ -562,8 +562,8 @@ impl App {
             Act(super::shortcuts::Act),
             Expr(super::expression::Entry),
         }
-        let mode = self.cmd_text.chars().next().filter(|c| matches!(c, '@' | '>'));
-        let q = self.cmd_text.trim_start_matches(['@', '>']).to_lowercase();
+        let mode = self.cmdbar.text.chars().next().filter(|c| matches!(c, '@' | '>'));
+        let q = self.cmdbar.text.trim_start_matches(['@', '>']).to_lowercase();
         let words_match = |name: &str| q.trim().is_empty() || q.trim() == "?" || q.split_whitespace().all(|w| name.to_lowercase().contains(w));
         let rows: Vec<(String, Run)> = match mode {
             Some('@') => {
@@ -605,21 +605,21 @@ impl App {
             .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 90.0))
             .fixed_size(Vec2::new(460.0, 0.0))
             .show(ctx, |ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut self.cmd_text).hint_text(hint).desired_width(f32::INFINITY));
+                let r = ui.add(egui::TextEdit::singleline(&mut self.cmdbar.text).hint_text(hint).desired_width(f32::INFINITY));
                 r.request_focus();
                 if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
-                    self.cmd_sel = (self.cmd_sel + 1).min(rows.len().saturating_sub(1));
+                    self.cmdbar.sel = (self.cmdbar.sel + 1).min(rows.len().saturating_sub(1));
                 }
                 if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
-                    self.cmd_sel = self.cmd_sel.saturating_sub(1);
+                    self.cmdbar.sel = self.cmdbar.sel.saturating_sub(1);
                 }
                 if r.changed() {
-                    self.cmd_sel = 0;
+                    self.cmdbar.sel = 0;
                 }
                 egui::ScrollArea::vertical().min_scrolled_height(list_h).max_height(list_h).show(ui, |ui| {
                     for (k, (label, _)) in rows.iter().enumerate() {
-                        let resp = ui.selectable_label(k == self.cmd_sel, RichText::new(label));
-                        if k == self.cmd_sel {
+                        let resp = ui.selectable_label(k == self.cmdbar.sel, RichText::new(label));
+                        if k == self.cmdbar.sel {
                             resp.scroll_to_me(None);
                         }
                         if resp.clicked() {
@@ -628,20 +628,20 @@ impl App {
                     }
                 });
                 // The highlighted expression says what it does, as in Guitar Pro 8.
-                if let Some((_, Run::Expr(e))) = rows.get(self.cmd_sel) {
+                if let Some((_, Run::Expr(e))) = rows.get(self.cmdbar.sel) {
                     ui.separator();
                     ui.label(RichText::new(e.describe()).weak());
                 }
                 if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !rows.is_empty() {
-                    run = Some(self.cmd_sel.min(rows.len() - 1));
+                    run = Some(self.cmdbar.sel.min(rows.len() - 1));
                 }
                 if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     close = true;
                 }
             });
         if let Some(k) = run {
-            self.cmd_open = false;
-            self.cmd_text.clear();
+            self.cmdbar.open = false;
+            self.cmdbar.text.clear();
             match &rows[k].1 {
                 Run::Cmd(f) => f(self),
                 Run::Act(a) => {
@@ -652,40 +652,40 @@ impl App {
             }
         }
         if close {
-            self.cmd_open = false;
+            self.cmdbar.open = false;
         }
     }
 
     fn trainer_window(&mut self, ctx: &egui::Context) {
-        if !self.trainer_open {
+        if !self.trainer.open {
             return;
         }
         let mut open = true;
         egui::Window::new("Speed trainer").open(&mut open).resizable(false).collapsible(false).show(ctx, |ui| {
             ui.set_min_width(super::widgets::DIALOG_W);
-            ui.checkbox(&mut self.trainer_on, "Raise the speed each time the loop repeats");
+            ui.checkbox(&mut self.trainer.on, "Raise the speed each time the loop repeats");
             egui::Grid::new("trainer").num_columns(2).show(ui, |ui| {
                 ui.label("Start at");
-                ui.add(egui::DragValue::new(&mut self.trainer_start).range(10.0..=300.0).suffix("%"));
+                ui.add(egui::DragValue::new(&mut self.trainer.start).range(10.0..=300.0).suffix("%"));
                 ui.end_row();
                 ui.label("End at");
-                ui.add(egui::DragValue::new(&mut self.trainer_end).range(10.0..=300.0).suffix("%"));
+                ui.add(egui::DragValue::new(&mut self.trainer.end).range(10.0..=300.0).suffix("%"));
                 ui.end_row();
                 ui.label("Step");
-                ui.add(egui::DragValue::new(&mut self.trainer_step).range(1.0..=50.0).suffix("%"));
+                ui.add(egui::DragValue::new(&mut self.trainer.step).range(1.0..=50.0).suffix("%"));
                 ui.end_row();
             });
             ui.label(RichText::new("Select the bars to practise, then press Play: Loop turns on automatically.").small().weak());
         });
-        self.trainer_open = open;
+        self.trainer.open = open;
     }
 
     pub(super) fn guide_window(&mut self, ctx: &egui::Context) {
-        if !self.guide_open {
+        if !self.help.guide_open {
             return;
         }
-        let pictures = &mut self.guide_pictures;
-        let (goto, at) = (&mut self.guide_goto, &mut self.guide_at);
+        let pictures = &mut self.help.guide_pictures;
+        let (goto, at) = (&mut self.help.guide_goto, &mut self.help.guide_at);
         let mut open = true;
         // Wide and tall, in the middle: it is for reading. It can be resized and moved.
         let screen = ctx.content_rect();
@@ -742,7 +742,7 @@ impl App {
                     });
                 });
             });
-        self.guide_open = open;
+        self.help.guide_open = open;
     }
 }
 

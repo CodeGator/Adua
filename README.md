@@ -37,7 +37,7 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 - **Find chords and scales** on the fretboard, or click some notes and see what chord they make.
 - **Train your ear:** name notes, intervals and chords Adua plays, answering with buttons or, for notes and intervals, on the fretboard.
 - **Tune up** through a microphone or line input, from one strum or one string at a time.
-- **See how keys relate** on the circle of fifths, with each key's signature, scale and chords.
+- **See how keys relate** on the circle of fifths, with each key's signature, scale and chords, and try out chord progressions in any key.
 - **Make chord charts** from lyrics and chords, transpose them and print them, show them as Nashville numbers or Roman numerals, and bring songs in or send them out as ChordPro.
 - **Play from the screen:** show charts full screen in large type, turn pages with keys, a foot pedal or a MIDI switch, and line songs up in set lists.
 - **Arrange your workspace** with panels you can move, float or pop out into their own windows.

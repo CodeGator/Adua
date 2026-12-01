@@ -933,6 +933,13 @@ impl App {
                     app.add_to_set_list(songs.to_vec());
                     app.status.clear();
                 }
+                "progressions" => {
+                    app.open_circle();
+                    app.circle.key = 2;
+                    app.circle.minor = false;
+                    app.circle.show_progression();
+                    app.status.clear();
+                }
                 "circle" => {
                     app.open_circle();
                     app.circle.key = 2;

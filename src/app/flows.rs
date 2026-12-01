@@ -1584,6 +1584,40 @@ fn the_circle_of_fifths_reads_and_sets_the_key_at_the_cursor() {
 }
 
 #[test]
+fn a_progression_goes_into_a_chord_chart_from_the_circle() {
+    let mut r = Rig::new();
+    let mut chart = crate::chart::ChordChart::sample();
+    chart.key = "D".into();
+    r.app.chart = Some(super::chartui::ChartState::new(chart));
+    r.app.show_home = false;
+    // It opens on the chart's key.
+    r.app.open_circle();
+    r.frames(3);
+    assert_eq!((r.app.circle.key, r.app.circle.minor), (2, false));
+    let window = r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Circle of Fifths")))).expect("the window shows");
+    let content = window.left_bottom() + Vec2::new((window.width() - 968.0) * 0.5, -(window.width() - 968.0) * 0.5 - 584.0);
+    let click = |r: &mut Rig, x: f32, y: f32| {
+        r.click(content.x + 564.0 + x, content.y + y);
+        r.frames(2);
+    };
+    // The Progressions view, then the + beside the second one (Pop).
+    click(&mut r, 346.0, 59.0);
+    assert!(r.app.circle.progressions);
+    click(&mut r, 389.0, 166.0);
+    let before = r.app.chart.as_ref().unwrap().doc.clone();
+    // Add to chart.
+    click(&mut r, 253.0, 563.0);
+    let st = r.app.chart.as_ref().unwrap();
+    let text = &st.doc.sections[st.sel].text;
+    assert!(text.ends_with("
+| D | A | Bm | G |"), "{text}");
+    assert!(r.app.dirty);
+    // One undo step.
+    assert_eq!(st.undo.len(), 1);
+    assert!(st.undo[0] == before);
+}
+
+#[test]
 fn escape_closes_chords_and_scales() {
     let mut r = on_the_demo();
     r.app.open_chord_scales(chordscales::Mode::Chords);

@@ -12,7 +12,7 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   0.17.0". MSI and portable zip, unsigned, with GitHub's generated notes. The public downloads
   match their checksums.
 - **Working branch:** `version-0.18.0`, made from `main` after 0.17.0 was published, with the
-  version bumped. No new work on it yet. `version-0.17.0` is deleted.
+  version bumped. On it so far: "Chord progressions" below. `version-0.17.0` is deleted.
 - **Branches on GitHub:** `main`, `release` and `version-0.18.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-11-29, on what became 0.17.0): `cargo test --release --workspace` passes:
@@ -603,6 +603,57 @@ First see "Open after 0.17.0" near the top.
    sounds for the percussion that shares one noise; Suggest Chords in real use.
 4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
    "rit." over bar 12 in GP8's numbers-only picture.
+
+## Chord progressions (2026-12-01, on `version-0.18.0`)
+
+The owner found the progression builder interesting, said their physical circle of fifths does
+something like it with a rotating overlay, and left the design to us: "Let's do whatever would work
+best for our UI". Built as a **Progressions** view in the Circle of Fifths' right column
+(`src/progressions.rs`, `src/app/circle.rs`; the guide's "Progressions"). The wheel's shaded
+block already does the overlay's job. Choices of ours: six ready-made progressions for major keys
+and six for minor; borrowed chords (major: flat III, iv, flat VI, flat VII; minor: IV, V); the
+"often comes next" table; 1.1 s a chord, strummed, with no tempo setting or loop; your own holds
+eight and isn't saved when Adua closes; **Add to chart** writes one chord to a bar. The signature
+in words moved to the Scale heading. The window also opens on a chord chart's key now.
+Progressions can't be put into a score (Put on beat still adds one chord). Checked: tests and
+pictures (`--show progressions`). **Not heard or tried by the owner yet.**
+
+Tests that day: 379 in the app pass (7 ignored); clippy as before. `cargo test --workspace` ran an
+`xtask` test program built when the folder was still under `GuitarCraft`, and three of its tests
+failed looking there; `cargo test -p xtask` passes all 9. `cargo clean` should cure it (not tried).
+
+## Possible: songwriting tools (discussed and shelved 2026-12-01)
+
+**Not planned**, apart from the progression builder, since built (see "Chord progressions").
+The owner asked what might help songwriters, liked the lyric view with a rhyme
+finder, then shelved it: "I'm not sure I want to proceed with it". Don't start it unless asked.
+Nothing was built.
+
+**The sketch, as proposed (chord charts only):**
+
+- A **Pages | Lyrics** switch above the chart's middle area (a separate window was the other
+  choice, never answered). Typing stays in the Section panel.
+- Syllables per line, ignoring chords and bar lines. Later sections of a kind are compared line by
+  line with the first of that kind, with differences marked.
+- Rhyme scheme letters for line endings, perfect and near rhymes told apart; optional stress marks.
+- Click a word for rhymes grouped by syllable count; clicking a rhyme copies it, so lyrics never
+  change by themselves. No AI or internet.
+- Order: dictionary, counts and view; scheme and section matching; rhyme finder; stress marks and
+  correcting a count (saved with the chart).
+
+**Dictionary:** CMU Pronouncing Dictionary (https://github.com/cmusphinx/cmudict), over 134,000
+entries, 2-clause BSD (its notice would have to be included). Size, from memory and unchecked: a
+few MB as text, about 1 MB compressed. Limits: American English only; "fire" or "hour" may be sung
+as one syllable or two; unlisted words would need a guess from spelling, marked as one; it holds
+many names and rare words with no frequencies, so good rhyme lists need a word-frequency list too
+(none chosen, no license checked).
+
+**Other ideas from the same talk:** chart playback, a progression builder, a key and capo finder
+for a singer's range, an idea recorder (close to the audio tracks and line-in the README says
+aren't planned), drafts and spare lines, and a song catalog. The owner at first called the two
+other ideas that need chord playback (read as chart playback and the progression builder) too big
+for now, then asked for the progression builder in the Circle of Fifths. Chart playback is still
+set aside.
 
 ## How we work here
 

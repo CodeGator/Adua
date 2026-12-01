@@ -13,6 +13,7 @@ mod chordshape;
 mod drums;
 mod ear;
 mod pitch;
+mod progressions;
 mod extras;
 mod fileio;
 mod fretboard;

@@ -216,7 +216,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 35] = [
+const GUIDE: [(&str, &str); 36] = [
     (
         "The main screen",
         "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
@@ -315,7 +315,11 @@ const GUIDE: [(&str, &str); 35] = [
     ),
     (
         "Circle of fifths",
-        "Tools \u{25B8} Circle of Fifths shows every key on a wheel: major keys on the outer ring and their relative minors on the inner one, each a fifth above its neighbour going clockwise. Click a key to see its signature, scale and seven chords; the shaded block around it holds the chords that belong to it, numbered from the key's own. Where two keys sound the same (F\u{266F} and G\u{266D} major), click the chosen one again for the other spelling. Play hears the scale, and clicking a chord strums it (with Auto-strum off, click it twice). Rest the pointer on a chord to see its diagram: the fingering that is played and put on the beat. Nearby keys lists the keys a fifth up and down and the parallel major or minor. The scale and the chosen chord open in Chords & Scales. With a score showing, an orange outline marks the key at the cursor; Put on beat adds the chord to the beat under the cursor on a six-string track, and Set bar changes the key signature from that bar to the next change, leaving the notes as they are.",
+        "Tools \u{25B8} Circle of Fifths shows every key on a wheel: major keys on the outer ring and their relative minors on the inner one, each a fifth above its neighbour going clockwise. Click a key to see its signature, scale and seven chords; the shaded block around it holds the chords that belong to it, numbered from the key's own. Where two keys sound the same (F\u{266F} and G\u{266D} major), click the chosen one again for the other spelling. Play hears the scale, and clicking a chord strums it (with Auto-strum off, click it twice). Rest the pointer on a chord to see its diagram: the fingering that is played and put on the beat. Nearby keys lists the keys a fifth up and down and the parallel major or minor. The scale and the chosen chord open in Chords & Scales. With a score showing, an orange outline marks the key at the cursor; Put on beat adds the chord to the beat under the cursor on a six-string track, and Set bar changes the key signature from that bar to the next change, leaving the notes as they are. To try out chords one after another, see Progressions.",
+    ),
+    (
+        "Progressions",
+        "In Tools \u{25B8} Circle of Fifths, the Progressions button beside the key's name shows progressions in that key; Key goes back. Click one of the common ones to hear it, and click it again to stop. As each step sounds it lights up on the wheel and in the list (a diminished one has no place on the wheel). Choose another key on the wheel and they all move to it; a minor key has its own set. Triads and 7ths change how full they are. To make your own, up to eight long, click the buttons along the bottom, or press + beside a common one to add all of it. Gold outlines mark what often follows your last step: a habit of popular songs, not a rule. The second row is borrowed from outside the key. Rest the pointer on one of those buttons to see its diagram, and click a step of yours to take it out. Play and Clear act on your progression. Add to chart puts it at the end of the chosen section of the chart on show as a line of bars, one to a bar, and Edit \u{25B8} Undo takes it back; Copy puts the same line on the clipboard. Your progression is kept, apart for major and minor keys, until you close Adua.",
     ),
     (
         "Ear training",
@@ -774,6 +778,7 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Chords and scales", "readme/chords.png"),
     picture!("Chords and scales", "readme/identify.png"),
     picture!("Circle of fifths", "readme/circle.png"),
+    picture!("Progressions", "guide/progressions.png"),
     picture!("Ear training", "readme/ear.png"),
     picture!("Pitch trainer", "readme/pitch.png"),
     picture!("Chord charts", "readme/chart.png"),

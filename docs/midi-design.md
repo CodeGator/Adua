@@ -1,6 +1,6 @@
 # MIDI input and output: design
 
-Status: proposal, 2026-11-22. Step 1 (ports and preferences) built 2026-11-22: `src/midi.rs`,
+Status: proposal, 2026-11-22. Step 1 (ports and preferences) built 2026-11-22: `crates/adua-audio/src/midi.rs`,
 the two pickers in Preferences > Audio & MIDI, `midi_output` / `midi_input` saved in preferences,
 and a live "messages received" count for the input. Step 2 (note previews also go to the MIDI output) built the same day and heard working through the Windows GS Wavetable Synth. Step 3 (playback events carry MIDI pitch, channel and program; `audio::MidiNote`) built the
 same day, tested without hardware. Step 4 (playback to the MIDI output, built-in sound off by default while an output is open,
@@ -37,7 +37,7 @@ changes, recording in real time against the metronome, MIDI learn for shortcuts.
 
 ## What exists today
 
-- `src/audio.rs`: `build_schedule(song, sr, opts)` turns the song into a time-sorted
+- `crates/adua-audio/src/audio.rs`: `build_schedule(song, sr, opts)` turns the song into a time-sorted
   `Vec<NoteEvent>` (sample positions, frequency in Hz, bend, slide, velocity, pan, timbre,
   track, string, fret). `PlayerState::render` (run on the cpal audio thread) starts a `Voice` for
   each event as the playing position passes it.

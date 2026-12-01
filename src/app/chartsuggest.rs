@@ -234,7 +234,7 @@ impl App {
             dlg.pending = None;
             match answer {
                 Ok(text) => dlg.reply = Some(text),
-                Err(e) => dlg.error = Some(e),
+                Err(e) => dlg.error = Some(e.to_string()),
             }
         }
         // Worked out again each frame, so it follows any typing in the section.

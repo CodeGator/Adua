@@ -43,7 +43,7 @@ fn write_style(p: &std::path::Path, s: &ChartLook) -> Result<(), String> {
         let _ = std::fs::create_dir_all(dir);
     }
     let json = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
-    std::fs::write(p, json).map_err(|e| e.to_string())
+    crate::safefile::write(p, json).map_err(|e| e.to_string())
 }
 
 /// The stylesheet new charts start with (the standard one unless the person chose another).
@@ -204,7 +204,7 @@ impl App {
 
     /// The window; Apply and OK change the chart (one undo step each).
     pub(super) fn chart_style_window(&mut self, ctx: &egui::Context) {
-        let shot = self.screenshot.is_some();
+        let shot = self.demo.screenshot.is_some();
         let Some(st) = &mut self.chart else { return };
         let Some(mut dlg) = st.style_dlg.take() else { return };
         let mut open = true;

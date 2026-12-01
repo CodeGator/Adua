@@ -1,6 +1,7 @@
 //! Reads Guitar Pro 3, 4 and 5 song files (.gp3/.gp4/.gp5), following the
 //! community-documented layout of these formats. Drum tracks are skipped.
 
+use crate::error::FormatError;
 use crate::model::*;
 
 struct R<'a> {
@@ -8,11 +9,11 @@ struct R<'a> {
     p: usize,
 }
 
-type Res<T> = Result<T, String>;
+type Res<T> = Result<T, FormatError>;
 
 impl<'a> R<'a> {
     fn need(&self, n: usize) -> Res<()> {
-        if self.p + n > self.d.len() {
+        if n > self.d.len() - self.p {
             Err("The file ended early; it may be damaged or a format this app can't read.".into())
         } else {
             Ok(())
@@ -66,7 +67,7 @@ impl<'a> R<'a> {
     fn int_byte_str(&mut self) -> Res<String> {
         let d = self.i32()?;
         let n = self.u8()? as usize;
-        let size = (d - 1).max(0) as usize;
+        let size = d.saturating_sub(1).max(0) as usize;
         self.chars(size, n)
     }
     fn int_str(&mut self) -> Res<String> {
@@ -83,7 +84,7 @@ enum V {
     Gp51,
 }
 
-pub fn import(data: &[u8]) -> Result<Song, String> {
+pub fn import(data: &[u8]) -> Res<Song> {
     let mut r = R { d: data, p: 0 };
     let ver = r.byte_str(30)?;
     let v = if ver.contains("v3.") {
@@ -95,9 +96,9 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
     } else if ver.contains("5.") {
         V::Gp51
     } else {
-        return Err(format!(
+        return Err(FormatError::Unsupported(format!(
             "Unrecognised file version \"{ver}\". Only Guitar Pro 3, 4 and 5 files can be opened."
-        ));
+        )));
     };
     let mut song = Song::new_blank();
     song.title = r.int_byte_str()?;
@@ -130,7 +131,7 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
             let from = r.i32()?;
             let text = r.int_str()?;
             if k == 0 && lt > 0 && !text.trim().is_empty() {
-                lyrics = Some((lt as usize - 1, (from - 1).max(0) as usize, text));
+                lyrics = Some((lt as usize - 1, from.saturating_sub(1).max(0) as usize, text));
             }
         }
     }
@@ -176,10 +177,11 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
     let measures = r.i32()?;
     let ntracks = r.i32()?;
     if !(0..=4096).contains(&measures) || !(1..=128).contains(&ntracks) {
-        return Err("This file has an unexpected layout.".into());
+        return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
     }
     let measures = measures as usize;
     let ntracks = ntracks as usize;
+    crate::limits::check_size(ntracks, measures)?;
 
     // Measure headers.
     let mut master = vec![];
@@ -311,7 +313,7 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
                 r.int_byte_str()?;
             }
         }
-        let idx = (((port - 1).max(0) * 16 + (ch - 1).max(0)) as usize).min(63);
+        let idx = (port.saturating_sub(1).max(0).saturating_mul(16).saturating_add(ch.saturating_sub(1).max(0)) as usize).min(63);
         let (inst, vol, bal) = channels[idx];
         let is_drum = flags & 0x01 != 0 || ch == 10;
         drums.push(is_drum);
@@ -377,7 +379,7 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
             for voice in 0..voices {
                 let nb = r.i32()?;
                 if !(0..=512).contains(&nb) {
-                    return Err("This file has an unexpected layout.".into());
+                    return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
                 }
                 for _ in 0..nb {
                     let beat = read_beat(&mut r, v, &tracks[ti], &mut last_fret[ti], mb)?;
@@ -419,7 +421,7 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
     }
     song.tracks = tracks;
     if song.tracks.is_empty() {
-        return Err("This file only has drum tracks, which this app can't show yet.".into());
+        return Err(FormatError::Empty("This file only has drum tracks, which this app can't show yet.".into()));
     }
     song.normalize();
     Ok(song)

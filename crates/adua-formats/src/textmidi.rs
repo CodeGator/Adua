@@ -1,5 +1,6 @@
 //! Plain-text (ASCII) tablature export and import, and MIDI file import.
 
+use crate::error::FormatError;
 use crate::model::*;
 
 // ---------------------------------------------------------------- ASCII export
@@ -351,10 +352,10 @@ fn tab_blocks(text: &str) -> Vec<Vec<String>> {
 }
 
 /// Reads plain-text tablature. Returns a track and the bars it fills.
-pub fn import_ascii(text: &str) -> Result<Track, String> {
+pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
     let blocks = tab_blocks(text);
     if blocks.is_empty() {
-        return Err("No tablature was found in this text file.".into());
+        return Err(FormatError::Empty("No tablature was found in this text file.".into()));
     }
     let nstr = blocks[0].len();
     let mut track = Track {
@@ -498,7 +499,7 @@ pub fn import_ascii(text: &str) -> Result<Track, String> {
         }
     }
     if bars.is_empty() {
-        return Err("No bars were found in this text file.".into());
+        return Err(FormatError::Empty("No bars were found in this text file.".into()));
     }
     track.bars = bars;
     Ok(track)
@@ -544,18 +545,19 @@ fn read_vlq(d: &[u8], p: &mut usize) -> Option<u32> {
 }
 
 /// Reads a standard MIDI file (format 0 or 1) into a song of guitar and bass tracks.
-pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
-    let bad = || "This doesn't look like a MIDI file.".to_string();
+pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
+    let bad = || FormatError::Damaged("This doesn't look like a MIDI file.".into());
     if data.len() < 14 || &data[0..4] != b"MThd" {
         return Err(bad());
     }
     let ntracks = u16::from_be_bytes([data[10], data[11]]) as usize;
     let division = i16::from_be_bytes([data[12], data[13]]);
     if division <= 0 {
-        return Err("MIDI files timed in SMPTE frames aren't supported.".into());
+        return Err(FormatError::Unsupported("MIDI files timed in SMPTE frames aren't supported.".into()));
     }
     let div = division as u32;
-    let to_ticks = |t: u32| (t as u64 * QUARTER as u64 / div as u64) as u32;
+    // Held well inside u32, so that sums of times stay in range.
+    let to_ticks = |t: u32| (t as u64 * QUARTER as u64 / div as u64).min(u32::MAX as u64 / 2) as u32;
     let mut p = 8 + u32::from_be_bytes([data[4], data[5], data[6], data[7]]) as usize;
     let mut tempos: Vec<(u32, u32)> = vec![];
     let mut sigs: Vec<(u32, u8, u8)> = vec![];
@@ -583,7 +585,7 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
             let Some(dt) = read_vlq(data, &mut q) else {
                 break;
             };
-            t += dt;
+            t = t.saturating_add(dt);
             let Some(&b) = data.get(q) else { break };
             if b == 0xff {
                 let kind = *data.get(q + 1).unwrap_or(&0);
@@ -624,23 +626,22 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
                 q += l as usize;
                 continue;
             }
-            let (st, first) = if b & 0x80 != 0 {
+            // Running status: a data byte repeats the last status, and is read as
+            // that message's first argument.
+            if b & 0x80 != 0 {
                 status = b;
                 q += 1;
-                (b, None)
-            } else {
-                (status, Some(b))
-            };
-            let arg = |q: &mut usize| -> u8 {
-                let v = data.get(*q).copied().unwrap_or(0);
-                *q += 1;
+            }
+            let st = status;
+            let mut arg = || {
+                let v = data.get(q).copied().unwrap_or(0);
+                q += 1;
                 v
             };
             let ch = st & 0x0f;
             match st & 0xf0 {
                 0x80 | 0x90 => {
-                    let key = first.unwrap_or_else(|| arg(&mut q));
-                    let vel = arg(&mut q);
+                    let (key, vel) = (arg(), arg());
                     if st & 0xf0 == 0x90 && vel > 0 {
                         open.insert((ch, key), (to_ticks(t), vel));
                     } else if let Some((s0, v)) = open.remove(&(ch, key)) {
@@ -656,22 +657,18 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
                     }
                 }
                 0xA0 | 0xB0 | 0xE0 => {
-                    if first.is_none() {
-                        arg(&mut q);
-                    }
-                    arg(&mut q);
+                    arg();
+                    arg();
                 }
                 0xC0 => {
-                    let prog = first.unwrap_or_else(|| arg(&mut q));
+                    let prog = arg();
                     programs[ch as usize] = prog;
                     if let Some(e) = parts.get_mut(&(ti, ch)) {
                         e.1 = prog;
                     }
                 }
                 0xD0 => {
-                    if first.is_none() {
-                        arg(&mut q);
-                    }
+                    arg();
                 }
                 _ => break,
             }
@@ -687,7 +684,7 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
     }
     parts.retain(|_, v| !v.0.is_empty());
     if parts.is_empty() {
-        return Err("This MIDI file has no notes.".into());
+        return Err(FormatError::Empty("This MIDI file has no notes.".into()));
     }
     let last = parts
         .values()
@@ -747,6 +744,7 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
             master[bi].marker = Some(text);
         }
     }
+    crate::limits::check_size(parts.len(), master.len())?;
     song.master = master;
     song.tracks.clear();
     const GRID: u32 = QUARTER / 4;
@@ -865,6 +863,34 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
 mod tests {
     use super::*;
 
+    /// A format 0 file: C then E, a quarter note each. With `running`, a status
+    /// byte the same as the one before is left out, as many programs write.
+    fn two_notes(running: bool) -> Vec<u8> {
+        let mut t: Vec<u8> = vec![];
+        // A delta of 960 ticks is 0x87 0x40.
+        if running {
+            t.extend([0, 0x90, 60, 100, 0x87, 0x40, 60, 0, 0, 64, 100, 0x87, 0x40, 64, 0]);
+        } else {
+            t.extend([0, 0x90, 60, 100, 0x87, 0x40, 0x90, 60, 0, 0, 0x90, 64, 100, 0x87, 0x40, 0x90, 64, 0]);
+        }
+        t.extend([0, 0xff, 0x2f, 0]);
+        let mut f = b"MThd\0\0\0\x06\0\0\0\x01\x03\xc0MTrk".to_vec();
+        f.extend((t.len() as u32).to_be_bytes());
+        f.extend(t);
+        f
+    }
+
+    #[test]
+    fn running_status_is_read_like_the_full_bytes() {
+        let pitches = |data: &[u8]| -> Vec<u8> {
+            let s = import_midi(data, "x").unwrap();
+            let t = &s.tracks[0];
+            t.bars.iter().flat_map(|b| &b.beats).flat_map(|b| b.notes.iter().filter(|n| !n.tie).map(|n| t.pitch(n))).collect()
+        };
+        assert_eq!(pitches(&two_notes(false)), [60, 64]);
+        assert_eq!(pitches(&two_notes(true)), [60, 64]);
+    }
+
     /// The demo song's guitar part as text tab, and what the importer reads from it: the
     /// number of beats, and every beat's notes.
     fn demo_tab() -> (String, Vec<Vec<(u8, u8)>>) {
@@ -904,11 +930,23 @@ mod tests {
     }
 
     #[test]
+    fn files_fail_for_the_reason_they_fail() {
+        assert!(matches!(import_midi(b"not a midi file at all", "x"), Err(FormatError::Damaged(_))));
+        assert!(matches!(import_ascii("nothing like tab"), Err(FormatError::Empty(_))));
+        // SMPTE timing: a division with its top bit set.
+        let mut smpte = b"MThd\0\0\0\x06\0\0\0\x01\xe7\x28MTrk\0\0\0\x04\0\xff\x2f\0".to_vec();
+        assert!(matches!(import_midi(&smpte, "x"), Err(FormatError::Unsupported(_))));
+        // The usual division, but nothing played.
+        smpte[12..14].copy_from_slice(&[0x03, 0xc0]);
+        assert!(matches!(import_midi(&smpte, "x"), Err(FormatError::Empty(_))));
+    }
+
+    #[test]
     fn systems_are_told_apart_whatever_stands_between_them() {
         let system = |names: &[&str]| names.iter().map(|n| format!("{n}|--0--2--|--3--0--|")).collect::<Vec<_>>().join("\n");
         let guitar = system(&["e", "B", "G", "D", "A", "E"]);
         let bass = system(&["G", "D", "A", "E"]);
-        let bars = |text: String| import_ascii(&text).map(|t| (t.tuning.len(), t.bars.len()));
+        let bars = |text: String| import_ascii(&text).map(|t| (t.tuning.len(), t.bars.len())).map_err(|e| e.to_string());
         assert_eq!(bars(format!("{guitar}\n\n{guitar}")), Ok((6, 4)));
         assert_eq!(bars(format!("{guitar}\n{guitar}")), Ok((6, 4)), "nothing between them");
         assert_eq!(bars(format!("{bass}\n\n{bass}")), Ok((4, 4)), "two bass systems, not eight strings");

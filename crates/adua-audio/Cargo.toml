@@ -1,0 +1,25 @@
+[package]
+name = "adua-audio"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "Sound: the synthesizer, the sound device, the microphone and MIDI devices."
+
+[dependencies]
+adua-model.workspace = true
+cpal.workspace = true
+midir.workspace = true
+serde.workspace = true
+
+[features]
+# Refuses every device, so that tests make no sound. The app asks for it in its tests.
+testing = []
+
+[dev-dependencies]
+adua-formats.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

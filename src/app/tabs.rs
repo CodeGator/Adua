@@ -95,8 +95,8 @@ impl App {
             voice: self.voice,
             sel_anchor: self.sel_anchor.take(),
             std_cursor: self.std_cursor.take(),
-            undo: std::mem::take(&mut self.undo),
-            redo: std::mem::take(&mut self.redo),
+            undo: std::mem::take(&mut self.history.undo),
+            redo: std::mem::take(&mut self.history.redo),
             save_hint: self.save_hint.take(),
             chart: self.chart.take(),
         }
@@ -114,30 +114,31 @@ impl App {
         self.voice = d.voice;
         self.sel_anchor = d.sel_anchor;
         self.std_cursor = d.std_cursor;
-        self.undo = d.undo;
-        self.redo = d.redo;
+        self.history.undo = d.undo;
+        self.history.redo = d.redo;
         self.save_hint = d.save_hint;
         self.chart = d.chart;
         self.last_digit = None;
-        self.scroll_to_cursor = true;
-        self.total_secs = self.song_seconds();
+        self.view.scroll_to_cursor = true;
+        self.play.total_secs = self.song_seconds();
     }
 
     /// Windows that belong to the file being edited close when another tab is chosen.
     fn close_doc_windows(&mut self) {
-        self.popup = None;
+        self.pop.which = None;
         self.style_dlg = None;
         self.tuning_dlg = None;
         self.chord_open = false;
         self.chord_lib_open = false;
-        self.lyrics_open = false;
-        self.voices_open = false;
-        self.auto_open = false;
+        self.lyrics.open = false;
+        self.voice_ui.open = false;
+        self.harm.open = None;
+        self.autom.open = false;
         self.export_dlg = None;
         self.print_preview = None;
         self.special_paste = None;
-        self.goto_open = false;
-        self.transpose_open = false;
+        self.goto.open = false;
+        self.xpose.open = false;
         self.dir_open = false;
         self.at.open = false;
         self.pending = None;
@@ -162,7 +163,7 @@ impl App {
 
     /// A song that is showing always has a tab (pictures for checks set one up directly).
     pub(super) fn ensure_tab(&mut self) {
-        if self.tabs.is_empty() && !self.show_home {
+        if self.tabs.is_empty() && !self.browse.show {
             self.tabs.push(None);
             self.active_tab = 0;
         }
@@ -184,14 +185,14 @@ impl App {
             self.active_tab = i;
             self.close_doc_windows();
         }
-        self.show_home = false;
+        self.browse.show = false;
     }
 
     /// Back from the start screen to the file that was showing. With no file open there is
     /// nowhere to go back to.
     pub(super) fn back_from_home(&mut self) {
         if !self.tabs.is_empty() {
-            self.show_home = false;
+            self.browse.show = false;
         }
     }
 
@@ -201,7 +202,7 @@ impl App {
         if n < 2 {
             return;
         }
-        let at = if self.show_home { if dir > 0 { -1 } else { 0 } } else { self.active_tab as i32 };
+        let at = if self.browse.show { if dir > 0 { -1 } else { 0 } } else { self.active_tab as i32 };
         self.switch_to((at + dir).rem_euclid(n) as usize);
     }
 
@@ -212,7 +213,7 @@ impl App {
         self.close_doc_windows();
         self.pending = None;
         if self.tabs.is_empty() {
-            self.show_home = true;
+            self.browse.show = true;
             return;
         }
         self.tabs.remove(self.active_tab);
@@ -223,7 +224,7 @@ impl App {
         self.reset_after_load();
         if self.tabs.is_empty() {
             self.active_tab = 0;
-            self.show_home = true;
+            self.browse.show = true;
             return;
         }
         let next = self.active_tab.min(self.tabs.len() - 1);
@@ -231,7 +232,7 @@ impl App {
             self.put_doc(d);
         }
         self.active_tab = next;
-        self.show_home = false;
+        self.browse.show = false;
     }
 
     /// Closes every open file (after the questions about unsaved changes) and shows the start screen.
@@ -245,7 +246,7 @@ impl App {
         self.song = Song::new_blank();
         self.reset_after_load();
         self.active_tab = 0;
-        self.show_home = true;
+        self.browse.show = true;
     }
 
     /// The tab that already holds this file, if it is open.
@@ -291,11 +292,11 @@ impl App {
     /// Asks to close tab `i`: it is shown first, so the question about unsaved
     /// changes is about the right file.
     fn close_tab_at(&mut self, i: usize) {
-        let home = self.show_home;
+        let home = self.browse.show;
         self.switch_to(i);
         self.request(Pending::Close);
         if home && self.pending.is_none() && !self.tabs.is_empty() {
-            self.show_home = true;
+            self.browse.show = true;
         }
     }
 
@@ -305,7 +306,7 @@ impl App {
     /// lit, and clicking one goes back to that file.
     pub(super) fn tab_panel(&mut self, ui: &mut Ui) {
         let labels = self.tab_labels();
-        let lit = if self.show_home { usize::MAX } else { self.active_tab };
+        let lit = if self.browse.show { usize::MAX } else { self.active_tab };
         let mut act: Option<TabAct> = None;
         egui::Panel::top("tabs").exact_size(TAB_H).frame(egui::Frame::new().fill(STRIP_BG)).show(ui, |ui| {
             let full = ui.max_rect();

@@ -348,7 +348,7 @@ impl App {
                 self.song.normalize();
                 self.track = 0;
                 self.clamp_cursor();
-                self.total_secs = self.song_seconds();
+                self.play.total_secs = self.song_seconds();
                 self.status = "Track added. Click a string and type fret numbers.".into();
             } else {
                 self.edit(move |s, _, _, _, _| s.tracks.push(t));
@@ -360,11 +360,11 @@ impl App {
 
     /// Plays the open strings (or a chord, or the drums) of a track that isn't in the song yet.
     fn preview_new_track(&mut self, t: &Track) {
-        if !self.sound_allowed {
+        if !self.play.sound_allowed {
             return;
         }
         self.ensure_audio();
-        let Some(a) = &self.audio else { return };
+        let Some(a) = &self.play.audio else { return };
         if a.error.is_some() {
             return;
         }

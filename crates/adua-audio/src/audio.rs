@@ -395,7 +395,7 @@ impl Audio {
             error: None,
         };
         // Tests are silent: the player is there and takes notes, but no device is opened.
-        if cfg!(test) {
+        if !crate::devices_allowed() {
             return a;
         }
         // A buffer size the device refuses falls back to the device's own.
@@ -475,8 +475,10 @@ impl Audio {
                     &config,
                     move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
-                        if let Ok(mut s) = st.lock() {
-                            s.render(&mut buf, channels);
+                        match st.lock() {
+                            Ok(mut s) => s.render(&mut buf, channels),
+                            // Never the last buffer again.
+                            Err(_) => buf.fill(0.0),
                         }
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
                             *d = (x.clamp(-1.0, 1.0) * 32767.0) as i16;
@@ -492,8 +494,9 @@ impl Audio {
                     &config,
                     move |data: &mut [u16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
-                        if let Ok(mut s) = st.lock() {
-                            s.render(&mut buf, channels);
+                        match st.lock() {
+                            Ok(mut s) => s.render(&mut buf, channels),
+                            Err(_) => buf.fill(0.0),
                         }
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
                             *d = ((x.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0) as u16;
@@ -660,13 +663,14 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             full[p..].to_vec()
         }
     };
+    let tempos = song.tempos();
     let mut t: u64 = 0;
     // Count-in bar.
     if opt.count_in
         && let Some(&b0) = order.first()
     {
         let mb = &song.master[b0];
-        let spt = sr as f64 * 60.0 / (song.tempo_at(b0) as f64 * speed) / QUARTER as f64;
+        let spt = sr as f64 * 60.0 / (tempos.at(b0) as f64 * speed) / QUARTER as f64;
         let beat_ticks = QUARTER * 4 / mb.den.max(1) as u32;
         for i in 0..mb.num as u32 {
             events.push(click(
@@ -680,7 +684,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
     let start_offset = t;
     for &bi in &order {
         let mb = &song.master[bi];
-        let spt = sr as f64 * 60.0 / (song.tempo_at(bi) as f64 * speed) / QUARTER as f64;
+        let spt = sr as f64 * 60.0 / (tempos.at(bi) as f64 * speed) / QUARTER as f64;
         let bar_ticks = mb.ticks();
         let first_of_bar = events.len();
         timeline.push(TimelineBar {
@@ -937,7 +941,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                 tick += bt;
             }
         }
-        crate::sounds::apply_to_events(song, bi, &mut events[first_of_bar..]);
+        crate::sound_changes::apply_to_events(song, bi, &mut events[first_of_bar..]);
         t += (bar_ticks as f64 * spt) as u64;
     }
     events.sort_by_key(|e| e.start);
@@ -1231,9 +1235,9 @@ mod tests {
     #[test]
     fn midi_and_text_export() {
         let song = Song::demo();
-        let m = crate::fileio::export_midi(&song);
+        let m = adua_formats::fileio::export_midi(&song);
         assert_eq!(&m[0..4], b"MThd");
-        let t = crate::fileio::export_ascii(&song, 0);
+        let t = adua_formats::fileio::export_ascii(&song, 0);
         assert!(t.contains("Morning Walk"));
         let j = serde_json::to_string(&song).unwrap();
         let mut back: Song = serde_json::from_str(&j).unwrap();
@@ -1342,7 +1346,7 @@ mod note_playback_tests {
         assert!((changed[1].len as i64 - (plain[1].len / 2) as i64).abs() <= 1);
         assert!((changed[1].vel / plain[1].vel - 0.501).abs() < 0.01);
         // MIDI export says the same.
-        let midi = crate::fileio::export_midi(&song);
+        let midi = adua_formats::fileio::export_midi(&song);
         let soft = (plain_velocity() as f32 * 0.501).round() as u8;
         assert!(midi.windows(3).any(|w| w[0] == 0x90 && w[2] == soft), "{soft}");
     }
@@ -1362,5 +1366,27 @@ mod silence_tests {
         assert!(audio._stream.is_none(), "no output stream");
         assert!(audio.error.is_none(), "and the app carries on as if there were one");
         assert!(crate::tuner::Tuner::start(None).is_err(), "no microphone");
+    }
+}
+
+#[cfg(test)]
+mod simile_tests {
+    use super::*;
+    use crate::model::{Bar, Beat, Dur, Instrument, MasterBar, Note, Song, Track};
+
+    #[test]
+    fn a_long_run_of_bar_repeats_plays_and_exports_the_notes() {
+        let mut song = Song::new_blank();
+        let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
+        let first = Bar::new(vec![Beat { notes: vec![Note::new(0, 36)], ..Beat::rest(Dur::Whole) }]);
+        let mut again = Bar::new(vec![Beat::rest(Dur::Whole)]);
+        again.simile = 1;
+        drums.bars = std::iter::once(first).chain(std::iter::repeat_n(again, 39)).collect();
+        song.master = vec![MasterBar::default(); 40];
+        song.tracks = vec![drums];
+        let kicks = adua_formats::fileio::export_midi(&song).windows(2).filter(|w| w == &[0x99, 36]).count();
+        assert_eq!(kicks, 40, "MIDI");
+        let sound = build_schedule(&song, 8000.0, &ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None });
+        assert_eq!(sound.events.len(), 40, "playback");
     }
 }

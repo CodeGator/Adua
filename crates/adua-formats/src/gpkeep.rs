@@ -8,11 +8,11 @@
 //! stays at the start.
 
 use crate::gpstyle::{self, Raw, V};
+use crate::kept::Kept;
 use crate::model::{Bar, Instrument, MasterBar, Song, Track};
 use crate::style::{HeaderItem, Stylesheet};
 use roxmltree::{Document, Node};
 use std::io::Read;
-use std::sync::Arc;
 
 /// Archive entries written back as they were.
 const FILES: [&str; 2] = ["Content/Preferences.json", "meta.json"];
@@ -183,12 +183,29 @@ impl KeptBar {
     }
 }
 
+/// What a song carries of each kind: the model holds it without knowing what it is.
+pub fn of_song(song: &Song) -> Option<&KeptSong> {
+    song.kept.as_ref()?.get()
+}
+
+pub fn of_track(track: &Track) -> Option<&KeptTrack> {
+    track.kept.as_ref()?.get()
+}
+
+pub fn of_bar(bar: &Bar) -> Option<&KeptBar> {
+    bar.kept.as_ref()?.get()
+}
+
+pub fn of_master_bar(bar: &MasterBar) -> Option<&KeptMasterBar> {
+    bar.kept.as_ref()?.get()
+}
+
 fn kept_master(bar: &mut MasterBar) -> &mut KeptMasterBar {
-    Arc::make_mut(bar.kept.get_or_insert_default())
+    bar.kept.get_or_insert_with(|| Kept::new(KeptMasterBar::default())).make_mut().expect("a master bar keeps only its own kind of data")
 }
 
 fn kept_bar(bar: &mut Bar) -> &mut KeptBar {
-    Arc::make_mut(bar.kept.get_or_insert_default())
+    bar.kept.get_or_insert_with(|| Kept::new(KeptBar::default())).make_mut().expect("a bar keeps only its own kind of data")
 }
 
 /// Keeps a master bar's own settings, as read from `node`.
@@ -284,9 +301,11 @@ pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, so
     };
     let names: Vec<String> = zip.file_names().filter(|n| of_the_views(n)).map(String::from).collect();
     kept.views.opened = shape(song);
+    // What is kept, all together, stays within the limit.
+    let mut room = crate::limits::MAX_UNPACKED;
     let mut entry = |name: &str| {
-        let mut data = vec![];
-        zip.by_name(name).ok()?.read_to_end(&mut data).ok()?;
+        let data = crate::limits::read_capped(zip.by_name(name).ok()?, room).ok()?;
+        room -= data.len();
         Some(data)
     };
     for name in FILES {
@@ -390,7 +409,7 @@ impl KeptSong {
     /// The master effects, with their changes over time where their bars now are.
     pub fn master_effects(&self, song: &Song) -> Option<String> {
         let changes = song.master.iter().enumerate().flat_map(|(i, bar)| {
-            bar.kept.iter().flat_map(move |k| k.effects.iter().map(move |c| (i, c)))
+            of_master_bar(bar).into_iter().flat_map(move |k| k.effects.iter().map(move |c| (i, c)))
         });
         let (element, start) = self.master_effects.as_ref()?;
         Some(element.fill(together(start, changes).into_iter()))
@@ -530,7 +549,7 @@ impl KeptTrack {
     pub fn changes_as_read(&self, track: &Track) -> Vec<(usize, String)> {
         let (Some(sounds), Some((_, start))) = (self.sounds(track), self.automations.as_ref()) else { return vec![] };
         let has = |c: &Change| c.sound.as_ref().is_none_or(|s| sounds.contains(&format!("<Path>{}</Path>", s.split(';').next().unwrap_or_default())));
-        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| bar.kept.iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
+        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| of_bar(bar).into_iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
         together(start, later).into_iter().filter(|(_, c)| has(c)).map(|(bar, c)| (bar, c.at(bar))).collect()
     }
 
@@ -539,7 +558,7 @@ impl KeptTrack {
     /// a bar stay, where their bars now are, while the track has their sound (`has`).
     pub fn automations(&self, track: &Track, wanted: &[(usize, String)], has: impl Fn(&str) -> bool) -> Vec<(usize, String)> {
         let start = self.automations.iter().flat_map(|(_, start)| start.iter().map(|c| (0, c)));
-        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| bar.kept.iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
+        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| of_bar(bar).into_iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
         let read: Vec<(usize, &Change)> = if self.sounds(track).is_some() { start.chain(later).collect() } else { vec![] };
         let mut out: Vec<(usize, String)> = wanted
             .iter()
@@ -586,7 +605,7 @@ impl KeptTrack {
             .map(|(i, was)| if moved(i) { format!("{:.6}", now[i]) } else { was.to_string() })
             .collect();
         let changes = track.bars.iter().enumerate().flat_map(|(i, bar)| {
-            bar.kept.iter().flat_map(move |k| k.mixer.iter().map(move |c| (i, c)))
+            of_bar(bar).into_iter().flat_map(move |k| k.mixer.iter().map(move |c| (i, c)))
         });
         let element = m.element.fill(together(&m.start, changes).into_iter().filter(|(_, c)| !c.param.is_some_and(moved)));
         Some(element.replacen(&m.numbers, &numbers.join(" "), 1))
@@ -740,7 +759,7 @@ mod tests {
 
     /// Every .gp file kept for the tests.
     fn files() -> Vec<std::path::PathBuf> {
-        let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests");
+        let tests = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests");
         let mut all: Vec<_> = [tests.join("fixtures/gp8"), tests]
             .iter()
             .flat_map(|d| std::fs::read_dir(d).expect("the test files"))
@@ -879,7 +898,7 @@ mod tests {
         let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
         let hit = |p: u8| crate::model::Beat { notes: vec![crate::model::Note::new(0, p)], ..crate::model::Beat::rest(crate::model::Dur::Whole) };
         drums.bars = vec![Bar::new(vec![hit(36)])];
-        drums.kept = Some(Arc::new(read_track(doc.root_element(), &xml, &drums, 1).0));
+        drums.kept = Some(Kept::new(read_track(doc.root_element(), &xml, &drums, 1).0));
         song.master = vec![MasterBar::default()];
         song.tracks = vec![drums];
         let saved = crate::gpifwrite::gpif_xml(&song);
@@ -1104,7 +1123,7 @@ mod tests {
         assert_eq!((flats(&saved(&song)), saved(&song).matches("<XProperty id=\"7\">").count()), (1, 1));
         // Read back, the choice is on the bar that moved.
         let back = crate::gpif::parse_gpif(&saved(&song)).unwrap();
-        assert!(back.master[2].kept.as_ref().unwrap().transpose_as(&back.master[2]).unwrap().contains("Flats"));
+        assert!(of_master_bar(&back.master[2]).unwrap().transpose_as(&back.master[2]).unwrap().contains("Flats"));
         song.master[2].key = 3;
         assert_eq!(flats(&saved(&song)), 0, "another key has its own spelling");
     }

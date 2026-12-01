@@ -47,17 +47,17 @@ impl AiPanel {
             Ok(text) => self.turns.push(Turn { from_user: false, text }),
             Err(e) => {
                 self.take_back();
-                self.error = Some(e);
+                self.error = Some(e.to_string());
             }
         }
     }
 
     /// Puts the last question back in the box (it wasn't answered).
     fn take_back(&mut self) {
-        if self.turns.last().is_some_and(|t| t.from_user) {
-            if let Some(t) = self.turns.pop() {
-                self.input = t.text;
-            }
+        if self.turns.last().is_some_and(|t| t.from_user)
+            && let Some(t) = self.turns.pop()
+        {
+            self.input = t.text;
         }
     }
 

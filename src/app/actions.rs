@@ -9,20 +9,21 @@ use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Ui, Vec2};
 
 impl App {
     pub(super) fn dialog_open(&self) -> bool {
-        self.goto_open
-            || self.transpose_open
-            || self.cmd_open
+        self.goto.open
+            || self.xpose.open
+            || self.cmdbar.open
             || self.at.open
             || self.chord_open
-            || self.popup.is_some()
-            || self.voices_open
-            || self.auto_open
+            || self.pop.which.is_some()
+            || self.voice_ui.open
+            || self.harm.open.is_some()
+            || self.autom.open
             || self.special_paste.is_some()
             || self.export_dlg.is_some()
             || self.print_preview.is_some()
             || self.style_dlg.is_some()
             || self.prefs_dlg.is_some()
-            || self.zoom_custom.is_some()
+            || self.view.zoom_custom.is_some()
     }
 
     pub(super) fn check_bar_duration(&mut self) {
@@ -42,8 +43,8 @@ impl App {
     }
 
     pub(super) fn toggle_fullscreen(&mut self) {
-        self.fullscreen = !self.fullscreen;
-        self.fullscreen_changed = true;
+        self.win.fullscreen = !self.win.fullscreen;
+        self.win.fullscreen_changed = true;
     }
 
     pub(super) fn play_from_start(&mut self) {
@@ -162,7 +163,7 @@ impl App {
     /// Copies whole bars of every track.
     pub(super) fn all_track_copy(&mut self) {
         let (a, b) = self.bar_range();
-        self.bar_clipboard = (a..=b)
+        self.clip.bars = (a..=b)
             .map(|i| {
                 (
                     self.song.master[i].clone(),
@@ -171,7 +172,7 @@ impl App {
             })
             .collect();
         if !self.prefs.copy_diagrams {
-            for (_, bars) in &mut self.bar_clipboard {
+            for (_, bars) in &mut self.clip.bars {
                 for bar in bars.iter_mut() {
                     for b in bar.all_beats_mut() {
                         b.chord_diagram = false;
@@ -201,10 +202,10 @@ impl App {
 
     /// Inserts copied bars before the current bar.
     pub(super) fn all_track_paste(&mut self) {
-        if self.bar_clipboard.is_empty() {
+        if self.clip.bars.is_empty() {
             return;
         }
-        let clip = self.bar_clipboard.clone();
+        let clip = self.clip.bars.clone();
         let at = self.bar;
         let n = clip.len();
         self.edit(|s, _, _, _, _| {
@@ -251,7 +252,7 @@ impl App {
             return;
         };
         #[cfg(target_os = "windows")]
-        let r = std::process::Command::new("explorer")
+        let r = std::process::Command::new(crate::programs::opener())
             .arg(format!("/select,{}", p.display()))
             .spawn();
         #[cfg(target_os = "macos")]
@@ -267,11 +268,11 @@ impl App {
 
     /// Plays the open strings from lowest to highest.
     pub(super) fn play_tuning(&mut self) {
-        if !self.sound_allowed {
+        if !self.play.sound_allowed {
             return;
         }
         self.ensure_audio();
-        let Some(a) = &self.audio else { return };
+        let Some(a) = &self.play.audio else { return };
         if a.error.is_some() {
             return;
         }
@@ -290,15 +291,15 @@ impl App {
     pub(super) fn transpose_song(&mut self, semis: i32, all_tracks: bool) {
         let cur = self.track;
         let mut clipped = false;
-        let range = if self.transpose_sel_only {
+        let range = if self.xpose.sel_only {
             self.selection()
                 .map(|(a, b)| (a.0, b.0))
                 .unwrap_or((self.bar, self.bar))
         } else {
             (0, self.song.bar_count() - 1)
         };
-        let diatonic = self.transpose_diatonic;
-        let change_key = self.transpose_key && !diatonic;
+        let diatonic = self.xpose.diatonic;
+        let change_key = self.xpose.key && !diatonic;
         self.edit(|s, _, _, _, _| {
             let keys: Vec<i8> = s.master.iter().map(|m| m.key).collect();
             for (ti, t) in s.tracks.iter_mut().enumerate() {
@@ -307,7 +308,8 @@ impl App {
                 }
                 let maxf = t.frets as i32;
                 let nstr = t.tuning.len();
-                let tuning = t.tuning.clone();
+                // Each string's open pitch, with any capo on it.
+                let open: Vec<i32> = (0..nstr).map(|s| t.tuning[s] as i32 + t.capo_at(s) as i32).collect();
                 for (bi, bar) in t.bars.iter_mut().enumerate() {
                     if bi < range.0 || bi > range.1 {
                         continue;
@@ -316,7 +318,7 @@ impl App {
                     for beat in bar.all_beats_mut() {
                         let mut out: Vec<Note> = vec![];
                         for n in beat.notes.drain(..) {
-                            let from = tuning[n.string as usize] as i32 + n.fret as i32;
+                            let from = open[n.string as usize] + n.fret as i32;
                             let target = if diatonic {
                                 diatonic_shift(from, key, semis)
                             } else {
@@ -327,7 +329,7 @@ impl App {
                             let mut order: Vec<usize> = (0..nstr).collect();
                             order.sort_by_key(|&s| (s as i32 - n.string as i32).abs());
                             for s in order {
-                                let f = target - tuning[s] as i32;
+                                let f = target - open[s];
                                 if (0..=maxf).contains(&f)
                                     && !out.iter().any(|o| o.string as usize == s)
                                 {
@@ -350,16 +352,13 @@ impl App {
                     }
                 }
             }
-        });
-        if change_key {
-            let (a, b) = range;
-            self.edit(|s, _, _, _, _| {
-                for m in &mut s.master[a..=b] {
+            if change_key {
+                for m in &mut s.master[range.0..=range.1] {
                     let k = (m.key as i32 + semis * 7).rem_euclid(12);
                     m.key = if k > 6 { (k - 12) as i8 } else { k as i8 };
                 }
-            });
-        }
+            }
+        });
         if clipped {
             self.refuse("Transposed. Some notes didn't fit on the fretboard and were removed.");
         } else {
@@ -368,7 +367,7 @@ impl App {
     }
 
     pub(super) fn small_dialogs(&mut self, ctx: &egui::Context) {
-        if self.goto_open {
+        if self.goto.open {
             let mut open = true;
             let mut go = false;
             egui::Window::new("Go to")
@@ -381,7 +380,7 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label(format!("Bar (1\u{2013}{}):", self.song.bar_count()));
                         let r = ui.add(
-                            egui::TextEdit::singleline(&mut self.goto_text).desired_width(60.0),
+                            egui::TextEdit::singleline(&mut self.goto.text).desired_width(60.0),
                         );
                         r.request_focus();
                         if r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter)) {
@@ -400,7 +399,7 @@ impl App {
                         ui.horizontal_wrapped(|ui| {
                             for (i, n) in marks {
                                 if ui.button(n).clicked() {
-                                    self.goto_text = format!("{}", i + 1);
+                                    self.goto.text = format!("{}", i + 1);
                                     go = true;
                                 }
                             }
@@ -411,7 +410,7 @@ impl App {
                     }
                 });
             if go {
-                if let Ok(b) = self.goto_text.trim().parse::<usize>() {
+                if let Ok(b) = self.goto.text.trim().parse::<usize>() {
                     self.goto_bar(b.saturating_sub(1));
                 }
                 open = false;
@@ -419,46 +418,46 @@ impl App {
             if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
                 open = false;
             }
-            self.goto_open = open;
+            self.goto.open = open;
         }
-        if self.transpose_open {
+        if self.xpose.open {
             let mut open = true;
             let mut apply = false;
             egui::Window::new("Transpose").collapsible(false).resizable(false).open(&mut open).anchor(Align2::CENTER_CENTER, Vec2::ZERO).show(ctx, |ui| {
                 ui.set_min_width(super::widgets::DIALOG_W);
                 ui.horizontal(|ui| {
                     ui.label("Semitones:");
-                    ui.add(egui::DragValue::new(&mut self.transpose_amt).range(-24..=24));
+                    ui.add(egui::DragValue::new(&mut self.xpose.amt).range(-24..=24));
                 });
                 ui.horizontal(|ui| {
-                    ui.radio_value(&mut self.transpose_diatonic, false, "Semitones");
-                    ui.radio_value(&mut self.transpose_diatonic, true, "Steps of the key's scale");
+                    ui.radio_value(&mut self.xpose.diatonic, false, "Semitones");
+                    ui.radio_value(&mut self.xpose.diatonic, true, "Steps of the key's scale");
                 });
                 ui.horizontal(|ui| {
-                    ui.radio_value(&mut self.transpose_all, false, "This track");
-                    ui.radio_value(&mut self.transpose_all, true, "Every track");
+                    ui.radio_value(&mut self.xpose.all, false, "This track");
+                    ui.radio_value(&mut self.xpose.all, true, "Every track");
                 });
                 ui.horizontal(|ui| {
-                    ui.radio_value(&mut self.transpose_sel_only, false, "All bars");
-                    ui.radio_value(&mut self.transpose_sel_only, true, "Selected bars");
+                    ui.radio_value(&mut self.xpose.sel_only, false, "All bars");
+                    ui.radio_value(&mut self.xpose.sel_only, true, "Selected bars");
                 });
-                ui.add_enabled(!self.transpose_diatonic, egui::Checkbox::new(&mut self.transpose_key, "Change the key signature too"));
+                ui.add_enabled(!self.xpose.diatonic, egui::Checkbox::new(&mut self.xpose.key, "Change the key signature too"));
                 ui.label(RichText::new("Notes keep their string where they fit, otherwise they move to a nearby string.").small().weak());
                 ui.horizontal(|ui| {
                     if ui.button("Transpose").clicked() {
                         apply = true;
                     }
                     if ui.button("Cancel").clicked() {
-                        self.transpose_open = false;
+                        self.xpose.open = false;
                     }
                 });
             });
-            if apply && self.transpose_amt != 0 {
-                let (a, all) = (self.transpose_amt, self.transpose_all);
+            if apply && self.xpose.amt != 0 {
+                let (a, all) = (self.xpose.amt, self.xpose.all);
                 self.transpose_song(a, all);
                 open = false;
             }
-            self.transpose_open = open && self.transpose_open;
+            self.xpose.open = open && self.xpose.open;
         }
     }
 
@@ -470,7 +469,7 @@ impl App {
         p.rect_filled(side, 0.0, Color32::from_rgb(40, 43, 50));
         let tr = self.song.tracks[self.track].clone();
         let mut lit: Vec<(u8, Color32)> = vec![];
-        if self.playing {
+        if self.play.playing {
             for &(t, s, f) in sounding {
                 if t == self.track {
                     lit.push((tr.pitch(&Note::new(s, f)), Color32::from_rgb(240, 130, 20)));
@@ -620,7 +619,7 @@ impl App {
 impl App {
     /// Pastes beats, or whole bars after an all-track copy.
     pub(super) fn paste_any(&mut self) {
-        if self.last_copy_all && !self.bar_clipboard.is_empty() {
+        if self.clip.last_copy_all && !self.clip.bars.is_empty() {
             self.all_track_paste();
         } else {
             self.paste();
@@ -641,7 +640,7 @@ impl App {
                 self.bar += 1;
                 self.beat = 0;
             }
-            self.scroll_to_cursor = true;
+            self.view.scroll_to_cursor = true;
         }
         for n in self.cur_beat().notes.clone() {
             if !n.tie {
@@ -665,8 +664,8 @@ impl App {
             self.refuse("That string already has a note.");
             return;
         }
-        let pitch = tr.tuning[s as usize] as i32 + n.fret as i32;
-        let f = pitch - tr.tuning[to as usize] as i32;
+        let open = |s: i32| tr.tuning[s as usize] as i32 + tr.capo_at(s as usize) as i32;
+        let f = open(s) + n.fret as i32 - open(to);
         if !(0..=tr.frets as i32).contains(&f) {
             self.refuse("The note doesn't fit on that string.");
             return;
@@ -692,7 +691,7 @@ impl App {
         let j = (i + dir).rem_euclid(shown.len() as i32) as usize;
         self.track = shown[j];
         self.clamp_cursor();
-        self.scroll_to_cursor = true;
+        self.view.scroll_to_cursor = true;
     }
 
     /// Copies the previous beat onto the cursor's beat and moves on.

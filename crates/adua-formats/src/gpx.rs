@@ -17,6 +17,10 @@
 use crate::model::Song;
 
 const SECTOR: usize = 0x1000;
+/// How many data sectors an entry sector can list (a zero ends the list).
+const LISTED: usize = (SECTOR - 0x94) / 4 - 1;
+/// The largest file one entry sector can describe.
+const MAX_FILE: usize = LISTED * SECTOR;
 
 fn put(s: &mut [u8], at: usize, v: u32) {
     s[at..at + 4].copy_from_slice(&v.to_le_bytes());
@@ -31,8 +35,7 @@ fn entry(name: &str, size: usize, sectors: &[usize], kind: u32) -> Vec<u8> {
     e[4..4 + len].copy_from_slice(&n[..len]);
     put(&mut e, 0x88, 1);
     put(&mut e, 0x8C, size as u32);
-    let max_list = (SECTOR - 0x94) / 4 - 1;
-    for (k, s) in sectors.iter().take(max_list).enumerate() {
+    for (k, s) in sectors.iter().take(LISTED).enumerate() {
         put(&mut e, 0x94 + 4 * k, *s as u32);
     }
     e
@@ -158,9 +161,14 @@ pub fn files(song: &Song) -> Vec<(&'static str, Vec<u8>)> {
     ]
 }
 
-/// The whole .gpx file.
-pub fn export_gpx(song: &Song) -> Vec<u8> {
-    pack(&files(song))
+/// The whole .gpx file. A song too large for the format as Adua writes it is
+/// refused: written, it couldn't be read back whole.
+pub fn export_gpx(song: &Song) -> Result<Vec<u8>, crate::error::FormatError> {
+    let files = files(song);
+    if files.iter().any(|(_, data)| data.len() > MAX_FILE) {
+        return Err(crate::error::FormatError::TooLarge("This song is too large for a .gpx file. Save it as .gp instead.".into()));
+    }
+    Ok(pack(&files))
 }
 
 #[cfg(test)]
@@ -170,7 +178,7 @@ mod tests {
     #[test]
     fn gpx_reads_back() {
         let song = crate::model::Song::demo();
-        let data = export_gpx(&song);
+        let data = export_gpx(&song).unwrap();
         assert!(data.starts_with(b"BCFZ"));
         let back = crate::gpif::import_gpx(&data).unwrap();
         assert_eq!(back.title, song.title);
@@ -180,6 +188,52 @@ mod tests {
         // Every file comes back out, under the folder, as Guitar Pro lays them out.
         let names: Vec<String> = crate::gpif::gpx_files(&data).unwrap().into_iter().map(|f| f.0).collect();
         assert_eq!(names, ["score.gpif", "PartConfiguration", "LayoutConfiguration", "BinaryStylesheet", "misc.xml"]);
+    }
+
+    /// The demo song with its bars repeated to this many.
+    fn long_song(bars: usize) -> Song {
+        let mut song = Song::demo();
+        let n = song.bar_count();
+        song.master = (0..bars).map(|i| song.master[i % n].clone()).collect();
+        for t in &mut song.tracks {
+            let was = t.bars.clone();
+            t.bars = (0..bars).map(|i| was[i % was.len()].clone()).collect();
+        }
+        song.normalize();
+        song
+    }
+
+    #[test]
+    fn a_file_claiming_to_be_enormous_is_refused() {
+        // Twelve bytes that say they unpack to two gigabytes.
+        let mut d = b"BCFZ".to_vec();
+        d.extend_from_slice(&i32::MAX.to_le_bytes());
+        d.extend_from_slice(&[0; 4]);
+        let why = crate::gpif::import_gpx(&d).err().unwrap();
+        assert!(matches!(&why, crate::FormatError::TooLarge(m) if m.contains("too large")), "{why}");
+        // Entries naming one sector over and over, each claiming a huge size.
+        let mut fs = vec![0u8; 64 * SECTOR];
+        for k in 1..64 {
+            let at = k * SECTOR;
+            put(&mut fs, at, 2);
+            put(&mut fs, at + 0x8C, u32::MAX / 2);
+            for s in 0..LISTED {
+                put(&mut fs, at + 0x94 + 4 * s, 1);
+            }
+        }
+        let mut data = b"BCFS".to_vec();
+        data.extend(fs);
+        assert!(crate::gpif::gpx_files(&data).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_song_too_large_for_the_format_is_refused() {
+        // 200 bars fit and come back whole; 600 don't fit.
+        let song = long_song(200);
+        let back = crate::gpif::import_gpx(&export_gpx(&song).unwrap()).unwrap();
+        assert_eq!(back.bar_count(), 200);
+        let why = export_gpx(&long_song(600)).unwrap_err();
+        assert!(matches!(&why, crate::FormatError::TooLarge(m) if m.contains(".gp instead")), "{why}");
     }
 
     #[test]

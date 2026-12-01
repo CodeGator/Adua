@@ -462,3 +462,31 @@ mod tests {
         assert_eq!(map.get("PageSetup/pageTopMargin"), Some(&V::F(15.0)));
     }
 }
+
+#[cfg(test)]
+mod saved_style_tests {
+    use crate::style::Stylesheet;
+
+    #[test]
+    fn style_is_saved_in_gp_files() {
+        let mut song = crate::model::Song::demo();
+        song.style = Stylesheet::jazz();
+        song.style.first_header[0].text = "Song: %TITLE%".into();
+        let data = crate::gpifwrite::export_gp(&song).unwrap();
+        let back = crate::gpif::import_gp(&data).unwrap();
+        assert_eq!(back.style, song.style);
+        // Only the files Guitar Pro itself writes are in the archive.
+        let zip = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
+        let known = ["VERSION", "Content/score.gpif", "Content/PartConfiguration", "Content/BinaryStylesheet", "Content/LayoutConfiguration"];
+        assert!(zip.file_names().all(|n| known.contains(&n) || n.starts_with("Content/ScoreViews/")));
+        // The score stays well-formed XML with the stylesheet comment in it.
+        let xml = crate::gpifwrite::gpif_xml(&song);
+        assert!(roxmltree::Document::parse(&xml).is_ok());
+        // A song with the standard style doesn't need the extra file.
+        let plain = crate::gpif::import_gp(
+            &crate::gpifwrite::export_gp(&crate::model::Song::demo()).unwrap(),
+        )
+        .unwrap();
+        assert_eq!(plain.style, Stylesheet::standard());
+    }
+}

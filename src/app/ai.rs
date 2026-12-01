@@ -11,8 +11,7 @@
 
 use super::aicode;
 use serde_json::Value;
-use std::io::Write;
-use std::process::{Command, Stdio};
+use std::process::Command;
 use std::sync::mpsc::{Receiver, channel};
 use std::time::Duration;
 
@@ -137,7 +136,7 @@ impl Probe {
         let url = ollama_tags_url(url);
         self.start(ctx, move || match curl(&url, "") {
             Ok(body) => read_ollama(&body),
-            Err(e) => Test::Failed(e),
+            Err(e) => Test::Failed(e.to_string()),
         });
     }
 
@@ -157,7 +156,7 @@ impl Probe {
             let config = format!("header = \"x-api-key: {key}\"\nheader = \"anthropic-version: 2023-06-01\"\n");
             match curl(CLAUDE_MODELS_URL, &config) {
                 Ok(body) => read_claude(&body),
-                Err(e) => Test::Failed(e),
+                Err(e) => Test::Failed(e.to_string()),
             }
         });
     }
@@ -274,10 +273,36 @@ change, say that you can't, and explain how to do it in Adua, from the user guid
 If you aren't sure, say so.";
 
 /// The result of a question: the answer, or why there isn't one.
-pub type Answer = Result<String, String>;
+pub type Answer = Result<String, AskError>;
+
+/// Why a question has no answer, in the words the person is shown.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AskError {
+    /// The person stopped it.
+    Stopped,
+    /// Something to set up first: a key, a sign-in, the program, a newer version of it.
+    Setup(String),
+    /// The service or the program couldn't be reached, or didn't answer in time.
+    Unreachable(String),
+    /// The service answered with a complaint of its own.
+    Refused(String),
+    /// An answer came, but not one Adua can use: empty, or not what it expects.
+    Unusable(String),
+}
+
+impl std::fmt::Display for AskError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            AskError::Stopped => f.write_str("Stopped."),
+            AskError::Setup(m) | AskError::Unreachable(m) | AskError::Refused(m) | AskError::Unusable(m) => f.write_str(m),
+        }
+    }
+}
+
+impl std::error::Error for AskError {}
 
 /// A question on its way. Polled every frame, like [`Probe`]. Dropping it gives up on the
-/// answer, and ends the program if Claude Code was asked.
+/// answer and ends the program that was asking.
 pub struct Pending {
     rx: Receiver<Answer>,
     stop: aicode::Stop,
@@ -323,23 +348,23 @@ fn ask_until(a: &Ask, stop: &aicode::Stop) -> Answer {
             let url = format!("{}/api/chat", ollama_base(&a.ollama_url));
             let body = ollama_body(&a.model, a.ollama_context, &a.system, &a.turns, a.ollama_keep);
             let config = format!("header = \"content-type: application/json\"\ndata = \"{}\"\n", conf_quote(&body));
-            read_ollama_chat(&curl_for(&url, &config, ASK_SECONDS)?)
+            read_ollama_chat(&curl_until(&url, &config, ASK_SECONDS, WEB, stop)?)
         }
         Provider::ClaudeCode => aicode::ask(&a.system, &a.model, &a.turns, Duration::from_secs(ASK_SECONDS.into()), stop),
         Provider::Claude => {
             let key = a.key.trim();
             if key.is_empty() {
-                return Err("There is no Claude API key. Add one in Preferences > AI.".into());
+                return Err(AskError::Setup("There is no Claude API key. Add one in Preferences > AI.".into()));
             }
             if key.chars().any(|c| c.is_control() || c == '"' || c == '\\') {
-                return Err("The API key has characters a key never has. Paste it again in Preferences > AI.".into());
+                return Err(AskError::Setup("The API key has characters a key never has. Paste it again in Preferences > AI.".into()));
             }
             let body = claude_body(&a.model, &a.system, &a.turns);
             let config = format!(
                 "header = \"x-api-key: {key}\"\nheader = \"anthropic-version: 2023-06-01\"\nheader = \"content-type: application/json\"\ndata = \"{}\"\n",
                 conf_quote(&body)
             );
-            read_claude_message(&curl_for(CLAUDE_MESSAGES_URL, &config, ASK_SECONDS)?)
+            read_claude_message(&curl_until(CLAUDE_MESSAGES_URL, &config, ASK_SECONDS, WEB, stop)?)
         }
     }
 }
@@ -411,31 +436,31 @@ pub fn claude_body(model: &str, system: &str, turns: &[Turn]) -> String {
 /// Ollama's answer to a chat, or its complaint.
 pub fn read_ollama_chat(json: &str) -> Answer {
     let Ok(v) = serde_json::from_str::<Value>(json) else {
-        return Err("That address answered, but not like Ollama.".into());
+        return Err(AskError::Unusable("That address answered, but not like Ollama.".into()));
     };
     if let Some(e) = v.get("error").and_then(|e| e.as_str()) {
-        return Err(e.to_string());
+        return Err(AskError::Refused(e.to_string()));
     }
     match v.pointer("/message/content").and_then(|c| c.as_str()) {
         Some(t) if !t.trim().is_empty() => Ok(t.trim().to_string()),
-        Some(_) => Err("The model sent an empty answer.".into()),
-        None => Err("That address answered, but not like Ollama.".into()),
+        Some(_) => Err(AskError::Unusable("The model sent an empty answer.".into())),
+        None => Err(AskError::Unusable("That address answered, but not like Ollama.".into())),
     }
 }
 
 /// Claude's answer to a message, or its complaint.
 pub fn read_claude_message(json: &str) -> Answer {
     let Ok(v) = serde_json::from_str::<Value>(json) else {
-        return Err("Anthropic's answer wasn't something Adua understands.".into());
+        return Err(AskError::Unusable("Anthropic's answer wasn't something Adua understands.".into()));
     };
     if let Some(msg) = v.pointer("/error/message").and_then(|m| m.as_str()) {
-        return Err(msg.to_string());
+        return Err(AskError::Refused(msg.to_string()));
     }
     let Some(parts) = v.get("content").and_then(|c| c.as_array()) else {
-        return Err("Anthropic's answer wasn't something Adua understands.".into());
+        return Err(AskError::Unusable("Anthropic's answer wasn't something Adua understands.".into()));
     };
     let text: String = parts.iter().filter_map(|p| p.get("text").and_then(|t| t.as_str())).collect::<Vec<_>>().join("");
-    if text.trim().is_empty() { Err("Claude sent an empty answer.".into()) } else { Ok(text.trim().to_string()) }
+    if text.trim().is_empty() { Err(AskError::Unusable("Claude sent an empty answer.".into())) } else { Ok(text.trim().to_string()) }
 }
 
 /// A value for a curl config file: the characters curl treats specially escaped (the caller
@@ -457,33 +482,40 @@ fn conf_quote(s: &str) -> String {
 
 /// Fetches a page with `curl`. `config` is extra curl settings (such as a secret header),
 /// given on standard input so they never show up on the command line.
-fn curl(url: &str, config: &str) -> Result<String, String> {
+fn curl(url: &str, config: &str) -> Result<String, AskError> {
     curl_for(url, config, 15)
 }
 
 /// [`curl`] that gives up after `secs` seconds. The address goes on standard input with the
 /// rest of the settings, so it isn't on the command line either.
-fn curl_for(url: &str, config: &str, secs: u32) -> Result<String, String> {
+fn curl_for(url: &str, config: &str, secs: u32) -> Result<String, AskError> {
+    curl_until(url, config, secs, WEB, &aicode::Stop::default())
+}
+
+/// The protocols a request may use.
+const WEB: &str = "=http,https";
+/// The most an answer may be, in bytes.
+const MOST_ANSWER: &str = "10485760";
+
+/// [`curl_for`] that also ends when `stop` is used.
+fn curl_until(url: &str, config: &str, secs: u32, protocols: &str, stop: &aicode::Stop) -> Result<String, AskError> {
     let config = format!("url = \"{}\"\n{config}", conf_quote(url));
-    let mut cmd = Command::new("curl");
-    cmd.args(["--silent", "--max-time", &secs.to_string(), "--user-agent", "Adua", "--config", "-"])
-        .stdin(Stdio::piped())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    let mut cmd = Command::new(crate::programs::curl());
+    // "--disable" comes first: the person's .curlrc is left out.
+    cmd.args(["--disable", "--proto", protocols, "--max-filesize", MOST_ANSWER]);
+    cmd.args(["--silent", "--max-time", &secs.to_string(), "--user-agent", "Adua", "--config", "-"]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
         cmd.creation_flags(0x0800_0000); // no console window flashing up
     }
-    let mut child = cmd.spawn().map_err(|_| "Adua couldn't start the program it uses to go online (curl).".to_string())?;
-    if let Some(mut stdin) = child.stdin.take() {
-        let _ = stdin.write_all(config.as_bytes());
+    // curl's own limit comes first; ours is for a curl that doesn't keep it.
+    let limit = Duration::from_secs(u64::from(secs) + 5);
+    let out = aicode::run(cmd, "the program Adua goes online with (curl)", config, limit, stop)?;
+    if !out.success {
+        return Err(AskError::Unreachable("Couldn't connect. Check the address and the internet connection.".into()));
     }
-    let out = child.wait_with_output().map_err(|_| "The connection test didn't finish.".to_string())?;
-    if !out.status.success() {
-        return Err("Couldn't connect. Check the address and the internet connection.".into());
-    }
-    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+    Ok(out.stdout)
 }
 
 #[cfg(test)]
@@ -527,10 +559,10 @@ mod tests {
     #[test]
     fn answers_are_read_and_complaints_passed_on() {
         assert_eq!(read_ollama_chat(r#"{"message":{"role":"assistant","content":" E minor. "}}"#), Ok("E minor.".into()));
-        assert_eq!(read_ollama_chat(r#"{"error":"model 'x' not found"}"#), Err("model 'x' not found".into()));
+        assert_eq!(read_ollama_chat(r#"{"error":"model 'x' not found"}"#), Err(AskError::Refused("model 'x' not found".into())));
         assert!(read_ollama_chat("<html>").is_err());
         assert_eq!(read_claude_message(r#"{"content":[{"type":"text","text":"A"},{"type":"text","text":"B"}]}"#), Ok("AB".into()));
-        assert_eq!(read_claude_message(r#"{"type":"error","error":{"message":"invalid x-api-key"}}"#), Err("invalid x-api-key".into()));
+        assert_eq!(read_claude_message(r#"{"type":"error","error":{"message":"invalid x-api-key"}}"#), Err(AskError::Refused("invalid x-api-key".into())));
         assert!(read_claude_message(r#"{"content":[]}"#).is_err());
     }
 
@@ -604,7 +636,12 @@ mod tests {
         std::fs::write(&file, "fetched").unwrap();
         let path = file.to_string_lossy().replace('\\', "/").replace(' ', "%20");
         let url = format!("file:///{}", path.trim_start_matches('/'));
-        assert_eq!(curl(&url, ""), Ok("fetched".into()));
+        let stop = aicode::Stop::default();
+        assert_eq!(curl_until(&url, "", 15, "=file", &stop), Ok("fetched".into()));
+        // The app's own requests go to the web only, and a stopped one never starts.
+        assert!(curl(&url, "").is_err());
+        stop.stop();
+        assert_eq!(curl_until(&url, "", 15, "=file", &stop), Err(AskError::Stopped));
         let _ = std::fs::remove_file(&file);
     }
 

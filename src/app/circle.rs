@@ -5,11 +5,15 @@
 //!   The chords of the chosen key are the shaded block around it.
 //! - Play the scale or a chord, open either in Chords & Scales, put a chord on
 //!   the beat under the cursor, or set the key from the cursor's bar.
+//! - The Progressions view plays ready-made chord progressions in the key,
+//!   lighting each chord on the wheel, and builds one of your own to copy or
+//!   add to a chord chart.
 
 use super::App;
 use super::chordedit;
 use super::chordscales::{self, ChordScales, Mode};
 use crate::chordshape;
+use crate::progressions::{self, Step};
 use crate::theory::{self, KeyChord};
 use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 
@@ -40,6 +44,28 @@ const PANEL_W: f32 = 404.0;
 
 const TITLE: &str = "Circle of Fifths";
 
+/// How long each chord of a progression lasts, in seconds.
+const CHORD_SECS: f64 = 1.1;
+/// The most chords your own progression holds.
+const MINE_MAX: usize = 8;
+
+/// Which progression is playing.
+#[derive(Clone, Copy, PartialEq, Debug)]
+enum Source {
+    Preset(usize),
+    Mine,
+}
+
+/// A progression being played, one chord after another.
+struct Run {
+    source: Source,
+    steps: Vec<Step>,
+    /// When the first chord sounded (none until it has).
+    start: Option<f64>,
+    /// How many chords have been reached.
+    sent: usize,
+}
+
 /// The tool's state (kept while the window is closed).
 pub struct Circle {
     pub open: bool,
@@ -51,11 +77,16 @@ pub struct Circle {
     pub sevenths: bool,
     /// A chord is heard as soon as it is clicked (otherwise on the second click).
     pub auto_strum: bool,
+    /// The right-hand column shows progressions rather than the key.
+    pub progressions: bool,
+    /// Your own progression in a major key, and in a minor one.
+    mine: [Vec<Step>; 2],
+    run: Option<Run>,
 }
 
 impl Default for Circle {
     fn default() -> Self {
-        Circle { open: false, key: 0, minor: false, chord: 0, sevenths: false, auto_strum: true }
+        Circle { open: false, key: 0, minor: false, chord: 0, sevenths: false, auto_strum: true, progressions: false, mine: Default::default(), run: None }
     }
 }
 
@@ -74,6 +105,8 @@ struct Env {
     /// The current track's tuning when it has six strings, else standard; lowest string first.
     tuning: [i32; 6],
     music_font: bool,
+    /// The chosen section of the chord chart on show.
+    section: Option<String>,
 }
 
 /// What the window asks the app to do.
@@ -83,6 +116,8 @@ enum Act {
     SetKey { key: i8, minor: bool },
     ScaleOnNeck { root: u8, scale: usize },
     ChordOnNeck { root: u8, kind: usize },
+    AddToChart(String),
+    Copy(String),
 }
 
 /// A key's name: "D major", "F♯ minor".
@@ -139,6 +174,37 @@ fn numeral(key: i8, minor: bool, place: usize, inner: bool) -> Option<&'static s
         (true, true) => ["iv", "i", "v"],
     };
     names.get(k).copied()
+}
+
+/// The ring cell of a chord: its place on the circle, and whether it is on the
+/// minor ring. Diminished chords have no cell.
+fn cell_of(chord: &KeyChord) -> Option<(usize, bool)> {
+    let suffix = theory::CHORDS[chord.kind].suffix;
+    if suffix.contains("dim") || suffix.contains("b5") {
+        return None;
+    }
+    let minor = suffix.starts_with('m') && !suffix.starts_with("maj");
+    // A minor chord sits inside the major chord three half steps up.
+    let major = chord.root as usize + if minor { 3 } else { 0 };
+    Some((major * 7 % 12, minor))
+}
+
+/// The size that keeps a long chord name ("F\u{266F}m7\u{266D}5") inside its box.
+fn name_size(name: &str) -> f32 {
+    match name.chars().count() {
+        0..=3 => 18.0,
+        4 => 15.0,
+        5 => 13.0,
+        _ => 11.5,
+    }
+}
+
+/// A chord's place in the key above its name, in a box.
+fn chord_face(p: &Painter, r: Rect, chord: &KeyChord, numeral_col: Color32) {
+    text(p, Pos2::new(r.center().x, r.top() + 11.0), Align2::CENTER_CENTER, chord.numeral, bold(12.0), numeral_col);
+    let size = name_size(&chord.shown).min(if r.width() < 50.0 { 15.0 } else { 16.0 });
+    let size = if r.width() < 50.0 && chord.shown.chars().count() > 4 { 11.0 } else { size };
+    text(p, Pos2::new(r.center().x, r.bottom() - 12.0), Align2::CENTER_CENTER, &chord.shown, plain(size), Color32::WHITE);
 }
 
 fn bold(size: f32) -> FontId {
@@ -209,6 +275,51 @@ impl Circle {
         self.key = key;
         self.minor = minor;
         self.chord = 0;
+        self.run = None;
+    }
+
+    /// The Progressions view with a progression of your own, for pictures.
+    pub fn show_progression(&mut self) {
+        self.progressions = true;
+        self.mine[self.minor as usize] = vec![Step::Own(0), Step::Own(4), Step::Own(5), Step::Own(3)];
+    }
+
+    /// Starts a progression, or stops it when it is the one playing.
+    fn toggle_run(&mut self, source: Source, steps: &[Step]) {
+        let same = self.run.as_ref().is_some_and(|r| r.source == source);
+        self.run = (!same && !steps.is_empty()).then(|| Run { source, steps: steps.to_vec(), start: None, sent: 0 });
+    }
+
+    /// Moves the playing progression on to the time `now`: the chord to strum,
+    /// when the next one is due.
+    fn tick(&mut self, now: f64) -> Option<Step> {
+        let run = self.run.as_mut()?;
+        let start = *run.start.get_or_insert(now);
+        let due = ((now - start) / CHORD_SECS) as usize;
+        if due >= run.steps.len() {
+            self.run = None;
+            return None;
+        }
+        if due < run.sent {
+            return None;
+        }
+        run.sent = due + 1;
+        Some(run.steps[due])
+    }
+
+    /// The chord of the progression that is sounding, and its place in it.
+    fn sounding(&self) -> Option<(Source, usize, Step)> {
+        let run = self.run.as_ref()?;
+        let i = run.sent.checked_sub(1)?;
+        Some((run.source, i, run.steps[i]))
+    }
+
+    fn step_chord(&self, step: Step) -> KeyChord {
+        progressions::chord(step, self.key, self.minor, self.sevenths)
+    }
+
+    fn strum(chord: &KeyChord, tuning: &[i32; 6]) -> Option<Act> {
+        Self::fingering(chord, tuning).map(|f| Act::Play(chordscales::chord_notes_to_play(&f)))
     }
 
     /// A click on a ring cell. Where two keys share a place, clicking the chosen
@@ -254,8 +365,22 @@ impl Circle {
 
     fn ui(&mut self, ui: &mut Ui, env: &Env, act: &mut Option<Act>) {
         let (area, _) = ui.allocate_exact_size(SIZE, Sense::hover());
+        let now = ui.input(|i| i.time);
+        if let Some(step) = self.tick(now) {
+            *act = Self::strum(&self.step_chord(step), &env.tuning);
+        }
         self.wheel(ui, area.min, env);
         self.panel(ui, area.min, env, act);
+        // Wake up for the next chord.
+        if let Some(run) = &self.run {
+            match run.start {
+                Some(start) => {
+                    let wait = (start + run.sent as f64 * CHORD_SECS - now).max(0.0);
+                    ui.ctx().request_repaint_after(std::time::Duration::from_secs_f64(wait));
+                }
+                None => ui.ctx().request_repaint(),
+            }
+        }
     }
 
     fn wheel(&mut self, ui: &mut Ui, origin: Pos2, env: &Env) {
@@ -352,6 +477,13 @@ impl Circle {
         if let Some(cur) = env.cursor {
             p.add(Shape::closed_line(outline(theory::circle_place(cur.key), cur.minor, 3.0), Stroke::new(3.0, ORANGE)));
         }
+        // The chord of a progression as it sounds.
+        if let Some((_, _, step)) = self.sounding()
+            && let Some((place, inner)) = cell_of(&self.step_chord(step))
+        {
+            fill(place, inner, Color32::from_white_alpha(55));
+            p.add(Shape::closed_line(outline(place, inner, 3.0), Stroke::new(4.0, Color32::WHITE)));
+        }
         self.centre(p, c, env.music_font);
         // What the colours mean.
         let y = origin.y + 576.0;
@@ -413,9 +545,22 @@ impl Circle {
         }
         let title = rect(0.0, 42.0, PANEL_W, 34.0);
         text(ui.painter(), Pos2::new(title.left(), title.center().y), Align2::LEFT_CENTER, key_title(self.key, self.minor), bold(24.0), Color32::WHITE);
-        text(ui.painter(), Pos2::new(title.right(), title.center().y), Align2::RIGHT_CENTER, signature_text(self.key), plain(13.5), DIM);
+        for (progressions, label, x, w) in [(false, "Key", 222.0, 62.0), (true, "Progressions", 288.0, 116.0)] {
+            let r = rect(x, 46.0, w, 26.0);
+            if button(ui, r, label, self.progressions == progressions, true).clicked() && self.progressions != progressions {
+                self.progressions = progressions;
+                self.run = None;
+            }
+            text(ui.painter(), r.center(), Align2::CENTER_CENTER, label, plain(13.5), Color32::WHITE);
+        }
+        if self.progressions {
+            self.progressions_panel(ui, origin, env, act);
+            return;
+        }
         // ---- the scale
-        heading(ui.painter(), rect(0.0, 78.0, PANEL_W, 24.0), "Scale");
+        let r = rect(0.0, 78.0, PANEL_W, 24.0);
+        heading(ui.painter(), r, "Scale");
+        text(ui.painter(), Pos2::new(r.right() - 8.0, r.center().y), Align2::RIGHT_CENTER, signature_text(self.key), plain(12.5), DIM);
         for (i, (_, name)) in theory::key_scale(self.key, self.minor).iter().enumerate() {
             let r = rect(i as f32 * 46.5, 108.0, 42.0, 32.0);
             ui.painter().rect_filled(r, 5.0, ROW_BG);
@@ -429,13 +574,7 @@ impl Circle {
         // ---- the chords
         let hint = if self.auto_strum { "click one to hear it" } else { "click twice to hear one" };
         heading(ui.painter(), rect(0.0, 154.0, PANEL_W, 24.0), &format!("Chords in this key \u{2013} {hint}"));
-        for (sevenths, label, x, w) in [(false, "Triads", 274.0, 66.0), (true, "7ths", 342.0, 60.0)] {
-            let r = rect(x, 156.0, w, 20.0);
-            if button(ui, r, label, self.sevenths == sevenths, true).clicked() {
-                self.sevenths = sevenths;
-            }
-            text(ui.painter(), r.center(), Align2::CENTER_CENTER, label, plain(12.0), Color32::WHITE);
-        }
+        self.sevenths_switch(ui, rect(274.0, 156.0, 128.0, 20.0));
         let chords = theory::key_chords(self.key, self.minor, self.sevenths);
         let spelled = theory::key_scale(self.key, self.minor);
         for (i, chord) in chords.iter().enumerate() {
@@ -451,14 +590,7 @@ impl Circle {
             }
             let p = ui.painter();
             text(p, Pos2::new(r.center().x, r.top() + 15.0), Align2::CENTER_CENTER, chord.numeral, bold(13.0), if again { Color32::WHITE } else { GOLD });
-            // Long names ("F♯m7♭5") are set smaller to stay inside.
-            let size = match chord.shown.chars().count() {
-                0..=3 => 18.0,
-                4 => 15.0,
-                5 => 13.0,
-                _ => 11.5,
-            };
-            text(p, Pos2::new(r.center().x, r.top() + 40.0), Align2::CENTER_CENTER, &chord.shown, plain(size), Color32::WHITE);
+            text(p, Pos2::new(r.center().x, r.top() + 40.0), Align2::CENTER_CENTER, &chord.shown, plain(name_size(&chord.shown)), Color32::WHITE);
         }
         let chord = &chords[self.chord.min(6)];
         // ---- nearby keys
@@ -524,19 +656,165 @@ impl Circle {
         let x = if self.auto_strum { sw.right() - 8.0 } else { sw.left() + 8.0 };
         p.circle_filled(Pos2::new(x, sw.center().y), 6.0, if self.auto_strum { Color32::WHITE } else { Color32::from_gray(120) });
     }
+
+    /// The Triads and 7ths buttons, filling `r`.
+    fn sevenths_switch(&mut self, ui: &mut Ui, r: Rect) {
+        for (sevenths, label, x, w) in [(false, "Triads", 0.0, 66.0), (true, "7ths", 68.0, 60.0)] {
+            let r = Rect::from_min_size(r.min + Vec2::new(x, 0.0), Vec2::new(w, r.height()));
+            if button(ui, r, label, self.sevenths == sevenths, true).clicked() {
+                self.sevenths = sevenths;
+            }
+            text(ui.painter(), r.center(), Align2::CENTER_CENTER, label, plain(12.0), Color32::WHITE);
+        }
+    }
+
+    /// The right-hand column's other view, below the title.
+    fn progressions_panel(&mut self, ui: &mut Ui, origin: Pos2, env: &Env, act: &mut Option<Act>) {
+        let rect = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(origin + Vec2::new(PANEL_X + x, y), Vec2::new(w, h));
+        let which = self.minor as usize;
+        let sounding = self.sounding().map(|(source, i, _)| (source, i));
+        let lit = Color32::from_white_alpha(60);
+        // ---- the ready-made ones
+        heading(ui.painter(), rect(0.0, 78.0, PANEL_W, 24.0), "Common \u{2013} click one to hear it");
+        self.sevenths_switch(ui, rect(274.0, 80.0, 128.0, 20.0));
+        for (i, preset) in progressions::presets(self.minor).iter().enumerate() {
+            let y = 106.0 + i as f32 * 41.0;
+            let r = rect(0.0, y, 370.0, 39.0);
+            let playing = self.run.as_ref().is_some_and(|r| r.source == Source::Preset(i));
+            let resp = ui.interact(r, ui.id().with(("preset", i)), Sense::click());
+            let fill = if playing {
+                OUTER_IN
+            } else if resp.hovered() {
+                Color32::from_rgb(66, 70, 80)
+            } else {
+                ROW_BG
+            };
+            let p = ui.painter();
+            p.rect_filled(r, 5.0, fill);
+            text(p, Pos2::new(r.left() + 10.0, r.center().y), Align2::LEFT_CENTER, preset.name, plain(13.5), Color32::from_gray(210));
+            for (j, &step) in preset.steps.iter().enumerate() {
+                let cell = rect(112.0 + j as f32 * 59.0, y + 2.0, 55.0, 35.0);
+                if sounding == Some((Source::Preset(i), j)) {
+                    p.rect_filled(cell, 4.0, lit);
+                }
+                chord_face(p, cell, &self.step_chord(step), GOLD);
+            }
+            text(p, Pos2::new(r.right() - 12.0, r.center().y), Align2::CENTER_CENTER, if playing { "\u{25A0}" } else { "\u{25B6}" }, plain(13.0), Color32::WHITE);
+            if resp.clicked() {
+                self.toggle_run(Source::Preset(i), preset.steps);
+            }
+            let add = rect(374.0, y, 30.0, 39.0);
+            let room = self.mine[which].len() < MINE_MAX;
+            let resp = button(ui, add, ("preset-add", i), false, room).on_hover_text("Add these chords to your progression");
+            let ink = if room { Color32::WHITE } else { Color32::from_gray(110) };
+            text(ui.painter(), add.center(), Align2::CENTER_CENTER, "+", bold(18.0), ink);
+            if resp.clicked() {
+                let free = MINE_MAX - self.mine[which].len();
+                self.mine[which].extend(preset.steps.iter().take(free));
+                self.run = None;
+            }
+        }
+        // ---- your own
+        heading(ui.painter(), rect(0.0, 356.0, PANEL_W, 22.0), "Your progression \u{2013} click a chord to take it out");
+        let mut remove = None;
+        for i in 0..MINE_MAX {
+            let r = rect(i as f32 * 51.0, 381.0, 47.0, 46.0);
+            let Some(&step) = self.mine[which].get(i) else {
+                ui.painter().rect_stroke(r, 5.0, Stroke::new(1.0, Color32::from_gray(90)), egui::StrokeKind::Inside);
+                continue;
+            };
+            if button(ui, r, ("mine", i), sounding == Some((Source::Mine, i)), true).clicked() {
+                remove = Some(i);
+            }
+            chord_face(ui.painter(), r, &self.step_chord(step), GOLD);
+        }
+        if let Some(i) = remove {
+            self.mine[which].remove(i);
+            self.run = None;
+        }
+        // ---- chords to add to it
+        let last = self.mine[which].last().copied();
+        let hint = if last.is_some() { "Add a chord \u{2013} gold outlines often come next" } else { "Add a chord" };
+        heading(ui.painter(), rect(0.0, 432.0, PANEL_W, 22.0), hint);
+        let follow = last.map(|s| progressions::next(s, self.minor)).unwrap_or_default();
+        let spelled = theory::key_scale(self.key, self.minor);
+        let own = (0..7u8).map(|d| (Step::Own(d), d, 458.0));
+        let borrowed = progressions::borrowed(self.minor).enumerate().map(|(i, s)| (s, i as u8, 500.0));
+        let mut add = None;
+        for (step, column, y) in own.chain(borrowed) {
+            let r = rect(column as f32 * 58.3, y, 54.0, 38.0);
+            let chord = self.step_chord(step);
+            let room = self.mine[which].len() < MINE_MAX;
+            let resp = button(ui, r, ("add", y as u32, column), false, room);
+            let resp = resp.on_hover_ui(|ui| diagram_card(ui, &chord, &env.tuning, &spelled));
+            if resp.clicked() {
+                add = Some(step);
+            }
+            if follow.contains(&step) {
+                ui.painter().rect_stroke(r, 5.0, Stroke::new(2.0, GOLD), egui::StrokeKind::Inside);
+            }
+            chord_face(ui.painter(), r, &chord, GOLD);
+        }
+        let after = progressions::borrowed(self.minor).count() as f32 * 58.3;
+        let p = ui.painter();
+        text(p, rect(after + 6.0, 510.0, 0.0, 0.0).min, Align2::LEFT_CENTER, "Borrowed from", plain(12.5), DIM);
+        text(p, rect(after + 6.0, 527.0, 0.0, 0.0).min, Align2::LEFT_CENTER, "outside the key", plain(12.5), DIM);
+        if let Some(step) = add {
+            self.mine[which].push(step);
+            self.run = None;
+            if self.auto_strum {
+                *act = Self::strum(&self.step_chord(step), &env.tuning);
+            }
+        }
+        // ---- what to do with it
+        let any = !self.mine[which].is_empty();
+        let playing = self.run.as_ref().is_some_and(|r| r.source == Source::Mine);
+        let line = progressions::bar_line(&self.mine[which], self.key, self.minor, self.sevenths);
+        let action = |ui: &mut Ui, i: usize, label: &str, enabled: bool, tip: &str| {
+            let r = rect(i as f32 * 102.0, 546.0, 98.0, 34.0);
+            let resp = button(ui, r, ("action", i), false, enabled).on_hover_text(tip);
+            let ink = if enabled { Color32::from_gray(238) } else { Color32::from_gray(110) };
+            text(ui.painter(), r.center(), Align2::CENTER_CENTER, label, plain(14.0), ink);
+            resp.clicked()
+        };
+        if action(ui, 0, if playing { "\u{25A0} Stop" } else { "\u{25B6} Play" }, any, "Hear your progression") {
+            let steps = self.mine[which].clone();
+            self.toggle_run(Source::Mine, &steps);
+        }
+        if action(ui, 1, "Clear", any, "Take out all your chords") {
+            self.mine[which].clear();
+            self.run = None;
+        }
+        let tip = match &env.section {
+            Some(name) => format!("Add it to {name} as a line of bars"),
+            None => "With a chord chart open, adds it to the chosen section".to_string(),
+        };
+        if action(ui, 2, "Add to chart", any && env.section.is_some(), &tip) {
+            *act = Some(Act::AddToChart(line.clone()));
+        }
+        if action(ui, 3, "Copy", any, "Copy it as a line of bars, to paste into a chord chart") {
+            *act = Some(Act::Copy(line));
+        }
+    }
 }
 
 impl App {
     /// A score is on show, with a cursor to read a key from and edit at.
     fn circle_has_score(&self) -> bool {
-        !self.show_home && self.chart.is_none()
+        !self.browse.show && self.chart.is_none()
     }
 
-    /// Opens the Circle of Fifths, on the key at the cursor when a score is showing.
+    /// Opens the Circle of Fifths, on the key at the cursor when a score is showing,
+    /// or on a chord chart's key.
     pub(super) fn open_circle(&mut self) {
         if !self.circle.open && self.circle_has_score() {
             let m = &self.song.master[self.bar];
             let (key, minor) = (m.key, m.key_minor);
+            self.circle.choose(key, minor);
+        } else if !self.circle.open
+            && !self.browse.show
+            && let Some((key, minor)) = self.chart.as_ref().and_then(|st| super::chartui::chart_key(&st.doc.key))
+        {
             self.circle.choose(key, minor);
         }
         self.circle.open = true;
@@ -552,12 +830,13 @@ impl App {
             Cursor { bar: self.bar, key: m.key, minor: m.key_minor }
         });
         // The current track's tuning when it is a six-string, else standard.
-        let tuning: [i32; 6] = if !self.show_home && tr.has_strings() && tr.strings() == 6 {
+        let tuning: [i32; 6] = if !self.browse.show && tr.has_strings() && tr.strings() == 6 {
             std::array::from_fn(|s| tr.tuning[5 - s] as i32)
         } else {
             [40, 45, 50, 55, 59, 64]
         };
-        let env = Env { cursor, tuning, music_font: self.music_font };
+        let section = self.chart.as_ref().filter(|_| !self.browse.show).and_then(|st| st.doc.sections.get(st.sel)).map(|s| s.name.clone());
+        let env = Env { cursor, tuning, music_font: self.music_font, section };
         let mut circle = std::mem::take(&mut self.circle);
         let mut act: Option<Act> = None;
         let mut open = true;
@@ -584,6 +863,9 @@ impl App {
                 }
             });
         circle.open = open && !super::widgets::escape_pressed(ctx);
+        if !circle.open {
+            circle.run = None;
+        }
         self.circle = circle;
         match act {
             Some(Act::Play(notes)) => self.play_cs(&notes, &env.tuning),
@@ -599,8 +881,30 @@ impl App {
                 self.cs.goto_chord(root, kind);
                 raise_chord_scales(ctx);
             }
+            Some(Act::AddToChart(line)) => self.add_bar_line(line),
+            Some(Act::Copy(line)) => {
+                self.status = format!("Copied {line}");
+                ctx.copy_text(line);
+            }
             None => {}
         }
+    }
+
+    /// Adds a line of bars to the end of the chart's chosen section, as one undo step.
+    fn add_bar_line(&mut self, line: String) {
+        let Some(st) = &mut self.chart else { return };
+        let before = st.doc.clone();
+        let Some(s) = st.doc.sections.get_mut(st.sel) else { return };
+        if !s.text.is_empty() && !s.text.ends_with('\n') {
+            s.text.push('\n');
+        }
+        s.text.push_str(&line);
+        let name = s.name.clone();
+        // This window is drawn after the chart's screen has looked for changes.
+        st.undo.push(before);
+        st.redo.clear();
+        self.dirty = true;
+        self.status = format!("Added the progression to {name}. Edit > Undo takes it back.");
     }
 
     /// Sets the key signature from the cursor's bar to the next change.
@@ -686,6 +990,51 @@ mod tests {
         assert_eq!(signature_text(2), "2 sharps: F\u{266F} C\u{266F}");
         assert_eq!(signature_text(-1), "1 flat: B\u{266D}");
         assert_eq!(signature_text(0), "No sharps or flats");
+    }
+
+    #[test]
+    fn a_progression_plays_one_chord_after_another() {
+        let mut c = Circle::default();
+        let steps = [Step::Own(0), Step::Own(3), Step::Own(4)];
+        c.toggle_run(Source::Mine, &steps);
+        assert_eq!(c.sounding(), None);
+        assert_eq!(c.tick(10.0), Some(Step::Own(0)));
+        assert_eq!(c.tick(10.5), None);
+        assert_eq!(c.tick(10.0 + CHORD_SECS + 0.01), Some(Step::Own(3)));
+        assert_eq!(c.sounding(), Some((Source::Mine, 1, Step::Own(3))));
+        assert_eq!(c.tick(10.0 + 2.0 * CHORD_SECS + 0.01), Some(Step::Own(4)));
+        // The last chord has its full time, then it is over.
+        assert_eq!(c.tick(10.0 + 2.9 * CHORD_SECS), None);
+        assert!(c.run.is_some());
+        assert_eq!(c.tick(10.0 + 3.0 * CHORD_SECS + 0.01), None);
+        assert!(c.run.is_none());
+        // Starting it again stops it, as does choosing a key.
+        c.toggle_run(Source::Preset(1), &steps);
+        c.toggle_run(Source::Preset(1), &steps);
+        assert!(c.run.is_none());
+        c.toggle_run(Source::Mine, &steps);
+        c.choose(1, false);
+        assert!(c.run.is_none());
+    }
+
+    #[test]
+    fn a_sounding_chord_lights_its_own_cell() {
+        for key in -7i8..=7 {
+            for minor in [false, true] {
+                for sevenths in [false, true] {
+                    for (d, chord) in theory::key_chords(key, minor, sevenths).iter().enumerate() {
+                        let dim = chord.numeral.ends_with(['\u{00B0}', '\u{00F8}']);
+                        let cell = cell_of(chord);
+                        assert_eq!(cell.is_none(), dim, "{key} {minor} {d}");
+                        if let Some((place, inner)) = cell {
+                            assert_eq!(numeral(key, minor, place, inner), Some(chord.numeral), "{key} {minor} {}", chord.written);
+                        }
+                    }
+                }
+            }
+        }
+        // C major's flattened seventh, B flat, is two places anticlockwise.
+        assert_eq!(cell_of(&progressions::chord(Step::Borrowed(3), 0, false, false)), Some((10, false)));
     }
 
     #[test]

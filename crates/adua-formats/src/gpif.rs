@@ -3,29 +3,27 @@
 //! compressed container. Built from the community-documented file layout.
 //! Tracks without string tunings (drums, vocals, keyboards) keep their notes by pitch.
 
+use crate::error::FormatError;
 use crate::model::*;
 use roxmltree::{Document, Node};
 use std::collections::HashMap;
-use std::io::Read;
 
-pub fn import_gp(data: &[u8]) -> Result<Song, String> {
+/// A further file of a .gp archive; nothing when it is missing or too large.
+fn small_entry<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, name: &str) -> Vec<u8> {
+    zip.by_name(name).ok().and_then(|f| crate::limits::read_capped(f, crate::limits::MAX_UNPACKED).ok()).unwrap_or_default()
+}
+
+pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data))
-        .map_err(|_| "This .gp file isn't a readable archive.".to_string())?;
-    let mut xml = String::new();
+        .map_err(|_| FormatError::Damaged("This .gp file isn't a readable archive.".into()))?;
     let name = (0..zip.len())
         .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
         .find(|n| n.ends_with("score.gpif"))
-        .ok_or_else(|| "No score was found inside this .gp file.".to_string())?;
-    zip.by_name(&name)
-        .map_err(|e| e.to_string())?
-        .read_to_string(&mut xml)
-        .map_err(|e| e.to_string())?;
+        .ok_or_else(|| FormatError::Damaged("No score was found inside this .gp file.".into()))?;
+    let xml = crate::limits::read_text(zip.by_name(&name)?)?;
     let mut song = parse_gpif(&xml)?;
     // Which tracks the full score shows (the others are hidden with the eye icon).
-    let mut view = vec![];
-    if let Ok(mut f) = zip.by_name("Content/ScoreViews/0.gpsv") {
-        let _ = f.read_to_end(&mut view);
-    }
+    let view = small_entry(&mut zip, "Content/ScoreViews/0.gpsv");
     if let Some(shown) = full_score_tracks(&view)
         && !shown.is_empty()
         && shown.iter().all(|&k| k < song.tracks.len())
@@ -36,10 +34,7 @@ pub fn import_gp(data: &[u8]) -> Result<Song, String> {
     }
     // The settings of Guitar Pro's stylesheet that this app has, then this
     // app's full stylesheet when the score carries one.
-    let mut gp_style = vec![];
-    if let Ok(mut f) = zip.by_name("Content/BinaryStylesheet") {
-        let _ = f.read_to_end(&mut gp_style);
-    }
+    let gp_style = small_entry(&mut zip, "Content/BinaryStylesheet");
     if let Some(map) = crate::gpstyle::read(&gp_style) {
         crate::gpstyle::apply(&map, &mut song.style);
     }
@@ -49,11 +44,10 @@ pub fn import_gp(data: &[u8]) -> Result<Song, String> {
     if let Some(x) = crate::extras::from_xml(&xml) {
         crate::extras::apply(&mut song, &x);
     }
+    // A file's own page and text sizes are held to what can be drawn.
+    song.style = std::mem::take(&mut song.style).fixed();
     // Which staves each track shows: 1 notation, 2 tablature, 8 numbered notation.
-    let mut part = vec![];
-    if let Ok(mut f) = zip.by_name("Content/PartConfiguration") {
-        let _ = f.read_to_end(&mut part);
-    }
+    let part = small_entry(&mut zip, "Content/PartConfiguration");
     if part.len() >= 9 {
         let n = i32::from_be_bytes([part[5], part[6], part[7], part[8]]).max(0) as usize;
         for (k, t) in song.tracks.iter_mut().enumerate().take(n) {
@@ -79,20 +73,20 @@ pub fn import_gp(data: &[u8]) -> Result<Song, String> {
     }
     // What the app doesn't use is kept for saving (once the song is as it was read).
     let kept = crate::gpkeep::read(&mut zip, &xml, &mut song);
-    song.kept = Some(std::sync::Arc::new(kept));
+    song.kept = Some(crate::kept::Kept::new(kept));
     Ok(song)
 }
 
-pub fn import_gpx(data: &[u8]) -> Result<Song, String> {
+pub fn import_gpx(data: &[u8]) -> Result<Song, FormatError> {
     let fs = if data.starts_with(b"BCFZ") {
         decompress_bcfz(&data[4..])?
     } else if data.starts_with(b"BCFS") {
         data[4..].to_vec()
     } else {
-        return Err("This .gpx file has an unknown layout.".into());
+        return Err(FormatError::Unsupported("This .gpx file has an unknown layout.".into()));
     };
     let file = read_bcfs(&fs, "score.gpif")
-        .ok_or_else(|| "No score was found inside this .gpx file.".to_string())?;
+        .ok_or_else(|| FormatError::Damaged("No score was found inside this .gpx file.".into()))?;
     let xml = String::from_utf8_lossy(&file).to_string();
     let mut song = parse_gpif(&xml)?;
     song.forget_kept();
@@ -128,7 +122,7 @@ fn pb_fields(b: &[u8]) -> Option<Vec<PbField<'_>>> {
             0 => out.push((f, 0, varint(b, &mut i)?, &b[0..0])),
             2 => {
                 let n = varint(b, &mut i)? as usize;
-                let d = b.get(i..i + n)?;
+                let d = b.get(i..i.checked_add(n)?)?;
                 i += n;
                 out.push((f, 2, 0, d));
             }
@@ -205,12 +199,16 @@ impl Bits<'_> {
     }
 }
 
-fn decompress_bcfz(d: &[u8]) -> Result<Vec<u8>, String> {
+fn decompress_bcfz(d: &[u8]) -> Result<Vec<u8>, FormatError> {
     if d.len() < 4 {
         return Err("This .gpx file is too short.".into());
     }
     let expected = i32::from_le_bytes([d[0], d[1], d[2], d[3]]).max(0) as usize;
-    let mut out: Vec<u8> = Vec::with_capacity(expected);
+    if expected > crate::limits::MAX_UNPACKED {
+        return Err(crate::limits::TooLarge::UNPACKED.into());
+    }
+    // The length is the file's own claim, so room is made as the data comes.
+    let mut out: Vec<u8> = vec![];
     let mut b = Bits {
         d: &d[4..],
         pos: 0,
@@ -253,48 +251,73 @@ fn le32(d: &[u8], at: usize) -> Option<usize> {
     Some(i32::from_le_bytes([s[0], s[1], s[2], s[3]]).max(0) as usize)
 }
 
+/// The data of the entry sector at `at`: the sectors it lists, up to the size it
+/// gives. None when that is more than Adua will read, or a sector is missing.
+fn entry_data(fs: &[u8], at: usize) -> Option<Vec<u8>> {
+    const SECTOR: usize = 0x1000;
+    let size = le32(fs, at + 0x8C)?;
+    if size > crate::limits::MAX_UNPACKED {
+        return None;
+    }
+    let mut data = vec![];
+    let mut k = 0;
+    while data.len() < size {
+        let Some(sector) = le32(fs, at + 0x94 + 4 * k) else { break };
+        k += 1;
+        if sector == 0 {
+            break;
+        }
+        let start = sector.checked_mul(SECTOR)?;
+        data.extend_from_slice(fs.get(start..start.saturating_add(SECTOR).min(fs.len()))?);
+    }
+    data.truncate(size);
+    Some(data)
+}
+
 /// Every file in a .gpx file, by name, in the order its root folder lists
 /// them (or the order of the sectors when there is no folder).
-pub(crate) fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+pub fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, FormatError> {
     const SECTOR: usize = 0x1000;
     let fs = if data.starts_with(b"BCFZ") {
         decompress_bcfz(&data[4..])?
     } else if data.starts_with(b"BCFS") {
         data[4..].to_vec()
     } else {
-        return Err("This .gpx file has an unknown layout.".into());
+        return Err(FormatError::Unsupported("This .gpx file has an unknown layout.".into()));
     };
     let read_entry = |at: usize| -> Option<(u32, String, Vec<u8>)> {
         let kind = le32(&fs, at)? as u32;
         let raw = fs.get(at + 4..at + 4 + 127)?;
         let end = raw.iter().position(|&c| c == 0).unwrap_or(raw.len());
         let name = String::from_utf8_lossy(&raw[..end]).to_string();
-        let size = le32(&fs, at + 0x8C)?;
-        let mut body = vec![];
-        let mut k = 0;
-        while let Some(s) = le32(&fs, at + 0x94 + 4 * k) {
-            k += 1;
-            if s == 0 || k > 100_000 {
-                break;
-            }
-            body.extend_from_slice(fs.get(s * SECTOR..(s * SECTOR + SECTOR).min(fs.len()))?);
+        if kind != 1 && kind != 2 {
+            return None;
         }
-        body.truncate(size);
-        Some((kind, name, body))
+        Some((kind, name, entry_data(&fs, at)?))
+    };
+    // Entries may name the same sectors, so their total is limited too.
+    let mut total = 0;
+    let mut keep = |out: &mut Vec<(String, Vec<u8>)>, name: String, body: Vec<u8>| -> Result<(), FormatError> {
+        total += body.len();
+        if total > crate::limits::MAX_UNPACKED {
+            return Err(crate::limits::TooLarge::UNPACKED.into());
+        }
+        out.push((name, body));
+        Ok(())
     };
     let mut out = vec![];
     if let Some((1, _, list)) = read_entry(SECTOR) {
         for c in list.chunks(4).filter(|c| c.len() == 4) {
             let s = u32::from_le_bytes([c[0], c[1], c[2], c[3]]) as usize;
             if let Some((2, name, body)) = read_entry(s * SECTOR) {
-                out.push((name, body));
+                keep(&mut out, name, body)?;
             }
         }
     } else {
         let mut at = SECTOR;
         while at + 3 < fs.len() {
             if let Some((2, name, body)) = read_entry(at) {
-                out.push((name, body));
+                keep(&mut out, name, body)?;
             }
             at += SECTOR;
         }
@@ -311,21 +334,8 @@ fn read_bcfs(d: &[u8], want: &str) -> Option<Vec<u8>> {
             let raw = d.get(offset + 4..offset + 4 + 127)?;
             let end = raw.iter().position(|&c| c == 0).unwrap_or(raw.len());
             let name = String::from_utf8_lossy(&raw[..end]).to_string();
-            let size = le32(d, offset + 0x8C)?;
-            let mut data = vec![];
-            let mut k = 0;
-            loop {
-                let sector = le32(d, offset + 0x94 + 4 * k)?;
-                k += 1;
-                if sector == 0 || k > 100_000 {
-                    break;
-                }
-                let at = sector * SECTOR;
-                data.extend_from_slice(d.get(at..(at + SECTOR).min(d.len()))?);
-            }
             if name == want {
-                data.truncate(size);
-                return Some(data);
+                return entry_data(d, offset);
             }
         }
         offset += SECTOR;
@@ -422,9 +432,9 @@ pub(crate) fn kit_sounds(track: Node) -> Vec<Option<u8>> {
         .collect()
 }
 
-pub fn parse_gpif(xml: &str) -> Result<Song, String> {
+pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
     let doc = Document::parse(xml)
-        .map_err(|e| format!("The score inside the file couldn't be read ({e})."))?;
+        .map_err(|e| FormatError::Damaged(format!("The score inside the file couldn't be read ({e}).")))?;
     let root = doc.root_element();
     let mut song = Song::new_blank();
     if let Some(sc) = child(root, "Score") {
@@ -442,25 +452,234 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
     if song.title.is_empty() {
         song.title = "Untitled".into();
     }
-    // Tempo changes.
-    let mut tempos: Vec<(usize, u32)> = vec![];
-    let mut ramps: Vec<usize> = vec![];
-    if let Some(autos) = path(root, &["MasterTrack", "Automations"]) {
-        for a in autos.children().filter(|c| c.has_tag_name("Automation")) {
-            if text(child(a, "Type")) == "Tempo" {
-                let bar = text(child(a, "Bar")).parse::<usize>().unwrap_or(0);
-                let v = text(child(a, "Value"))
-                    .split_whitespace()
-                    .next()
-                    .and_then(|x| x.parse::<f32>().ok())
-                    .unwrap_or(120.0);
-                tempos.push((bar, v.round().clamp(20.0, 400.0) as u32));
-                if text(child(a, "Linear")) == "true" {
-                    ramps.push(bar);
-                }
+    let (tempos, ramps) = read_tempos(root);
+    let (mut infos, mut tracks) = read_tracks(root, xml);
+    if !infos.iter().any(|i| i.keep) {
+        return Err(FormatError::Empty("This file has no tracks that this app can show.".into()));
+    }
+    let bars_idx = index(root, "Bars", "Bar");
+    let voices_idx = index(root, "Voices", "Voice");
+    let beats_idx = index(root, "Beats", "Beat");
+    let notes_idx = index(root, "Notes", "Note");
+    let rhythms_idx = index(root, "Rhythms", "Rhythm");
+
+    let bar_count = child(root, "MasterBars").map_or(0, |m| m.children().filter(|c| c.has_tag_name("MasterBar")).count());
+    crate::limits::check_size(infos.len(), bar_count)?;
+    // Beats read so far: many bars can name the same ones.
+    let built = std::cell::Cell::new(0usize);
+    let mut master = vec![];
+    let mut num = 4u8;
+    let mut den = 4u8;
+    let mbs: Vec<Node> = child(root, "MasterBars")
+        .map(|m| {
+            m.children()
+                .filter(|c| c.has_tag_name("MasterBar"))
+                .collect()
+        })
+        .unwrap_or_default();
+    for (mi, m) in mbs.iter().enumerate() {
+        let time = text(child(*m, "Time"));
+        if let Some((a, b)) = time.split_once('/') {
+            num = a.trim().parse::<u8>().unwrap_or(num).max(1);
+            den = b.trim().parse::<u8>().unwrap_or(den).max(1);
+        }
+        let mut mb = MasterBar {
+            num,
+            den,
+            ..MasterBar::default()
+        };
+        if let Some(r) = child(*m, "Repeat") {
+            mb.repeat_open = r.attribute("start") == Some("true");
+            if r.attribute("end") == Some("true") {
+                mb.repeat_close = r
+                    .attribute("count")
+                    .and_then(|c| c.parse::<u8>().ok())
+                    .unwrap_or(2)
+                    .max(2);
             }
         }
+        if let Some(k) = child(*m, "Key") {
+            mb.key = text(child(k, "AccidentalCount"))
+                .parse::<i8>()
+                .unwrap_or(0)
+                .clamp(-7, 7);
+            mb.key_minor = text(child(k, "Mode")) == "Minor";
+        }
+        mb.tempo_ramp = ramps.contains(&mi);
+        if let Some(d) = child(*m, "Directions") {
+            let tn = text(child(d, "Target"));
+            let jn = text(child(d, "Jump"));
+            mb.direction_target = (1..=5u8)
+                .find(|&c| crate::gpifwrite::direction_target_name(c) == Some(tn.as_str()))
+                .unwrap_or(0);
+            mb.direction_jump = (1..=10u8)
+                .find(|&c| crate::gpifwrite::direction_jump_name(c) == Some(jn.as_str()))
+                .unwrap_or(0);
+        }
+        // Fermatas: offsets as a fraction of a whole note.
+        let fermata_ticks: Vec<u32> = child(*m, "Fermatas")
+            .map(|f| {
+                f.children()
+                    .filter(|c| c.has_tag_name("Fermata"))
+                    .filter_map(|c| {
+                        let o = text(child(c, "Offset"));
+                        let (a, b) = o.split_once('/')?;
+                        let (a, b) = (
+                            a.trim().parse::<u64>().ok()?,
+                            b.trim().parse::<u64>().ok()?.max(1),
+                        );
+                        Some((a * QUARTER as u64 * 4 / b) as u32)
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        mb.double_bar = child(*m, "DoubleBar").is_some();
+        mb.endings = text(child(*m, "AlternateEndings"))
+            .split_whitespace()
+            .filter_map(|x| x.parse::<u8>().ok())
+            .filter(|x| (1..=8).contains(x))
+            .fold(0u8, |a, x| a | (1 << (x - 1)));
+        let feel = text(child(*m, "TripletFeel"));
+        mb.triplet_feel = feel.contains("Triplet");
+        if let Some(s) = child(*m, "Section") {
+            let t = text(child(s, "Text"));
+            let l = text(child(s, "Letter"));
+            let name = if !t.is_empty() { t } else { l };
+            if !name.is_empty() {
+                mb.marker = Some(name);
+            }
+        }
+        if let Some(&(_, t)) = tempos.iter().find(|(b, _)| *b == mi && mi > 0) {
+            mb.tempo = Some(t);
+        }
+        let bar_list = text(child(*m, "Bars"));
+        let bar_ids: Vec<&str> = bar_list.split_whitespace().collect();
+        for (ti, info) in infos.iter().enumerate() {
+            let mut bar = Bar::new(vec![]);
+            if info.keep {
+                let nstr = tracks[ti].tuning.len();
+                let virt = !tracks[ti].has_strings();
+                let strings = info.tunings.first().map(Vec::as_slice).unwrap_or_default();
+                // A voice's beats. Grace notes come as short beats just before the note they
+                // lead into.
+                let read_voice = |voice: Node, strings: &[u8]| {
+                    let mut beats = vec![];
+                    let mut grace: Vec<Note> = vec![];
+                    for bid in text(child(voice, "Beats")).split_whitespace() {
+                        built.set(built.get() + 1);
+                        if built.get() > crate::limits::MAX_BEATS {
+                            break;
+                        }
+                        let Some(bt) = beats_idx.get(bid) else { continue };
+                        let mut b = read_beat(*bt, &rhythms_idx, &notes_idx, nstr, &info.chords, virt, &info.kit, strings);
+                        if child(*bt, "GraceNotes").is_some() {
+                            grace = b.notes;
+                            continue;
+                        }
+                        for g in grace.drain(..) {
+                            let target = if virt { b.notes.first_mut() } else { b.note_on_mut(g.string) };
+                            if let Some(n) = target {
+                                n.grace = Some(g.fret);
+                            }
+                        }
+                        beats.push(b);
+                    }
+                    beats
+                };
+                if let Some(bn) = bar_ids
+                    .get(info.staff_offset)
+                    .and_then(|id| bars_idx.get(*id))
+                {
+                    crate::gpkeep::read_bar(*bn, xml, 0, &mut bar);
+                    // A clef other than the instrument's usual one.
+                    let track = &tracks[ti];
+                    let sign = ClefSign::ALL.into_iter().find(|s| s.name() == text(child(*bn, "Clef")));
+                    let ottava = match text(child(*bn, "Ottavia")).as_str() {
+                        "8va" => 1,
+                        "15ma" => 2,
+                        "8vb" => -1,
+                        "15mb" => -2,
+                        _ => 0,
+                    };
+                    bar.clef = sign
+                        .map(|sign| BarClef { sign, ottava })
+                        .filter(|c| track.clef() != Clef::Percussion && !track.grand() && *c != track.usual_bar_clef());
+                    // The sign for "repeat the previous bar" (or the previous two).
+                    bar.simile = match text(child(*bn, "SimileMark")).as_str() {
+                        "Simple" => 1,
+                        "FirstOfDouble" | "SecondOfDouble" => 2,
+                        _ => 0,
+                    };
+                    let voice_list = text(child(*bn, "Voices"));
+                    for (vk, vid) in voice_list.split_whitespace().take(VOICES).enumerate() {
+                        let Some(vn) = voices_idx.get(vid) else {
+                            continue;
+                        };
+                        let beats = read_voice(*vn, strings);
+                        if vk == 0 {
+                            bar.beats = beats;
+                        } else if !beats.is_empty() {
+                            bar.pad_voices();
+                            bar.voices[vk - 1] = beats;
+                        }
+                    }
+                }
+                if tracks[ti].grand()
+                    && let Some(bn) = bar_ids
+                        .get(info.staff_offset + 1)
+                        .and_then(|id| bars_idx.get(*id))
+                {
+                    crate::gpkeep::read_bar(*bn, xml, 1, &mut bar);
+                    let lower = info.tunings.get(1).map(Vec::as_slice).unwrap_or_default();
+                    for vid in text(child(*bn, "Voices")).split_whitespace().take(VOICES) {
+                        if let Some(vn) = voices_idx.get(vid) {
+                            add_lower_voice(&mut bar, read_voice(*vn, lower), nstr);
+                        }
+                    }
+                }
+            }
+            if bar.beats.is_empty() {
+                bar.beats = vec![Beat::rest(Dur::Whole)];
+            }
+            if ti == 0 {
+                let mut tick = 0;
+                for b in bar.beats.iter_mut() {
+                    if fermata_ticks.contains(&tick) {
+                        b.fermata = true;
+                    }
+                    tick += b.ticks();
+                }
+            }
+            tracks[ti].bars.push(bar);
+        }
+        if built.get() > crate::limits::MAX_BEATS {
+            return Err(crate::limits::TooLarge::UNPACKED.into());
+        }
+        crate::gpkeep::read_master_bar(*m, xml, &mut mb);
+        master.push(mb);
     }
+    for (track, info) in tracks.iter_mut().zip(&mut infos) {
+        crate::gpkeep::place_changes(&mut track.bars, std::mem::take(&mut info.changes));
+        crate::sounds::place(track, &info.switches);
+    }
+    if let Some(&(_, t)) = tempos.iter().find(|(b, _)| *b == 0) {
+        song.tempo = t;
+    } else if let Some(&(_, t)) = tempos.first() {
+        song.tempo = t;
+    }
+    song.master = master;
+    song.tracks = tracks
+        .into_iter()
+        .zip(infos.iter())
+        .filter(|(_, i)| i.keep)
+        .map(|(t, _)| t)
+        .collect();
+    song.normalize();
+    Ok(song)
+}
+
+/// Every track of the score, with what the bars will need to know of it.
+fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
     // Tracks.
     let mut infos = vec![];
     let mut tracks = vec![];
@@ -618,7 +837,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 tr.set_patch(if ours { Patch { label: String::new(), ..patch } } else { patch });
             }
             // Further sounds and the changes between them (a drum track has one kit).
-            let (further, switches) = if drum { Default::default() } else { crate::sounds::read(t) };
+            let (further, switches) = if drum { Default::default() } else { crate::gpsounds::read(t) };
             tr.sounds = further;
             if let Some(el) = child(t, "MidiConnection") {
                 let number = |tag: &str, most: u8| text(child(el, tag)).trim().parse::<u8>().unwrap_or(0).min(most);
@@ -719,7 +938,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
             }
             let bars = child(root, "MasterBars").map_or(0, |m| m.children().filter(|c| c.has_tag_name("MasterBar")).count());
             let (kept, changes) = crate::gpkeep::read_track(t, xml, &tr, bars);
-            tr.kept = Some(std::sync::Arc::new(kept));
+            tr.kept = Some(crate::kept::Kept::new(kept));
             infos.push(TrackInfo {
                 keep,
                 staff_offset,
@@ -733,223 +952,31 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
             staff_offset += staves;
         }
     }
-    if !infos.iter().any(|i| i.keep) {
-        return Err("This file has no tracks that this app can show.".into());
-    }
-    let bars_idx = index(root, "Bars", "Bar");
-    let voices_idx = index(root, "Voices", "Voice");
-    let beats_idx = index(root, "Beats", "Beat");
-    let notes_idx = index(root, "Notes", "Note");
-    let rhythms_idx = index(root, "Rhythms", "Rhythm");
+    (infos, tracks)
+}
 
-    let mut master = vec![];
-    let mut num = 4u8;
-    let mut den = 4u8;
-    let mbs: Vec<Node> = child(root, "MasterBars")
-        .map(|m| {
-            m.children()
-                .filter(|c| c.has_tag_name("MasterBar"))
-                .collect()
-        })
-        .unwrap_or_default();
-    for (mi, m) in mbs.iter().enumerate() {
-        let time = text(child(*m, "Time"));
-        if let Some((a, b)) = time.split_once('/') {
-            num = a.trim().parse::<u8>().unwrap_or(num).max(1);
-            den = b.trim().parse::<u8>().unwrap_or(den).max(1);
-        }
-        let mut mb = MasterBar {
-            num,
-            den,
-            ..MasterBar::default()
-        };
-        if let Some(r) = child(*m, "Repeat") {
-            mb.repeat_open = r.attribute("start") == Some("true");
-            if r.attribute("end") == Some("true") {
-                mb.repeat_close = r
-                    .attribute("count")
-                    .and_then(|c| c.parse::<u8>().ok())
-                    .unwrap_or(2)
-                    .max(2);
-            }
-        }
-        if let Some(k) = child(*m, "Key") {
-            mb.key = text(child(k, "AccidentalCount"))
-                .parse::<i8>()
-                .unwrap_or(0)
-                .clamp(-7, 7);
-            mb.key_minor = text(child(k, "Mode")) == "Minor";
-        }
-        mb.tempo_ramp = ramps.contains(&mi);
-        if let Some(d) = child(*m, "Directions") {
-            let tn = text(child(d, "Target"));
-            let jn = text(child(d, "Jump"));
-            mb.direction_target = (1..=5u8)
-                .find(|&c| crate::gpifwrite::direction_target_name(c) == Some(tn.as_str()))
-                .unwrap_or(0);
-            mb.direction_jump = (1..=10u8)
-                .find(|&c| crate::gpifwrite::direction_jump_name(c) == Some(jn.as_str()))
-                .unwrap_or(0);
-        }
-        // Fermatas: offsets as a fraction of a whole note.
-        let fermata_ticks: Vec<u32> = child(*m, "Fermatas")
-            .map(|f| {
-                f.children()
-                    .filter(|c| c.has_tag_name("Fermata"))
-                    .filter_map(|c| {
-                        let o = text(child(c, "Offset"));
-                        let (a, b) = o.split_once('/')?;
-                        let (a, b) = (
-                            a.trim().parse::<u64>().ok()?,
-                            b.trim().parse::<u64>().ok()?.max(1),
-                        );
-                        Some((a * QUARTER as u64 * 4 / b) as u32)
-                    })
-                    .collect()
-            })
-            .unwrap_or_default();
-        mb.double_bar = child(*m, "DoubleBar").is_some();
-        mb.endings = text(child(*m, "AlternateEndings"))
-            .split_whitespace()
-            .filter_map(|x| x.parse::<u8>().ok())
-            .filter(|x| (1..=8).contains(x))
-            .fold(0u8, |a, x| a | (1 << (x - 1)));
-        let feel = text(child(*m, "TripletFeel"));
-        mb.triplet_feel = feel.contains("Triplet");
-        if let Some(s) = child(*m, "Section") {
-            let t = text(child(s, "Text"));
-            let l = text(child(s, "Letter"));
-            let name = if !t.is_empty() { t } else { l };
-            if !name.is_empty() {
-                mb.marker = Some(name);
-            }
-        }
-        if let Some(&(_, t)) = tempos.iter().find(|(b, _)| *b == mi && mi > 0) {
-            mb.tempo = Some(t);
-        }
-        let bar_ids: Vec<String> = text(child(*m, "Bars"))
-            .split_whitespace()
-            .map(|s| s.to_string())
-            .collect();
-        for (ti, info) in infos.iter().enumerate() {
-            let mut bar = Bar::new(vec![]);
-            if info.keep {
-                let nstr = tracks[ti].tuning.len();
-                let virt = !tracks[ti].has_strings();
-                let strings = info.tunings.first().map(Vec::as_slice).unwrap_or_default();
-                // A voice's beats. Grace notes come as short beats just before the note they
-                // lead into.
-                let read_voice = |voice: Node, strings: &[u8]| {
-                    let mut beats = vec![];
-                    let mut grace: Vec<Note> = vec![];
-                    for bid in text(child(voice, "Beats")).split_whitespace() {
-                        let Some(bt) = beats_idx.get(bid) else { continue };
-                        let mut b = read_beat(*bt, &rhythms_idx, &notes_idx, nstr, &info.chords, virt, &info.kit, strings);
-                        if child(*bt, "GraceNotes").is_some() {
-                            grace = b.notes;
-                            continue;
-                        }
-                        for g in grace.drain(..) {
-                            let target = if virt { b.notes.first_mut() } else { b.note_on_mut(g.string) };
-                            if let Some(n) = target {
-                                n.grace = Some(g.fret);
-                            }
-                        }
-                        beats.push(b);
-                    }
-                    beats
-                };
-                if let Some(bn) = bar_ids
-                    .get(info.staff_offset)
-                    .and_then(|id| bars_idx.get(id))
-                {
-                    crate::gpkeep::read_bar(*bn, xml, 0, &mut bar);
-                    // A clef other than the instrument's usual one.
-                    let track = &tracks[ti];
-                    let sign = ClefSign::ALL.into_iter().find(|s| s.name() == text(child(*bn, "Clef")));
-                    let ottava = match text(child(*bn, "Ottavia")).as_str() {
-                        "8va" => 1,
-                        "15ma" => 2,
-                        "8vb" => -1,
-                        "15mb" => -2,
-                        _ => 0,
-                    };
-                    bar.clef = sign
-                        .map(|sign| BarClef { sign, ottava })
-                        .filter(|c| track.clef() != Clef::Percussion && !track.grand() && *c != track.usual_bar_clef());
-                    // The sign for "repeat the previous bar" (or the previous two).
-                    bar.simile = match text(child(*bn, "SimileMark")).as_str() {
-                        "Simple" => 1,
-                        "FirstOfDouble" | "SecondOfDouble" => 2,
-                        _ => 0,
-                    };
-                    let voice_ids: Vec<String> = text(child(*bn, "Voices"))
-                        .split_whitespace()
-                        .take(VOICES)
-                        .map(|s| s.to_string())
-                        .collect();
-                    for (vk, vid) in voice_ids.iter().enumerate() {
-                        let Some(vn) = voices_idx.get(vid) else {
-                            continue;
-                        };
-                        let beats = read_voice(*vn, strings);
-                        if vk == 0 {
-                            bar.beats = beats;
-                        } else if !beats.is_empty() {
-                            bar.pad_voices();
-                            bar.voices[vk - 1] = beats;
-                        }
-                    }
-                }
-                if tracks[ti].grand()
-                    && let Some(bn) = bar_ids
-                        .get(info.staff_offset + 1)
-                        .and_then(|id| bars_idx.get(id))
-                {
-                    crate::gpkeep::read_bar(*bn, xml, 1, &mut bar);
-                    let lower = info.tunings.get(1).map(Vec::as_slice).unwrap_or_default();
-                    for vid in text(child(*bn, "Voices")).split_whitespace().take(VOICES) {
-                        if let Some(vn) = voices_idx.get(vid) {
-                            add_lower_voice(&mut bar, read_voice(*vn, lower), nstr);
-                        }
-                    }
+/// The tempo changes, and the bars where a tempo ramps.
+fn read_tempos(root: Node) -> (Vec<(usize, u32)>, Vec<usize>) {
+    // Tempo changes.
+    let mut tempos: Vec<(usize, u32)> = vec![];
+    let mut ramps: Vec<usize> = vec![];
+    if let Some(autos) = path(root, &["MasterTrack", "Automations"]) {
+        for a in autos.children().filter(|c| c.has_tag_name("Automation")) {
+            if text(child(a, "Type")) == "Tempo" {
+                let bar = text(child(a, "Bar")).parse::<usize>().unwrap_or(0);
+                let v = text(child(a, "Value"))
+                    .split_whitespace()
+                    .next()
+                    .and_then(|x| x.parse::<f32>().ok())
+                    .unwrap_or(120.0);
+                tempos.push((bar, v.round().clamp(20.0, 400.0) as u32));
+                if text(child(a, "Linear")) == "true" {
+                    ramps.push(bar);
                 }
             }
-            if bar.beats.is_empty() {
-                bar.beats = vec![Beat::rest(Dur::Whole)];
-            }
-            if ti == 0 {
-                let mut tick = 0;
-                for b in bar.beats.iter_mut() {
-                    if fermata_ticks.contains(&tick) {
-                        b.fermata = true;
-                    }
-                    tick += b.ticks();
-                }
-            }
-            tracks[ti].bars.push(bar);
         }
-        crate::gpkeep::read_master_bar(*m, xml, &mut mb);
-        master.push(mb);
     }
-    for (track, info) in tracks.iter_mut().zip(&mut infos) {
-        crate::gpkeep::place_changes(&mut track.bars, std::mem::take(&mut info.changes));
-        crate::sounds::place(track, &info.switches);
-    }
-    if let Some(&(_, t)) = tempos.iter().find(|(b, _)| *b == 0) {
-        song.tempo = t;
-    } else if let Some(&(_, t)) = tempos.first() {
-        song.tempo = t;
-    }
-    song.master = master;
-    song.tracks = tracks
-        .into_iter()
-        .zip(infos.iter())
-        .filter(|(_, i)| i.keep)
-        .map(|(t, _)| t)
-        .collect();
-    song.normalize();
-    Ok(song)
+    (tempos, ramps)
 }
 
 /// Adds a voice of a grand staff's lower staff to the bar, which holds both staves' notes. It

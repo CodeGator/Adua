@@ -2,6 +2,7 @@
 //! The panels are drawn in `panels.rs`.
 
 mod about;
+mod state;
 mod actions;
 mod addtrack;
 mod ai;
@@ -22,6 +23,9 @@ mod chartui;
 mod chartxpose;
 mod chordscales;
 mod circle;
+mod keyfitui;
+mod recover;
+mod harmonyui;
 mod dock;
 mod expression;
 mod dockui;
@@ -116,92 +120,21 @@ pub struct App {
     beat: usize,
     string: usize,
     sel_anchor: Option<(usize, usize)>,
-    undo: Vec<Song>,
-    redo: Vec<Song>,
-    clipboard: Vec<Beat>,
     cur_dur: Dur,
-    zoom: f32,
-    /// The zoom follows the window's size (Fit to Width or Fit to Page).
-    zoom_fit: Option<zoom::ZoomFit>,
-    /// Zoom > Custom: the percentage being typed, while its window is open.
-    zoom_custom: Option<u32>,
     notation: Notation,
-    audio: Option<Audio>,
-    sound_allowed: bool,
-    playing: bool,
-    timeline: Vec<TimelineBar>,
-    start_offset: u64,
-    play_start_bar: usize,
-    play_beat: Option<(usize, usize)>,
-    /// Where playback is: the bar and the exact tick within it.
-    play_tick: Option<(usize, f32)>,
-    play_secs: f32,
-    total_secs: f32,
-    metronome: bool,
-    count_in: bool,
-    looping: bool,
-    speed: f32,
-    master_volume: f32,
-    /// The track whose equalizer window is open.
-    eq_track: Option<usize>,
     tuner: tuner::TunerDlg,
-    /// The mixer's Focus knob, -1..1: above 0 the selected track stands out (the others
-    /// are turned down), below 0 it is pushed back.
-    focus: f32,
-    /// The equalizers and track gains last sent to the player.
-    mix_sent: (Vec<crate::model::Equalizer>, Vec<f32>),
     status: String,
     last_digit: Option<(u8, f64, usize, usize, usize)>,
-    /// Where each panel is: docked, tabbed or floating in the window (see `dock.rs`).
-    dock: egui_dock::DockState<dock::Pane>,
-    /// The panels popped out into windows of their own (see `float.rs`).
-    popped: Vec<dock::Pane>,
-    /// While the dock is being drawn it is out of `dock`; panel changes asked for then wait here
-    /// (the panel, and whether to show it).
-    dock_busy: bool,
-    dock_cmds: Vec<(dock::Pane, bool)>,
-    /// The layout as last saved, to save again only when it changed; `None` for pictures and
-    /// tests, which never touch the person's file.
-    layout_saved: Option<String>,
-    /// The notes sounding now, for the fretboard and keyboard.
-    sounding: Vec<(usize, u8, u8)>,
-    /// Where the score was drawn last frame (toasts sit in it).
-    score_rect: egui::Rect,
     inspector: InspectorTab,
-    follow: bool,
-    scroll_to_cursor: bool,
     music_font: bool,
-    screenshot: Option<PathBuf>,
-    frame: u64,
-    shot_requested: bool,
     pending: Option<Pending>,
-    show_help: bool,
-    show_about: bool,
-    /// Pictures for checks: the File menu open on Import (false) or Export (true).
-    file_menu_demo: Option<bool>,
     /// The Batch Converter window, when open.
     batch: Option<batch::BatchDlg>,
-    /// The About window's tab and the Open Source list.
-    about: about::AboutState,
-    /// Help > Check for Updates.
-    update: update::UpdateState,
     title_cache: String,
-    show_home: bool,
     single_track: bool,
     toast: (String, f64),
     recent: Vec<PathBuf>,
-    home_tab: usize,
-    home_sel: usize,
-    home_search: String,
-    preview: Option<(String, home::Preview)>,
     kb_octave: i32,
-    play_while_editing: bool,
-    /// 0 page vertical, 1 page horizontal, 2 page grid, 3 screen vertical, 4 screen horizontal.
-    view_mode: u8,
-    /// The split view: which of the two score views (0 top, 1 bottom) was last clicked, and how
-    /// much of the height the top one takes.
-    score_active: usize,
-    split_frac: f32,
     dir_open: bool,
     /// The Audio Note Settings window, while it is open.
     audio_notes: Option<audionotes::AudioNotes>,
@@ -211,69 +144,25 @@ pub struct App {
     save_hint: Option<PathBuf>,
     /// The song tab shows every information field (More) or only title and artist (Less).
     song_more: bool,
-    /// The icon list beside the track name is open (for checking pictures).
-    icon_menu_open: bool,
     tuning_dlg: Option<tuning::TuningDlg>,
     chord_open: bool,
     chord_ed: chordedit::ChordEd,
     /// The Chords & Scales tool.
     cs: chordscales::ChordScales,
     circle: circle::Circle,
-    lyrics_open: bool,
-    lyrics_snap: bool,
-    cmd_open: bool,
-    cmd_text: String,
-    cmd_sel: usize,
+    keyfit: keyfitui::KeyFit,
+    recovery: recover::Recovery,
     /// The AI Assistant panel.
     ai: aipanel::AiPanel,
-    trainer_open: bool,
-    trainer_on: bool,
-    trainer_start: f32,
-    trainer_end: f32,
-    trainer_step: f32,
-    guide_open: bool,
-    last_copy_all: bool,
     keep_pitch: bool,
-    transpose_sel_only: bool,
-    transpose_key: bool,
-    transpose_diatonic: bool,
-    last_play_pos: u64,
-    metro_flash: bool,
     /// Staff position of the cursor when it is in the notation staff (None = in the tab).
     std_cursor: Option<i32>,
     /// The voice being edited (0 = voice 1).
     voice: usize,
-    voices_open: bool,
-    auto_open: bool,
-    auto_sel: usize,
-    auto_snap: bool,
-    auto_drag: bool,
-    vaction: voices::VoiceAction,
-    vfrom: usize,
-    vto: usize,
-    vrange: voices::VoiceRange,
-    popup: Option<popups::Popup>,
-    pop_bar: MasterBar,
-    pop_beat: Beat,
-    pop_note: Note,
-    /// The clef window: the clef chosen, and whether the notes keep their pitch.
-    pop_clef: BarClef,
-    pop_transpose: bool,
     /// The track settings show the transposition (More).
     show_transposition: bool,
     /// The track settings show the sound's bank and score label.
     show_bank: bool,
-    pop_text: String,
-    pop_until_next: bool,
-    goto_open: bool,
-    goto_text: String,
-    transpose_open: bool,
-    transpose_amt: i32,
-    transpose_all: bool,
-    bar_clipboard: Vec<(MasterBar, Vec<Bar>)>,
-    fullscreen: bool,
-    fullscreen_changed: bool,
-    focus_request: Option<String>,
     /// The Stylesheet window, while open.
     style_dlg: Option<stylesheet::StyleDlg>,
     /// The chord diagram library window (Chords button of the palette).
@@ -284,20 +173,12 @@ pub struct App {
     print_preview: Option<printing::PrintPreview>,
     /// The Special Paste window, while open.
     special_paste: Option<clipmenu::SpecialPaste>,
-    /// Pictures for checks: the score's right-click menu shown by the cursor.
-    ctx_menu_demo: bool,
-    /// Pictures for checks: a bar number shown as if the mouse were over it.
-    bar_hover_demo: Option<usize>,
-    /// During playback: the line of music the view last followed.
-    follow_sys: Option<usize>,
     /// The chord chart being edited, when one is open (instead of a score).
     chart: Option<chartui::ChartState>,
     /// The open files, one per tab. The showing tab's data is in the fields above
     /// (its entry here is None); the others are kept here.
     tabs: Vec<Option<tabs::Doc>>,
     active_tab: usize,
-    /// The window is closing for good (every question about unsaved changes is answered).
-    quitting: bool,
     /// Whether Insert and Delete were held at the last frame (Windows hides some of their shortcuts).
     ins_down: bool,
     del_down: bool,
@@ -305,34 +186,58 @@ pub struct App {
     prefs: prefs::Prefs,
     /// The MIDI output and input ports Preferences chose.
     midi: crate::midi::Midi,
-    /// Why a chosen MIDI port could not be opened.
-    midi_error: Option<String>,
-    /// Notes played on the MIDI input that are waiting for the rest of their chord.
-    midi_pending: Vec<(u8, std::time::Instant)>,
-    /// The page turns asked for by the MIDI input in this frame (true: on).
-    midi_turns: Vec<bool>,
-    /// The value each MIDI control sent last, to tell a press from the rest.
-    midi_last: std::collections::HashMap<crate::midi::Control, u8>,
     /// The Preferences window, while open.
     prefs_dlg: Option<prefs::PrefsDlg>,
     /// Stage mode, while on.
     stage: Option<stage::Stage>,
-    /// The section of the user guide asked for from its contents, until it is shown.
-    guide_goto: Option<&'static str>,
-    /// The section of the user guide being read.
-    guide_at: &'static str,
-    /// The user guide's pictures, as they are first shown.
-    guide_pictures: std::collections::HashMap<&'static str, egui::TextureHandle>,
     /// The Sound Changes window is open.
     sound_changes_open: bool,
     /// The Ear Training tool.
     ear: earui::Ear,
-    /// The Pitch Trainer tool.
+    /// The pitch trainer, on Ear Training's Pitch tab.
     pitch: pitchui::PitchTrainer,
     /// The Set List window, while open.
     set_list: Option<setlistui::SetListWindow>,
-    /// Something was copied this frame: mark the system clipboard so pasting is offered.
-    clip_mark: bool,
+    /// Where playback is, and how it is set.
+    play: state::Playback,
+    /// The mixer: the equalizer window, the Focus knob, what the player was last sent.
+    mixer: state::Mixer,
+    /// The speed trainer.
+    trainer: state::Trainer,
+    /// What the MIDI input has played, between frames.
+    midi_in: state::MidiInput,
+    /// Help, About, updates and the user guide.
+    help: state::HelpState,
+    /// The start screen (File > Browse).
+    browse: state::Browse,
+    /// The Transpose window and its choices.
+    xpose: state::TransposeWindow,
+    /// The Voices window.
+    voice_ui: state::VoiceWindow,
+    /// The Automation window.
+    autom: state::AutomationWindow,
+    /// The window itself: full screen, a request to focus, closing.
+    win: state::WindowState,
+    /// Where each panel is.
+    layout: state::Layout,
+    /// The command box (Ctrl+K).
+    cmdbar: state::CommandBar,
+    /// How the score is shown: zoom, layout, scrolling.
+    view: state::ViewState,
+    /// The Add Harmony window and the choices last made.
+    harm: state::HarmonyState,
+    /// The small editing windows (time signature, key, clef, text...) and what they edit.
+    pop: state::PopupState,
+    /// The Go To Bar window.
+    goto: state::GotoWindow,
+    /// What only the picture and check runs use.
+    demo: state::PictureState,
+    /// The lyrics view.
+    lyrics: state::LyricsView,
+    /// What was cut or copied.
+    clip: state::Clipboards,
+    /// Undo and redo.
+    history: state::History,
 }
 
 impl App {
@@ -368,177 +273,222 @@ impl App {
             beat: 0,
             string: 0,
             sel_anchor: None,
-            undo: vec![],
-            redo: vec![],
-            clipboard: vec![],
             cur_dur: Dur::Eighth,
-            zoom: 1.0,
-            zoom_fit: None,
-            zoom_custom: None,
             notation: Notation::Both,
-            audio: None,
-            sound_allowed: screenshot.is_none(),
-            playing: false,
-            timeline: vec![],
-            start_offset: 0,
-            play_start_bar: 0,
-            play_beat: None,
-            play_tick: None,
-            play_secs: 0.0,
-            total_secs: 0.0,
-            metronome: false,
-            count_in: false,
-            looping: false,
-            speed: 100.0,
-            master_volume: 0.9,
-            eq_track: None,
             tuner: tuner::TunerDlg::default(),
-            focus: 0.0,
-            mix_sent: (vec![], vec![]),
             status: "Ready. Click the score or use the arrow keys, then type fret numbers.".into(),
             last_digit: None,
-            dock: dock::default_layout(),
-            popped: vec![],
-            dock_busy: false,
-            dock_cmds: vec![],
-            layout_saved: None,
-            sounding: vec![],
-            score_rect: egui::Rect::NOTHING,
             inspector: InspectorTab::Song,
-            follow: true,
-            scroll_to_cursor: false,
             music_font,
-            screenshot,
-            frame: 0,
-            shot_requested: false,
             pending: None,
-            show_help: false,
-            show_about: false,
-            file_menu_demo: None,
             batch: None,
-            about: Default::default(),
-            update: Default::default(),
             title_cache: String::new(),
-            show_home: start_on_home,
             single_track: false,
             toast: (String::new(), 0.0),
             recent: vec![],
-            home_tab: 0,
-            home_sel: 0,
-            home_search: String::new(),
-            preview: None,
             kb_octave: 1,
-            play_while_editing: true,
-            view_mode: 0,
-            score_active: 0,
-            split_frac: 0.5,
             dir_open: false,
             audio_notes: None,
             at: Default::default(),
             save_hint: None,
             song_more: false,
-            icon_menu_open: false,
             tuning_dlg: None,
             chord_open: false,
             chord_ed: Default::default(),
             cs: Default::default(),
             circle: Default::default(),
-            lyrics_open: false,
-            lyrics_snap: false,
-            cmd_open: false,
-            cmd_text: String::new(),
-            cmd_sel: 0,
+            keyfit: Default::default(),
+            recovery: Default::default(),
             ai: Default::default(),
-            trainer_open: false,
-            trainer_on: false,
-            trainer_start: 60.0,
-            trainer_end: 100.0,
-            trainer_step: 5.0,
-            guide_open: false,
-            last_copy_all: false,
             keep_pitch: true,
-            transpose_sel_only: false,
-            transpose_key: false,
-            transpose_diatonic: false,
-            last_play_pos: 0,
-            metro_flash: false,
             std_cursor: None,
             voice: 0,
-            voices_open: false,
-            auto_open: false,
-            auto_sel: 0,
-            auto_snap: false,
-            auto_drag: false,
-            vaction: voices::VoiceAction::Move,
-            vfrom: 0,
-            vto: 1,
-            vrange: voices::VoiceRange::Bar,
-            popup: None,
-            pop_bar: MasterBar::default(),
-            pop_beat: Beat::default(),
-            pop_note: Note::default(),
-            pop_clef: BarClef { sign: ClefSign::G2, ottava: 0 },
-            pop_transpose: true,
             show_transposition: false,
             show_bank: false,
-            pop_text: String::new(),
-            pop_until_next: true,
-            goto_open: false,
-            goto_text: String::new(),
-            transpose_open: false,
-            transpose_amt: 2,
-            transpose_all: true,
-            bar_clipboard: vec![],
-            fullscreen: false,
-            fullscreen_changed: false,
-            focus_request: None,
             style_dlg: None,
             chord_lib_open: false,
             export_dlg: None,
             print_preview: None,
             special_paste: None,
-            ctx_menu_demo: false,
-            bar_hover_demo: None,
-            follow_sys: None,
             chart: None,
             tabs: vec![],
             active_tab: 0,
-            quitting: false,
             ins_down: false,
             del_down: false,
             prefs: if own_settings { prefs::Prefs::load() } else { prefs::Prefs::default() },
+            midi: Default::default(),
             prefs_dlg: None,
             stage: None,
-            set_list: None,
-            guide_goto: None,
-            guide_at: "",
-            guide_pictures: Default::default(),
             sound_changes_open: false,
             ear: Default::default(),
             pitch: Default::default(),
-            midi: Default::default(),
-            midi_error: None,
-            midi_pending: vec![],
-            midi_turns: vec![],
-            midi_last: Default::default(),
-            clip_mark: false,
+            set_list: None,
+            play: state::Playback {
+                audio: None,
+                sound_allowed: screenshot.is_none(),
+                playing: false,
+                timeline: vec![],
+                start_offset: 0,
+                start_bar: 0,
+                beat: None,
+                tick: None,
+                secs: 0.0,
+                total_secs: 0.0,
+                metronome: false,
+                count_in: false,
+                looping: false,
+                speed: 100.0,
+                master_volume: 0.9,
+                sounding: vec![],
+                last_pos: 0,
+                metro_flash: false,
+                follow_sys: None,
+                while_editing: true,
+            },
+            mixer: state::Mixer {
+                eq_track: None,
+                focus: 0.0,
+                sent: (vec![], vec![]),
+            },
+            trainer: state::Trainer {
+                open: false,
+                on: false,
+                start: 60.0,
+                end: 100.0,
+                step: 5.0,
+            },
+            midi_in: state::MidiInput {
+                error: None,
+                pending: vec![],
+                turns: vec![],
+                last: Default::default(),
+            },
+            help: state::HelpState {
+                show_help: false,
+                show_about: false,
+                about: Default::default(),
+                update: Default::default(),
+                guide_open: false,
+                guide_goto: None,
+                guide_at: "",
+                guide_pictures: Default::default(),
+            },
+            browse: state::Browse {
+                show: start_on_home,
+                tab: 0,
+                sel: 0,
+                search: String::new(),
+                preview: None,
+            },
+            xpose: state::TransposeWindow {
+                open: false,
+                amt: 2,
+                all: true,
+                sel_only: false,
+                key: false,
+                diatonic: false,
+            },
+            voice_ui: state::VoiceWindow {
+                open: false,
+                action: voices::VoiceAction::Move,
+                from: 0,
+                to: 1,
+                range: voices::VoiceRange::Bar,
+            },
+            autom: state::AutomationWindow {
+                open: false,
+                sel: 0,
+                snap: false,
+                drag: false,
+            },
+            win: state::WindowState {
+                fullscreen: false,
+                fullscreen_changed: false,
+                focus_request: None,
+                quitting: false,
+            },
+            layout: state::Layout {
+                dock: dock::default_layout(),
+                popped: vec![],
+                busy: false,
+                cmds: vec![],
+                saved: None,
+            },
+            cmdbar: state::CommandBar {
+                open: false,
+                text: String::new(),
+                sel: 0,
+            },
+            view: state::ViewState {
+                zoom: 1.0,
+                zoom_fit: None,
+                zoom_custom: None,
+                mode: 0,
+                score_active: 0,
+                split_frac: 0.5,
+                follow: true,
+                scroll_to_cursor: false,
+                score_rect: egui::Rect::NOTHING,
+            },
+            harm: state::HarmonyState {
+                open: None,
+                last: Default::default(),
+                key_only: false,
+            },
+            pop: state::PopupState {
+                which: None,
+                bar: MasterBar::default(),
+                beat: Beat::default(),
+                note: Note::default(),
+                clef: BarClef { sign: ClefSign::G2, ottava: 0 },
+                transpose: true,
+                text: String::new(),
+                until_next: true,
+            },
+            goto: state::GotoWindow {
+                open: false,
+                text: String::new(),
+            },
+            demo: state::PictureState {
+                screenshot,
+                frame: 0,
+                shot_requested: false,
+                file_menu: None,
+                ctx_menu: false,
+                bar_hover: None,
+                icon_menu_open: false,
+            },
+            lyrics: state::LyricsView {
+                open: false,
+                snap: false,
+            },
+            clip: state::Clipboards {
+                beats: vec![],
+                bars: vec![],
+                last_copy_all: false,
+                mark: false,
+            },
+            history: state::History {
+                undo: vec![],
+                redo: vec![],
+            },
         };
         if own_settings {
             let layout = dock::load();
-            app.dock = layout.dock;
-            app.popped = layout.popped;
-            app.layout_saved = Some(dock::to_json(&app.dock, &app.popped));
+            app.layout.dock = layout.dock;
+            app.layout.popped = layout.popped;
+            app.layout.saved = Some(dock::to_json(&app.layout.dock, &app.layout.popped));
         }
         // The keys the person chose (the defaults for pictures and tests).
         shortcuts::set_keymap(shortcuts::Keymap::from_saved(&app.prefs.shortcuts));
         if own_settings {
             app.connect_midi();
         }
-        if app.screenshot.is_none() {
+        if app.demo.screenshot.is_none() {
             app.recent = home::load_recent();
         }
         if app.recent.is_empty() {
-            app.home_tab = 2;
+            app.browse.tab = 2;
         }
         if let Some(p) = open {
             app.open_path(p);
@@ -546,7 +496,7 @@ impl App {
         if let Some(b) = bar {
             app.bar = b.saturating_sub(1);
             app.clamp_cursor();
-            app.scroll_to_cursor = true;
+            app.view.scroll_to_cursor = true;
         }
         // Extra views for checking pictures: --show keyboard,fretboard,track,screen
         for part in &show {
@@ -591,9 +541,9 @@ impl App {
                 "more" => app.song_more = true,
                 "playing" => {
                     // A picture of playback part way through bar 1 (no sound).
-                    app.playing = true;
-                    app.play_beat = Some((0, 3));
-                    app.play_tick = Some((0, 1.6 * crate::model::QUARTER as f32));
+                    app.play.playing = true;
+                    app.play.beat = Some((0, 3));
+                    app.play.tick = Some((0, 1.6 * crate::model::QUARTER as f32));
                 }
                 "numbers" => {
                     // The numbered lane on every track, with a tie, a grace note, a three-note chord
@@ -610,7 +560,7 @@ impl App {
                 }
                 "icons" => {
                     app.inspector = InspectorTab::Track;
-                    app.icon_menu_open = true;
+                    app.demo.icon_menu_open = true;
                 }
                 "tuning" => {
                     app.inspector = InspectorTab::Track;
@@ -621,8 +571,8 @@ impl App {
                     let e = &mut app.song.tracks[0].equalizer;
                     e.on = true;
                     e.knobs = [0.5, 0.622, 0.403, 0.5, 0.5, 0.684, 0.5, 0.324, 0.5];
-                    app.eq_track = Some(0);
-                    app.focus = 0.5;
+                    app.mixer.eq_track = Some(0);
+                    app.mixer.focus = 0.5;
                 }
                 "tuner" => {
                     // The tuner with a made-up strum (no microphone), for checking.
@@ -652,7 +602,7 @@ impl App {
                     app.track = 0;
                     app.bar = 0;
                     app.beat = 0;
-                    app.total_secs = app.song_seconds();
+                    app.play.total_secs = app.song_seconds();
                 }
                 "ring" => {
                     // Select bars 3-4 and turn let ring on, for checking.
@@ -666,24 +616,34 @@ impl App {
                 "beat" => app.open_popup(popups::Popup::Text),
                 "section" => app.open_popup(popups::Popup::Section),
                 "bend" => app.open_popup(popups::Popup::Bend),
-                "screen" => app.view_mode = 3,
-                "grid" => app.view_mode = 2,
-                "guide" => app.guide_open = true,
-                "palette-cmd" => app.cmd_open = true,
+                "screen" => app.view.mode = 3,
+                "grid" => app.view.mode = 2,
+                "guide" => app.help.guide_open = true,
+                "palette-cmd" => app.cmdbar.open = true,
                 "directions" => app.dir_open = true,
                 "chord" => app.open_chord_tool(),
                 "chordlib" => app.chord_lib_open = true,
                 "exportpdf" => app.open_export(printing::ExportKind::Pdf),
                 "printpreview" => app.print_song(),
-                "ctxmenu" => app.ctx_menu_demo = true,
+                "ctxmenu" => app.demo.ctx_menu = true,
                 "chart3" => {
                     let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
                     st.doc.look.columns = 3;
                     st.tab = 0;
                     app.chart = Some(st);
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.status =
                         "Three columns: lines flow down each column, then on to the next.".into();
+                }
+                "keyfit" | "capofit" => {
+                    let mut chart = crate::chart::ChordChart::sample();
+                    chart.transpose(-1, crate::chart::Spelling::Auto, None);
+                    chart.tuning.clear();
+                    app.chart = Some(chartui::ChartState::new(chart));
+                    app.browse.show = false;
+                    app.show_keyfit();
+                    app.keyfit.voice = part == "keyfit";
+                    app.status.clear();
                 }
                 "chartsuggest" => {
                     // Suggest Chords on the first verse with a made-up answer (nothing is asked).
@@ -691,7 +651,7 @@ impl App {
                     st.sel = 1;
                     app.prefs.claude_code_on = true;
                     app.chart = Some(st);
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.open_suggest_chords();
                     if let Some(st) = &mut app.chart {
                         let words = st.doc.sections.get(st.sel).map(|s| chartsuggest::words_of(&s.text)).unwrap_or_default();
@@ -709,14 +669,14 @@ impl App {
                         .push_str("\n[Badd9]Weird [F#m7b5]chords [G6/9]too [D/F#]");
                     st.diagrams_open = true;
                     app.chart = Some(st);
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.status = "Chord diagrams are worked out from the chord names.".into();
                 }
                 "charttime" | "chartkey" => {
                     let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
                     st.tab = 0;
                     app.chart = Some(st);
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.open_chart_sig(part == "charttime");
                     app.status = "The chart's key and time use the score's editors.".into();
                 }
@@ -728,13 +688,13 @@ impl App {
                     st.tempo_open = true;
                     st.tempo_ed.sel = 10;
                     app.chart = Some(st);
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.status = "The chart's BPM opens the same tempo editor as a score's.".into();
                 }
                 // The About window, on a given tab: about, about2 ... about4.
                 "about" | "about2" | "about3" | "about4" => {
-                    app.show_about = true;
-                    app.about.tab = match part.as_str() {
+                    app.help.show_about = true;
+                    app.help.about.tab = match part.as_str() {
                         "about2" => 1,
                         "about3" => 2,
                         "about4" => 3,
@@ -768,7 +728,7 @@ impl App {
                     app.begin_new_doc();
                     app.song = Song::demo();
                     app.reset_after_load();
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.new_chart();
                     if let Some(c) = app.chart.as_mut() {
                         c.doc = crate::chart::ChordChart::sample();
@@ -782,7 +742,7 @@ impl App {
                         _ => app.switch_to(0),
                     }
                     if part == "tabshome" {
-                        app.show_home = true;
+                        app.browse.show = true;
                     }
                     if part == "quitprompt" {
                         // Closing the window with two files that have unsaved changes.
@@ -793,19 +753,19 @@ impl App {
                         app.pending = Some(Pending::Quit);
                     }
                 }
-                "importmenu" | "exportmenu" => app.file_menu_demo = Some(part == "exportmenu"),
+                "importmenu" | "exportmenu" => app.demo.file_menu = Some(part == "exportmenu"),
                 "chartmoved" => {
                     let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
                     // Verse 2 one place earlier, as with the Sections list's up button.
                     st.sel = st.doc.move_section(2, -1);
                     app.chart = Some(st);
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.status =
                         "Verse 2 moved before Verse 1: the map and the chart follow.".into();
                 }
                 "transpose" => {
                     app.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.open_transpose(None);
                     app.status = "Transpose: by half steps or to a key; the preview shows each chord's new name.".into();
                 }
@@ -815,7 +775,7 @@ impl App {
                         st.doc.look = crate::chart::ChartLook::stage();
                     }
                     app.chart = Some(st);
-                    app.show_home = false;
+                    app.browse.show = false;
                     match part.as_str() {
                         "chartstyle" => app.open_chart_style(0),
                         "chartstyle2" => app.open_chart_style(2),
@@ -827,17 +787,17 @@ impl App {
                 }
                 "chart" => {
                     app.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.status =
                         "Click a section on the page to edit it; rearrange the song in the map."
                             .into();
                 }
-                "barhover" => app.bar_hover_demo = Some(2),
+                "barhover" => app.demo.bar_hover = Some(2),
                 // Playback part way through bar 9 (no sound), for checking that the view follows.
                 "playlate" => {
-                    app.playing = true;
-                    app.play_beat = Some((8, 1));
-                    app.play_tick = Some((8, 0.6 * crate::model::QUARTER as f32));
+                    app.play.playing = true;
+                    app.play.beat = Some((8, 1));
+                    app.play.tick = Some((8, 0.6 * crate::model::QUARTER as f32));
                 }
                 // A muted and a soloed track, for checking the header buttons.
                 "mutesolo" => {
@@ -888,7 +848,8 @@ impl App {
                 }
                 // A note named wrongly.
                 "pitch" => {
-                    app.open_pitch_trainer();
+                    app.open_ear_training();
+                    app.ear.pitch_tab = true;
                     app.pitch.question = Some(55);
                     app.pitch.answer(9);
                     app.status.clear();
@@ -910,7 +871,7 @@ impl App {
                     st.doc.chords_as = crate::chartnum::ChordsAs::Numbers;
                     st.tab = 0;
                     app.chart = Some(st);
-                    app.show_home = false;
+                    app.browse.show = false;
                     app.status.clear();
                 }
                 // The open chart on stage.
@@ -930,6 +891,13 @@ impl App {
                     let _ = std::fs::remove_file(&list);
                     app.open_set_list(Some(list));
                     app.add_to_set_list(songs.to_vec());
+                    app.status.clear();
+                }
+                "progressions" => {
+                    app.open_circle();
+                    app.circle.key = 2;
+                    app.circle.minor = false;
+                    app.circle.show_progression();
                     app.status.clear();
                 }
                 "circle" => {
@@ -963,7 +931,7 @@ impl App {
                     app.cs.scale = 0;
                     app.cs.related = true;
                 }
-                "lyrics" => app.lyrics_open = true,
+                "lyrics" => app.lyrics.open = true,
                 "addtrack" => app.open_add_track(false),
                 "newdoc" => app.open_add_track(true),
                 "std" => {
@@ -980,7 +948,15 @@ impl App {
                     app.enter_std();
                 }
                 "tab1" => app.string = 1,
-                "voicetool" => app.voices_open = true,
+                "voicetool" => app.voice_ui.open = true,
+                // Add Harmony over the demo, with bars 5 to 8 selected.
+                "harmony" => {
+                    app.sel_anchor = Some((4, 0));
+                    app.bar = 7;
+                    app.beat = 0;
+                    app.open_harmony();
+                    app.status.clear();
+                }
                 "tempo" => {
                     app.song.master[4].tempo = Some(112);
                     app.song.master[8].tempo_ramp = false;
@@ -1010,7 +986,7 @@ impl App {
                     app.voice = 1;
                     app.string = 5;
                 }
-                "help" => app.show_help = true,
+                "help" => app.help.show_help = true,
                 // The Stylesheet window on one of its tabs, for checking pictures.
                 "stylesheet" | "stylesheet1" | "stylesheet2" | "stylesheet3" | "stylesheet4"
                 | "stylesheet5" => {
@@ -1032,7 +1008,7 @@ impl App {
             }
         }
         if home {
-            app.show_home = true;
+            app.browse.show = true;
         }
         if let Some(z) = zoom {
             app.set_zoom(z);
@@ -1041,9 +1017,13 @@ impl App {
             app.track = t.saturating_sub(1);
             app.clamp_cursor();
         }
-        app.total_secs = app.song_seconds();
+        app.play.total_secs = app.song_seconds();
         if own_settings && no_file_asked {
             app.prefs_at_start(ctx);
+        }
+        // Last, so that anything recovered is what shows.
+        if own_settings && let Some(dir) = home::app_dir() {
+            app.start_recovery(&dir.join("recovery"));
         }
         app
     }
@@ -1075,11 +1055,11 @@ impl App {
     }
 
     fn snapshot(&mut self) {
-        self.undo.push(self.song.clone());
-        if self.undo.len() > 200 {
-            self.undo.remove(0);
+        self.history.undo.push(self.song.clone());
+        if self.history.undo.len() > 200 {
+            self.history.undo.remove(0);
         }
-        self.redo.clear();
+        self.history.redo.clear();
         self.dirty = true;
     }
 
@@ -1092,12 +1072,12 @@ impl App {
         self.song.swap_out_all();
         self.song.normalize();
         self.clamp_cursor();
-        self.total_secs = self.song_seconds();
+        self.play.total_secs = self.song_seconds();
     }
 
     fn do_undo(&mut self) {
-        if let Some(s) = self.undo.pop() {
-            self.redo.push(std::mem::replace(&mut self.song, s));
+        if let Some(s) = self.history.undo.pop() {
+            self.history.redo.push(std::mem::replace(&mut self.song, s));
             self.song.normalize();
             self.clamp_cursor();
             self.dirty = true;
@@ -1105,8 +1085,8 @@ impl App {
         }
     }
     fn do_redo(&mut self) {
-        if let Some(s) = self.redo.pop() {
-            self.undo.push(std::mem::replace(&mut self.song, s));
+        if let Some(s) = self.history.redo.pop() {
+            self.history.undo.push(std::mem::replace(&mut self.song, s));
             self.song.normalize();
             self.clamp_cursor();
             self.dirty = true;
@@ -1115,16 +1095,17 @@ impl App {
     }
 
     fn song_seconds(&self) -> f32 {
+        let tempos = self.song.tempos();
         let mut t = 0.0;
         for bi in self.song.play_order() {
             t += self.song.master[bi].ticks() as f32 / QUARTER as f32 * 60.0
-                / self.song.tempo_at(bi) as f32;
+                / tempos.at(bi) as f32;
         }
-        t / (self.speed / 100.0)
+        t / (self.play.speed / 100.0)
     }
 
     fn preview(&mut self, n: &Note) {
-        if self.playing || !self.sound_allowed || !self.play_while_editing {
+        if self.play.playing || !self.play.sound_allowed || !self.play.while_editing {
             return;
         }
         // A MIDI output, when one is chosen, hears the note as well.
@@ -1143,7 +1124,7 @@ impl App {
         if self.mute_builtin() {
             return;
         }
-        if let Some(a) = &self.audio
+        if let Some(a) = &self.play.audio
             && a.error.is_none()
         {
             let sr = a.sample_rate();
@@ -1155,17 +1136,17 @@ impl App {
     }
 
     fn ensure_audio(&mut self) {
-        if self.audio.is_none() {
-            self.audio = Some(if self.sound_allowed {
+        if self.play.audio.is_none() {
+            self.play.audio = Some(if self.play.sound_allowed {
                 Audio::with_output(self.prefs.output_device.as_deref(), self.prefs.buffer)
             } else {
                 Audio::silent()
             });
-            if let Some(e) = self.audio.as_ref().and_then(|a| a.error.clone()) {
+            if let Some(e) = self.play.audio.as_ref().and_then(|a| a.error.clone()) {
                 self.status = notice::failed(format!("Sound unavailable: {e}"));
             }
             // A new player starts with a plain mix: send the equalizers and Focus again.
-            self.mix_sent = (vec![], vec![]);
+            self.mixer.sent = (vec![], vec![]);
             self.sync_track_mix();
         }
     }
@@ -1215,7 +1196,7 @@ impl App {
             self.beat = 0;
             self.status = "Added a new bar at the end.".into();
         }
-        self.scroll_to_cursor = true;
+        self.view.scroll_to_cursor = true;
     }
 
     fn move_left(&mut self, extend: bool) {
@@ -1229,7 +1210,7 @@ impl App {
                 .len()
                 - 1;
         }
-        self.scroll_to_cursor = true;
+        self.view.scroll_to_cursor = true;
     }
 
     fn update_anchor(&mut self, extend: bool) {
@@ -1254,7 +1235,7 @@ impl App {
         self.bar = bar.min(self.song.bar_count() - 1);
         self.beat = 0;
         self.sel_anchor = None;
-        self.scroll_to_cursor = true;
+        self.view.scroll_to_cursor = true;
     }
 
     // ----- editing -----
@@ -1305,7 +1286,7 @@ impl App {
             if combined <= max as u32 {
                 fret = combined as u8;
                 // Replace the one-digit entry instead of adding an undo step.
-                self.undo.pop();
+                self.history.undo.pop();
             }
         }
         self.set_fret(self.string, fret);
@@ -1392,8 +1373,8 @@ impl App {
             }
             let on = !all_on;
             self.edit(|s, t, _, _, _| {
-                for bi in sa.0..=sb.0 {
-                    let beats = &mut s.tracks[t].bars[bi].beats;
+                for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(sb.0 + 1).skip(sa.0) {
+                    let beats = &mut bar.beats;
                     let from = if bi == sa.0 { sa.1 } else { 0 };
                     let to = if bi == sb.0 {
                         sb.1
@@ -1528,15 +1509,15 @@ impl App {
         }
         let n = out.len();
         self.strip_copied_diagrams(&mut out);
-        self.clipboard = out;
+        self.clip.beats = out;
         self.status = format!("Copied {n} beat(s).");
     }
 
     fn paste(&mut self) {
-        if self.clipboard.is_empty() {
+        if self.clip.beats.is_empty() {
             return;
         }
-        let clip = self.clipboard.clone();
+        let clip = self.clip.beats.clone();
         let n = clip.len();
         self.edit(|s, t, b, j, _| {
             let bar = &mut s.tracks[t].bars[b];
@@ -1559,8 +1540,8 @@ impl App {
         let (a, b) = sel.unwrap_or(((self.bar, self.beat), (self.bar, self.beat)));
         let maxf = self.tr().frets as i32;
         self.edit(|s, t, _, _, _| {
-            for bi in a.0..=b.0 {
-                let beats = &mut s.tracks[t].bars[bi].beats;
+            for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(b.0 + 1).skip(a.0) {
+                let beats = &mut bar.beats;
                 let from = if bi == a.0 { a.1 } else { 0 };
                 let to = if bi == b.0 { b.1 } else { beats.len() - 1 };
                 let to = to.min(beats.len() - 1);
@@ -1605,7 +1586,7 @@ impl App {
         self.prefs.fill_song(&mut self.song);
         self.path = None;
         self.reset_after_load();
-        self.show_home = false;
+        self.browse.show = false;
         self.status = "New song. Click a string and type fret numbers.".into();
         // The first thing to do with an empty document is to add a track.
         self.open_add_track(true);
@@ -1618,22 +1599,22 @@ impl App {
         self.prefs.fill_song(&mut self.song);
         self.path = None;
         self.reset_after_load();
-        self.show_home = false;
+        self.browse.show = false;
     }
 
     fn reset_after_load(&mut self) {
         // A score is open now, not a chord chart.
         self.chart = None;
         self.dirty = false;
-        self.undo.clear();
-        self.redo.clear();
+        self.history.undo.clear();
+        self.history.redo.clear();
         // Start on the first track the score shows (hidden tracks stay out of view).
         self.track = self.song.tracks.iter().position(|t| t.visible).unwrap_or(0);
         self.bar = 0;
         self.beat = 0;
         self.string = 0;
         self.sel_anchor = None;
-        self.total_secs = self.song_seconds();
+        self.play.total_secs = self.song_seconds();
         self.inspector = InspectorTab::Song;
         self.apply_forced_view();
     }
@@ -1659,7 +1640,7 @@ impl App {
     }
 
     fn open_dialog(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let mut all = vec!["gp", "gpx", "gp3", "gp4", "gp5", crate::chart::EXT, crate::setlist::EXT];
@@ -1728,7 +1709,7 @@ impl App {
                 };
                 self.reset_after_load();
                 self.add_recent(&p);
-                self.show_home = false;
+                self.browse.show = false;
                 let name = p
                     .file_name()
                     .map(|f| f.to_string_lossy().to_string())
@@ -1746,7 +1727,7 @@ impl App {
             self.save_chart(save_as);
             return;
         }
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let path = if save_as || self.path.is_none() {
@@ -1805,7 +1786,7 @@ impl App {
     /// Asks where to export, suggesting the song's title with this extension.
     /// Never asks while taking a screenshot.
     fn export_path(&self, kind: &str, ext: &str) -> Option<PathBuf> {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return None;
         }
         self.file_dialog()
@@ -1816,7 +1797,7 @@ impl App {
 
     /// Writes an exported file and says how it went.
     fn write_export(&mut self, p: &std::path::Path, data: impl AsRef<[u8]>) {
-        self.status = match std::fs::write(p, data) {
+        self.status = match crate::safefile::write(p, data) {
             Ok(()) => format!("Exported {}.", p.display()),
             Err(e) => notice::failed(format!("Couldn't export: {e}")),
         };
@@ -1837,7 +1818,10 @@ impl App {
     /// File > Export > GPX: a Guitar Pro 6 file.
     fn export_gpx(&mut self) {
         if let Some(p) = self.export_path("Guitar Pro 6 file", "gpx") {
-            self.write_export(&p, crate::gpx::export_gpx(&self.song));
+            match crate::gpx::export_gpx(&self.song) {
+                Ok(data) => self.write_export(&p, data),
+                Err(e) => self.status = notice::failed(format!("Couldn't export: {e}")),
+            }
         }
     }
 
@@ -1860,7 +1844,7 @@ impl App {
     }
 
     fn add_recent(&mut self, p: &std::path::Path) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let p = p.to_path_buf();
@@ -1903,7 +1887,7 @@ impl App {
                 self.song = Song::demo();
                 self.path = None;
                 self.reset_after_load();
-                self.show_home = false;
+                self.browse.show = false;
             }
             // The empty template is an empty document: it asks for its first track.
             Pending::Template(0) => self.new_song(),
@@ -1914,7 +1898,7 @@ impl App {
             Pending::Quit => {
                 self.dirty = false;
                 self.pending = None;
-                self.quitting = true;
+                self.win.quitting = true;
             }
         }
     }
@@ -1922,12 +1906,12 @@ impl App {
     // ----- playback -----
 
     fn toggle_play(&mut self) {
-        if self.playing {
+        if self.play.playing {
             self.pause();
         } else {
-            if self.trainer_on {
-                self.speed = self.trainer_start;
-                self.looping = true;
+            if self.trainer.on {
+                self.play.speed = self.trainer.start;
+                self.play.looping = true;
             }
             self.play();
         }
@@ -1935,20 +1919,20 @@ impl App {
 
     fn play(&mut self) {
         self.ensure_audio();
-        let Some(a) = &self.audio else { return };
+        let Some(a) = &self.play.audio else { return };
         if let Some(e) = &a.error {
             self.status = notice::failed(format!("Sound unavailable: {e}"));
             return;
         }
         let sr = a.sample_rate();
-        let sel = if self.looping { self.selection() } else { None };
+        let sel = if self.play.looping { self.selection() } else { None };
         // Looping without a selection repeats the whole song, starting from the cursor's bar.
-        let whole_loop = self.looping && sel.is_none();
+        let whole_loop = self.play.looping && sel.is_none();
         let opt = ScheduleOptions {
             from_bar: if whole_loop { 0 } else { self.bar },
-            metronome: self.metronome,
-            count_in: self.count_in && !(whole_loop && self.bar > 0),
-            speed: self.speed / 100.0,
+            metronome: self.play.metronome,
+            count_in: self.play.count_in && !(whole_loop && self.bar > 0),
+            speed: self.play.speed / 100.0,
             only_bars: sel.map(|(x, y)| (x.0, y.0)),
         };
         let mut sch = audio::build_schedule(&self.song, sr, &opt);
@@ -1960,7 +1944,7 @@ impl App {
             .map(|t| at_tick(t, t.ticks))
             .unwrap_or(sch.end);
         let mut start_pos = 0u64;
-        let loop_range = match (sel, self.looping) {
+        let loop_range = match (sel, self.play.looping) {
             (Some((a0, b0)), true) => {
                 // Exactly the highlighted beats: from the first one's start to the last one's end.
                 let bars = &self.song.tracks[self.track].bars;
@@ -2013,21 +1997,21 @@ impl App {
             st.events = sch.events;
             st.pos = start_pos;
             st.end = sch.end;
-            st.master = self.master_volume;
+            st.master = self.play.master_volume;
             st.loop_range = loop_range;
             st.playing = true;
         }
-        self.timeline = sch.timeline;
-        self.start_offset = sch.start_offset;
-        self.play_start_bar = self.bar;
-        self.playing = true;
-        self.last_play_pos = 0;
+        self.play.timeline = sch.timeline;
+        self.play.start_offset = sch.start_offset;
+        self.play.start_bar = self.bar;
+        self.play.playing = true;
+        self.play.last_pos = 0;
         self.status = "Playing…".into();
     }
 
     /// Each track's gain from the Focus knob: the selected track against the others.
     fn focus_gains(&self) -> Vec<f32> {
-        let f = self.focus.clamp(-1.0, 1.0);
+        let f = self.mixer.focus.clamp(-1.0, 1.0);
         (0..self.song.tracks.len())
             .map(|k| match (k == self.track, f >= 0.0) {
                 (true, true) => 1.0 + 0.3 * f,
@@ -2043,61 +2027,61 @@ impl App {
     pub(super) fn sync_track_mix(&mut self) {
         let eqs: Vec<_> = self.song.tracks.iter().map(|t| t.equalizer).collect();
         let gains = self.focus_gains();
-        if self.mix_sent.0 == eqs && self.mix_sent.1 == gains {
+        if self.mixer.sent.0 == eqs && self.mixer.sent.1 == gains {
             return;
         }
-        if let Some(a) = &self.audio
+        if let Some(a) = &self.play.audio
             && let Ok(mut st) = a.state.lock()
         {
             st.set_track_mix(&eqs, &gains);
         }
-        self.mix_sent = (eqs, gains);
+        self.mixer.sent = (eqs, gains);
     }
 
     fn pause(&mut self) {
-        if let Some(a) = &self.audio
+        if let Some(a) = &self.play.audio
             && let Ok(mut st) = a.state.lock()
         {
             st.stop_all();
         }
-        if let (Some((b, j)), None) = (self.play_beat, self.selection()) {
+        if let (Some((b, j)), None) = (self.play.beat, self.selection()) {
             self.bar = b;
             self.beat = j;
             self.clamp_cursor();
         }
-        self.playing = false;
-        self.play_beat = None;
-        self.play_tick = None;
+        self.play.playing = false;
+        self.play.beat = None;
+        self.play.tick = None;
         self.status = "Paused.".into();
     }
 
     fn stop(&mut self) {
-        if let Some(a) = &self.audio
+        if let Some(a) = &self.play.audio
             && let Ok(mut st) = a.state.lock()
         {
             st.stop_all();
         }
-        if self.playing {
-            self.bar = self.play_start_bar.min(self.song.bar_count() - 1);
+        if self.play.playing {
+            self.bar = self.play.start_bar.min(self.song.bar_count() - 1);
             self.beat = 0;
         }
-        self.playing = false;
-        self.play_beat = None;
-        self.play_tick = None;
-        self.play_secs = 0.0;
+        self.play.playing = false;
+        self.play.beat = None;
+        self.play.tick = None;
+        self.play.secs = 0.0;
     }
 
     fn poll_playback(&mut self) -> Vec<(usize, u8, u8)> {
         let mut sounding = vec![];
-        if !self.playing {
-            if let Some(a) = &self.audio
+        if !self.play.playing {
+            if let Some(a) = &self.play.audio
                 && let Ok(st) = a.state.lock()
             {
                 sounding = st.sounding.clone();
             }
             return sounding;
         }
-        let Some(a) = &self.audio else {
+        let Some(a) = &self.play.audio else {
             return sounding;
         };
         let (pos, still, sr) = match a.state.lock() {
@@ -2108,41 +2092,41 @@ impl App {
             Err(_) => return sounding,
         };
         if !still {
-            self.playing = false;
-            self.play_beat = None;
-            self.play_tick = None;
+            self.play.playing = false;
+            self.play.beat = None;
+            self.play.tick = None;
             self.status = "Finished.".into();
             return sounding;
         }
         // The loop came round again: the speed trainer raises the speed.
-        if pos < self.last_play_pos
-            && self.looping
-            && self.trainer_on
-            && self.speed < self.trainer_end
+        if pos < self.play.last_pos
+            && self.play.looping
+            && self.trainer.on
+            && self.play.speed < self.trainer.end
         {
-            self.speed = (self.speed + self.trainer_step).min(self.trainer_end);
-            self.last_play_pos = 0;
+            self.play.speed = (self.play.speed + self.trainer.step).min(self.trainer.end);
+            self.play.last_pos = 0;
             let keep = (self.bar, self.beat);
-            if let Some((b, _)) = self.timeline.first().map(|t| (t.bar, 0)) {
+            if let Some((b, _)) = self.play.timeline.first().map(|t| (t.bar, 0)) {
                 self.bar = b;
                 self.beat = 0;
             }
             self.play();
             self.bar = keep.0;
             self.beat = keep.1;
-            self.status = format!("Speed trainer: {}%", self.speed.round());
+            self.status = format!("Speed trainer: {}%", self.play.speed.round());
             return sounding;
         }
-        self.last_play_pos = pos;
-        self.play_secs = pos.saturating_sub(self.start_offset) as f32 / sr;
-        let idx = self.timeline.partition_point(|t| t.start <= pos);
+        self.play.last_pos = pos;
+        self.play.secs = pos.saturating_sub(self.play.start_offset) as f32 / sr;
+        let idx = self.play.timeline.partition_point(|t| t.start <= pos);
         if idx > 0 {
-            let tb = &self.timeline[idx - 1];
+            let tb = &self.play.timeline[idx - 1];
             let exact = (pos - tb.start) as f64 / tb.samples_per_tick;
-            self.play_tick = Some((tb.bar, exact as f32));
+            self.play.tick = Some((tb.bar, exact as f32));
             let tick = exact as u32;
             let beat_len = QUARTER * 4 / self.song.master[tb.bar].den.max(1) as u32;
-            self.metro_flash = tick % beat_len < beat_len / 5;
+            self.play.metro_flash = tick % beat_len < beat_len / 5;
             let beats = &self.song.tracks[self.track].bars[tb.bar].voice(self.voice);
             let mut acc = 0;
             let mut j = 0;
@@ -2153,10 +2137,10 @@ impl App {
                 acc += b.ticks();
             }
             let new = Some((tb.bar, j));
-            if new != self.play_beat && self.follow {
-                self.scroll_to_cursor = true;
+            if new != self.play.beat && self.view.follow {
+                self.view.scroll_to_cursor = true;
             }
-            self.play_beat = new;
+            self.play.beat = new;
         }
         sounding
     }
@@ -2185,7 +2169,7 @@ impl App {
                     Some(shortcuts::Act::Open) => self.request(Pending::Open),
                     Some(shortcuts::Act::Browse) => self.back_from_home(),
                     Some(shortcuts::Act::Prefs) => self.open_prefs(),
-                    Some(shortcuts::Act::Help) => self.show_help = true,
+                    Some(shortcuts::Act::Help) => self.help.show_help = true,
                     _ => {}
                 }
             }
@@ -2193,13 +2177,13 @@ impl App {
     }
 
     fn handle_screenshot(&mut self, ctx: &egui::Context) {
-        let Some(path) = self.screenshot.clone() else {
+        let Some(path) = self.demo.screenshot.clone() else {
             return;
         };
-        self.frame += 1;
+        self.demo.frame += 1;
         ctx.request_repaint();
-        if self.frame >= 120 && !self.shot_requested {
-            self.shot_requested = true;
+        if self.demo.frame >= 120 && !self.demo.shot_requested {
+            self.demo.shot_requested = true;
             ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
         }
         let shot = ctx.input(|i| {
@@ -2223,7 +2207,7 @@ impl App {
             }
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }
-        if self.frame > 600 {
+        if self.demo.frame > 600 {
             eprintln!("Screenshot timed out");
             ctx.send_viewport_cmd(egui::ViewportCommand::Close);
         }

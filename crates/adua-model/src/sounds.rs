@@ -1,0 +1,152 @@
+//! A track that changes instrument during a song: the further sounds it holds besides its
+//! first, and the changes between them at the start of bars. Matched to files Guitar Pro 8
+//! saved (`tests/fixtures/gp8/Sound change.gp`): a track lists its `<Sound>`s, and each
+//! change is a `Sound` automation whose value names one as "path;name;role".
+
+use crate::model::{Patch, Track};
+use serde::{Deserialize, Serialize};
+
+/// A sound of a track besides its first. `path`, `name` and `role` are Guitar Pro's, empty
+/// for one chosen here until the song is saved.
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
+#[serde(default)]
+pub struct TrackSound {
+    pub patch: Patch,
+    pub path: String,
+    pub name: String,
+    pub role: String,
+}
+
+impl Track {
+    /// How many sounds the track has.
+    pub fn sound_count(&self) -> usize {
+        1 + self.sounds.len()
+    }
+
+    /// Sound `k`: 0 is the track's first, 1 onwards the further ones.
+    pub fn sound_patch(&self, k: usize) -> Patch {
+        k.checked_sub(1).and_then(|i| self.sounds.get(i)).map_or_else(|| self.patch(), |s| s.patch.clone())
+    }
+
+    /// A change that names a sound the track has. (A bar pasted from another track may name
+    /// one it doesn't.)
+    fn change_at(&self, bar: usize) -> Option<usize> {
+        self.bars.get(bar).and_then(|b| b.sound).map(usize::from).filter(|&k| k < self.sound_count())
+    }
+
+    /// The sound the song starts with. A change on the first bar takes the place of the
+    /// starting choice, as when bars before it are deleted.
+    pub fn first_sound(&self) -> usize {
+        self.change_at(0).unwrap_or_else(|| Some(self.start_sound as usize).filter(|&k| k < self.sound_count()).unwrap_or(0))
+    }
+
+    /// The sound bar `bar` is played with: that of the last change at or before it.
+    pub fn sound_at(&self, bar: usize) -> usize {
+        (1..=bar.min(self.bars.len().saturating_sub(1))).rev().find_map(|b| self.change_at(b)).unwrap_or_else(|| self.first_sound())
+    }
+
+    /// Whether any bar is played with another sound than the track's first.
+    pub fn switches(&self) -> bool {
+        !self.sounds.is_empty() && (self.first_sound() != 0 || (1..self.bars.len()).any(|b| self.change_at(b).is_some()))
+    }
+
+    /// Sets the sound from the start of the song.
+    pub fn set_start_sound(&mut self, k: usize) {
+        self.start_sound = k.min(self.sound_count() - 1) as u8;
+        if let Some(first) = self.bars.first_mut() {
+            first.sound = None;
+        }
+    }
+
+    /// Adds a further sound and returns its number.
+    pub fn add_sound(&mut self, program: u8) -> usize {
+        self.sounds.push(TrackSound { patch: Patch { program, ..Patch::default() }, ..TrackSound::default() });
+        self.sounds.len()
+    }
+
+    /// Takes away further sound `k` (1 onwards) with the changes to it.
+    pub fn remove_sound(&mut self, k: usize) {
+        if k == 0 || k >= self.sound_count() {
+            return;
+        }
+        self.sounds.remove(k - 1);
+        // The sounds after it move up a place.
+        let after = |s: u8| if s as usize > k { s - 1 } else { s };
+        self.start_sound = if self.start_sound as usize == k { 0 } else { after(self.start_sound) };
+        for b in &mut self.bars {
+            b.sound = b.sound.filter(|&s| s as usize != k).map(after);
+        }
+    }
+
+    /// The track as it sounds in bar `bar`, for playing a single note there.
+    pub fn as_heard_at(&self, bar: usize) -> std::borrow::Cow<'_, Track> {
+        let k = self.sound_at(bar);
+        if k == 0 {
+            return std::borrow::Cow::Borrowed(self);
+        }
+        let mut t = self.clone();
+        t.patch = Some(self.sound_patch(k));
+        std::borrow::Cow::Owned(t)
+    }
+}
+
+/// Puts the changes read from a file on the track.
+pub fn place(track: &mut Track, changes: &[(usize, u8)]) {
+    for &(bar, k) in changes {
+        if bar == 0 {
+            track.start_sound = k;
+        } else if let Some(b) = track.bars.get_mut(bar) {
+            b.sound = Some(k);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Song;
+
+    /// The demo song with a trombone on its guitar from bar 5 to bar 8.
+    fn changing() -> Song {
+        let mut song = Song::demo();
+        let t = &mut song.tracks[0];
+        let trombone = t.add_sound(57);
+        t.bars[4].sound = Some(trombone as u8);
+        t.bars[8].sound = Some(0);
+        song
+    }
+
+    fn heard(t: &Track) -> Vec<usize> {
+        (0..t.bars.len()).map(|b| t.sound_at(b)).collect()
+    }
+
+    #[test]
+    fn a_change_lasts_until_the_next() {
+        let mut song = changing();
+        let t = &mut song.tracks[0];
+        assert_eq!(heard(t), [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]);
+        assert!(t.switches() && !Song::demo().tracks[0].switches());
+        t.set_start_sound(1);
+        assert_eq!(heard(t)[..5], [1; 5]);
+        // A change that comes to the first bar sets how the song begins.
+        t.bars.drain(..8);
+        assert_eq!((t.first_sound(), heard(t)), (0, vec![0; 4]));
+    }
+
+    #[test]
+    fn removing_a_sound_removes_its_changes() {
+        let mut song = changing();
+        let t = &mut song.tracks[0];
+        let organ = t.add_sound(19) as u8;
+        t.bars[10].sound = Some(organ);
+        t.remove_sound(1);
+        assert_eq!(t.sound_count(), 2);
+        assert_eq!(heard(t)[3..], [0, 0, 0, 0, 0, 0, 0, 1, 1]);
+        assert_eq!(t.sound_patch(1).program, 19);
+        t.remove_sound(0);
+        assert_eq!(t.sound_count(), 2, "the first sound stays");
+        // A change naming a sound the track doesn't have counts for nothing.
+        t.bars[2].sound = Some(7);
+        assert_eq!(t.sound_at(2), 0);
+    }
+}

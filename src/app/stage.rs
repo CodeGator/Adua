@@ -53,7 +53,7 @@ impl App {
         }
         self.stop();
         self.stage = Some(Stage { songs, song: 0, page: 0, ended: false });
-        if self.screenshot.is_none() {
+        if self.demo.screenshot.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
     }
@@ -65,9 +65,9 @@ impl App {
     }
 
     pub(super) fn leave_stage(&mut self, ctx: &Context) {
-        if self.stage.take().is_some() && self.screenshot.is_none() {
+        if self.stage.take().is_some() && self.demo.screenshot.is_none() {
             // Back to how the window was.
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.win.fullscreen));
         }
     }
 
@@ -77,7 +77,7 @@ impl App {
         let screen = ui.max_rect();
         let click = ui.interact(screen, ui.id().with("stage"), Sense::click());
         // What the MIDI switches and the keys ask for. A key held down turns one page only.
-        let (mut turns, mut size, mut first, mut leave) = (std::mem::take(&mut self.midi_turns), 0.0, false, false);
+        let (mut turns, mut size, mut first, mut leave) = (std::mem::take(&mut self.midi_in.turns), 0.0, false, false);
         ctx.input(|i| {
             for e in &i.events {
                 if let egui::Event::Key { key, pressed: true, repeat: false, .. } = e {
@@ -106,7 +106,7 @@ impl App {
         }
         if size != 0.0 {
             self.prefs.stage_text = (self.prefs.stage_text + size).clamp(*TEXT_RANGE.start(), *TEXT_RANGE.end());
-            if self.screenshot.is_none() {
+            if self.demo.screenshot.is_none() {
                 self.prefs.save();
             }
         }
@@ -158,6 +158,9 @@ impl App {
         }
         if !c.capo.trim().is_empty() && !c.capo.eq_ignore_ascii_case("none") {
             facts.push(format!("Capo {}", c.capo.trim()));
+        }
+        if let Some(key) = c.sounding_key() {
+            facts.push(format!("Sounds in {key}"));
         }
         facts.push(format!("{} BPM", c.bpm));
         facts.push(c.time.clone());

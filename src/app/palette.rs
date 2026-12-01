@@ -119,6 +119,34 @@ fn level_bars(p: &Painter, r: Rect, col: Color32, master: bool, pan: bool) {
     }
 }
 
+/// What the parts of `palette` share.
+struct PaletteCtx {
+    cur: Beat,
+    mb: MasterBar,
+    simile: u8,
+    n: Note,
+    has: bool,
+    alter: i8,
+    lh_names: [&'static str; 5],
+    rh_names: [&'static str; 5],
+}
+
+fn sym(s: f32) -> FontId {
+    FontId::new(s, FontFamily::Name("music".into()))
+}
+
+fn bolds(s: f32) -> FontId {
+    FontId::new(s, FontFamily::Name("bold".into()))
+}
+
+fn ital(s: f32) -> FontId {
+    FontId::new(s, FontFamily::Name("serif-bi".into()))
+}
+
+fn serif(s: f32) -> FontId {
+    FontId::new(s, FontFamily::Name("serif-bold".into()))
+}
+
 impl App {
     pub(super) fn palette(&mut self, ui: &mut Ui) {
         let cur = self.cur_beat().clone();
@@ -136,11 +164,18 @@ impl App {
             _ => ["p", "i", "m", "a", "c"],
         };
         ui.spacing_mut().item_spacing = Vec2::new(2.0, 2.0);
-        let sym = |s: f32| FontId::new(s, FontFamily::Name("music".into()));
-        let bolds = |s: f32| FontId::new(s, FontFamily::Name("bold".into()));
-        let ital = |s: f32| FontId::new(s, FontFamily::Name("serif-bi".into()));
-        let serif = |s: f32| FontId::new(s, FontFamily::Name("serif-bold".into()));
+        let c = PaletteCtx { cur, mb, simile, n, has, alter, lh_names, rh_names };
+        self.palette_voices(ui, &c);
+        self.palette_bars(ui, &c);
+        self.palette_notes(ui, &c);
+        self.palette_effects(ui, &c);
+        self.palette_notation_and_design(ui, &c);
+        self.palette_automations(ui, &c);
+        ui.label(RichText::new("Click a string on the score and type fret numbers. Arrow keys move, F1 lists every shortcut.").size(11.0).color(Color32::from_gray(140)));
 
+    }
+
+    fn palette_voices(&mut self, ui: &mut Ui, _c: &PaletteCtx) {
         // ---- Voices, the voice tool, lyrics and chords.
         row(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
@@ -164,7 +199,7 @@ impl App {
                     self.set_voice(v);
                 }
             }
-            if paint_button(ui, self.voices_open, "Move or swap voices\u{2026}", |p, r, c| {
+            if paint_button(ui, self.voice_ui.open, "Move or swap voices\u{2026}", |p, r, c| {
                 for i in 0..4 {
                     let y = r.top() + 3.0 + i as f32 * 3.5;
                     p.line_segment([Pos2::new(r.left(), y), Pos2::new(r.right(), y)], st(c, 0.8));
@@ -174,7 +209,7 @@ impl App {
             })
             .clicked()
             {
-                self.voices_open = true;
+                self.voice_ui.open = true;
             }
         });
         ui.add_space(2.0);
@@ -182,14 +217,19 @@ impl App {
             ui.spacing_mut().item_spacing.x = 6.0;
             ui.add_space(14.0);
             if ui.add(egui::Button::new(RichText::new("\u{1F3A4} Lyrics").size(12.0)).min_size(Vec2::new(74.0, 22.0))).on_hover_text("Lyrics editor").clicked() {
-                self.lyrics_open = true;
+                self.lyrics.open = true;
             }
             if ui.add(egui::Button::selectable(self.chord_lib_open, RichText::new("\u{25A6} Chords").size(12.0)).frame_when_inactive(true).min_size(Vec2::new(78.0, 22.0))).on_hover_text("The song's chord diagram library").clicked() {
                 self.chord_lib_open = !self.chord_lib_open;
             }
         });
         divider(ui);
+    }
 
+    fn palette_bars(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+        let mb = &c.mb;
+        let simile = c.simile;
         // ---- Bars.
         row(ui, |ui| {
             let own = self.tr().bars[self.bar].clef.is_some();
@@ -289,7 +329,13 @@ impl App {
             }
         });
         divider(ui);
+    }
 
+    fn palette_notes(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+        let n = &c.n;
+        let has = c.has;
+        let alter = c.alter;
         // ---- Notes: durations, rest.
         row(ui, |ui| {
             for d in Dur::ALL {
@@ -432,9 +478,29 @@ impl App {
             }
         });
         divider(ui);
+    }
 
+    fn palette_effects(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let has = c.has;
         // ---- Effects.
         ui.add_enabled_ui(has, |ui| {
+        self.palette_effects_flags(ui, c);
+        self.palette_effects_dead_notes(ui, c);
+        self.palette_effects_scrape(ui, c);
+        self.palette_effects_tapping(ui, c);
+        self.palette_effects_strokes(ui, c);
+        self.palette_effects_grace(ui, c);
+        self.palette_effects_fades(ui, c);
+        });
+        divider(ui);
+
+    }
+
+    fn palette_effects_flags(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+        let n = &c.n;
+        let has = c.has;
+            // ---- Flags
             let flags: [(&str, FontId, &str, bool, NoteFlag); 4] = [
                 ("( )", FontId::proportional(13.0), "Ghost note (G)", n.ghost, |n| &mut n.ghost),
                 (">", bolds(15.0), "Accented note (A)", n.accent, |n| &mut n.accent),
@@ -468,6 +534,13 @@ impl App {
                     self.toggle_note_flag("Palm mute", |n| &mut n.palm_mute);
                 }
             });
+    }
+
+    fn palette_effects_dead_notes(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+        let n = &c.n;
+        let has = c.has;
+            // ---- Dead notes
             row(ui, |ui| {
                 if glyph_button(ui, has && n.dead, "\u{2716}", FontId::proportional(12.0), "Dead note (X)").clicked() {
                     self.toggle_note_flag("Dead note", |n| &mut n.dead);
@@ -540,6 +613,13 @@ impl App {
                     self.beat_edit(|b| b.fx.bridge_vibrato = (b.fx.bridge_vibrato + 1) % 3);
                 }
             });
+    }
+
+    fn palette_effects_scrape(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+        let n = &c.n;
+        let has = c.has;
+            // ---- Scrape
             row(ui, |ui| {
                 for (v, tip) in [(1u8, "Pick scrape upwards"), (2u8, "Pick scrape downwards")] {
                     if paint_button(ui, cur.fx.scrape == v, tip, |p, r, c| {
@@ -600,6 +680,13 @@ impl App {
                     }
                 }
             });
+    }
+
+    fn palette_effects_tapping(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+        let n = &c.n;
+        let has = c.has;
+            // ---- Tapping
             row(ui, |ui| {
                 if glyph_button(ui, has && n.fx.lh_tap, "L.H.", ital(10.0), "Left-hand tapping: the note sounds without being picked").clicked() {
                     self.toggle_note_flag("Left-hand tapping", |n| &mut n.fx.lh_tap);
@@ -628,6 +715,11 @@ impl App {
                     self.toggle_note_flag("String number", |n| &mut n.fx.string_number);
                 }
             });
+    }
+
+    fn palette_effects_strokes(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+            // ---- Strokes
             row(ui, |ui| {
                 for (s, lab, tip) in [(Stroke::Down, "\u{2191}", "Downward brush (low string to high)"), (Stroke::Up, "\u{2193}", "Upward brush (high string to low)")] {
                     if glyph_button(ui, cur.stroke == s, lab, FontId::proportional(16.0), tip).clicked() {
@@ -656,6 +748,13 @@ impl App {
                     }
                 }
             });
+    }
+
+    fn palette_effects_grace(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+        let n = &c.n;
+        let has = c.has;
+            // ---- Grace
             row(ui, |ui| {
                 for (on_beat, tip) in [(false, "Grace note before the beat"), (true, "Grace note on the beat")] {
                     let on = has && n.grace.is_some() && cur.fx.grace_on_beat == on_beat;
@@ -706,6 +805,15 @@ impl App {
                     }
                 }
             });
+    }
+
+    fn palette_effects_fades(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+        let n = &c.n;
+        let has = c.has;
+        let lh_names = c.lh_names;
+        let rh_names = c.rh_names;
+            // ---- Fades
             row(ui, |ui| {
                 for (k, tip) in [(0u8, "Fade in"), (1, "Fade out"), (2, "Volume swell (fade in, then out)")] {
                     let on = match k {
@@ -777,9 +885,11 @@ impl App {
                     });
                 }
             });
-        });
-        divider(ui);
+    }
 
+    fn palette_notation_and_design(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let cur = &c.cur;
+        let mb = &c.mb;
         // ---- Notation and design.
         row(ui, |ui| {
             if paint_button(ui, cur.chord.is_some(), "Chord\u{2026} (A)", |p, r, c| {
@@ -900,7 +1010,10 @@ impl App {
             }
         });
         divider(ui);
+    }
 
+    fn palette_automations(&mut self, ui: &mut Ui, c: &PaletteCtx) {
+        let mb = &c.mb;
         // ---- Automations.
         row(ui, |ui| {
             if glyph_button(ui, mb.tempo.is_some(), "\u{2669}=", sym(13.0), &super::shortcuts::tip("Tempo automation\u{2026}", super::shortcuts::Act::Automations)).clicked() {
@@ -918,6 +1031,5 @@ impl App {
             });
         });
         divider(ui);
-        ui.label(RichText::new("Click a string on the score and type fret numbers. Arrow keys move, F1 lists every shortcut.").size(11.0).color(Color32::from_gray(140)));
     }
 }

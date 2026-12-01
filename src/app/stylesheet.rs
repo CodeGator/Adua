@@ -354,7 +354,7 @@ impl App {
                             ui.separator();
                             if ui.button("Load Style...").clicked() {
                                 ui.close();
-                                if self.screenshot.is_none() {
+                                if self.demo.screenshot.is_none() {
                                     let mut d = rfd::FileDialog::new().add_filter("Stylesheet", &["json"]);
                                     if let Some(dir) = styles_dir() {
                                         d = d.set_directory(dir);
@@ -372,14 +372,14 @@ impl App {
                             }
                             if ui.button("Save Style...").clicked() {
                                 ui.close();
-                                if self.screenshot.is_none() {
+                                if self.demo.screenshot.is_none() {
                                     let mut d = rfd::FileDialog::new().add_filter("Stylesheet", &["json"]).set_file_name("My style.json");
                                     if let Some(dir) = styles_dir() {
                                         let _ = std::fs::create_dir_all(&dir);
                                         d = d.set_directory(dir);
                                     }
                                     if let Some(p) = d.save_file() {
-                                        let r = serde_json::to_string_pretty(&dlg.draft).map_err(|e| e.to_string()).and_then(|s| std::fs::write(&p, s).map_err(|e| e.to_string()));
+                                        let r = serde_json::to_string_pretty(&dlg.draft).map_err(|e| e.to_string()).and_then(|s| crate::safefile::write(&p, s).map_err(|e| e.to_string()));
                                         dlg.note = match r {
                                             Ok(()) => format!("Saved {}.", p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()),
                                             Err(e) => super::notice::failed(format!("Couldn't save the style: {e}")),
@@ -394,7 +394,7 @@ impl App {
                                     if let Some(dir) = f.parent() {
                                         let _ = std::fs::create_dir_all(dir);
                                     }
-                                    let r = serde_json::to_string_pretty(&dlg.draft).map_err(|e| e.to_string()).and_then(|s| std::fs::write(&f, s).map_err(|e| e.to_string()));
+                                    let r = serde_json::to_string_pretty(&dlg.draft).map_err(|e| e.to_string()).and_then(|s| crate::safefile::write(&f, s).map_err(|e| e.to_string()));
                                     dlg.note = match r {
                                         Ok(()) => "New songs will use this style.".into(),
                                         Err(e) => super::notice::failed(format!("Couldn't keep the style: {e}")),
@@ -1027,13 +1027,13 @@ fn notation_tab(ui: &mut Ui, s: &mut Stylesheet) {
         "Force horizontal beams on drum notation",
     );
     subheading(ui, "Position in tablature");
-    for v in 0..4 {
+    for (v, place) in s.rhythm_voice.iter_mut().enumerate() {
         ui.horizontal(|ui| {
             ui.label(format!("Voice {}:", v + 1));
             choice(
                 ui,
                 &format!("n-rv{v}"),
-                &mut s.rhythm_voice[v],
+                place,
                 &["Above", "Below", "Hidden"],
                 90.0,
             );

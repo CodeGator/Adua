@@ -106,7 +106,7 @@ impl App {
 
     fn drum_marks(&self, sounding: &[(usize, u8, u8)]) -> Marked {
         let tr = self.tr();
-        if self.playing {
+        if self.play.playing {
             let now = sounding.iter().filter(|x| x.0 == self.track).map(|&(_, s, f)| tr.pitch(&Note::new(s, f))).collect();
             return Marked { now, also: vec![], color: PLAYING };
         }
@@ -143,7 +143,7 @@ impl App {
             if let (true, Some(t)) = (go, first) {
                 self.track = t;
                 self.clamp_cursor();
-                self.scroll_to_cursor = true;
+                self.view.scroll_to_cursor = true;
             }
             return;
         }
@@ -276,7 +276,7 @@ impl App {
         }
         p.text(Pos2::new(x0 - 6.0, number_y), Align2::RIGHT_CENTER, "MIDI", FontId::proportional(12.0 * s), grey);
         // The number keys of the notation cursor's line.
-        let keys = if self.playing { vec![] } else { self.std_cursor.map(drums_on_line).unwrap_or_default() };
+        let keys = if self.play.playing { vec![] } else { self.std_cursor.map(drums_on_line).unwrap_or_default() };
         for (i, &sound) in kit.iter().enumerate() {
             let cx = x0 + (i as f32 + 0.5) * col;
             let (pos, head) = drum_staff_pos(sound);

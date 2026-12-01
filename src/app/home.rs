@@ -91,7 +91,7 @@ pub fn save_recent(list: &[PathBuf]) {
             let _ = std::fs::create_dir_all(dir);
         }
         if let Ok(s) = serde_json::to_string_pretty(list) {
-            let _ = std::fs::write(f, s);
+            let _ = crate::safefile::write(&f, s);
         }
     }
 }
@@ -229,7 +229,7 @@ pub fn band_song() -> Song {
         ]);
     }
     // Drums: hi-hat eighths, bass drum on 1 and 3, snare on 2 and 4.
-    for bi in 0..4 {
+    for (bi, bar) in s.tracks[4].bars.iter_mut().enumerate().take(4) {
         let beats: Vec<Beat> = (0..8)
             .map(|k| {
                 let mut p = vec![42u8];
@@ -245,7 +245,7 @@ pub fn band_song() -> Song {
                 keys(Dur::Eighth, &p)
             })
             .collect();
-        s.tracks[4].bars[bi] = Bar::new(beats);
+        *bar = Bar::new(beats);
     }
     s.normalize();
     s
@@ -400,7 +400,7 @@ fn preview_of(p: &Path) -> Preview {
     } else if crate::chordpro::is_chordpro_path(p) {
         crate::chordpro::load(p, chart::ChartLook::standard()).map(|c| Preview::Chart(Box::new(c)))
     } else {
-        fileio::load_song(p).map(|s| Preview::Song(Box::new(s)))
+        fileio::load_song(p).map(|s| Preview::Song(Box::new(s))).map_err(|e| e.to_string())
     };
     read.unwrap_or(Preview::Unreadable)
 }
@@ -456,8 +456,8 @@ fn back_link(ui: &Ui, at: Pos2) -> bool {
 
 impl App {
     fn home_items(&self) -> Vec<(String, Item)> {
-        let q = self.home_search.to_lowercase();
-        let mut v: Vec<(String, Item)> = match self.home_tab {
+        let q = self.browse.search.to_lowercase();
+        let mut v: Vec<(String, Item)> = match self.browse.tab {
             0 => recent_labels(&self.recent).into_iter().zip(self.recent.iter()).map(|(name, p)| (name, Item::Recent(p.clone()))).collect(),
             1 => TEMPLATES
                 .iter()
@@ -591,7 +591,7 @@ impl App {
             ],
             PStroke::new(1.8, Color32::from_gray(220)),
         );
-        let te = egui::TextEdit::singleline(&mut self.home_search)
+        let te = egui::TextEdit::singleline(&mut self.browse.search)
             .hint_text("Search…")
             .frame(egui::Frame::NONE)
             .desired_width(sr.width() - 40.0);
@@ -612,7 +612,7 @@ impl App {
                 Vec2::new(tab_w, 26.0),
             );
             let resp = ui.interact(r, ui.id().with(("home_tab", i)), Sense::click());
-            let sel = self.home_tab == i;
+            let sel = self.browse.tab == i;
             ui.painter().text(
                 r.center(),
                 Align2::CENTER_CENTER,
@@ -627,9 +627,9 @@ impl App {
                 },
             );
             if resp.clicked() {
-                self.home_tab = i;
-                self.home_sel = 0;
-                self.preview = None;
+                self.browse.tab = i;
+                self.browse.sel = 0;
+                self.browse.preview = None;
             }
         }
         y += 24.0;
@@ -645,8 +645,8 @@ impl App {
         ui.painter()
             .rect_filled(prev_r, 4.0, Color32::from_rgb(30, 32, 37));
         let items = self.home_items();
-        if self.home_sel >= items.len() {
-            self.home_sel = 0;
+        if self.browse.sel >= items.len() {
+            self.browse.sel = 0;
         }
         let mut open_idx = None;
         let row_h = 28.0;
@@ -660,10 +660,10 @@ impl App {
             }
             let resp = ui.interact(
                 r,
-                ui.id().with(("home_item", self.home_tab, i)),
+                ui.id().with(("home_item", self.browse.tab, i)),
                 Sense::click(),
             );
-            let sel = i == self.home_sel;
+            let sel = i == self.browse.sel;
             let p = ui.painter();
             if sel {
                 p.rect_filled(r, 4.0, Color32::from_rgb(70, 130, 230));
@@ -686,15 +686,15 @@ impl App {
                 Color32::from_gray(235),
             );
             if resp.clicked() {
-                self.home_sel = i;
-                self.preview = None;
+                self.browse.sel = i;
+                self.browse.preview = None;
             }
             if resp.double_clicked() {
                 open_idx = Some(i);
             }
         }
         if items.is_empty() {
-            let msg = if self.home_tab == 0 {
+            let msg = if self.browse.tab == 0 {
                 "Songs you open or save will appear here."
             } else {
                 "Nothing matches your search."
@@ -708,7 +708,7 @@ impl App {
             );
         }
         // Preview of the selected file's first page.
-        if let Some((_, it)) = items.get(self.home_sel) {
+        if let Some((_, it)) = items.get(self.browse.sel) {
             let key = match it {
                 Item::Recent(p) => p.display().to_string(),
                 Item::Template(k) => format!("template-{k}"),
@@ -716,6 +716,7 @@ impl App {
                 Item::Example => "example".into(),
             };
             if self
+                .browse
                 .preview
                 .as_ref()
                 .map(|(k, _)| k != &key)
@@ -726,20 +727,20 @@ impl App {
                     Item::Template(k) => Preview::Song(Box::new(template(*k))),
                     Item::Example => Preview::Song(Box::new(Song::demo())),
                 };
-                self.preview = Some((key, shown));
+                self.browse.preview = Some((key, shown));
             }
             let avail = prev_r.shrink(14.0);
             let painter = ui.painter().with_clip_rect(prev_r);
-            if let Some((_, Preview::Chart(doc))) = &self.preview {
+            if let Some((_, Preview::Chart(doc))) = &self.browse.preview {
                 let zoom = (avail.height() / chart::PAGE_H).min(avail.width() / chart::PAGE_W);
                 let pages = chart::layout(doc, &chart::painter_measure(&painter));
                 let o = Pos2::new(avail.center().x - chart::PAGE_W * zoom * 0.5, avail.top());
                 chart::draw_page(&painter, doc, &pages, 0, o, zoom, None, false);
             }
-            if let Some((_, Preview::Unreadable)) = &self.preview {
+            if let Some((_, Preview::Unreadable)) = &self.browse.preview {
                 painter.text(prev_r.center(), Align2::CENTER_CENTER, "This file can't be previewed.", FontId::proportional(15.0), Color32::from_gray(170));
             }
-            if let Some((_, Preview::Song(song))) = &self.preview {
+            if let Some((_, Preview::Song(song))) = &self.browse.preview {
                 let (pw, ph) = song.style.page_mm();
                 let zoom = (avail.height() / (ph * crate::style::MM)).min(avail.width() / (pw * crate::style::MM));
                 let shown: Vec<usize> = (0..song.tracks.len()).collect();
@@ -778,10 +779,10 @@ impl App {
                     .fill(Color32::from_rgb(70, 130, 230)),
             );
             if resp.clicked() {
-                open_idx = Some(self.home_sel);
+                open_idx = Some(self.browse.sel);
             }
         }
-        if self.home_tab == 0 && !self.recent.is_empty() {
+        if self.browse.tab == 0 && !self.recent.is_empty() {
             let r = Rect::from_min_size(Pos2::new(left, bottom + 8.0), Vec2::new(150.0, 26.0));
             if ui.put(r, egui::Button::new("Clear recent files")).clicked() {
                 self.recent.clear();
@@ -803,7 +804,7 @@ impl App {
             .put(hr, egui::Button::new("Keyboard shortcuts…").frame(false))
             .clicked()
         {
-            self.show_help = true;
+            self.help.show_help = true;
         }
         if let Some(i) = open_idx
             && let Some((_, it)) = items.get(i)

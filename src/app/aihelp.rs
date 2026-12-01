@@ -21,8 +21,7 @@ const STOP: &[&str] = &[
 fn stem(w: &str) -> String {
     let w = w.to_lowercase();
     let w = if w.len() > 5 { w.trim_end_matches("ing").to_string() } else { w };
-    let w = if w.len() > 3 { w.trim_end_matches('s').to_string() } else { w };
-    w
+    if w.len() > 3 { w.trim_end_matches('s').to_string() } else { w }
 }
 
 fn words(text: &str) -> Vec<String> {

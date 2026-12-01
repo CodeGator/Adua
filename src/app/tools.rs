@@ -144,12 +144,13 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.dir_open = true
         }),
         ("chord: Chord name and diagram", |a| a.open_chord_tool()),
-        ("lyrics: Lyrics editor", |a| a.lyrics_open = true),
-        ("transpose: Transpose", |a| a.transpose_open = true),
+        ("lyrics: Lyrics editor", |a| a.lyrics.open = true),
+        ("transpose: Transpose", |a| a.xpose.open = true),
+        ("harmony: Add harmony", |a| a.open_harmony()),
         ("scales: Chords & Scales", |a| a.open_chord_scales(super::chordscales::Mode::Scales)),
         ("circle: Circle of Fifths", |a| a.open_circle()),
         ("section: Name this section", |a| a.edit_section()),
-        ("go-to: Go to a bar", |a| a.goto_open = true),
+        ("go-to: Go to a bar", |a| a.goto.open = true),
         ("check-bars: Check bar duration", |a| a.check_bar_duration()),
         ("complete-bars: Complete bars with rests", |a| {
             a.complete_bars()
@@ -162,7 +163,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.move_to_voice(1)
         }),
         ("swap-voices: Move, copy or swap voices", |a| {
-            a.voices_open = true
+            a.voice_ui.open = true
         }),
         ("duplicate-track: Duplicate this track", |a| {
             a.duplicate_track()
@@ -184,9 +185,9 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
                 a.refuse("Add a drum track to use the drumkit view.");
             }
         }),
-        ("loop: Loop playback", |a| a.looping = !a.looping),
-        ("metronome: Metronome", |a| a.metronome = !a.metronome),
-        ("count-in: Count-in", |a| a.count_in = !a.count_in),
+        ("loop: Loop playback", |a| a.play.looping = !a.play.looping),
+        ("metronome: Metronome", |a| a.play.metronome = !a.play.metronome),
+        ("count-in: Count-in", |a| a.play.count_in = !a.play.count_in),
         ("play: Play / pause", |a| a.toggle_play()),
         ("play-from-start: Play from the beginning", |a| {
             a.play_from_start()
@@ -202,7 +203,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         ("save: Save", |a| a.save(false)),
         ("undo: Undo", |a| a.do_undo()),
         ("redo: Redo", |a| a.do_redo()),
-        ("user-guide: Open the user guide", |a| a.guide_open = true),
+        ("user-guide: Open the user guide", |a| a.help.guide_open = true),
     ]
 }
 
@@ -216,7 +217,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 35] = [
+const GUIDE: [(&str, &str); 38] = [
     (
         "The main screen",
         "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
@@ -270,6 +271,10 @@ const GUIDE: [(&str, &str); 35] = [
         "The gear button beside a track's tuning opens the Tuning window: pick a tuning from the library or set each string, and set a capo or partial capo and the tuning's label. Adjust the Fingering keeps every note's pitch and moves the frets; Keep the Fingering keeps the frets and changes the pitch. Tools \u{25B8} Tuner, or the tuning fork in the toolbar, tunes your instrument through a microphone or line input: all strings of the track from one strum, or one string at a time. It listens only while its window is open.",
     ),
     (
+        "Harmony",
+        "Tools \u{25B8} Add Harmony writes a harmony to one part of the score. From is the part harmonized (the one at the cursor to begin with), and Into is where the harmony goes: a new track under it, or a track you already have, the same one included. Choose a third, sixth or octave, above or below, and whether it is for the whole of it or the selected beats. The harmony has the same rhythm, ties, dynamics and effects. A new track gets every voice and the lyrics, is rests wherever you didn't ask for harmony, and starts a little quieter, so balance it in the mixer. Into a track you have, choose the voice to write, and the voice to harmonize if there is more than one; the first free voice is offered, which on the same track keeps the melody and puts the harmony with it. Only the bars with something to harmonize change, and with beats selected only those beats, with rests filling any note they cut into. A warning says how many notes would be written over; chord names and text there stay. Words go with the harmony only into voice 1. It moves along the scale of each bar's key signature, so a third is major or minor as the key has it; a note outside the key gets a major or minor third or sixth too. Follow chooses what it fits. The key signature only gives parallel notes. The key and the chord names, offered when the score names chords, also moves a harmony note that isn't in the chord to a nearby one that is, wherever the melody's note is in the chord, is longer than a quarter, or falls at the start of the bar or its second half; short notes passing between keep to the key, and octaves aren't changed. A chord lasts until the next one named anywhere in the score, and after a name that can't be read, such as N.C., only the key counts. Where there is a capo, the notes under a chord's name show whether it names the shape or the sound. In a minor key the signature's notes are used unless a chord says otherwise. It is a first draft, so listen through and change what you don't like. On stringed instruments the notes keep their string where they fit, which may not be the easiest fingering, and any that don't fit are left out and counted. The harmony doesn't copy chord names or text, and drums can't be harmonized. Edit \u{25B8} Undo takes the harmony away.",
+    ),
+    (
         "Voices",
         "Each track has four voices, for parts with their own rhythm on one staff. Pick the voice to edit with the 1\u{2013}4 buttons at the top of the palette or Voice 1 ({Voice1}) to Voice 4 ({Voice4}). Move to Voice 1 ({MoveToVoice1}) to Voice 4 ({MoveToVoice4}) moves the note under the cursor, or every note you've selected, into another voice at the same place in the bar. Tools \u{25B8} Move/Swap Voices ({MoveVoices}) moves, copies or swaps voices for the selection, the bar or the whole track.",
     ),
@@ -287,11 +292,11 @@ const GUIDE: [(&str, &str); 35] = [
     ),
     (
         "Files, tabs and templates",
-        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3), chord charts, ChordPro files and set lists; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and Adua says what was left out. Saving a .gp file keeps most of the Guitar Pro settings that Adua doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs.",
+        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3), chord charts, ChordPro files and set lists; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and Adua says what was left out. Saving a .gp file keeps most of the Guitar Pro settings that Adua doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs. A file is saved whole or not at all, so a crash or a full disk during Save leaves the old one. While you have unsaved changes Adua also keeps a copy of them, about twice a minute. If it ends unexpectedly, the next start opens them in tabs of their own as unsaved files: save what you want to keep. The copies are removed when you close Adua in the usual way, so changes you choose not to save are gone then.",
     ),
     (
         "Import and export",
-        "File \u{25B8} Import opens a MIDI file or a MusicXML file (.musicxml, .xml or .mxl) as a song, and ASCII (text tab) adds a new track to the song, or opens as a song if none is showing. ChordPro opens as a new chord chart, and a chord chart's own File menu exports ChordPro, PDF and PNG. TablEdit and Power Tab files can't be imported. File \u{25B8} Export writes GPX (Guitar Pro 6), GP5, MIDI, ASCII tab of the selected track, MusicXML, PDF, SVG, PNG or Audio (a WAV recording). For PDF, SVG and PNG choose the file name and folder, and all pages, some pages or the selected beats; PDF and PNG also have a resolution, and PNG a transparent background. File \u{25B8} Batch Converter converts many files, or a whole folder, to .gp, GPX, GP5, MIDI, MusicXML, ASCII tab or PDF, saved beside each file or in one folder.",
+        "File \u{25B8} Import opens a MIDI file or a MusicXML file (.musicxml, .xml or .mxl) as a song, and ASCII (text tab) adds a new track to the song, or opens as a song if none is showing. ChordPro opens as a new chord chart, and a chord chart's own File menu exports ChordPro, PDF and PNG. TablEdit and Power Tab files can't be imported. File \u{25B8} Export writes GPX (Guitar Pro 6), GP5, MIDI, ASCII tab of the selected track, MusicXML, PDF, SVG, PNG or Audio (a WAV recording). For PDF, SVG and PNG choose the file name and folder, and all pages, some pages or the selected beats; PDF and PNG also have a resolution, and PNG a transparent background. If a file of that name is there, the window says so and its button reads Replace. File \u{25B8} Batch Converter converts many files, or a whole folder, to .gp, GPX, GP5, MIDI, MusicXML, ASCII tab or PDF, saved beside each file or in one folder. A file already there is left alone unless you tick Replace files that are already there, and the files being converted are never replaced. A very long song may be too large for a .gpx file; save it as .gp.",
     ),
     (
         "Printing and the stylesheet",
@@ -315,19 +320,27 @@ const GUIDE: [(&str, &str); 35] = [
     ),
     (
         "Circle of fifths",
-        "Tools \u{25B8} Circle of Fifths shows every key on a wheel: major keys on the outer ring and their relative minors on the inner one, each a fifth above its neighbour going clockwise. Click a key to see its signature, scale and seven chords; the shaded block around it holds the chords that belong to it, numbered from the key's own. Where two keys sound the same (F\u{266F} and G\u{266D} major), click the chosen one again for the other spelling. Play hears the scale, and clicking a chord strums it (with Auto-strum off, click it twice). Rest the pointer on a chord to see its diagram: the fingering that is played and put on the beat. Nearby keys lists the keys a fifth up and down and the parallel major or minor. The scale and the chosen chord open in Chords & Scales. With a score showing, an orange outline marks the key at the cursor; Put on beat adds the chord to the beat under the cursor on a six-string track, and Set bar changes the key signature from that bar to the next change, leaving the notes as they are.",
+        "Tools \u{25B8} Circle of Fifths shows every key on a wheel: major keys on the outer ring and their relative minors on the inner one, each a fifth above its neighbour going clockwise. Click a key to see its signature, scale and seven chords; the shaded block around it holds the chords that belong to it, numbered from the key's own. Where two keys sound the same (F\u{266F} and G\u{266D} major), click the chosen one again for the other spelling. Play hears the scale, and clicking a chord strums it (with Auto-strum off, click it twice). Rest the pointer on a chord to see its diagram: the fingering that is played and put on the beat. Nearby keys lists the keys a fifth up and down and the parallel major or minor. The scale and the chosen chord open in Chords & Scales. With a score showing, an orange outline marks the key at the cursor; Put on beat adds the chord to the beat under the cursor on a six-string track, and Set bar changes the key signature from that bar to the next change, leaving the notes as they are. To try out chords one after another, see Progressions.",
+    ),
+    (
+        "Progressions",
+        "In Tools \u{25B8} Circle of Fifths, the Progressions button beside the key's name shows progressions in that key; Key goes back. Click one of the common ones to hear it, and click it again to stop. As each step sounds it lights up on the wheel and in the list (a diminished one has no place on the wheel). Choose another key on the wheel and they all move to it; a minor key has its own set. Triads and 7ths change how full they are. To make your own, up to eight long, click the buttons along the bottom, or press + beside a common one to add all of it. Gold outlines mark what often follows your last step: a habit of popular songs, not a rule. The second row is borrowed from outside the key. Rest the pointer on one of those buttons to see its diagram, and click a step of yours to take it out. Play and Clear act on your progression. Add to chart puts it at the end of the chosen section of the chart on show as a line of bars, one to a bar, and Edit \u{25B8} Undo takes it back; Copy puts the same line on the clipboard. Your progression is kept, apart for major and minor keys, until you close Adua.",
     ),
     (
         "Ear training",
-        "Tools \u{25B8} Ear Training plays an interval or a chord for you to name. Drag the window's edge or corner to resize it: its buttons, lettering and fretboard grow with it. Choose Intervals or Chords, pick at least two to practise, and press Start. Answer with its button; for an interval you can instead click the second note on the fretboard, where the first note is shown in blue. The right answer turns green and a wrong one red, and Next plays another. Play Again repeats the question, and One Note at a Time spreads a chord out. An interval's notes can go up, go down or sound together. The score counts how many were right; Start Over clears it. What you practise is remembered, the score isn't.",
+        "Tools \u{25B8} Ear Training plays an interval or a chord for you to name. Drag the window's edge or corner to resize it: its buttons, lettering and fretboard grow with it. Choose the Intervals or Chords tab (the Pitch tab names single notes: see Pitch trainer), pick at least two to practise, and press Start. Answer with its button; for an interval you can instead click the second note on the fretboard, where the first note is shown in blue. The right answer turns green and a wrong one red, and Next plays another. Play Again repeats the question, and One Note at a Time spreads a chord out. An interval's notes can go up, go down or sound together. The score, which Intervals and Chords share, counts how many were right; Start Over clears it. What you practise is remembered, the score isn't.",
     ),
     (
         "Pitch trainer",
-        "Tools \u{25B8} Pitch Trainer plays one note for you to name. Pick at least two notes to practise (at first those without a sharp or flat) and press Start. The note comes from the octave below middle C or the one starting on it. Answer with its button, or click the note anywhere on the fretboard: any octave counts. The right answer turns green and a wrong one red, the fretboard then shows where the note you heard can be played, and Next plays another. Play Again repeats the note. The score counts how many were right; Start Over clears it. What you practise is remembered, the score isn't. Drag the window's edge or corner to resize it.",
+        "The Pitch tab of Tools \u{25B8} Ear Training plays one note for you to name. Pick at least two notes to practise (at first those without a sharp or flat) and press Start. The note comes from the octave below middle C or the one starting on it. Answer with its button, or click the note anywhere on the fretboard: any octave counts. The right answer turns green and a wrong one red, the fretboard then shows where the note you heard can be played, and Next plays another. Play Again repeats the note. The Pitch tab keeps its own score of how many were right; Start Over clears it. What you practise is remembered, the score isn't.",
     ),
     (
         "Chord charts",
         "A chord chart is lyrics with chords above them. Start one with {NewChart}. The sections and the map (the order they are played) are on the left, the page in the middle, and the CHART and SECTION settings on the right. In a section's text put a chord in [brackets] just before its syllable, as in [E]Out along the [B]river; a line starting with | is a line of bars, as in | E /// | B //// |. Add, duplicate and delete sections in the Section menu; in the map move entries, set how many times each plays or take them out. Edit \u{25B8} Transpose ({ChartTranspose}) or the flat and sharp buttons move the whole chart, and a section's own Transpose button moves just that section. Set the key, time, tempo, columns and which chords get diagrams in the CHART tab and the View menu. File \u{25B8} Stylesheet ({Stylesheet}) sets fonts, colours and columns. Charts are saved as .gcx files, and print and export to PDF and PNG, and as ChordPro text. The pages can show numbers in the key instead of chord names (see Number charts), and \u{25B6} Stage shows the chart full screen to play from (see Stage mode).",
+    ),
+    (
+        "Key and capo",
+        "Key & Capo, in a chord chart's toolbar and Edit menu, finds an easier or a more singable way to play the song. Its chords are read as the shapes you play with the capo on. Easier shapes keeps the sound and lists capo frets 0 to 7, those leaving the most chords with a common open shape first; the others are in gold. Fit my voice also changes the key: give your lowest and highest comfortable notes and the melody's lowest and highest as the song sounds now, with middle C as C4. Choose each note from its list, with \u{25B6} beside it to hear it, or press Sing, hold the note into the microphone until it can be taken, and press Use. The input is the one chosen in the tuner, and Adua listens only while it is asking for a note. The gear at the bottom right opens the sound settings of Windows. If the microphone can't be used or nothing comes from it, buttons there open those settings or the privacy ones, and Try again listens once more. Each key that puts the melody inside your range, in whichever octave, is listed with its capo and the room left below and above. Use this rewrites the chords as the shapes to play and fills in the chart's capo; Edit \u{25B8} Undo takes it back. The chart's key stays the one the shapes are in, and with a capo the page and stage mode also say what key it sounds in. A tuning note isn't counted. Your range is remembered; the melody's is kept until you close the chart.",
     ),
     (
         "Number charts",
@@ -343,7 +356,7 @@ const GUIDE: [(&str, &str); 35] = [
     ),
     (
         "Set lists",
-        "A set list holds charts in the order you play them. Open it with Tools \u{25B8} Set List. Add Songs takes chord charts and ChordPro files, and Add Open Chart adds the saved chart you are looking at. Select an entry and use Up, Down or Remove (its file stays). The MIDI switches chosen for turning pages (see Stage mode) move the selection to the previous or next entry.Start Stage Mode, or a double-click, plays from the selected entry; after the last page of one chart the next one starts, and the foot of the screen names it. Changes to a list are saved at once. New names an empty list and Save As keeps a list under a new name, both as .setlist files; Open, or File \u{25B8} Open, brings one back, and the window returns to the list shown last. A list names its files rather than holding them: keep them in the list's folder, or below it, to move or copy them all together. An entry whose file has gone is marked, and playing doesn't start until every file from the selected one on can be read.",
+        "A set list holds charts in the order you play them. Open it with Tools \u{25B8} Set List. A list from someone else may name songs on another computer on a network. Adua doesn't open or look for those until you press Allow, because doing so signs in to that computer; songs you add yourself, and songs beside the list, need no leave. Add Songs takes chord charts and ChordPro files, and Add Open Chart adds the saved chart you are looking at. Select an entry and use Up, Down or Remove (its file stays). The MIDI switches chosen for turning pages (see Stage mode) move the selection to the previous or next entry.Start Stage Mode, or a double-click, plays from the selected entry; after the last page of one chart the next one starts, and the foot of the screen names it. Changes to a list are saved at once. New names an empty list and Save As keeps a list under a new name, both as .setlist files; Open, or File \u{25B8} Open, brings one back, and the window returns to the list shown last. A list names its files rather than holding them: keep them in the list's folder, or below it, to move or copy them all together. An entry whose file has gone is marked, and playing doesn't start until every file from the selected one on can be read.",
     ),
     (
         "Suggest chords for a chord chart",
@@ -364,13 +377,13 @@ impl App {
         let Some(p) = self.export_path("WAV audio", "wav") else {
             return;
         };
-        let samples = crate::audio::render_song(&self.song, 44100.0, self.speed / 100.0);
+        let samples = crate::audio::render_song(&self.song, 44100.0, self.play.speed / 100.0);
         self.write_export(&p, crate::fileio::wav_bytes(&samples, 44100));
     }
 
     /// Adds a text tab file as a new track.
     pub(super) fn import_ascii_dialog(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let Some(p) = self
@@ -386,7 +399,7 @@ impl App {
     /// Adds a text tab to the song as a new track. With no song showing (the start screen, or a
     /// chord chart) it opens as a song of its own, as the other imports do.
     pub(super) fn import_ascii_file(&mut self, p: std::path::PathBuf) {
-        if self.show_home || self.chart.is_some() {
+        if self.browse.show || self.chart.is_some() {
             self.open_path(p);
             return;
         }
@@ -415,13 +428,13 @@ impl App {
                 self.clamp_cursor();
                 self.status = "Imported the tab. Tools \u{25B8} Check Bar Duration finds bars whose rhythm needs fixing.".into();
             }
-            Err(e) => self.status = super::notice::failed(e),
+            Err(e) => self.status = super::notice::failed(e.to_string()),
         }
     }
 
     /// File > Import > MusicXML: .musicxml, .xml or compressed .mxl.
     pub(super) fn import_musicxml_dialog(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         if let Some(p) = self.file_dialog().add_filter("MusicXML", &["musicxml", "xml", "mxl"]).pick_file() {
@@ -430,7 +443,7 @@ impl App {
     }
 
     pub(super) fn import_midi_dialog(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         if let Some(p) = self
@@ -495,7 +508,7 @@ impl App {
     }
 
     fn lyrics_window(&mut self, ctx: &egui::Context) {
-        if !self.lyrics_open {
+        if !self.lyrics.open {
             return;
         }
         let mut open = true;
@@ -513,34 +526,34 @@ impl App {
         let t = &self.song.tracks[ti];
         if text != t.lyrics || start - 1 != t.lyrics_bar {
             // One undo step for the whole time the editor is open.
-            if !self.lyrics_snap {
+            if !self.lyrics.snap {
                 self.snapshot();
-                self.lyrics_snap = true;
+                self.lyrics.snap = true;
             }
             self.song.tracks[ti].lyrics = text;
             self.song.tracks[ti].lyrics_bar = start - 1;
             self.dirty = true;
         }
         if !open {
-            self.lyrics_snap = false;
+            self.lyrics.snap = false;
         }
-        self.lyrics_open = open;
+        self.lyrics.open = open;
     }
 
     /// Opens the command palette in a mode, which is a first character: "@" is the action list
     /// (the menu commands), ">" is expression text. Asking again for the mode it is in closes it.
     pub(super) fn open_palette_with(&mut self, prefix: &str) {
-        if self.cmd_open && self.cmd_text.starts_with(prefix) {
-            self.cmd_open = false;
+        if self.cmdbar.open && self.cmdbar.text.starts_with(prefix) {
+            self.cmdbar.open = false;
         } else {
-            self.cmd_open = true;
-            self.cmd_text = prefix.to_string();
+            self.cmdbar.open = true;
+            self.cmdbar.text = prefix.to_string();
         }
-        self.cmd_sel = 0;
+        self.cmdbar.sel = 0;
     }
 
     fn command_palette(&mut self, ctx: &egui::Context) {
-        if !self.cmd_open {
+        if !self.cmdbar.open {
             return;
         }
         /// What a row of the palette does.
@@ -549,8 +562,8 @@ impl App {
             Act(super::shortcuts::Act),
             Expr(super::expression::Entry),
         }
-        let mode = self.cmd_text.chars().next().filter(|c| matches!(c, '@' | '>'));
-        let q = self.cmd_text.trim_start_matches(['@', '>']).to_lowercase();
+        let mode = self.cmdbar.text.chars().next().filter(|c| matches!(c, '@' | '>'));
+        let q = self.cmdbar.text.trim_start_matches(['@', '>']).to_lowercase();
         let words_match = |name: &str| q.trim().is_empty() || q.trim() == "?" || q.split_whitespace().all(|w| name.to_lowercase().contains(w));
         let rows: Vec<(String, Run)> = match mode {
             Some('@') => {
@@ -592,21 +605,21 @@ impl App {
             .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 90.0))
             .fixed_size(Vec2::new(460.0, 0.0))
             .show(ctx, |ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut self.cmd_text).hint_text(hint).desired_width(f32::INFINITY));
+                let r = ui.add(egui::TextEdit::singleline(&mut self.cmdbar.text).hint_text(hint).desired_width(f32::INFINITY));
                 r.request_focus();
                 if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
-                    self.cmd_sel = (self.cmd_sel + 1).min(rows.len().saturating_sub(1));
+                    self.cmdbar.sel = (self.cmdbar.sel + 1).min(rows.len().saturating_sub(1));
                 }
                 if ui.input(|i| i.key_pressed(egui::Key::ArrowUp)) {
-                    self.cmd_sel = self.cmd_sel.saturating_sub(1);
+                    self.cmdbar.sel = self.cmdbar.sel.saturating_sub(1);
                 }
                 if r.changed() {
-                    self.cmd_sel = 0;
+                    self.cmdbar.sel = 0;
                 }
                 egui::ScrollArea::vertical().min_scrolled_height(list_h).max_height(list_h).show(ui, |ui| {
                     for (k, (label, _)) in rows.iter().enumerate() {
-                        let resp = ui.selectable_label(k == self.cmd_sel, RichText::new(label));
-                        if k == self.cmd_sel {
+                        let resp = ui.selectable_label(k == self.cmdbar.sel, RichText::new(label));
+                        if k == self.cmdbar.sel {
                             resp.scroll_to_me(None);
                         }
                         if resp.clicked() {
@@ -615,20 +628,20 @@ impl App {
                     }
                 });
                 // The highlighted expression says what it does, as in Guitar Pro 8.
-                if let Some((_, Run::Expr(e))) = rows.get(self.cmd_sel) {
+                if let Some((_, Run::Expr(e))) = rows.get(self.cmdbar.sel) {
                     ui.separator();
                     ui.label(RichText::new(e.describe()).weak());
                 }
                 if ui.input(|i| i.key_pressed(egui::Key::Enter)) && !rows.is_empty() {
-                    run = Some(self.cmd_sel.min(rows.len() - 1));
+                    run = Some(self.cmdbar.sel.min(rows.len() - 1));
                 }
                 if ui.input(|i| i.key_pressed(egui::Key::Escape)) {
                     close = true;
                 }
             });
         if let Some(k) = run {
-            self.cmd_open = false;
-            self.cmd_text.clear();
+            self.cmdbar.open = false;
+            self.cmdbar.text.clear();
             match &rows[k].1 {
                 Run::Cmd(f) => f(self),
                 Run::Act(a) => {
@@ -639,40 +652,40 @@ impl App {
             }
         }
         if close {
-            self.cmd_open = false;
+            self.cmdbar.open = false;
         }
     }
 
     fn trainer_window(&mut self, ctx: &egui::Context) {
-        if !self.trainer_open {
+        if !self.trainer.open {
             return;
         }
         let mut open = true;
         egui::Window::new("Speed trainer").open(&mut open).resizable(false).collapsible(false).show(ctx, |ui| {
             ui.set_min_width(super::widgets::DIALOG_W);
-            ui.checkbox(&mut self.trainer_on, "Raise the speed each time the loop repeats");
+            ui.checkbox(&mut self.trainer.on, "Raise the speed each time the loop repeats");
             egui::Grid::new("trainer").num_columns(2).show(ui, |ui| {
                 ui.label("Start at");
-                ui.add(egui::DragValue::new(&mut self.trainer_start).range(10.0..=300.0).suffix("%"));
+                ui.add(egui::DragValue::new(&mut self.trainer.start).range(10.0..=300.0).suffix("%"));
                 ui.end_row();
                 ui.label("End at");
-                ui.add(egui::DragValue::new(&mut self.trainer_end).range(10.0..=300.0).suffix("%"));
+                ui.add(egui::DragValue::new(&mut self.trainer.end).range(10.0..=300.0).suffix("%"));
                 ui.end_row();
                 ui.label("Step");
-                ui.add(egui::DragValue::new(&mut self.trainer_step).range(1.0..=50.0).suffix("%"));
+                ui.add(egui::DragValue::new(&mut self.trainer.step).range(1.0..=50.0).suffix("%"));
                 ui.end_row();
             });
             ui.label(RichText::new("Select the bars to practise, then press Play: Loop turns on automatically.").small().weak());
         });
-        self.trainer_open = open;
+        self.trainer.open = open;
     }
 
     pub(super) fn guide_window(&mut self, ctx: &egui::Context) {
-        if !self.guide_open {
+        if !self.help.guide_open {
             return;
         }
-        let pictures = &mut self.guide_pictures;
-        let (goto, at) = (&mut self.guide_goto, &mut self.guide_at);
+        let pictures = &mut self.help.guide_pictures;
+        let (goto, at) = (&mut self.help.guide_goto, &mut self.help.guide_at);
         let mut open = true;
         // Wide and tall, in the middle: it is for reading. It can be resized and moved.
         let screen = ctx.content_rect();
@@ -729,7 +742,7 @@ impl App {
                     });
                 });
             });
-        self.guide_open = open;
+        self.help.guide_open = open;
     }
 }
 
@@ -762,6 +775,7 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Changing instruments during a song", "guide/sounds.png"),
     picture!("Changing instruments during a song", "guide/sound-changes.png"),
     picture!("Tuning and the tuner", "guide/tuner.png"),
+    picture!("Harmony", "guide/harmony.png"),
     picture!("Voices", "guide/voices.png"),
     picture!("Copy and paste", "guide/special-paste.png"),
     picture!("Playing back", "guide/transport.png"),
@@ -774,9 +788,11 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Chords and scales", "readme/chords.png"),
     picture!("Chords and scales", "readme/identify.png"),
     picture!("Circle of fifths", "readme/circle.png"),
+    picture!("Progressions", "guide/progressions.png"),
     picture!("Ear training", "readme/ear.png"),
     picture!("Pitch trainer", "readme/pitch.png"),
     picture!("Chord charts", "readme/chart.png"),
+    picture!("Key and capo", "guide/keyfit.png"),
     picture!("Number charts", "readme/numbers.png"),
     picture!("Stage mode", "readme/stage.png"),
     picture!("Set lists", "readme/setlist.png"),

@@ -557,6 +557,14 @@ impl ChordChart {
         out
     }
 
+    /// The key the song is heard in when a capo raises it: the key the chords
+    /// are written in, up by the capo's fret. None without a capo or a key.
+    pub fn sounding_key(&self) -> Option<String> {
+        let fret = crate::keyfit::capo_fret(&self.capo).filter(|&f| f > 0)?;
+        let (root, minor) = split_key(&self.key)?;
+        Some(crate::keyfit::key_name(root + fret as i32, minor))
+    }
+
     /// A chord as the pages write it: its name, or its number in the chart's key.
     pub fn shown_chord(&self, name: &str) -> String {
         crate::chartnum::chord_number(name, &self.key, self.chords_as).unwrap_or_else(|| name.to_string())
@@ -574,9 +582,13 @@ impl ChordChart {
         Ok(c)
     }
 
+    /// The chart as its file holds it.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string_pretty(self).map_err(|e| e.to_string())
+    }
+
     pub fn save(&self, path: &std::path::Path) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(path, json).map_err(|e| e.to_string())
+        crate::safefile::write(path, self.to_json()?).map_err(|e| e.to_string())
     }
 }
 
@@ -646,44 +658,8 @@ pub enum Spelling {
     Flats,
 }
 
-/// A note's name at its start ("C#m7" gives (1, 2): C sharp, two characters).
-fn note_at(s: &str) -> Option<(i32, usize)> {
-    let mut it = s.chars();
-    let base = match it.next()? {
-        'C' => 0,
-        'D' => 2,
-        'E' => 4,
-        'F' => 5,
-        'G' => 7,
-        'A' => 9,
-        'B' => 11,
-        _ => return None,
-    };
-    match it.next() {
-        Some('#') | Some('\u{266F}') => Some(((base + 1) % 12, 1 + s.chars().nth(1).map(|c| c.len_utf8()).unwrap_or(1))),
-        Some('b') | Some('\u{266D}') => Some(((base + 11) % 12, 1 + s.chars().nth(1).map(|c| c.len_utf8()).unwrap_or(1))),
-        _ => Some((base, 1)),
-    }
-}
-
-/// A chord name split into root, the rest ("m7", "sus4") and a bass note
-/// after a slash ("D/F#"). None when it isn't a chord name.
-pub fn split_chord(name: &str) -> Option<(i32, String, Option<i32>)> {
-    let n = name.trim();
-    let (root, len) = note_at(n)?;
-    let rest = &n[len..];
-    if let Some(k) = rest.rfind('/')
-        && let Some((bass, blen)) = note_at(&rest[k + 1..])
-        && k + 1 + blen == rest.len()
-    {
-        return Some((root, rest[..k].to_string(), Some(bass)));
-    }
-    // Only letters, digits and the usual signs may follow a root.
-    if !rest.chars().all(|c| c.is_ascii_alphanumeric() || "#b+-()/\u{00B0}\u{00F8}\u{0394}\u{266F}\u{266D}".contains(c)) {
-        return None;
-    }
-    Some((root, rest.to_string(), None))
-}
+// Reading a chord's name lives in the model crate, where the file formats need it too.
+pub use crate::chordname::{note_at, split_chord};
 
 fn note_name(pc: i32, flats: bool) -> &'static str {
     crate::model::pitch_name(pc.rem_euclid(12) as u8, flats)
@@ -1231,6 +1207,9 @@ pub fn draw_page(p: &Painter, chart: &ChordChart, pages: &[Page], page: usize, o
         p.text(at(MARGIN, h.artist_y), Align2::LEFT_TOP, &chart.artist, info.clone(), ink);
         let mx = MARGIN + width * 0.5;
         p.text(at(mx, 44.0), Align2::LEFT_TOP, format!("Capo: {}", if chart.capo.trim().is_empty() { "None" } else { chart.capo.trim() }), info.clone(), ink);
+        if let Some(key) = chart.sounding_key() {
+            p.text(at(mx, 44.0 + step), Align2::LEFT_TOP, format!("Sounds in {key}"), info.clone(), ink);
+        }
         if !chart.tuning.trim().is_empty() {
             p.text(at(mx, 44.0 + step * 2.2), Align2::LEFT_TOP, format!("(Tuned: {})", chart.tuning.trim()), small, ink);
         }

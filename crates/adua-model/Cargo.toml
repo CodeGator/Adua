@@ -1,0 +1,15 @@
+[package]
+name = "adua-model"
+version = "0.0.0"
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish = false
+description = "The song as Adua holds it, and what any other part may rely on: no windows, sound or files."
+
+[dependencies]
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

@@ -27,8 +27,8 @@ impl App {
         let left_x = ui.cursor().min.x;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
-            if icon_toggle(ui, self.show_home, "Start screen", icon_home).clicked() {
-                self.show_home = !self.show_home;
+            if icon_toggle(ui, self.browse.show, "Start screen", icon_home).clicked() {
+                self.browse.show = !self.browse.show;
             }
             ui.add_space(6.0);
             if icon_toggle(ui, self.panel_shown(Pane::Palette), "Edition palette", icon_panel_left).clicked() {
@@ -57,7 +57,7 @@ impl App {
             self.zoom_box(ui);
             // The page layout, as in View (the order of `view_mode`): icons only, with the name
             // as a tip, so the list stays small.
-            let mode = usize::from(self.view_mode).min(super::prefs::LAYOUTS.len() - 1);
+            let mode = usize::from(self.view.mode).min(super::prefs::LAYOUTS.len() - 1);
             let combo = egui::ComboBox::from_id_salt("view-mode").width(48.0).selected_text("").show_ui(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 2.0;
                 // Each layout's icon with its name beside it.
@@ -72,7 +72,7 @@ impl App {
                     super::icons::LAYOUT_ICONS[v](p, Rect::from_center_size(Pos2::new(r.left() + 18.0, r.center().y), Vec2::splat(16.0)), Color32::from_gray(235));
                     p.text(Pos2::new(r.left() + 38.0, r.center().y), Align2::LEFT_CENTER, *label, FontId::proportional(13.5), Color32::from_gray(235));
                     if resp.clicked() {
-                        self.view_mode = v as u8;
+                        self.view.mode = v as u8;
                         ui.close();
                     }
                 }
@@ -106,7 +106,7 @@ impl App {
             if icon_toggle(ui, false, "Previous bar", icon_prev).clicked() {
                 self.goto_bar(self.bar.saturating_sub(1));
             }
-            if play_button(ui, self.playing)
+            if play_button(ui, self.play.playing)
                 .on_hover_text("Play / pause (Space)")
                 .clicked()
             {
@@ -124,13 +124,13 @@ impl App {
             ui.add_space(6.0);
             if icon_toggle(
                 ui,
-                self.looping,
+                self.play.looping,
                 "Loop the selected bars (or the whole song)",
                 icon_loop,
             )
             .clicked()
             {
-                self.looping = !self.looping;
+                self.play.looping = !self.play.looping;
             }
             if icon_toggle(ui, self.tuner.open, "Tuner", icon_tuning_fork).clicked() {
                 if self.tuner.open {
@@ -139,24 +139,24 @@ impl App {
                     self.open_tuner();
                 }
             }
-            if icon_toggle(ui, self.metronome, "Metronome", icon_metronome).clicked() {
-                self.metronome = !self.metronome;
+            if icon_toggle(ui, self.play.metronome, "Metronome", icon_metronome).clicked() {
+                self.play.metronome = !self.play.metronome;
             }
             if icon_toggle(
                 ui,
-                self.count_in,
+                self.play.count_in,
                 "Count-in: one bar of clicks before playing",
                 icon_countin,
             )
             .clicked()
             {
-                self.count_in = !self.count_in;
+                self.play.count_in = !self.play.count_in;
             }
             let sp = ui
                 .add(
                     egui::Button::selectable(
-                        (self.speed - 100.0).abs() > 0.5 || self.trainer_on,
-                        format!("{}%", self.speed.round() as i32),
+                        (self.play.speed - 100.0).abs() > 0.5 || self.trainer.on,
+                        format!("{}%", self.play.speed.round() as i32),
                     )
                     .frame_when_inactive(true)
                     .min_size(Vec2::new(52.0, 28.0)),
@@ -166,24 +166,24 @@ impl App {
                 ui.label(egui::RichText::new("Relative speed").strong());
                 for v in [25.0f32, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0] {
                     if ui
-                        .selectable_label((self.speed - v).abs() < 0.5, format!("{}%", v as i32))
+                        .selectable_label((self.play.speed - v).abs() < 0.5, format!("{}%", v as i32))
                         .clicked()
                     {
-                        self.speed = v;
+                        self.play.speed = v;
                         ui.close();
                     }
                 }
-                ui.add(egui::Slider::new(&mut self.speed, 10.0..=300.0).suffix("%"));
+                ui.add(egui::Slider::new(&mut self.play.speed, 10.0..=300.0).suffix("%"));
                 ui.separator();
                 if ui
-                    .checkbox(&mut self.trainer_on, "Speed trainer (faster on each loop)")
+                    .checkbox(&mut self.trainer.on, "Speed trainer (faster on each loop)")
                     .changed()
-                    && self.trainer_on
+                    && self.trainer.on
                 {
-                    self.looping = true;
+                    self.play.looping = true;
                 }
                 if ui.button("Speed trainer settings...").clicked() {
-                    self.trainer_open = true;
+                    self.trainer.open = true;
                     ui.close();
                 }
             });
@@ -240,7 +240,7 @@ impl App {
         let r = Rect::from_min_size(all.min, Vec2::new(330.0, 40.0));
         let txt = Color32::from_gray(235);
         let dim = Color32::from_gray(150);
-        let (bar, _) = self.play_beat.unwrap_or((self.bar, self.beat));
+        let (bar, _) = self.play.beat.unwrap_or((self.bar, self.beat));
         let mb = &self.song.master[bar];
         let tr = &self.song.tracks[self.track];
         super::trackicons::draw(
@@ -259,7 +259,7 @@ impl App {
         p.text(
             r.right_top() + Vec2::new(-8.0, 5.0),
             Align2::RIGHT_TOP,
-            if self.playing { "PLAY" } else { "STOP" },
+            if self.play.playing { "PLAY" } else { "STOP" },
             FontId::monospace(10.0),
             dim,
         );
@@ -283,7 +283,7 @@ impl App {
         };
         let complete = fill == mb.ticks();
         let errors = cur_bar.length_errors(mb.ticks());
-        let lit = self.playing && self.metro_flash;
+        let lit = self.play.playing && self.play.metro_flash;
         let light = if lit {
             Color32::from_rgb(255, 230, 120)
         } else if !errors.is_empty() {
@@ -347,13 +347,13 @@ impl App {
             Align2::LEFT_TOP,
             format!(
                 "{} / {}",
-                fmt_time(self.play_secs),
-                fmt_time(self.total_secs)
+                fmt_time(self.play.secs),
+                fmt_time(self.play.total_secs)
             ),
             FontId::proportional(11.5),
             txt,
         );
-        let tempo = (self.song.tempo_at(bar) as f32 * self.speed / 100.0).round() as u32;
+        let tempo = (self.song.tempo_at(bar) as f32 * self.play.speed / 100.0).round() as u32;
         let tr_rect = p.text(
             Pos2::new(r.left() + 228.0, y2),
             Align2::LEFT_TOP,
@@ -382,7 +382,7 @@ impl App {
         p.text(
             Pos2::new(r.right() - 8.0, y2),
             Align2::RIGHT_TOP,
-            format!("{}%", self.speed.round() as i32),
+            format!("{}%", self.play.speed.round() as i32),
             FontId::proportional(11.5),
             dim,
         );
@@ -395,7 +395,7 @@ impl App {
             ],
             egui::Stroke::new(1.0, Color32::from_gray(60)),
         );
-        if !self.playing
+        if !self.play.playing
             && let Some(name) = self.cursor_note_name()
         {
             // A long name (a drum sound) goes on two lines, as small as it needs to fit.
@@ -424,7 +424,6 @@ impl App {
     fn dialogs(&mut self, ctx: &egui::Context) {
         self.set_list_window(ctx);
         self.ear_window(ctx);
-        self.pitch_window(ctx);
         // A message is answered before anything else is asked.
         let busy = super::notice::show(ctx);
         if !busy && let Some(p) = self.pending {
@@ -480,9 +479,9 @@ impl App {
                 None => {}
             }
         }
-        if self.show_help {
+        if self.help.show_help {
             egui::Window::new("Keyboard shortcuts")
-                .open(&mut self.show_help)
+                .open(&mut self.help.show_help)
                 .resizable(false)
                 .default_width(520.0)
                 .show(ctx, |ui| {
@@ -595,11 +594,12 @@ impl App {
         if cycle != 0 {
             self.cycle_tab(cycle);
         }
+        self.autosave(&ctx);
         // Remember the open files for Preferences > Open last session's documents.
-        if ctx.input(|i| i.viewport().close_requested()) && self.screenshot.is_none() && !cfg!(test) {
+        if ctx.input(|i| i.viewport().close_requested()) && self.demo.screenshot.is_none() && !cfg!(test) {
             super::prefs::save_session(&self.open_paths());
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && self.any_dirty() && self.screenshot.is_none()
+        if ctx.input(|i| i.viewport().close_requested()) && !self.win.quitting && self.any_dirty() && self.demo.screenshot.is_none()
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             // The question is asked about a file that has changes.
@@ -609,8 +609,11 @@ impl App {
                 self.switch_to(i);
             }
             self.pending = Some(Pending::Quit);
+        } else if ctx.input(|i| i.viewport().close_requested()) {
+            self.finish_recovery();
         }
         self.handle_midi_input(&ctx);
+        self.keyfit.new_frame();
         if self.stage.is_some() {
             // A question about unsaved changes needs the usual screen.
             if self.pending.is_some() {
@@ -620,21 +623,21 @@ impl App {
                 return;
             }
         }
-        if !self.show_home && self.chart.is_some() {
+        if !self.browse.show && self.chart.is_some() {
             self.handle_chart_keys(&ctx);
-        } else if !self.show_home {
+        } else if !self.browse.show {
             self.handle_keys(&ctx);
         } else {
             self.handle_global_keys(&ctx);
         }
-        self.sounding = self.poll_playback();
-        if self.playing || !self.sounding.is_empty() {
+        self.play.sounding = self.poll_playback();
+        if self.play.playing || !self.play.sounding.is_empty() {
             ctx.request_repaint();
         }
         self.update_title(&ctx);
-        if self.fullscreen_changed {
-            self.fullscreen_changed = false;
-            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.fullscreen));
+        if self.win.fullscreen_changed {
+            self.win.fullscreen_changed = false;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.win.fullscreen));
         }
 
         egui::Panel::top("menu")
@@ -644,13 +647,13 @@ impl App {
                     .inner_margin(egui::Margin::symmetric(6, 2)),
             )
             .show(ui, |ui| {
-                if self.chart.is_some() && !self.show_home {
+                if self.chart.is_some() && !self.browse.show {
                     self.chart_menu_bar(ui)
                 } else {
                     self.menu_bar(ui)
                 }
             });
-        if self.show_home {
+        if self.browse.show {
             // The open files stay in their tabs while the start screen shows.
             if !self.tabs.is_empty() {
                 self.tab_panel(ui);
@@ -693,9 +696,10 @@ impl App {
         self.popup_window(&ctx);
         self.zoom_custom_window(&ctx);
         self.voices_window(&ctx);
+        self.harmony_window(&ctx);
         self.sound_changes_window(&ctx);
         self.automation_window(&ctx);
-        if let Some(id) = self.focus_request.take() {
+        if let Some(id) = self.win.focus_request.take() {
             ctx.memory_mut(|m| m.request_focus(egui::Id::new(id)));
         }
     }

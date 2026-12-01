@@ -4,9 +4,7 @@
 //! styles (Rock, Classic, Jazz) can be applied, and styles can be saved to and
 //! loaded from files.
 
-use egui::{FontData, FontDefinitions, FontFamily, FontId};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 /// Page units per millimetre (an A4 page is 820 units wide).
 pub const MM: f32 = 820.0 / 210.0;
@@ -76,29 +74,6 @@ pub const JAZZ_FONT: &str = "Ink Free";
 
 pub const STYLE_NAMES: [&str; 4] = ["Regular", "Bold", "Italic", "Bold Italic"];
 
-/// Adds every font of the list to egui, each style as its own family
-/// ("Name|0" .. "Name|3"), falling back to `fallback` for missing glyphs.
-pub fn register_fonts(
-    fonts: &mut FontDefinitions,
-    fallback: &[String],
-    read: impl Fn(&str) -> Option<Vec<u8>>,
-) {
-    for (name, files) in FONTS {
-        for (k, file) in files.iter().enumerate() {
-            let key = format!("{name}|{k}");
-            let mut fam = vec![];
-            if let Some(d) = read(file) {
-                fonts
-                    .font_data
-                    .insert(key.clone(), Arc::new(FontData::from_owned(d)));
-                fam.push(key.clone());
-            }
-            fam.extend(fallback.iter().cloned());
-            fonts.families.insert(FontFamily::Name(key.into()), fam);
-        }
-    }
-}
-
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct FontSpec {
@@ -130,18 +105,6 @@ impl FontSpec {
     pub fn set_style_index(&mut self, k: usize) {
         self.bold = k & 1 != 0;
         self.italic = k & 2 != 0;
-    }
-    /// The egui font at a zoom (page units to screen pixels).
-    pub fn id(&self, zoom: f32) -> FontId {
-        let fam = if FONTS.iter().any(|f| f.0 == self.family) {
-            self.family.as_str()
-        } else {
-            "Times New Roman"
-        };
-        FontId::new(
-            (self.size * PT * zoom).max(1.0),
-            FontFamily::Name(format!("{fam}|{}", self.style_index()).into()),
-        )
     }
 }
 
@@ -720,6 +683,28 @@ impl Stylesheet {
         (self.proportion / BASE_PROPORTION).clamp(0.4, 3.0)
     }
 
+    /// Every text's font.
+    fn fonts_mut(&mut self) -> impl Iterator<Item = &mut FontSpec> {
+        let named = [
+            &mut self.font_fret,
+            &mut self.font_grace,
+            &mut self.font_text,
+            &mut self.font_chord,
+            &mut self.font_tuning,
+            &mut self.font_section,
+            &mut self.font_tempo,
+            &mut self.font_timer,
+            &mut self.font_capo,
+            &mut self.font_barre,
+            &mut self.font_track_h,
+            &mut self.font_track_v,
+            &mut self.font_lyrics,
+            &mut self.font_bar_number,
+        ];
+        let headers = [&mut self.first_header, &mut self.first_footer, &mut self.other_header, &mut self.other_footer];
+        named.into_iter().chain(headers.into_iter().flatten().map(|h| &mut h.font)).chain(self.symbols.iter_mut().map(|s| &mut s.font))
+    }
+
     /// Makes a stylesheet read from a file safe to use (lists of the right length, sane numbers).
     pub fn fixed(mut self) -> Stylesheet {
         let d = Stylesheet::standard();
@@ -741,6 +726,32 @@ impl Stylesheet {
         }
         if !self.proportion.is_finite() || self.proportion <= 0.0 {
             self.proportion = d.proportion;
+        }
+        // Numbers that would ask for an enormous page or text, or none at all.
+        let held = |v: &mut f32, usual: f32, least: f32, most: f32| *v = if v.is_finite() { v.clamp(least, most) } else { usual };
+        held(&mut self.proportion, d.proportion, 0.2, 20.0);
+        held(&mut self.page_w, d.page_w, 50.0, 2000.0);
+        held(&mut self.page_h, d.page_h, 50.0, 2000.0);
+        // Margins leave at least a third of the page.
+        let (w, h) = (self.page_w.min(self.page_h), self.page_w.max(self.page_h));
+        let (side, end) = if self.landscape { (h / 3.0, w / 3.0) } else { (w / 3.0, h / 3.0) };
+        held(&mut self.margin_top, d.margin_top, 0.0, end);
+        held(&mut self.margin_bottom, d.margin_bottom, 0.0, end);
+        held(&mut self.margin_left, d.margin_left, 0.0, side);
+        held(&mut self.margin_right, d.margin_right, 0.0, side);
+        held(&mut self.rhythm_spacing, d.rhythm_spacing, 0.0, 1.0);
+        held(&mut self.chords_top_size, d.chords_top_size, 1.0, 100.0);
+        held(&mut self.chords_top_spacing, d.chords_top_spacing, 0.0, 100.0);
+        held(&mut self.chords_in_score_size, d.chords_in_score_size, 1.0, 100.0);
+        held(&mut self.staff_line, d.staff_line, 0.01, 2.0);
+        held(&mut self.system_gap, d.system_gap, 0.0, 200.0);
+        held(&mut self.indent, d.indent, 0.0, side);
+        held(&mut self.coda_space, d.coda_space, 0.0, 200.0);
+        held(&mut self.scale_grid, d.scale_grid, 0.1, 20.0);
+        held(&mut self.lh_scale, d.lh_scale, 0.1, 10.0);
+        held(&mut self.rh_scale, d.rh_scale, 0.1, 10.0);
+        for font in self.fonts_mut() {
+            held(&mut font.size, 10.0, 1.0, 200.0);
         }
         self.page_format = self.page_format.min(PAGE_FORMATS.len());
         self
@@ -808,6 +819,29 @@ impl Tokens<'_> {
 }
 
 #[cfg(test)]
+mod limit_tests {
+    use super::*;
+
+    #[test]
+    fn sizes_from_a_file_are_held_to_what_can_be_drawn() {
+        let mut s = Stylesheet::standard();
+        s.page_w = 1e30;
+        s.page_h = f32::NAN;
+        s.margin_left = 1e9;
+        s.font_fret.size = f32::INFINITY;
+        s.symbols[0].font.size = 1e12;
+        let s = s.fixed();
+        assert_eq!((s.page_w, s.page_h), (2000.0, 297.0));
+        assert!(s.margin_left <= 100.0, "{}", s.margin_left);
+        assert!(s.font_fret.size <= 200.0 && s.symbols[0].font.size <= 200.0);
+        // The ready-made styles stay as they are.
+        for style in [Stylesheet::standard(), Stylesheet::rock(), Stylesheet::classic(), Stylesheet::jazz()] {
+            assert!(style.clone().fixed() == style);
+        }
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -846,29 +880,6 @@ mod tests {
         // Older files without a stylesheet get the standard one.
         let empty: Stylesheet = serde_json::from_str("{}").unwrap();
         assert_eq!(empty, Stylesheet::standard());
-    }
-
-    #[test]
-    fn style_is_saved_in_gp_files() {
-        let mut song = crate::model::Song::demo();
-        song.style = Stylesheet::jazz();
-        song.style.first_header[0].text = "Song: %TITLE%".into();
-        let data = crate::gpifwrite::export_gp(&song).unwrap();
-        let back = crate::gpif::import_gp(&data).unwrap();
-        assert_eq!(back.style, song.style);
-        // Only the files Guitar Pro itself writes are in the archive.
-        let zip = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
-        let known = ["VERSION", "Content/score.gpif", "Content/PartConfiguration", "Content/BinaryStylesheet", "Content/LayoutConfiguration"];
-        assert!(zip.file_names().all(|n| known.contains(&n) || n.starts_with("Content/ScoreViews/")));
-        // The score stays well-formed XML with the stylesheet comment in it.
-        let xml = crate::gpifwrite::gpif_xml(&song);
-        assert!(roxmltree::Document::parse(&xml).is_ok());
-        // A song with the standard style doesn't need the extra file.
-        let plain = crate::gpif::import_gp(
-            &crate::gpifwrite::export_gp(&crate::model::Song::demo()).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(plain.style, Stylesheet::standard());
     }
 
     #[test]

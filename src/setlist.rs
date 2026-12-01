@@ -31,6 +31,27 @@ pub fn is_song_path(p: &Path) -> bool {
     chart::is_chart_path(p) || crate::chordpro::is_chordpro_path(p)
 }
 
+/// The server a path is on, when it is a network (or device) path. Merely asking
+/// whether such a file exists makes Windows connect to the server and sign in to
+/// it, so a list from someone else mustn't have that done unasked.
+pub fn network_host(p: &Path) -> Option<String> {
+    use std::path::{Component, Prefix};
+    let Some(Component::Prefix(prefix)) = p.components().next() else { return None };
+    match prefix.kind() {
+        Prefix::UNC(server, _) | Prefix::VerbatimUNC(server, _) => Some(server.to_string_lossy().to_lowercase()),
+        Prefix::DeviceNS(name) | Prefix::Verbatim(name) => Some(name.to_string_lossy().to_lowercase()),
+        _ => None,
+    }
+}
+
+/// The server a song of the list at `list` is on, if it may not be touched yet:
+/// not a local file, not beside the list, and on no server the person allowed.
+pub fn waits_for_leave<'a>(song: &Path, list: &Path, allowed: impl IntoIterator<Item = &'a String>) -> Option<String> {
+    let host = network_host(song)?;
+    let beside = list.parent().is_some_and(|folder| !folder.as_os_str().is_empty() && song.starts_with(folder));
+    (!beside && !allowed.into_iter().any(|a| *a == host)).then_some(host)
+}
+
 /// Reads a song of a set list.
 pub fn load_song(p: &Path) -> Result<ChordChart, String> {
     if crate::chordpro::is_chordpro_path(p) {
@@ -67,7 +88,7 @@ impl SetList {
             std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
         }
         let json = serde_json::to_string_pretty(&Stored { format: FORMAT.into(), songs }).map_err(|e| e.to_string())?;
-        std::fs::write(path, json).map_err(|e| e.to_string())
+        crate::safefile::write(path, json).map_err(|e| e.to_string())
     }
 
     /// Moves song `i` one place earlier (-1) or later (+1); returns where it now is.
@@ -103,6 +124,23 @@ mod tests {
         let back = SetList::load(&moved.join("Friday.setlist")).unwrap();
         assert_eq!(back.songs, [moved.join("charts").join("One.gcx"), far]);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn network_songs_wait_to_be_allowed() {
+        let local = Path::new(r"C:\gigs\Friday.setlist");
+        let far = Path::new(r"\\Stranger\share\x.cho");
+        assert_eq!(waits_for_leave(far, local, []), Some("stranger".into()));
+        assert_eq!(waits_for_leave(Path::new("//stranger/share/x.cho"), local, []), Some("stranger".into()));
+        assert_eq!(waits_for_leave(Path::new(r"\\?\UNC\stranger\share\x.cho"), local, []), Some("stranger".into()));
+        assert!(waits_for_leave(Path::new(r"\\.\pipe\x"), local, []).is_some());
+        // Allowed, local, or beside a list that is itself there.
+        assert_eq!(waits_for_leave(far, local, [&"stranger".to_string()]), None);
+        assert_eq!(waits_for_leave(Path::new(r"D:\songs\x.cho"), local, []), None);
+        let there = Path::new(r"\\nas\music\Friday.setlist");
+        assert_eq!(waits_for_leave(Path::new(r"\\nas\music\sub\x.cho"), there, []), None);
+        assert!(waits_for_leave(far, there, []).is_some());
     }
 
     #[test]

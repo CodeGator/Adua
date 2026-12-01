@@ -38,6 +38,8 @@ pub struct ChartState {
     pub style_dlg: Option<super::chartstyle::ChartStyleDlg>,
     /// The Transpose window, when open.
     pub xpose: Option<super::chartxpose::XposeDlg>,
+    /// The melody's range, as given in Key & Capo (kept while the chart is open).
+    pub melody: super::keyfitui::Melody,
     /// The Chord Diagrams window is open.
     pub diagrams_open: bool,
     /// The Suggest Chords window, when open.
@@ -53,7 +55,7 @@ impl ChartState {
     pub fn new(mut doc: ChordChart) -> ChartState {
         // The sections list shows the playing order.
         doc.sync_sections();
-        ChartState { doc, sel: 0, map_sel: None, tab: 1, zoom: 1.0, page_count: 1, undo: vec![], redo: vec![], last_field: None, press_merge: false, style_dlg: None, xpose: None, diagrams_open: false, suggest: None, tempo_open: false, tempo_ed: Default::default(), sig: None }
+        ChartState { doc, sel: 0, map_sel: None, tab: 1, zoom: 1.0, page_count: 1, undo: vec![], redo: vec![], last_field: None, press_merge: false, style_dlg: None, xpose: None, melody: Default::default(), diagrams_open: false, suggest: None, tempo_open: false, tempo_ed: Default::default(), sig: None }
     }
 }
 
@@ -238,7 +240,7 @@ impl App {
         self.chart = Some(ChartState::new(doc));
         self.path = None;
         self.dirty = false;
-        self.show_home = false;
+        self.browse.show = false;
         self.status = "New chord chart. Write chords in [brackets] in the section text on the right.".into();
     }
 
@@ -249,7 +251,7 @@ impl App {
                 self.chart = Some(ChartState::new(doc));
                 self.path = Some(p.clone());
                 self.dirty = false;
-                self.show_home = false;
+                self.browse.show = false;
                 self.add_recent(&p);
                 self.status = format!("Opened {}.", p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default());
             }
@@ -266,7 +268,7 @@ impl App {
                 self.chart = Some(ChartState::new(doc));
                 self.path = None;
                 self.dirty = false;
-                self.show_home = false;
+                self.browse.show = false;
                 self.add_recent(&p);
                 let name = p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
                 self.status = format!("Imported {name}. Save it to keep it as a chord chart.");
@@ -277,7 +279,7 @@ impl App {
 
     /// File > Import > ChordPro.
     pub(super) fn import_chordpro_dialog(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         if let Some(p) = self.file_dialog().add_filter("ChordPro", &crate::chordpro::EXTS).pick_file() {
@@ -287,7 +289,7 @@ impl App {
 
     /// File > Export > ChordPro, from a chord chart.
     fn export_chordpro(&mut self) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let Some(st) = &self.chart else { return };
@@ -302,7 +304,7 @@ impl App {
 
     /// Saves the chart (only ever as a chord chart file).
     pub(super) fn save_chart(&mut self, save_as: bool) {
-        if self.screenshot.is_some() {
+        if self.demo.screenshot.is_some() {
             return;
         }
         let Some(st) = &self.chart else { return };
@@ -376,7 +378,7 @@ impl App {
             Act::New => self.request(Pending::New),
             Act::NewChart => self.request(Pending::NewChart),
             Act::Open => self.request(Pending::Open),
-            Act::Browse => self.show_home = true,
+            Act::Browse => self.browse.show = true,
             Act::Close => self.request(Pending::Close),
             Act::Save => self.save_chart(false),
             Act::SaveAs => self.save_chart(true),
@@ -384,7 +386,7 @@ impl App {
             Act::Prefs => self.open_prefs(),
             Act::Undo => self.chart_undo(),
             Act::Redo => self.chart_redo(),
-            Act::Help => self.show_help = true,
+            Act::Help => self.help.show_help = true,
             Act::Stylesheet => self.open_chart_style(0),
             Act::Automations => {
                 if let Some(st) = &mut self.chart {
@@ -425,7 +427,7 @@ impl App {
                     ui.close();
                 }
                 if item(ui, true, "Browse", &sc(Act::Browse)) {
-                    self.show_home = true;
+                    self.browse.show = true;
                     ui.close();
                 }
                 ui.separator();
@@ -495,6 +497,10 @@ impl App {
                 ui.separator();
                 if item(ui, true, "Transpose...", &sc(Act::ChartTranspose)) {
                     self.open_transpose(None);
+                    ui.close();
+                }
+                if item(ui, true, "Key & Capo...", "") {
+                    self.open_keyfit();
                     ui.close();
                 }
                 if item(ui, true, "Transpose Up a Half Step", "") {
@@ -595,10 +601,6 @@ impl App {
                     self.open_ear_training();
                     ui.close();
                 }
-                if item(ui, true, "Pitch Trainer...", "") {
-                    self.open_pitch_trainer();
-                    ui.close();
-                }
                 if item(ui, true, "Set List...", "") {
                     self.open_set_list(None);
                     ui.close();
@@ -610,11 +612,11 @@ impl App {
                     ui.close();
                 }
                 if ui.button("User Guide...").clicked() {
-                    self.guide_open = true;
+                    self.help.guide_open = true;
                     ui.close();
                 }
                 if ui.button("About Adua").clicked() {
-                    self.show_about = true;
+                    self.help.show_about = true;
                     ui.close();
                 }
                 if ui.button("Check for Updates...").clicked() {
@@ -696,6 +698,7 @@ impl App {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::from_rgb(232, 233, 237))).show(ui, |ui| self.chart_pages(ui));
         self.chart_style_window(&ctx);
         self.transpose_window(&ctx);
+        self.keyfit_window(&ctx);
         self.diagrams_window(&ctx);
         self.suggest_window(&ctx);
         self.chart_tempo_window(&ctx);
@@ -739,7 +742,7 @@ impl App {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             if icon_toggle(ui, false, "Start screen", icon_home).clicked() {
-                self.show_home = true;
+                self.browse.show = true;
             }
             ui.add_space(8.0);
             let (u, r) = self.chart.as_ref().map(|s| (!s.undo.is_empty(), !s.redo.is_empty())).unwrap_or((false, false));
@@ -772,6 +775,9 @@ impl App {
             }
             if ui.button(RichText::new("\u{266F}").size(15.0)).on_hover_text("Transpose the chart up a half step").clicked() {
                 self.transpose_step(1);
+            }
+            if ui.button("Key & Capo").on_hover_text("Find a capo with easier chords, or a key that suits your voice").clicked() {
+                self.open_keyfit();
             }
             ui.add_space(8.0);
             if ui.button("\u{1F3A8} Stylesheet").on_hover_text(super::shortcuts::tip("Fonts, sizes, colours and columns of this chart", super::shortcuts::Act::Stylesheet)).clicked() {

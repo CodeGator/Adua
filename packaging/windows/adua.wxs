@@ -7,7 +7,7 @@
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <?define Repository = "https://github.com/CodeGator/Adua" ?>
-  <?define Description = "A music, tablature, and chord chart editor" ?>
+  <?define Description = "A toolkit for musicians" ?>
 
   <!-- A copy installed in one scope or the other, under this name or the old one. -->
   <?define UserCopy = "(ADUA_USER_DIR OR OLD_USER_DIR)" ?>
@@ -32,7 +32,7 @@
   -->
   <Package Name="Adua" Manufacturer="CodeGator" Version="$(Version)"
            UpgradeCode="82E6056C-F62C-41C2-A2C2-DE5F329175D9" Scope="perUser">
-    <SummaryInformation Description="Adua music, tablature, and chord chart editor" />
+    <SummaryInformation Description="Adua, a toolkit for musicians" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <MajorUpgrade AllowSameVersionUpgrades="yes"
                   DowngradeErrorMessage="A newer version of Adua is already installed. To install this older one, uninstall the newer one first." />

@@ -1,34 +1,30 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-29, after the first work on `version-0.17.0`.
+Written 2026-11-27; last updated 2026-11-29, after releasing 0.17.0 and starting
+`version-0.18.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.16.0, published 2026-11-29
-  (https://github.com/CodeGator/Adua/releases/tag/v0.16.0), from PR #27: the five new features
-  below, among them instrument changes during a song, which Guitar Pro 8 opens; also the README
-  without its Development section, and (the owner's wish) no "Free software" line or "All rights
-  reserved" in Help > About, whose License tab still gives the GPL. MSI and portable zip,
-  unsigned, with GitHub's generated notes. The public downloads match their checksums.
-- **Working branch:** `version-0.17.0`, made from `main` after 0.16.0 was published, with the
-  version bumped. It holds the work under "New in 0.17.0", committed and pushed.
-  `version-0.16.0` is deleted.
-- **Branches on GitHub:** `main`, `release` and `version-0.17.0`.
+- **Released:** v0.17.0, published 2026-11-29
+  (https://github.com/CodeGator/Adua/releases/tag/v0.17.0), from PR #28: the work under "New in
+  0.17.0". MSI and portable zip, unsigned, with GitHub's generated notes. The public downloads
+  match their checksums.
+- **Working branch:** `version-0.18.0`, made from `main` after 0.17.0 was published, with the
+  version bumped. On it so far: "Chord progressions", "Key & Capo", "Add Harmony" and the audit fixes
+  below.
+  `version-0.17.0` is deleted.
+- **Branches on GitHub:** `main`, `release` and `version-0.18.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
-- **Tests** (2026-11-29, with all the 0.17.0 work): `cargo test --release --workspace` passes:
-  372 in the app, 7 more ignored live tests that need a model, a key or a Claude Code sign-in,
-  and the 9 of `xtask`. `cargo clippy --release --all-targets` gives 11 style warnings in the
-  app and 2 more in its tests.
-- **Debug tests** (`cargo test`, last run before MIDI page turning): three `dock` tests fail
-  ("Dropped TexturesDelta with 1 unapplied deltas", from `epaint`; first seen 2026-11-27). The
-  likely fix is for the tests' `drawn` helper in `dock.rs` to clear the output it throws away;
-  offered to the owner, not tried.
+- **Tests** (2026-12-01, after the audit fixes and the split into crates below): `cargo test
+  --workspace` passes in debug and release: 435 in the four crates (278 in the app), 7 more ignored live tests that need a model, a key or a Claude Code
+  sign-in, and the 9 of `xtask`. `cargo clippy --workspace --all-targets -- -D warnings` is clean.
+  The three debug `dock` tests that failed since 2026-11-27 are fixed.
 
-### New in 0.17.0 (not released)
+### New in 0.17.0 (released)
 
-All asked for by the owner on 2026-11-29, who hasn't yet reported on any of it.
+All asked for by the owner on 2026-11-29, who hasn't yet reported on how any of it works.
 
 - **The app icon before the name** on the start screen (`icon_texture` in `src/app/home.rs`),
   the two centred together. It is scaled from `adua-256.png` to the screen's scale. The icon's
@@ -37,15 +33,16 @@ All asked for by the owner on 2026-11-29, who hasn't yet reported on any of it.
   F1. **F1 differs by screen** (as before): the user guide with a score showing, Keyboard
   shortcuts on the start screen and in a chord chart, so the menu's F1 is wrong on the start
   screen. Making F1 open the guide everywhere was offered.
-- **Pitch trainer** (**Tools > Pitch Trainer**, also in a chord chart's Tools menu;
+- **Pitch trainer** (the **Pitch** tab of **Tools > Ear Training**;
   `src/pitch.rs`, `src/app/pitchui.rs`; the guide's "Pitch trainer"): plays one note, named with
-  a button or on the fretboard, with a score. Choices of ours: its own window beside Ear
-  Training, whose sound and sizing it shares; piano; notes from the C below middle C to the B
+  a button or on the fretboard, with a score. It was its own window in 0.17.0; the owner then
+  asked for it to be a tab of Ear Training. Choices of ours: a score apart from the one
+  Intervals and Chords share; the window opens on the tab last shown; piano; notes from the C below middle C to the B
   above middle C; any octave counts; starts with the seven notes without a sharp or flat (saved
   as `pitch_notes`); after an answer the fretboard shows where the heard note can be played. A
   **Hear C** reference button was offered. Pictured with `--show pitch`
   (`docs/readme/pitch.png`). Nobody has listened to it yet, as far as we know.
-- **MIDI page turning** (the guide's "Stage mode"; `Control` in `src/midi.rs`, `switch_row` and
+- **MIDI page turning** (the guide's "Stage mode"; `Control` in `crates/adua-model/src/midimap.rs`, `switch_row` and
   `midi_message` in `src/app/prefs.rs`): two switches, Previous and Next, learned in
   **Preferences > Audio & MIDI > Page turning** (the owner agreed to Preferences). They turn
   pages in stage mode and move the selection in the Set List window. A switch may send a
@@ -57,31 +54,35 @@ All asked for by the owner on 2026-11-29, who hasn't yet reported on any of it.
   messages. Bluetooth MIDI devices may not show up on Windows (not checked). A device plugged
   in after Adua starts has to be chosen again.
 
-### Open after 0.16.0
+### Open after 0.17.0
 
-- **Not yet reported on by the owner:** stage mode and set lists (no foot pedal tried), how ear
-  training sounds, the Sound Changes screens, and the user guide's contents and pictures.
+- **Not yet reported on by the owner:** the 0.17.0 work above; from 0.16.0, stage mode and set
+  lists (no foot pedal tried), how ear training sounds, the Sound Changes screens, and the user
+  guide's contents and pictures.
 - **The installer** wasn't installed by hand before publishing. A copy is at
-  `shots/adua-0.16.0-windows-x64.msi` (same checksum as the public one). A published release is
+  `shots/adua-0.17.0-windows-x64.msi` (same checksum as the public one). A published release is
   never changed, so a fix goes in a new version.
-- **Check the Claude Code terms** (see "The AI features"): they were to be checked again before a
-  release, and weren't before 0.16.0. The owner was told, and offered the check.
-- **Fuller release notes** were offered for 0.16.0, not yet decided ("use the fuller notes" would
-  mean replacing GitHub's with these):
-  - **ChordPro:** import and export chord charts.
-  - **Number charts:** show chords as Nashville numbers or Roman numerals.
-  - **Stage mode and set lists:** play from large full-screen charts, with keys or a foot pedal to
-    turn pages.
-  - **Ear training:** practice naming intervals and chords.
-  - **Instrument changes:** switch a track's sound during a song.
-  - The user guide now has a table of contents and more pictures.
-  - GuitarCraft is now called Adua.
+- **Fuller release notes** for 0.17.0 were offered, as GitHub's say only "Version 0.17.0"; not
+  yet decided ("use the fuller notes" would mean replacing GitHub's with these):
+  - **Pitch trainer:** hear a note and name it.
+  - **MIDI page turning:** turn stage mode pages and move through a set list with a footswitch or
+    other MIDI control. Not yet tried with a real device.
+  - The start screen shows the app icon beside the name.
+  - Help Center is gone from the Help menu; User Guide opens the same window.
+  - Notes played on a MIDI input during stage mode are no longer typed into the score.
 - **The owner's other app** got its release files from this repository before they were
   rewritten. A brief for a Claude session there is in `shots/release-handoff/` (ignored by git; it
   warns about the installer's UpgradeCode). We haven't heard whether it was used.
 
 ### Earlier releases
 
+- **v0.16.0**, published 2026-11-29
+  (https://github.com/CodeGator/Adua/releases/tag/v0.16.0), from PR #27: the first published Adua
+  release, with the five new features below, among them instrument changes during a song, which
+  Guitar Pro 8 opens; also the README without its Development section, and (the owner's wish) no
+  "Free software" line or "All rights reserved" in Help > About, whose License tab still gives the
+  GPL. MSI and portable zip, unsigned, with GitHub's generated notes (fuller ones were offered,
+  not taken up). The public downloads matched their checksums; the MSI wasn't installed by hand.
 - **v0.14.0**, published 2026-11-28
   (https://github.com/CodeGator/GuitarCraft/releases/tag/v0.14.0), from PR #25: **Tools > Circle of
   Fifths**; Esc no longer locks up the app in Chords & Scales; scales and arpeggios play one note
@@ -195,7 +196,7 @@ All five suggested features are built. How the files for the last one were got:
   picture of the **A** window (Bar, Position (ticks), Sound; "Add an automation at the cursor").
   The file is now the fixture `tests/fixtures/gp8/Sound change.gp`.
 
-5. **Instrument changes, built 2026-11-29** (`src/sounds.rs`, `src/app/soundchanges.rs`; the
+5. **Instrument changes, built 2026-11-29** (`crates/adua-model/src/sounds.rs`, `src/app/soundchanges.rs`; the
    guide's "Changing instruments during a song"; details and what's left in the gap list).
    GP8 writes a `Sound` automation per change (`<Value>` "path;name;role") and `<Variation>` n on
    every beat played with sound n. Choices of ours: changes only at the start of a bar; a sound
@@ -336,10 +337,10 @@ of that file now that dynamics aren't hidden; we show no default mf (not yet cha
 ## Drumkit view (2026-11-27, in 0.11.0)
 
 Built from the owner's picture of Guitar Pro 8 (`src/app/drumview.rs`; names, numbers, staff
-positions and noteheads in `src/drums.rs`). The owner called it good for now (2026-11-27). It changed
+positions and noteheads in `crates/adua-model/src/drums.rs`). The owner called it good for now (2026-11-27). It changed
 where many drum notes are written in the score to match Guitar Pro. Drum notes keep Guitar Pro's
 sound numbers (91 = rim shot) and play and export to MIDI and GP5 as the sound Guitar Pro gives
-them (`Track::sound`). `src/gpkit.rs` is Guitar Pro's kit definition, which `.gp` and `.gpx`
+them (`Track::sound`). `crates/adua-formats/src/gpkit.rs` is Guitar Pro's kit definition, which `.gp` and `.gpx`
 saving now writes; it was read from a drum file of the owner's saved by **Guitar Pro 7** (revision
 12019). That file is **copyrighted: never copy it or its music into the repo**.
 
@@ -380,7 +381,7 @@ sound engine (RSE), kept the drum kit sound.
 
 **Saving a Guitar Pro file keeps its settings (2026-11-27; plan and decisions in
 `docs/gp-keep-design.md`).** We rebuild a `.gp` file from our own model, so what the model doesn't
-hold used to be lost. The plan is complete (`src/gpkeep.rs`), each step checked by the owner in
+hold used to be lost. The plan is complete (`crates/adua-formats/src/gpkeep.rs`), each step checked by the owner in
 GP8. Only per-beat settings are still lost, by the owner's choice; the exact list is `ACCEPTED` in
 `gpkeep.rs`, and its test fails on any new loss.
 
@@ -388,7 +389,7 @@ GP8. Only per-beat settings are still lost, by the owner's choice; the exact lis
 GP8's own file in GuitarCraft: "looks good").** GP8
 crashed opening a file of ours with voice and orchestra tracks, and we opened GP8's piano, voice,
 violin and synth tracks as electric guitars. Guitar Pro tunes every staff, even of these, and puts
-each note on a string; `src/gpinstr.rs` now writes and reads them as in `Instruments.gp` (type
+each note on a string; `crates/adua-formats/src/gpinstr.rs` now writes and reads them as in `Instruments.gp` (type
 names, sounds, tunings with strings added for notes out of reach, concert octaves numbered one
 higher). Which part caused the crash was not isolated: guitars, synth, piano (one and two staves)
 and drums opened before the fix. GP8 maps our `Midi/<name>` guitar sounds correctly. Still open:
@@ -586,7 +587,7 @@ still doesn't say whether starting the user's own program counts. Still unclear 
 
 ## What to do next
 
-First see "Open after 0.16.0" near the top.
+First see "Open after 0.17.0" near the top.
 
 1. **Chord names in GP8** (the owner agreed 2026-11-28, then put the release first). Nothing
    changed yet. Have the owner open a copy of `samples/Morning Walk.gp` in GP8
@@ -601,9 +602,203 @@ First see "Open after 0.16.0" near the top.
 4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
    "rit." over bar 12 in GP8's numbers-only picture.
 
+## The audit of 2026-11-30, and the fixes (2026-12-01)
+
+An audit in another session (its report: https://claude.ai/artifact/BAfNpnskTMNjknh2fwu8XG; the
+owner also has a .docx) found 28 things, C1-C2, H1-H6, M1-M10 and L1-L10. The owner: "Let's go
+tackle the issues that were found, now."
+
+**Fixed:**
+
+- C1: a song too large for `.gpx` is refused (limit 986 data sectors a file). How Guitar Pro lays
+  out longer lists is still unknown.
+- C2: Batch Converter replaces nothing unless **Replace files that are already there** is ticked,
+  and never a file of the list or one made earlier in the run. The export window warns and says
+  **Replace**.
+- H1: MIDI running status.
+- H2: every save goes through `safefile::write`; unsaved files are copied every 30 s to
+  `recovery/` in the settings folder and reopened after an unexpected end (`recovery.rs`,
+  `app/recover.rs`); a damaged `preferences.json` is kept as `preferences.damaged.json`.
+- H3-H5, L1: `limits.rs` (64 MB unpacked, 200,000 track-bars, 2,000,000 beats, 16 strings);
+  MusicXML with its own entities is refused; checked arithmetic in the importers.
+- H6: `.github/workflows/ci.yml`; dock tests fixed; no lint warnings. **The workflow has not run
+  yet** (it will on the next push).
+- M1, L7: `curl` and Explorer by full path; `curl` ignores `.curlrc`, takes only web protocols,
+  limits the answer. M6: stopping a question stops `curl`.
+- M2: stylesheet sizes from files are held to limits, and pictures to a pixel limit.
+- M3: network songs of a set list wait for **Allow** (`network_hosts` in preferences).
+- M4 (in part): silence if the player's lock fails. M7: printing handles owned, failures
+  reported. L4, L5, L6, L8, and L10 in part (unsafe code must be documented).
+- M5 (in part): Batch Converter runs on its own thread.
+- M8 (the owner: "do M8, split into crates", afterwards): the code is a workspace of four crates,
+  `adua-model`, `adua-formats`, `adua-audio` and the app at the root (the table in
+  `docs/development.md`). Files moved with `git mv`; what changed besides paths: the model
+  carries kept Guitar Pro data as a type-erased `Kept` (`kept.rs`) and `gpkeep` puts its own types
+  in it; `midi.rs` is split into `midimap` (pure, in the model crate) and the devices;
+  `sounds.rs` into the model's part, `gpsounds` (reading) and `sound_changes` (applying them to
+  notes); the stylesheet no longer knows egui (`src/fontspec.rs` does); `Notation` and track
+  icons moved to the model crate for the Guitar Pro writer; tests that needed two crates moved to
+  the higher one. Devices are refused in tests by `adua-audio`'s `testing` feature, which the
+  root turns on as a dev-dependency (it replaced the `cfg!(test)` checks that would no longer
+  work across crates: L9 is done for those). Converting a sample to every format gives the same
+  files as before. The owner then tried the build: sound and MIDI are fine; the tuner is untried, as their
+  microphone isn't working (as with Key & Capo's singing).
+
+- **M10, typed errors (done):** the readers and writers answer with `adua_formats::FormatError`
+  (`Io`, `Unsupported`, `Damaged`, `TooLarge`, `Empty`; `is_missing()` tells a file that isn't
+  there), hand-written, no new dependency. `adua-model`'s `limits` has a `TooLarge` error and
+  its readers return `io::Result`. The AI code has `AskError` (`Stopped`, `Setup`, `Unreachable`,
+  `Refused`, `Unusable`) instead of comparing for the string "Stopped.". Every message is worded
+  as before; the app still shows them with `to_string()`, so nothing looks different. Not yet
+  typed: the chart, set list, recovery and render code, which still use `String`.
+
+- **M9, `App` broken up (half done):** the 190-odd fields of `App` are now 78 plus 20 groups in
+  `src/app/state.rs` (`self.play.looping`, `self.view.zoom`, `self.layout.dock`, `self.clip.beats`,
+  `self.history.undo`, `self.browse.show`, `self.pop.*` and so on). Done by script, then by the
+  compiler: no behaviour changed, all tests pass. Still to do: more groups (the song and cursor,
+  tabs, the tool windows).
+- **M9, the long functions (done for the worst):** the longest function was 1068 lines
+  (`draw_system`), and is now 30; `palette` (800 lines) is split by its sections and the Effects
+  section by its rows; `tracks_panel` (621), `tuning_window` (451), `inspector_body` (410) and
+  `parse_gpif` (534) likewise. Each part shares its locals through a small struct
+  (`SystemView`, `BarView`, `TrackBar`, `PaletteCtx`, `TrackEvents`, `TuningEvents`). Checked by
+  exporting 21 scores to PNG and taking 7 window pictures with the build before and after: every
+  file is byte for byte the same. Still over 300 lines: `draw_std_beat`, `draw_tab_beat`,
+  `draw_bar_content`, `layout_ex`, `home_ui`, `chord_window`, `inspector_track`, the Guitar Pro 3-5
+  importer, `import_midi`, `build_voice_schedule`, `export_gp5`; `run_act` is one `match` over
+  every command and is better left whole.
+
+**Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer
+codes and flags): large refactors.
+Also left: opening, exporting and printing still run on the window's thread (rest of M5); the
+audio callback still locks and allocates (rest of M4); `cfg!(test)` branches (L9); doc comments
+and cast lints (rest of L10); `cargo audit` / `cargo deny` (dependencies still unchecked).
+
+**Not tried by hand:** printing, a real crash and recovery, a network set list, a MIDI input.
+
+## Add Harmony (2026-12-01, on `version-0.18.0`)
+
+The owner asked whether harmony for a singer's track would be a good feature (whole track, selected
+parts, or a new track), heard our three-step plan and said "yes, build step 1". Built: **Tools >
+Add Harmony** (`src/harmony.rs`, `src/app/harmonyui.rs`; the guide's "Harmony"): a third, sixth or
+octave above or below, from the key signature, into a new track under the part, for the whole track
+or the selected beats.
+
+- Choices of ours: the new track copies the instrument at 80% of the volume; all voices; chord names
+  and text left off it; a note outside the key takes the major or minor interval its letter gives
+  (flat 3rd and 7th read as lowered, others as raised); strings kept where they fit, notes that
+  don't fit left out and counted; natural and pinch harmonics become ordinary notes; a bar repeat
+  sign is written out when the keys differ or only beats are selected.
+- **Step 2, built the same day** (the owner, after the capo fix: "sure, fix those too, then move
+  to step 2"): **Follow: The key and the chord names**, the default where chords are named. A
+  harmony note outside the chord moves to a chord note 3 to 7 half steps away (7 to 12 for a
+  sixth) when the melody note is in the chord, longer than a quarter, or at the start of the bar
+  or its middle; octaves don't move. Chords come from every track (the harmonized one first) and
+  last until the next; an unreadable name such as N.C. ends them. On a capo track the beat's notes
+  decide whether a name is the shape or the sound; with no notes it is taken as written. A bar
+  repeat sign stays only when the harmony under it is the same. These rules are all ours.
+- **From and Into** (the owner, after committing step 2: "it might be nice to be able to add the
+  harmony to an existing track, or pick a source and a destination"): the window picks the part
+  harmonized, and a new track or any pitched track (the same one too) with the voice to write.
+  This covers step 3's "another voice on the same staff". Choices of ours: the first free voice is
+  offered; only bars with something to harmonize are written, and only the selected beats, with
+  rests filling a longer note they cut into; notes there are written over after a warning with
+  their number; chord names and text there stay; a repeat sign on a changed bar is written out;
+  lyrics are merged only for voice 1; from an instrument without strings onto one with them, the
+  lowest fret is used. A new track still gets every voice.
+- **Not built or asked for:** warnings outside a singing range (the rest of step 3).
+- Checked: tests (414 pass, 7 ignored) and pictures (`--show harmony`). **Not heard or tried by
+  the owner yet.** Not tried: opening a harmony track in Guitar Pro.
+- Seen while reading and then fixed (the owner: "yes fix that bug"): **Tools > Transpose**
+  worked out pitches without the capo (`transpose_song` in `src/app/actions.rs`), so **Steps of
+  the key's scale** gave wrong notes on a track with a capo, and a partial capo could change a
+  pitch when a note moved to another string. It now counts `capo_at`; a flows test covers both.
+  Two more found then, fixed at the owner's word: moving a note to another string now counts a
+  partial capo, and Transpose with **Change the key signature too** is one undo step.
+
+## Key & Capo (2026-12-01, on `version-0.18.0`)
+
+The owner liked the key and capo finder idea, asked how it would work, and wanted both the capo
+finder and the singing range: "let's build it and I'll decide if I like it or not". After the
+build: "I'll say it works. My computer's microphone isn't working so I can't test it", and had it
+committed. A window of the chord chart (toolbar and **Edit > Key & Capo**;
+`src/keyfit.rs`, `src/app/keyfitui.rs`; the guide's "Key and capo"): **Easier shapes** (capo 0 to
+7, same sound) and **Fit my voice** (keys that put the melody in the singer's range), with notes
+chosen from a list or sung (the tuner's pitch detector and input; held 0.6 s, then **Use**). The owner
+asked for a way to the microphone settings, as an unset microphone looked like a broken feature: a
+gear at the bottom right (the owner moved it there, out of the way) opens Windows' sound settings (`ms-settings:sound`), and after an error
+or 4 s of silence the window says so, with buttons for those and the privacy settings and **Try
+again**. A level bar shows sound coming in. The Settings pages have not been opened from Adua in a
+test.
+
+- **The chart's Key stays the key the chords are written in**, as Transpose and number charts
+  already had it. We had proposed making it the sounding key; changed while building, as that would
+  have broken number charts and existing capo charts. With a capo, the page and stage mode now add
+  "Sounds in ...". The owner was told.
+- Choices of ours: "easy" is a fixed list of open shapes, counted once per different chord; ranking
+  by that count even when it means a high fret; one capo shown per key; the voice range saved in
+  preferences (`voice_low`, `voice_high`), the melody's only while the chart is open.
+- Not done: reading a melody from a score; the chart's tuning note (the window says it isn't
+  counted); other tunings.
+- Checked: tests (390 pass, 7 ignored) and pictures (`--show keyfit`, `capofit`). **Singing has
+  never been tried with a microphone** (tests use none), and the detector was made for strings.
+  The owner couldn't try it either: their computer's microphone isn't
+  working, so don't ask them to test singing until they say it is.
+
+## Chord progressions (2026-12-01, on `version-0.18.0`)
+
+The owner found the progression builder interesting, said their physical circle of fifths does
+something like it with a rotating overlay, and left the design to us: "Let's do whatever would work
+best for our UI". Built as a **Progressions** view in the Circle of Fifths' right column
+(`src/progressions.rs`, `src/app/circle.rs`; the guide's "Progressions"). The wheel's shaded
+block already does the overlay's job. Choices of ours: six ready-made progressions for major keys
+and six for minor; borrowed chords (major: flat III, iv, flat VI, flat VII; minor: IV, V); the
+"often comes next" table; 1.1 s a chord, strummed, with no tempo setting or loop; your own holds
+eight and isn't saved when Adua closes; **Add to chart** writes one chord to a bar. The signature
+in words moved to the Scale heading. The window also opens on a chord chart's key now.
+Progressions can't be put into a score (Put on beat still adds one chord). Checked: tests and
+pictures (`--show progressions`). **Not heard or tried by the owner yet.**
+
+Tests that day: 379 in the app pass (7 ignored); clippy as before. `cargo test --workspace` ran an
+`xtask` test program built when the folder was still under `GuitarCraft`, and three of its tests
+failed looking there; `cargo test -p xtask` passes all 9. `cargo clean` should cure it (not tried).
+
+## Possible: songwriting tools (discussed and shelved 2026-12-01)
+
+**Not planned**, apart from the progression builder, since built (see "Chord progressions").
+The owner asked what might help songwriters, liked the lyric view with a rhyme
+finder, then shelved it: "I'm not sure I want to proceed with it". Don't start it unless asked.
+Nothing was built.
+
+**The sketch, as proposed (chord charts only):**
+
+- A **Pages | Lyrics** switch above the chart's middle area (a separate window was the other
+  choice, never answered). Typing stays in the Section panel.
+- Syllables per line, ignoring chords and bar lines. Later sections of a kind are compared line by
+  line with the first of that kind, with differences marked.
+- Rhyme scheme letters for line endings, perfect and near rhymes told apart; optional stress marks.
+- Click a word for rhymes grouped by syllable count; clicking a rhyme copies it, so lyrics never
+  change by themselves. No AI or internet.
+- Order: dictionary, counts and view; scheme and section matching; rhyme finder; stress marks and
+  correcting a count (saved with the chart).
+
+**Dictionary:** CMU Pronouncing Dictionary (https://github.com/cmusphinx/cmudict), over 134,000
+entries, 2-clause BSD (its notice would have to be included). Size, from memory and unchecked: a
+few MB as text, about 1 MB compressed. Limits: American English only; "fire" or "hour" may be sung
+as one syllable or two; unlisted words would need a guess from spelling, marked as one; it holds
+many names and rare words with no frequencies, so good rhyme lists need a word-frequency list too
+(none chosen, no license checked).
+
+**Other ideas from the same talk:** chart playback, a progression builder, a key and capo finder
+for a singer's range, an idea recorder (close to the audio tracks and line-in the README says
+aren't planned), drafts and spare lines, and a song catalog. The owner at first called the two
+other ideas that need chord playback (read as chart playback and the progression builder) too big
+for now, then asked for the progression builder in the Circle of Fifths. Chart playback is still
+set aside.
+
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.17.0` now).
+- **Never commit or push to `main`.** Work on the version branch (`version-0.18.0` now).
 - **"Release to GitHub"** (also "commit and release to github") means all of this, without stopping
   to ask in between, unless a step fails (the owner, 2026-11-28 and again 2026-11-29, after a
   release was wrongly left as a draft): commit and push, pull request into `main` with a merge

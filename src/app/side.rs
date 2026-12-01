@@ -28,8 +28,8 @@ impl App {
         // With a selection, every selected note changes.
         if let Some((sa, sb)) = self.selection() {
             self.edit(|s, t, _, _, _| {
-                for bi in sa.0..=sb.0 {
-                    let beats = &mut s.tracks[t].bars[bi].beats;
+                for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(sb.0 + 1).skip(sa.0) {
+                    let beats = &mut bar.beats;
                     let from = if bi == sa.0 { sa.1 } else { 0 };
                     let to = if bi == sb.0 {
                         sb.1
@@ -69,8 +69,8 @@ impl App {
         // With a selection, every selected beat changes.
         if let Some((sa, sb)) = self.selection() {
             self.edit(|s, t, _, _, _| {
-                for bi in sa.0..=sb.0 {
-                    let beats = &mut s.tracks[t].bars[bi].beats;
+                for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(sb.0 + 1).skip(sa.0) {
+                    let beats = &mut bar.beats;
                     let from = if bi == sa.0 { sa.1 } else { 0 };
                     let to = if bi == sb.0 {
                         sb.1
@@ -142,409 +142,423 @@ impl App {
         let fw = ui.available_width();
         match self.inspector {
             InspectorTab::Song => {
-                heading(ui, "INFORMATION");
-                // Title and artist; More shows the other fields, Less hides them again.
-                let more = self.song_more;
-                let s = &mut self.song;
-                let mut fields: Vec<(&str, &mut String)> =
-                    vec![("Title:", &mut s.title), ("Artist:", &mut s.artist)];
-                if more {
-                    fields.extend([
-                        ("Subtitle:", &mut s.subtitle),
-                        ("Album:", &mut s.album),
-                        ("Words:", &mut s.words),
-                        ("Music:", &mut s.music_by),
-                        ("Copyright:", &mut s.copyright),
-                        ("Transcriber:", &mut s.tabbed_by),
-                        ("Notice:", &mut s.notice),
-                        ("Instructions:", &mut s.instructions),
-                    ]);
-                }
-                for (lab, v) in fields {
-                    field_label(ui, lab);
-                    // Enter finishes the field; Ctrl+Return starts a new line.
-                    let edit = egui::TextEdit::multiline(v)
-                        .desired_width(fw)
-                        .desired_rows(1)
-                        .return_key(Some(egui::KeyboardShortcut::new(
-                            egui::Modifiers::COMMAND,
-                            egui::Key::Enter,
-                        )));
-                    changed |= ui.add(edit).changed();
-                }
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.label(
-                        RichText::new("Ctrl+Return for new line.").color(Color32::from_gray(120)),
-                    );
-                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        let lab = if more {
-                            "Less \u{25B4}"
-                        } else {
-                            "More \u{25BE}"
-                        };
-                        if ui
-                            .add(egui::Button::new(lab).fill(Color32::from_rgb(70, 74, 84)))
-                            .clicked()
-                        {
-                            self.song_more = !more;
-                        }
-                    });
-                });
-                heading(ui, "MUSICAL NOTATION");
-                ui.horizontal(|ui| {
-                    field_label(ui, "Stylesheet:");
-                    if ui
-                        .add(egui::Button::new("Open...").fill(Color32::from_rgb(70, 74, 84)))
-                        .on_hover_text(
-                            super::shortcuts::tip("How the score looks: page, staves, header and footer, fonts", super::shortcuts::Act::Stylesheet),
-                        )
-                        .clicked()
-                    {
-                        self.open_stylesheet();
-                    }
-                });
+                changed |= self.inspector_song(ui, fw);
             }
             InspectorTab::Track => {
-                let ti = self.track;
-                let mut play_tune = false;
-                let t = &mut self.song.tracks[ti];
-                let (old_tuning, old_capo) = (t.tuning.clone(), t.capo);
-                heading(ui, "INFORMATION");
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    // Colour swatch: click to pick the next colour.
-                    let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-                    ui.painter().rect_filled(
-                        r,
-                        3.0,
-                        Color32::from_rgb(t.color[0], t.color[1], t.color[2]),
-                    );
-                    if resp
-                        .on_hover_text("Track colour (click to change)")
-                        .clicked()
-                    {
-                        let i = TRACK_COLORS
-                            .iter()
-                            .position(|c| *c == t.color)
-                            .map(|i| (i + 1) % TRACK_COLORS.len())
-                            .unwrap_or(0);
-                        t.color = TRACK_COLORS[i];
-                        changed = true;
-                    }
-                    let (ir, iresp) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::click());
-                    ui.painter().rect_filled(
-                        ir,
-                        3.0,
-                        if iresp.hovered() {
-                            Color32::from_gray(80)
-                        } else {
-                            Color32::from_gray(62)
-                        },
-                    );
-                    super::trackicons::draw(
-                        ui.painter(),
-                        Rect::from_center_size(ir.center(), Vec2::new(10.0, 15.0)),
-                        Color32::from_gray(225),
-                        super::trackicons::icon_of(t),
-                    );
-                    let iresp = iresp.on_hover_text("Track icon");
-                    let mut pop = egui::Popup::menu(&iresp)
-                        .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
-                    if self.icon_menu_open {
-                        pop = pop.open(true);
-                    }
-                    pop.show(|ui| {
-                        let cur = super::trackicons::icon_of(t);
-                        for (group, list) in super::trackicons::GROUPS {
-                            ui.label(
-                                RichText::new(group)
-                                    .strong()
-                                    .size(14.0)
-                                    .color(Color32::WHITE),
-                            );
-                            for row in list.chunks(7) {
-                                ui.horizontal(|ui| {
-                                    ui.spacing_mut().item_spacing.x = 4.0;
-                                    for (id, name) in row {
-                                        let (r, resp) = ui
-                                            .allocate_exact_size(Vec2::splat(24.0), Sense::click());
-                                        let on = *id == cur;
-                                        if on {
-                                            ui.painter().rect_filled(r, 4.0, BLUE);
-                                        } else if resp.hovered() {
-                                            ui.painter().rect_filled(
-                                                r,
-                                                4.0,
-                                                Color32::from_gray(70),
-                                            );
-                                        }
-                                        super::trackicons::draw(
-                                            ui.painter(),
-                                            Rect::from_center_size(
-                                                r.center(),
-                                                Vec2::new(13.0, 18.0),
-                                            ),
-                                            Color32::from_gray(235),
-                                            *id,
-                                        );
-                                        if resp.on_hover_text(*name).clicked() {
-                                            t.icon = *id;
-                                            changed = true;
-                                        }
-                                    }
-                                });
-                            }
-                        }
-                    });
-                    changed |= ui
-                        .add(egui::TextEdit::singleline(&mut t.name).desired_width(fw - 112.0))
-                        .on_hover_text("Track name")
-                        .changed();
-                    let auto = crate::score::short_name(&t.name);
-                    changed |= ui
-                        .add(
-                            egui::TextEdit::singleline(&mut t.short_name)
-                                .hint_text(auto)
-                                .desired_width(52.0),
-                        )
-                        .on_hover_text("Short name beside the staves")
-                        .changed();
-                });
-                ui.horizontal(|ui| {
-                    field_label(ui, "Instrument:");
-                    egui::ComboBox::from_id_salt("inst")
-                        .width(fw - 90.0)
-                        .selected_text(t.instrument.name())
-                        .show_ui(ui, |ui| {
-                            for k in InstrumentType::ALL {
-                                ui.label(
-                                    RichText::new(k.name().to_uppercase())
-                                        .small()
-                                        .color(Color32::from_gray(140)),
-                                );
-                                for i in k.instruments() {
-                                    if ui
-                                        .selectable_label(t.instrument == i, format!("   {}", i.name()))
-                                        .clicked()
-                                        && t.instrument != i
-                                    {
-                                        t.set_instrument(i);
-                                        changed = true;
-                                    }
-                                }
-                            }
-                        });
-                });
-                heading(ui, "MUSICAL NOTATION");
-                let kind = t.kind();
-                ui.horizontal(|ui| {
-                    field_label(ui, "Notation:");
-                    ui.spacing_mut().item_spacing.x = 2.0;
-                    let strings = kind == InstrumentType::Stringed;
-                    // Tablature, standard notation, then the kinds not built yet.
-                    let tab = ui.add_enabled(
-                        strings,
-                        egui::Button::selectable(t.has_tab(), "TAB").frame_when_inactive(true),
-                    );
-                    if tab
-                        .on_hover_text("Tablature")
-                        .on_disabled_hover_text("Only stringed instruments have tablature")
-                        .clicked()
-                    {
-                        t.show_tab = !t.show_tab;
-                        if !t.show_std && !t.show_tab && !t.show_num {
-                            t.show_std = true;
-                        }
-                        changed = true;
-                    }
-                    let std_on = crate::score::staves(t, crate::score::Notation::Both).0;
-                    if ui
-                        .add(
-                            egui::Button::selectable(std_on, "\u{2669}")
-                                .frame_when_inactive(true)
-                                .min_size(Vec2::new(22.0, 0.0)),
-                        )
-                        .on_hover_text(if kind == InstrumentType::Drums {
-                            "Percussion staff"
-                        } else {
-                            "Standard notation"
-                        })
-                        .clicked()
-                        && (strings || crate::score::has_numbered(t))
-                    {
-                        t.show_std = !std_on;
-                        if !t.show_std && !t.has_tab() && !t.show_num {
-                            t.show_tab = true;
-                        }
-                        changed = true;
-                    }
-                    ui.add_enabled(false, egui::Button::new("/").min_size(Vec2::new(18.0, 0.0)))
-                        .on_disabled_hover_text("Slash notation isn't available yet");
-                    let num_ok = kind != InstrumentType::Drums;
-                    if ui
-                        .add_enabled(
-                            num_ok,
-                            egui::Button::selectable(t.show_num && num_ok, "2")
-                                .frame_when_inactive(true)
-                                .min_size(Vec2::new(18.0, 0.0)),
-                        )
-                        .on_hover_text("Numbered (jianpu) notation")
-                        .on_disabled_hover_text("Drums have no numbered notation")
-                        .clicked()
-                    {
-                        t.show_num = !t.show_num;
-                        // One kind of notation always stays on.
-                        if !t.show_num && !t.show_std && !t.has_tab() {
-                            t.show_std = true;
-                        }
-                        changed = true;
-                    }
-                    ui.add_space(4.0);
-                    // One staff or a grand staff (keyboards).
-                    let keys = kind == InstrumentType::Keyboard;
-                    if ui
-                        .add(
-                            egui::Button::selectable(!t.grand(), "\u{25AD}")
-                                .frame_when_inactive(true)
-                                .min_size(Vec2::new(20.0, 0.0)),
-                        )
-                        .on_hover_text("Single staff")
-                        .clicked()
-                        && t.grand_staff
-                    {
-                        t.grand_staff = false;
-                        changed = true;
-                    }
-                    let g = ui.add_enabled(
-                        keys,
-                        egui::Button::selectable(t.grand(), "\u{2630}")
-                            .frame_when_inactive(true)
-                            .min_size(Vec2::new(20.0, 0.0)),
-                    );
-                    if g.on_hover_text("Grand staff: two staves joined by a brace")
-                        .on_disabled_hover_text("Only keyboards use a grand staff")
-                        .clicked()
-                        && !t.grand_staff
-                    {
-                        t.grand_staff = true;
-                        changed = true;
-                    }
-                });
-                let mut open_tuning = false;
-                if kind == InstrumentType::Stringed {
-                    ui.horizontal(|ui| {
-                        field_label(ui, "Tuning:");
-                        let names: String = t
-                            .tuning
-                            .iter()
-                            .rev()
-                            .map(|&n| pitch_name(n, t.tuning_flat))
-                            .collect::<Vec<_>>()
-                            .join(" ");
-                        let label = if t.capo > 0 {
-                            format!("\u{2699}  {names}   capo {}", t.capo)
-                        } else {
-                            format!("\u{2699}  {names}")
-                        };
-                        if ui
-                            .add(egui::Button::new(label).min_size(Vec2::new(fw - 100.0, 0.0)))
-                            .on_hover_text("Tuning and capo")
-                            .clicked()
-                        {
-                            open_tuning = true;
-                        }
-                        if ui
-                            .button("\u{25B6}")
-                            .on_hover_text("Play the open strings")
-                            .clicked()
-                        {
-                            play_tune = true;
-                        }
-                    });
-                }
-                if kind != InstrumentType::Drums {
-                    if self.show_transposition {
-                        changed |= transposition_rows(ui, t);
-                    }
-                    ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-                        let label = if self.show_transposition { "Less \u{25B4}" } else { "More \u{25BE}" };
-                        if ui.button(label).on_hover_text("Transposition tonality").clicked() {
-                            self.show_transposition = !self.show_transposition;
-                        }
-                    });
-                }
-                if self.keep_pitch && (t.tuning != old_tuning || t.capo != old_capo) {
-                    super::actions::refit_track(t, &old_tuning, old_capo);
-                }
-                heading(ui, "SOUNDS");
-                changed |= sound_rows(ui, t, fw, &mut self.show_bank, &mut self.sound_changes_open);
-                heading(ui, "INTERPRETATION");
-                egui::Grid::new("interp")
-                    .num_columns(2)
-                    .spacing(Vec2::new(8.0, 6.0))
-                    .show(ui, |ui| {
-                        field_label(ui, "Playing style:");
-                        let cur = (t.playing_style as usize).min(PLAYING_STYLES.len() - 1);
-                        egui::ComboBox::from_id_salt("style")
-                            .width(90.0)
-                            .selected_text(PLAYING_STYLES[cur].0)
-                            .show_ui(ui, |ui| {
-                                for (k, (name, _)) in PLAYING_STYLES.iter().enumerate() {
-                                    if ui.selectable_label(cur == k, *name).clicked() && cur != k {
-                                        t.playing_style = k as u8;
-                                        changed = true;
-                                    }
-                                }
-                            });
-                        ui.end_row();
-                        field_label(ui, "Palm mute:");
-                        changed |= ui
-                            .add(egui::Slider::new(&mut t.palm_mute, 0.0..=1.0).show_value(false))
-                            .on_hover_text("Mute every note of this track (past halfway)")
-                            .changed();
-                        ui.end_row();
-                        field_label(ui, "Accentuation:");
-                        changed |= ui
-                            .add(
-                                egui::Slider::new(&mut t.accentuation, 0.0..=1.0).show_value(false),
-                            )
-                            .on_hover_text("Play the first beat of every bar louder")
-                            .changed();
-                        ui.end_row();
-                        field_label(ui, "Auto let ring:");
-                        changed |= toggle_switch(ui, &mut t.auto_let_ring);
-                        ui.end_row();
-                        field_label(ui, "Auto brush:");
-                        changed |= toggle_switch(ui, &mut t.auto_brush);
-                        ui.end_row();
-                        field_label(ui, "Stringed:");
-                        let strings = t.kind() == InstrumentType::Stringed;
-                        let mut off = false;
-                        ui.add_enabled_ui(strings, |ui| changed |= toggle_switch(ui, if strings { &mut t.stringed } else { &mut off }))
-                            .response
-                            .on_hover_text("A note stops when another starts on its string. Off: notes ring on until the same pitch sounds again.")
-                            .on_disabled_hover_text("Only stringed instruments");
-                        ui.end_row();
-                    });
-                heading(ui, "MIDI SETTINGS");
-                changed |= midi_rows(ui, &mut self.song.tracks, ti);
-                if play_tune {
-                    self.play_tuning();
-                }
-                if open_tuning {
-                    self.open_tuning();
-                }
+                changed |= self.inspector_track(ui, fw);
             }
         }
         if changed {
-            self.undo.push(before);
-            self.redo.clear();
+            self.history.undo.push(before);
+            self.history.redo.clear();
             self.dirty = true;
             self.song.normalize();
             self.clamp_cursor();
-            self.total_secs = self.song_seconds();
+            self.play.total_secs = self.song_seconds();
         }
+    }
+
+    /// The Track tab: information, sounds, interpretation and MIDI.
+    fn inspector_track(&mut self, ui: &mut Ui, fw: f32) -> bool {
+        let mut changed = false;
+        let ti = self.track;
+        let mut play_tune = false;
+        let t = &mut self.song.tracks[ti];
+        let (old_tuning, old_capo) = (t.tuning.clone(), t.capo);
+        heading(ui, "INFORMATION");
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            // Colour swatch: click to pick the next colour.
+            let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+            ui.painter().rect_filled(
+                r,
+                3.0,
+                Color32::from_rgb(t.color[0], t.color[1], t.color[2]),
+            );
+            if resp
+                .on_hover_text("Track colour (click to change)")
+                .clicked()
+            {
+                let i = TRACK_COLORS
+                    .iter()
+                    .position(|c| *c == t.color)
+                    .map(|i| (i + 1) % TRACK_COLORS.len())
+                    .unwrap_or(0);
+                t.color = TRACK_COLORS[i];
+                changed = true;
+            }
+            let (ir, iresp) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::click());
+            ui.painter().rect_filled(
+                ir,
+                3.0,
+                if iresp.hovered() {
+                    Color32::from_gray(80)
+                } else {
+                    Color32::from_gray(62)
+                },
+            );
+            super::trackicons::draw(
+                ui.painter(),
+                Rect::from_center_size(ir.center(), Vec2::new(10.0, 15.0)),
+                Color32::from_gray(225),
+                super::trackicons::icon_of(t),
+            );
+            let iresp = iresp.on_hover_text("Track icon");
+            let mut pop = egui::Popup::menu(&iresp)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+            if self.demo.icon_menu_open {
+                pop = pop.open(true);
+            }
+            pop.show(|ui| {
+                let cur = super::trackicons::icon_of(t);
+                for (group, list) in super::trackicons::GROUPS {
+                    ui.label(
+                        RichText::new(group)
+                            .strong()
+                            .size(14.0)
+                            .color(Color32::WHITE),
+                    );
+                    for row in list.chunks(7) {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            for (id, name) in row {
+                                let (r, resp) = ui
+                                    .allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                                let on = *id == cur;
+                                if on {
+                                    ui.painter().rect_filled(r, 4.0, BLUE);
+                                } else if resp.hovered() {
+                                    ui.painter().rect_filled(
+                                        r,
+                                        4.0,
+                                        Color32::from_gray(70),
+                                    );
+                                }
+                                super::trackicons::draw(
+                                    ui.painter(),
+                                    Rect::from_center_size(
+                                        r.center(),
+                                        Vec2::new(13.0, 18.0),
+                                    ),
+                                    Color32::from_gray(235),
+                                    *id,
+                                );
+                                if resp.on_hover_text(*name).clicked() {
+                                    t.icon = *id;
+                                    changed = true;
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+            changed |= ui
+                .add(egui::TextEdit::singleline(&mut t.name).desired_width(fw - 112.0))
+                .on_hover_text("Track name")
+                .changed();
+            let auto = crate::score::short_name(&t.name);
+            changed |= ui
+                .add(
+                    egui::TextEdit::singleline(&mut t.short_name)
+                        .hint_text(auto)
+                        .desired_width(52.0),
+                )
+                .on_hover_text("Short name beside the staves")
+                .changed();
+        });
+        ui.horizontal(|ui| {
+            field_label(ui, "Instrument:");
+            egui::ComboBox::from_id_salt("inst")
+                .width(fw - 90.0)
+                .selected_text(t.instrument.name())
+                .show_ui(ui, |ui| {
+                    for k in InstrumentType::ALL {
+                        ui.label(
+                            RichText::new(k.name().to_uppercase())
+                                .small()
+                                .color(Color32::from_gray(140)),
+                        );
+                        for i in k.instruments() {
+                            if ui
+                                .selectable_label(t.instrument == i, format!("   {}", i.name()))
+                                .clicked()
+                                && t.instrument != i
+                            {
+                                t.set_instrument(i);
+                                changed = true;
+                            }
+                        }
+                    }
+                });
+        });
+        heading(ui, "MUSICAL NOTATION");
+        let kind = t.kind();
+        ui.horizontal(|ui| {
+            field_label(ui, "Notation:");
+            ui.spacing_mut().item_spacing.x = 2.0;
+            let strings = kind == InstrumentType::Stringed;
+            // Tablature, standard notation, then the kinds not built yet.
+            let tab = ui.add_enabled(
+                strings,
+                egui::Button::selectable(t.has_tab(), "TAB").frame_when_inactive(true),
+            );
+            if tab
+                .on_hover_text("Tablature")
+                .on_disabled_hover_text("Only stringed instruments have tablature")
+                .clicked()
+            {
+                t.show_tab = !t.show_tab;
+                if !t.show_std && !t.show_tab && !t.show_num {
+                    t.show_std = true;
+                }
+                changed = true;
+            }
+            let std_on = crate::score::staves(t, crate::score::Notation::Both).0;
+            if ui
+                .add(
+                    egui::Button::selectable(std_on, "\u{2669}")
+                        .frame_when_inactive(true)
+                        .min_size(Vec2::new(22.0, 0.0)),
+                )
+                .on_hover_text(if kind == InstrumentType::Drums {
+                    "Percussion staff"
+                } else {
+                    "Standard notation"
+                })
+                .clicked()
+                && (strings || crate::score::has_numbered(t))
+            {
+                t.show_std = !std_on;
+                if !t.show_std && !t.has_tab() && !t.show_num {
+                    t.show_tab = true;
+                }
+                changed = true;
+            }
+            ui.add_enabled(false, egui::Button::new("/").min_size(Vec2::new(18.0, 0.0)))
+                .on_disabled_hover_text("Slash notation isn't available yet");
+            let num_ok = kind != InstrumentType::Drums;
+            if ui
+                .add_enabled(
+                    num_ok,
+                    egui::Button::selectable(t.show_num && num_ok, "2")
+                        .frame_when_inactive(true)
+                        .min_size(Vec2::new(18.0, 0.0)),
+                )
+                .on_hover_text("Numbered (jianpu) notation")
+                .on_disabled_hover_text("Drums have no numbered notation")
+                .clicked()
+            {
+                t.show_num = !t.show_num;
+                // One kind of notation always stays on.
+                if !t.show_num && !t.show_std && !t.has_tab() {
+                    t.show_std = true;
+                }
+                changed = true;
+            }
+            ui.add_space(4.0);
+            // One staff or a grand staff (keyboards).
+            let keys = kind == InstrumentType::Keyboard;
+            if ui
+                .add(
+                    egui::Button::selectable(!t.grand(), "\u{25AD}")
+                        .frame_when_inactive(true)
+                        .min_size(Vec2::new(20.0, 0.0)),
+                )
+                .on_hover_text("Single staff")
+                .clicked()
+                && t.grand_staff
+            {
+                t.grand_staff = false;
+                changed = true;
+            }
+            let g = ui.add_enabled(
+                keys,
+                egui::Button::selectable(t.grand(), "\u{2630}")
+                    .frame_when_inactive(true)
+                    .min_size(Vec2::new(20.0, 0.0)),
+            );
+            if g.on_hover_text("Grand staff: two staves joined by a brace")
+                .on_disabled_hover_text("Only keyboards use a grand staff")
+                .clicked()
+                && !t.grand_staff
+            {
+                t.grand_staff = true;
+                changed = true;
+            }
+        });
+        let mut open_tuning = false;
+        if kind == InstrumentType::Stringed {
+            ui.horizontal(|ui| {
+                field_label(ui, "Tuning:");
+                let names: String = t
+                    .tuning
+                    .iter()
+                    .rev()
+                    .map(|&n| pitch_name(n, t.tuning_flat))
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let label = if t.capo > 0 {
+                    format!("\u{2699}  {names}   capo {}", t.capo)
+                } else {
+                    format!("\u{2699}  {names}")
+                };
+                if ui
+                    .add(egui::Button::new(label).min_size(Vec2::new(fw - 100.0, 0.0)))
+                    .on_hover_text("Tuning and capo")
+                    .clicked()
+                {
+                    open_tuning = true;
+                }
+                if ui
+                    .button("\u{25B6}")
+                    .on_hover_text("Play the open strings")
+                    .clicked()
+                {
+                    play_tune = true;
+                }
+            });
+        }
+        if kind != InstrumentType::Drums {
+            if self.show_transposition {
+                changed |= transposition_rows(ui, t);
+            }
+            ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+                let label = if self.show_transposition { "Less \u{25B4}" } else { "More \u{25BE}" };
+                if ui.button(label).on_hover_text("Transposition tonality").clicked() {
+                    self.show_transposition = !self.show_transposition;
+                }
+            });
+        }
+        if self.keep_pitch && (t.tuning != old_tuning || t.capo != old_capo) {
+            super::actions::refit_track(t, &old_tuning, old_capo);
+        }
+        heading(ui, "SOUNDS");
+        changed |= sound_rows(ui, t, fw, &mut self.show_bank, &mut self.sound_changes_open);
+        heading(ui, "INTERPRETATION");
+        egui::Grid::new("interp")
+            .num_columns(2)
+            .spacing(Vec2::new(8.0, 6.0))
+            .show(ui, |ui| {
+                field_label(ui, "Playing style:");
+                let cur = (t.playing_style as usize).min(PLAYING_STYLES.len() - 1);
+                egui::ComboBox::from_id_salt("style")
+                    .width(90.0)
+                    .selected_text(PLAYING_STYLES[cur].0)
+                    .show_ui(ui, |ui| {
+                        for (k, (name, _)) in PLAYING_STYLES.iter().enumerate() {
+                            if ui.selectable_label(cur == k, *name).clicked() && cur != k {
+                                t.playing_style = k as u8;
+                                changed = true;
+                            }
+                        }
+                    });
+                ui.end_row();
+                field_label(ui, "Palm mute:");
+                changed |= ui
+                    .add(egui::Slider::new(&mut t.palm_mute, 0.0..=1.0).show_value(false))
+                    .on_hover_text("Mute every note of this track (past halfway)")
+                    .changed();
+                ui.end_row();
+                field_label(ui, "Accentuation:");
+                changed |= ui
+                    .add(
+                        egui::Slider::new(&mut t.accentuation, 0.0..=1.0).show_value(false),
+                    )
+                    .on_hover_text("Play the first beat of every bar louder")
+                    .changed();
+                ui.end_row();
+                field_label(ui, "Auto let ring:");
+                changed |= toggle_switch(ui, &mut t.auto_let_ring);
+                ui.end_row();
+                field_label(ui, "Auto brush:");
+                changed |= toggle_switch(ui, &mut t.auto_brush);
+                ui.end_row();
+                field_label(ui, "Stringed:");
+                let strings = t.kind() == InstrumentType::Stringed;
+                let mut off = false;
+                ui.add_enabled_ui(strings, |ui| changed |= toggle_switch(ui, if strings { &mut t.stringed } else { &mut off }))
+                    .response
+                    .on_hover_text("A note stops when another starts on its string. Off: notes ring on until the same pitch sounds again.")
+                    .on_disabled_hover_text("Only stringed instruments");
+                ui.end_row();
+            });
+        heading(ui, "MIDI SETTINGS");
+        changed |= midi_rows(ui, &mut self.song.tracks, ti);
+        if play_tune {
+            self.play_tuning();
+        }
+        if open_tuning {
+            self.open_tuning();
+        }
+        changed
+    }
+
+    /// The Song tab: information and notation.
+    fn inspector_song(&mut self, ui: &mut Ui, fw: f32) -> bool {
+        let mut changed = false;
+        heading(ui, "INFORMATION");
+        // Title and artist; More shows the other fields, Less hides them again.
+        let more = self.song_more;
+        let s = &mut self.song;
+        let mut fields: Vec<(&str, &mut String)> =
+            vec![("Title:", &mut s.title), ("Artist:", &mut s.artist)];
+        if more {
+            fields.extend([
+                ("Subtitle:", &mut s.subtitle),
+                ("Album:", &mut s.album),
+                ("Words:", &mut s.words),
+                ("Music:", &mut s.music_by),
+                ("Copyright:", &mut s.copyright),
+                ("Transcriber:", &mut s.tabbed_by),
+                ("Notice:", &mut s.notice),
+                ("Instructions:", &mut s.instructions),
+            ]);
+        }
+        for (lab, v) in fields {
+            field_label(ui, lab);
+            // Enter finishes the field; Ctrl+Return starts a new line.
+            let edit = egui::TextEdit::multiline(v)
+                .desired_width(fw)
+                .desired_rows(1)
+                .return_key(Some(egui::KeyboardShortcut::new(
+                    egui::Modifiers::COMMAND,
+                    egui::Key::Enter,
+                )));
+            changed |= ui.add(edit).changed();
+        }
+        ui.add_space(4.0);
+        ui.horizontal(|ui| {
+            ui.label(
+                RichText::new("Ctrl+Return for new line.").color(Color32::from_gray(120)),
+            );
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let lab = if more {
+                    "Less \u{25B4}"
+                } else {
+                    "More \u{25BE}"
+                };
+                if ui
+                    .add(egui::Button::new(lab).fill(Color32::from_rgb(70, 74, 84)))
+                    .clicked()
+                {
+                    self.song_more = !more;
+                }
+            });
+        });
+        heading(ui, "MUSICAL NOTATION");
+        ui.horizontal(|ui| {
+            field_label(ui, "Stylesheet:");
+            if ui
+                .add(egui::Button::new("Open...").fill(Color32::from_rgb(70, 74, 84)))
+                .on_hover_text(
+                    super::shortcuts::tip("How the score looks: page, staves, header and footer, fonts", super::shortcuts::Act::Stylesheet),
+                )
+                .clicked()
+            {
+                self.open_stylesheet();
+            }
+        });
+        changed
     }
 }
 

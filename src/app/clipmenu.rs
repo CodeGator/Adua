@@ -21,20 +21,20 @@ use super::menus::item_if as item;
 
 impl App {
     fn has_clipboard(&self) -> bool {
-        !self.clipboard.is_empty() || !self.bar_clipboard.is_empty()
+        !self.clip.beats.is_empty() || !self.clip.bars.is_empty()
     }
 
     /// Cut, copy, paste and Special Paste (shared by the Edit menu and the score's menu).
     pub(super) fn clipboard_items(&mut self, ui: &mut Ui) {
         if item(ui, true, "Cut", &sc(Act::Cut)) {
             self.copy();
-            self.last_copy_all = false;
+            self.clip.last_copy_all = false;
             self.delete_at_cursor();
             ui.close();
         }
         if item(ui, true, "Copy", &sc(Act::Copy)) {
             self.copy();
-            self.last_copy_all = false;
+            self.clip.last_copy_all = false;
             ui.close();
         }
         let paste = self.has_clipboard();
@@ -78,7 +78,7 @@ impl App {
 
     pub(super) fn special_paste_window(&mut self, ctx: &egui::Context) {
         let Some(mut sp) = self.special_paste.take() else { return };
-        let all_track = self.last_copy_all && !self.bar_clipboard.is_empty();
+        let all_track = self.clip.last_copy_all && !self.clip.bars.is_empty();
         let (mut ok, mut cancel) = (false, false);
         let mut open = true;
         egui::Window::new("Special Paste")
@@ -128,7 +128,7 @@ impl App {
 
     /// Pastes the clipboard `times` times, leaving out the extras that are unticked.
     fn special_paste_apply(&mut self, sp: &SpecialPaste) {
-        let keep = (self.clipboard.clone(), self.bar_clipboard.clone());
+        let keep = (self.clip.beats.clone(), self.clip.bars.clone());
         let strip = |b: &mut crate::model::Beat| {
             if !sp.chords {
                 b.chord = None;
@@ -141,10 +141,10 @@ impl App {
                 b.fx.timer = false;
             }
         };
-        for b in &mut self.clipboard {
+        for b in &mut self.clip.beats {
             strip(b);
         }
-        for (mb, bars) in &mut self.bar_clipboard {
+        for (mb, bars) in &mut self.clip.bars {
             if !sp.sections {
                 mb.marker = None;
             }
@@ -161,8 +161,8 @@ impl App {
         for _ in 0..sp.times.max(1) {
             self.paste_any();
         }
-        self.clipboard = keep.0;
-        self.bar_clipboard = keep.1;
+        self.clip.beats = keep.0;
+        self.clip.bars = keep.1;
         self.status = format!("Pasted {} time(s).", sp.times.max(1));
     }
 }

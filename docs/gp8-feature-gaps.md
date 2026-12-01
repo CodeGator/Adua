@@ -45,10 +45,10 @@ exist under another name. Check before starting work on one, and tick items off 
       analogy with the Mac ones). Not tried by hand in the running app. Clefs added 2026-11-28.
 - [x] **Drum view** (View > Panels > Show Drumkit View, the drum toolbar button, or Ctrl+F6 on a
       drum track): added 2026-11-27 from the owner's picture of Guitar Pro 8 and its online guide
-      (`src/app/drumview.rs`, the kit table in `src/drums.rs`): the staff with 24 sounds, the
+      (`src/app/drumview.rs`, the kit table in `crates/adua-model/src/drums.rs`): the staff with 24 sounds, the
       list of all sounds, previous/next beat, number keys 1-9 for the sounds on a line, and the
       gear settings. The score uses the same staff positions and noteheads. Saving writes Guitar
-      Pro's own kit definition (`src/gpkit.rs`, read from a Guitar Pro 7 file). Checked with
+      Pro's own kit definition (`crates/adua-formats/src/gpkit.rs`, read from a Guitar Pro 7 file). Checked with
       Guitar Pro 8 (2026-11-27): it opens, plays and re-saves a drum track of ours unchanged but
       for six bongo names. 2026-11-28, from the owner's GP8 pictures of `gp8/Drum check.gp`: hand
       percussion is written at its own height far off the staff (each line of music makes the
@@ -76,7 +76,7 @@ exist under another name. Check before starting work on one, and tick items off 
       2026-11-28. Read from and written to .gp files, drawn, chosen in a clef window like GP8's
       (palette button or a click on the clef, with Transpose) and by name in Expression text.
       Not done: clefs of grand staves, MusicXML export.
-- [~] **Instrument (sound) change automation** partway through a song: added 2026-11-29 (`src/sounds.rs`,
+- [~] **Instrument (sound) change automation** partway through a song: added 2026-11-29 (`crates/adua-model/src/sounds.rs`,
       the Sound Changes window), from two files the owner saved in GP8 8.1.5 and a picture of its
       Sound Automations window. A track holds further sounds; changes are at the start of bars,
       played by the built-in sound, MIDI output and MIDI export, and read from and written to .gp

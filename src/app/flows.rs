@@ -1005,7 +1005,8 @@ fn ear_training_asks_takes_one_answer_and_keeps_score() {
 #[test]
 fn the_pitch_trainer_asks_takes_one_answer_and_keeps_score() {
     let mut r = Rig::new();
-    r.app.open_pitch_trainer();
+    r.app.open_ear_training();
+    r.app.ear.pitch_tab = true;
     r.frames(2);
     assert!(r.app.pitch.question.is_none(), "nothing plays until asked");
     r.app.pitch_next();
@@ -1020,9 +1021,13 @@ fn the_pitch_trainer_asks_takes_one_answer_and_keeps_score() {
     assert_eq!(r.app.pitch.given, None);
     r.app.pitch.answer(q + 1);
     assert_eq!((r.app.pitch.right, r.app.pitch.asked), (1, 2));
+    // Its score is apart from the other tabs', and the window opens on the tab last shown.
+    assert_eq!((r.app.ear.right, r.app.ear.asked), (0, 0));
     r.frames(2);
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(!r.app.pitch.open);
+    assert!(!r.app.ear.open);
+    r.app.open_ear_training();
+    assert!(r.app.ear.pitch_tab);
 }
 
 #[test]

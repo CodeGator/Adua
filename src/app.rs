@@ -327,7 +327,7 @@ pub struct App {
     sound_changes_open: bool,
     /// The Ear Training tool.
     ear: earui::Ear,
-    /// The Pitch Trainer tool.
+    /// The pitch trainer, on Ear Training's Pitch tab.
     pitch: pitchui::PitchTrainer,
     /// The Set List window, while open.
     set_list: Option<setlistui::SetListWindow>,
@@ -888,7 +888,8 @@ impl App {
                 }
                 // A note named wrongly.
                 "pitch" => {
-                    app.open_pitch_trainer();
+                    app.open_ear_training();
+                    app.ear.pitch_tab = true;
                     app.pitch.question = Some(55);
                     app.pitch.answer(9);
                     app.status.clear();

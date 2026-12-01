@@ -35,10 +35,11 @@ All asked for by the owner on 2026-11-29, who hasn't yet reported on how any of 
   F1. **F1 differs by screen** (as before): the user guide with a score showing, Keyboard
   shortcuts on the start screen and in a chord chart, so the menu's F1 is wrong on the start
   screen. Making F1 open the guide everywhere was offered.
-- **Pitch trainer** (**Tools > Pitch Trainer**, also in a chord chart's Tools menu;
+- **Pitch trainer** (the **Pitch** tab of **Tools > Ear Training**;
   `src/pitch.rs`, `src/app/pitchui.rs`; the guide's "Pitch trainer"): plays one note, named with
-  a button or on the fretboard, with a score. Choices of ours: its own window beside Ear
-  Training, whose sound and sizing it shares; piano; notes from the C below middle C to the B
+  a button or on the fretboard, with a score. It was its own window in 0.17.0; the owner then
+  asked for it to be a tab of Ear Training. Choices of ours: a score apart from the one
+  Intervals and Chords share; the window opens on the tab last shown; piano; notes from the C below middle C to the B
   above middle C; any octave counts; starts with the seven notes without a sharp or flat (saved
   as `pitch_notes`); after an answer the fretboard shows where the heard note can be played. A
   **Hear C** reference button was offered. Pictured with `--show pitch`

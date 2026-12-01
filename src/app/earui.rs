@@ -1,5 +1,6 @@
 //! Tools > Ear Training: Adua plays an interval or a chord and the person names it, with
-//! large buttons or, for an interval, by clicking its second note on the fretboard.
+//! large buttons or, for an interval, by clicking its second note on the fretboard. Its
+//! third tab, Pitch, names single notes (`pitchui`).
 
 use super::App;
 use crate::ear::{self, Dice, Direction, Kind, Question};
@@ -43,6 +44,9 @@ pub enum Given {
 #[derive(Default)]
 pub struct Ear {
     pub open: bool,
+    /// The Pitch tab is the one shown.
+    pub pitch_tab: bool,
+    /// What the Intervals or Chords tab asks, whichever was shown last.
     pub kind: Kind,
     pub question: Option<Question>,
     /// The answer given to the question, once there is one.
@@ -162,7 +166,8 @@ impl App {
             return;
         }
         let before = (self.ear.kind, self.ear_bits(), self.prefs.ear_direction);
-        let (mut open, mut act) = (true, None);
+        let notes_before = self.prefs.pitch_notes;
+        let (mut open, mut act, mut pitch_act) = (true, None, None);
         let screen = ctx.content_rect();
         egui::Window::new("Ear Training")
             .open(&mut open)
@@ -179,7 +184,13 @@ impl App {
                 let k = zoom(ui.available_size(), BASE);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     enlarge(ui.style_mut(), k);
-                    self.ear_ui(ui, k, &mut act);
+                    self.ear_tabs(ui, k);
+                    ui.separator();
+                    if self.ear.pitch_tab {
+                        self.pitch_ui(ui, k, &mut pitch_act);
+                    } else {
+                        self.ear_ui(ui, k, &mut act);
+                    }
                 });
             });
         // Changing what is practised starts a new question.
@@ -191,6 +202,7 @@ impl App {
             }
         }
         self.ear.open = open && !super::widgets::escape_pressed(ctx);
+        self.pitch_after(notes_before, pitch_act);
         match act {
             Some(Act::Next) => self.ear_next(),
             Some(Act::Play { apart }) => self.ear_play(apart),
@@ -200,21 +212,30 @@ impl App {
         }
     }
 
-    fn ear_ui(&mut self, ui: &mut Ui, k: f32, act: &mut Option<Act>) {
+    /// The tabs, and the score of the one shown: Intervals and Chords share a score, Pitch
+    /// has its own.
+    fn ear_tabs(&mut self, ui: &mut Ui, k: f32) {
         ui.horizontal(|ui| {
+            let size = Vec2::new(130.0, 32.0);
             for (kind, label) in [(Kind::Intervals, "Intervals"), (Kind::Chords, "Chords")] {
-                if ui.add(big(label, Vec2::new(130.0, 32.0), k).selected(self.ear.kind == kind)).clicked() {
-                    self.ear.kind = kind;
+                if ui.add(big(label, size, k).selected(!self.ear.pitch_tab && self.ear.kind == kind)).clicked() {
+                    (self.ear.pitch_tab, self.ear.kind) = (false, kind);
                 }
             }
+            if ui.add(big("Pitch", size, k).selected(self.ear.pitch_tab)).clicked() {
+                self.ear.pitch_tab = true;
+            }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(self.ear.asked > 0, egui::Button::new("Start Over")).on_hover_text("Set the score back to nothing").clicked() {
-                    (self.ear.right, self.ear.asked) = (0, 0);
+                let (right, asked) = if self.ear.pitch_tab { (&mut self.pitch.right, &mut self.pitch.asked) } else { (&mut self.ear.right, &mut self.ear.asked) };
+                if ui.add_enabled(*asked > 0, egui::Button::new("Start Over")).on_hover_text("Set the score back to nothing").clicked() {
+                    (*right, *asked) = (0, 0);
                 }
-                ui.label(RichText::new(format!("{} right of {}", self.ear.right, self.ear.asked)).size(18.0 * k).strong());
+                ui.label(RichText::new(format!("{right} right of {asked}")).size(18.0 * k).strong());
             });
         });
-        ui.separator();
+    }
+
+    fn ear_ui(&mut self, ui: &mut Ui, k: f32, act: &mut Option<Act>) {
         let kind = self.ear.kind;
         let count = match kind {
             Kind::Intervals => ear::INTERVALS.len(),

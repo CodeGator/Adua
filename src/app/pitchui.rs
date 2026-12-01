@@ -1,21 +1,17 @@
-//! Tools > Pitch Trainer: Adua plays one note and the person names it, with large buttons
-//! or by clicking it on the fretboard.
+//! The pitch trainer, the Pitch tab of Tools > Ear Training: Adua plays one note and the
+//! person names it, with large buttons or by clicking it on the fretboard.
 
 use super::App;
-use super::earui::{RIGHT, WRONG, big, enlarge, zoom};
+use super::earui::{RIGHT, WRONG, big};
 use crate::ear::{self, Dice};
 use crate::fretboard::{FretAction, fretboard_sized};
 use crate::model::{Instrument, STANDARD_GUITAR, Track};
 use crate::pitch;
-use egui::{Align2, Color32, Context, RichText, Ui, Vec2};
+use egui::{Color32, RichText, Ui, Vec2};
 
-/// The room the contents take at their usual size.
-const BASE: Vec2 = Vec2::new(760.0, 520.0);
-
-/// The tool's state, kept while the window is closed. What is practised is in the settings.
+/// The trainer's state, kept while the window is closed. What is practised is in the settings.
 #[derive(Default)]
 pub struct PitchTrainer {
-    pub open: bool,
     /// The note to be named (a MIDI number).
     pub question: Option<u8>,
     /// The note answered (0 for C to 11 for B), once there is an answer.
@@ -40,18 +36,14 @@ impl PitchTrainer {
     }
 }
 
-/// What a click in the window asks for.
-enum Act {
+/// What a click on the tab asks for.
+pub(super) enum Act {
     Next,
     Play,
     Answer(u8),
 }
 
 impl App {
-    pub(super) fn open_pitch_trainer(&mut self) {
-        self.pitch.open = true;
-    }
-
     pub(super) fn pitch_next(&mut self) {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
         let last = self.pitch.question;
@@ -65,40 +57,17 @@ impl App {
         self.play_training_notes(&[(0.0, 1.8, q)]);
     }
 
-    pub(super) fn pitch_window(&mut self, ctx: &Context) {
-        if !self.pitch.open {
-            return;
-        }
-        let before = self.prefs.pitch_notes;
-        let (mut open, mut act) = (true, None);
-        let screen = ctx.content_rect();
-        egui::Window::new("Pitch Trainer")
-            .open(&mut open)
-            .collapsible(false)
-            .resizable(true)
-            .default_size(Vec2::new(BASE.x + 20.0, BASE.y + 40.0).min(screen.size() - Vec2::splat(60.0)))
-            .min_width(BASE.x + 20.0)
-            .min_height(300.0)
-            .pivot(Align2::CENTER_CENTER)
-            .default_pos(screen.center())
-            .constrain(true)
-            .show(ctx, |ui| {
-                // The contents grow with the window.
-                let k = zoom(ui.available_size(), BASE);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    enlarge(ui.style_mut(), k);
-                    self.pitch_ui(ui, k, &mut act);
-                });
-            });
+    /// What follows a frame of the tab: a new question if what is practised changed, and
+    /// whatever was clicked.
+    pub(super) fn pitch_after(&mut self, notes_before: u16, act: Option<Act>) {
         // Changing what is practised starts a new question.
-        if self.prefs.pitch_notes != before {
+        if self.prefs.pitch_notes != notes_before {
             self.pitch.question = None;
             self.pitch.given = None;
             if self.screenshot.is_none() {
                 self.prefs.save();
             }
         }
-        self.pitch.open = open && !super::widgets::escape_pressed(ctx);
         match act {
             Some(Act::Next) => self.pitch_next(),
             Some(Act::Play) => self.pitch_play(),
@@ -107,16 +76,8 @@ impl App {
         }
     }
 
-    fn pitch_ui(&mut self, ui: &mut Ui, k: f32, act: &mut Option<Act>) {
-        ui.horizontal(|ui| {
-            ui.label(RichText::new("Practise (at least two):").size(13.0 * k).color(Color32::from_gray(175)));
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.add_enabled(self.pitch.asked > 0, egui::Button::new("Start Over")).on_hover_text("Set the score back to nothing").clicked() {
-                    (self.pitch.right, self.pitch.asked) = (0, 0);
-                }
-                ui.label(RichText::new(format!("{} right of {}", self.pitch.right, self.pitch.asked)).size(18.0 * k).strong());
-            });
-        });
+    pub(super) fn pitch_ui(&mut self, ui: &mut Ui, k: f32, act: &mut Option<Act>) {
+        ui.label(RichText::new("Practise (at least two):").size(13.0 * k).color(Color32::from_gray(175)));
         ui.horizontal_wrapped(|ui| {
             for (i, note) in pitch::NOTES.iter().enumerate() {
                 let on = self.prefs.pitch_notes & (1 << i) != 0;

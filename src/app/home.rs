@@ -400,7 +400,7 @@ fn preview_of(p: &Path) -> Preview {
     } else if crate::chordpro::is_chordpro_path(p) {
         crate::chordpro::load(p, chart::ChartLook::standard()).map(|c| Preview::Chart(Box::new(c)))
     } else {
-        fileio::load_song(p).map(|s| Preview::Song(Box::new(s)))
+        fileio::load_song(p).map(|s| Preview::Song(Box::new(s))).map_err(|e| e.to_string())
     };
     read.unwrap_or(Preview::Unreadable)
 }

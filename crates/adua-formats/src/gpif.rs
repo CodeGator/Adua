@@ -3,6 +3,7 @@
 //! compressed container. Built from the community-documented file layout.
 //! Tracks without string tunings (drums, vocals, keyboards) keep their notes by pitch.
 
+use crate::error::FormatError;
 use crate::model::*;
 use roxmltree::{Document, Node};
 use std::collections::HashMap;
@@ -12,14 +13,14 @@ fn small_entry<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, n
     zip.by_name(name).ok().and_then(|f| crate::limits::read_capped(f, crate::limits::MAX_UNPACKED).ok()).unwrap_or_default()
 }
 
-pub fn import_gp(data: &[u8]) -> Result<Song, String> {
+pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data))
-        .map_err(|_| "This .gp file isn't a readable archive.".to_string())?;
+        .map_err(|_| FormatError::Damaged("This .gp file isn't a readable archive.".into()))?;
     let name = (0..zip.len())
         .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
         .find(|n| n.ends_with("score.gpif"))
-        .ok_or_else(|| "No score was found inside this .gp file.".to_string())?;
-    let xml = crate::limits::read_text(zip.by_name(&name).map_err(|e| e.to_string())?)?;
+        .ok_or_else(|| FormatError::Damaged("No score was found inside this .gp file.".into()))?;
+    let xml = crate::limits::read_text(zip.by_name(&name)?)?;
     let mut song = parse_gpif(&xml)?;
     // Which tracks the full score shows (the others are hidden with the eye icon).
     let view = small_entry(&mut zip, "Content/ScoreViews/0.gpsv");
@@ -76,16 +77,16 @@ pub fn import_gp(data: &[u8]) -> Result<Song, String> {
     Ok(song)
 }
 
-pub fn import_gpx(data: &[u8]) -> Result<Song, String> {
+pub fn import_gpx(data: &[u8]) -> Result<Song, FormatError> {
     let fs = if data.starts_with(b"BCFZ") {
         decompress_bcfz(&data[4..])?
     } else if data.starts_with(b"BCFS") {
         data[4..].to_vec()
     } else {
-        return Err("This .gpx file has an unknown layout.".into());
+        return Err(FormatError::Unsupported("This .gpx file has an unknown layout.".into()));
     };
     let file = read_bcfs(&fs, "score.gpif")
-        .ok_or_else(|| "No score was found inside this .gpx file.".to_string())?;
+        .ok_or_else(|| FormatError::Damaged("No score was found inside this .gpx file.".into()))?;
     let xml = String::from_utf8_lossy(&file).to_string();
     let mut song = parse_gpif(&xml)?;
     song.forget_kept();
@@ -198,13 +199,13 @@ impl Bits<'_> {
     }
 }
 
-fn decompress_bcfz(d: &[u8]) -> Result<Vec<u8>, String> {
+fn decompress_bcfz(d: &[u8]) -> Result<Vec<u8>, FormatError> {
     if d.len() < 4 {
         return Err("This .gpx file is too short.".into());
     }
     let expected = i32::from_le_bytes([d[0], d[1], d[2], d[3]]).max(0) as usize;
     if expected > crate::limits::MAX_UNPACKED {
-        return Err(crate::limits::too_large());
+        return Err(crate::limits::TooLarge::UNPACKED.into());
     }
     // The length is the file's own claim, so room is made as the data comes.
     let mut out: Vec<u8> = vec![];
@@ -275,14 +276,14 @@ fn entry_data(fs: &[u8], at: usize) -> Option<Vec<u8>> {
 
 /// Every file in a .gpx file, by name, in the order its root folder lists
 /// them (or the order of the sectors when there is no folder).
-pub fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+pub fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, FormatError> {
     const SECTOR: usize = 0x1000;
     let fs = if data.starts_with(b"BCFZ") {
         decompress_bcfz(&data[4..])?
     } else if data.starts_with(b"BCFS") {
         data[4..].to_vec()
     } else {
-        return Err("This .gpx file has an unknown layout.".into());
+        return Err(FormatError::Unsupported("This .gpx file has an unknown layout.".into()));
     };
     let read_entry = |at: usize| -> Option<(u32, String, Vec<u8>)> {
         let kind = le32(&fs, at)? as u32;
@@ -296,10 +297,10 @@ pub fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     };
     // Entries may name the same sectors, so their total is limited too.
     let mut total = 0;
-    let mut keep = |out: &mut Vec<(String, Vec<u8>)>, name: String, body: Vec<u8>| {
+    let mut keep = |out: &mut Vec<(String, Vec<u8>)>, name: String, body: Vec<u8>| -> Result<(), FormatError> {
         total += body.len();
         if total > crate::limits::MAX_UNPACKED {
-            return Err(crate::limits::too_large());
+            return Err(crate::limits::TooLarge::UNPACKED.into());
         }
         out.push((name, body));
         Ok(())
@@ -431,9 +432,9 @@ pub(crate) fn kit_sounds(track: Node) -> Vec<Option<u8>> {
         .collect()
 }
 
-pub fn parse_gpif(xml: &str) -> Result<Song, String> {
+pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
     let doc = Document::parse(xml)
-        .map_err(|e| format!("The score inside the file couldn't be read ({e})."))?;
+        .map_err(|e| FormatError::Damaged(format!("The score inside the file couldn't be read ({e}).")))?;
     let root = doc.root_element();
     let mut song = Song::new_blank();
     if let Some(sc) = child(root, "Score") {
@@ -743,7 +744,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
         }
     }
     if !infos.iter().any(|i| i.keep) {
-        return Err("This file has no tracks that this app can show.".into());
+        return Err(FormatError::Empty("This file has no tracks that this app can show.".into()));
     }
     let bars_idx = index(root, "Bars", "Bar");
     let voices_idx = index(root, "Voices", "Voice");
@@ -941,7 +942,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
             tracks[ti].bars.push(bar);
         }
         if built.get() > crate::limits::MAX_BEATS {
-            return Err(crate::limits::too_large());
+            return Err(crate::limits::TooLarge::UNPACKED.into());
         }
         crate::gpkeep::read_master_bar(*m, xml, &mut mb);
         master.push(mb);

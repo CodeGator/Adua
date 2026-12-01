@@ -1,5 +1,6 @@
 //! Saving, opening and exporting songs.
 
+use crate::error::FormatError;
 use crate::model::*;
 
 /// Songs are saved as Guitar Pro files: .gp (current) or .gp5 (older).
@@ -19,24 +20,24 @@ fn ext_of(path: &std::path::Path) -> String {
 /// Saves a song as a Guitar Pro file: .gp5 for the older format, .gp (or no
 /// extension) for the current one. Other extensions are refused, so a Guitar Pro
 /// file never ends up named like a MIDI or text file.
-pub fn save_song(song: &Song, path: &std::path::Path) -> Result<(), String> {
+pub fn save_song(song: &Song, path: &std::path::Path) -> Result<(), FormatError> {
     let data = match ext_of(path).as_str() {
         GP5_EXT => crate::gp5write::export_gp5(song),
         GP_EXT | GPT_EXT | "" => crate::gpifwrite::export_gp(song)?,
         other => {
-            return Err(format!(
+            return Err(FormatError::Unsupported(format!(
                 "Can't save as .{other}. Songs are saved as .{GP_EXT} or .{GP5_EXT}; \
                  use Export for MIDI or text tab."
-            ));
+            )));
         }
     };
-    crate::safefile::write(path, data).map_err(|e| e.to_string())
+    Ok(crate::safefile::write(path, data)?)
 }
 
 /// Writes a song in the format its extension names: Guitar Pro (.gp, .gpx,
 /// .gp5), MIDI (.mid, .midi), MusicXML (.musicxml, .xml) or text tab (.txt,
 /// .tab). Text tab holds one track, so it takes the first.
-pub fn export_song(song: &Song, path: &std::path::Path) -> Result<(), String> {
+pub fn export_song(song: &Song, path: &std::path::Path) -> Result<(), FormatError> {
     let data = match ext_of(path).as_str() {
         "gpx" => crate::gpx::export_gpx(song)?,
         "musicxml" | "xml" => crate::musicxml::export_musicxml(song).into_bytes(),
@@ -44,7 +45,7 @@ pub fn export_song(song: &Song, path: &std::path::Path) -> Result<(), String> {
         "txt" | "tab" => export_ascii(song, 0).into_bytes(),
         _ => return save_song(song, path),
     };
-    crate::safefile::write(path, data).map_err(|e| e.to_string())
+    Ok(crate::safefile::write(path, data)?)
 }
 
 /// What a Guitar Pro 5 file can't keep of this song, in plain words (empty if nothing).
@@ -126,13 +127,13 @@ pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
     out
 }
 
-pub fn load_song(path: &std::path::Path) -> Result<Song, String> {
+pub fn load_song(path: &std::path::Path) -> Result<Song, FormatError> {
     let ext = path
         .extension()
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+    let data = std::fs::read(path)?;
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())
@@ -147,7 +148,7 @@ pub fn load_song(path: &std::path::Path) -> Result<Song, String> {
             crate::textmidi::import_ascii(&String::from_utf8_lossy(&data))?,
             &stem,
         ),
-        _ => return Err("Adua opens Guitar Pro (.gp, .gpx, .gp3-.gp5), MusicXML (.musicxml, .xml, .mxl), MIDI and text tab files.".into()),
+        _ => return Err(FormatError::Unsupported("Adua opens Guitar Pro (.gp, .gpx, .gp3-.gp5), MusicXML (.musicxml, .xml, .mxl), MIDI and text tab files.".into())),
     };
     song.normalize();
     Ok(song)
@@ -369,6 +370,19 @@ pub fn wav_bytes(samples: &[f32], sr: u32) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_file_that_cannot_be_opened_says_why() {
+        let dir = temp_dir("why");
+        let missing = load_song(&dir.join("nothing.gp")).unwrap_err();
+        assert!(missing.is_missing() && !missing.is_the_files_fault(), "{missing}");
+        std::fs::write(dir.join("odd.xyz"), b"x").unwrap();
+        assert!(matches!(load_song(&dir.join("odd.xyz")), Err(FormatError::Unsupported(_))));
+        std::fs::write(dir.join("junk.gp"), b"not a zip").unwrap();
+        assert!(matches!(load_song(&dir.join("junk.gp")), Err(FormatError::Damaged(_))));
+        assert!(matches!(save_song(&Song::demo(), &dir.join("a.mid")), Err(FormatError::Unsupported(_))));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     /// A fresh, empty folder for one test's files.
     fn temp_dir(name: &str) -> std::path::PathBuf {

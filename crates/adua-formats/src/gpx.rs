@@ -163,10 +163,10 @@ pub fn files(song: &Song) -> Vec<(&'static str, Vec<u8>)> {
 
 /// The whole .gpx file. A song too large for the format as Adua writes it is
 /// refused: written, it couldn't be read back whole.
-pub fn export_gpx(song: &Song) -> Result<Vec<u8>, String> {
+pub fn export_gpx(song: &Song) -> Result<Vec<u8>, crate::error::FormatError> {
     let files = files(song);
     if files.iter().any(|(_, data)| data.len() > MAX_FILE) {
-        return Err("This song is too large for a .gpx file. Save it as .gp instead.".into());
+        return Err(crate::error::FormatError::TooLarge("This song is too large for a .gpx file. Save it as .gp instead.".into()));
     }
     Ok(pack(&files))
 }
@@ -210,7 +210,7 @@ mod tests {
         d.extend_from_slice(&i32::MAX.to_le_bytes());
         d.extend_from_slice(&[0; 4]);
         let why = crate::gpif::import_gpx(&d).err().unwrap();
-        assert!(why.contains("too large"), "{why}");
+        assert!(matches!(&why, crate::FormatError::TooLarge(m) if m.contains("too large")), "{why}");
         // Entries naming one sector over and over, each claiming a huge size.
         let mut fs = vec![0u8; 64 * SECTOR];
         for k in 1..64 {
@@ -233,7 +233,7 @@ mod tests {
         let back = crate::gpif::import_gpx(&export_gpx(&song).unwrap()).unwrap();
         assert_eq!(back.bar_count(), 200);
         let why = export_gpx(&long_song(600)).unwrap_err();
-        assert!(why.contains(".gp instead"), "{why}");
+        assert!(matches!(&why, crate::FormatError::TooLarge(m) if m.contains(".gp instead")), "{why}");
     }
 
     #[test]

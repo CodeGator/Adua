@@ -641,11 +641,19 @@ tackle the issues that were found, now."
   the higher one. Devices are refused in tests by `adua-audio`'s `testing` feature, which the
   root turns on as a dev-dependency (it replaced the `cfg!(test)` checks that would no longer
   work across crates: L9 is done for those). Converting a sample to every format gives the same
-  files as before. **Not tried by hand:** playing sound, the tuner and a MIDI device with this
-  build.
+  files as before. The owner then tried the build: sound and MIDI are fine; the tuner is untried, as their
+  microphone isn't working (as with Key & Capo's singing).
 
-**Not done, to be put to the owner:** M9 (break up `App` and the long functions), M10 (typed
-errors), L2 and L3 (enums for integer codes and flags): large refactors.
+- **M10, typed errors (done):** the readers and writers answer with `adua_formats::FormatError`
+  (`Io`, `Unsupported`, `Damaged`, `TooLarge`, `Empty`; `is_missing()` tells a file that isn't
+  there), hand-written, no new dependency. `adua-model`'s `limits` has a `TooLarge` error and
+  its readers return `io::Result`. The AI code has `AskError` (`Stopped`, `Setup`, `Unreachable`,
+  `Refused`, `Unusable`) instead of comparing for the string "Stopped.". Every message is worded
+  as before; the app still shows them with `to_string()`, so nothing looks different. Not yet
+  typed: the chart, set list, recovery and render code, which still use `String`.
+
+**Not done, to be put to the owner:** M9 (break up `App` and the long functions), L2 and L3
+(enums for integer codes and flags): large refactors.
 Also left: opening, exporting and printing still run on the window's thread (rest of M5); the
 audio callback still locks and allocates (rest of M4); `cfg!(test)` branches (L9); doc comments
 and cast lints (rest of L10); `cargo audit` / `cargo deny` (dependencies still unchecked).

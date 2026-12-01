@@ -4,6 +4,7 @@
 //! Everything is stored the standard way, including each track's volume, pan,
 //! mute and solo, so Guitar Pro and this app read the same file.
 
+use crate::error::FormatError;
 use crate::drums::drum;
 use crate::gpkit::{KIT, NOTATION, NOTATION_SOUNDS};
 use crate::model::*;
@@ -1395,42 +1396,41 @@ pub(crate) fn part_configuration(song: &Song) -> Vec<u8> {
 pub(crate) const LAYOUT_CONFIGURATION: [u8; 14] = [0, 0, 0, 4, 1, 0, 0, 0xff, 0xff, 0xff, 0, 0, 0, 1];
 
 /// The whole .gp file.
-pub fn export_gp(song: &Song) -> Result<Vec<u8>, String> {
+pub fn export_gp(song: &Song) -> Result<Vec<u8>, FormatError> {
     export_gp_with(song, GpOptions::safe(song))
 }
 
-pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, String> {
+pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError> {
     let xml = gpif_xml_with(song, o);
     let mut buf = std::io::Cursor::new(Vec::new());
     {
         let mut z = zip::ZipWriter::new(&mut buf);
         let opt = zip::write::SimpleFileOptions::default()
             .compression_method(zip::CompressionMethod::Deflated);
-        let e = |e: zip::result::ZipError| e.to_string();
-        z.start_file("VERSION", opt).map_err(e)?;
-        z.write_all(b"7.0").map_err(|e| e.to_string())?;
-        z.start_file("Content/score.gpif", opt).map_err(e)?;
-        z.write_all(xml.as_bytes()).map_err(|e| e.to_string())?;
+        z.start_file("VERSION", opt)?;
+        z.write_all(b"7.0")?;
+        z.start_file("Content/score.gpif", opt)?;
+        z.write_all(xml.as_bytes())?;
         // Views kept from the file that was opened, if they still describe the song.
         let views = crate::gpkeep::of_song(song).and_then(|k| k.view_files(song));
         let has = |name: &str| views.as_ref().is_some_and(|v| v.iter().any(|f| f.0 == name));
         if !has("Content/PartConfiguration") {
-            z.start_file("Content/PartConfiguration", opt).map_err(e)?;
+            z.start_file("Content/PartConfiguration", opt)?;
             z.write_all(&part_configuration(song))
-                .map_err(|e| e.to_string())?;
+                ?;
         }
         // The stylesheet and the layout settings Guitar Pro's own files carry.
-        z.start_file("Content/BinaryStylesheet", opt).map_err(e)?;
+        z.start_file("Content/BinaryStylesheet", opt)?;
         let kept = crate::gpkeep::of_song(song);
         let stylesheet = kept.and_then(|k| k.stylesheet(song)).unwrap_or_else(|| crate::gpstyle::write(&song.style));
-        z.write_all(&stylesheet).map_err(|e| e.to_string())?;
+        z.write_all(&stylesheet)?;
         if !has("Content/LayoutConfiguration") {
-            z.start_file("Content/LayoutConfiguration", opt).map_err(e)?;
-            z.write_all(&LAYOUT_CONFIGURATION).map_err(|e| e.to_string())?;
+            z.start_file("Content/LayoutConfiguration", opt)?;
+            z.write_all(&LAYOUT_CONFIGURATION)?;
         }
         for (name, data) in kept.map(|k| k.files.as_slice()).unwrap_or_default() {
-            z.start_file(name.as_str(), opt).map_err(e)?;
-            z.write_all(data).map_err(|e| e.to_string())?;
+            z.start_file(name.as_str(), opt)?;
+            z.write_all(data)?;
         }
         // Score views: the full score lists only the tracks that are shown.
         let staves_of = |k: usize| -> Vec<(usize, usize)> {
@@ -1454,29 +1454,29 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, String> {
         let full: Vec<(usize, usize)> = shown.iter().flat_map(|&k| staves_of(k)).collect();
         if let Some(views) = &views {
             for &(name, data) in views {
-                z.start_file(name, opt).map_err(e)?;
-                z.write_all(data).map_err(|e| e.to_string())?;
+                z.start_file(name, opt)?;
+                z.write_all(data)?;
             }
         }
         if views.is_some() || !o.views {
-            z.finish().map_err(e)?;
+            z.finish()?;
             return Ok(buf.into_inner());
         }
-        z.start_file("Content/ScoreViews/0.gpsv", opt).map_err(e)?;
+        z.start_file("Content/ScoreViews/0.gpsv", opt)?;
         z.write_all(&crate::gpsv::view("Full score", &full, song.bar_count(), 4))
-            .map_err(|e| e.to_string())?;
+            ?;
         for k in 0..song.tracks.len() {
             z.start_file(format!("Content/ScoreViews/{}.gpsv", k + 1), opt)
-                .map_err(e)?;
+                ?;
             z.write_all(&crate::gpsv::view(
                 &song.tracks[k].name,
                 &staves_of(k),
                 song.bar_count(),
                 4,
             ))
-            .map_err(|e| e.to_string())?;
+            ?;
         }
-        z.finish().map_err(e)?;
+        z.finish()?;
     }
     Ok(buf.into_inner())
 }

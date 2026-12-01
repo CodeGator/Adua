@@ -6,6 +6,7 @@
 //! fret, so programs that show tablature put the notes where they were.
 //! Read from .musicxml/.xml files and compressed .mxl files.
 
+use crate::error::FormatError;
 use crate::model::*;
 use roxmltree::Node;
 use std::collections::BTreeMap;
@@ -550,12 +551,12 @@ fn chord_name(h: Node) -> Option<String> {
 }
 
 /// The XML of a MusicXML file, or of the score inside a compressed .mxl file.
-fn xml_text(data: &[u8]) -> Result<String, String> {
+fn xml_text(data: &[u8]) -> Result<String, FormatError> {
     if !data.starts_with(b"PK") {
         let s = String::from_utf8_lossy(data);
         return Ok(s.trim_start_matches('\u{feff}').to_string());
     }
-    let mut z = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| format!("Not a MusicXML file: {e}"))?;
+    let mut z = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| FormatError::Damaged(format!("Not a MusicXML file: {e}")))?;
     let mut read = |name: &str| -> Option<String> { crate::limits::read_text(z.by_name(name).ok()?).ok() };
     // The container names the score; otherwise the first .xml/.musicxml file.
     let root = read("META-INF/container.xml").and_then(|c| {
@@ -572,30 +573,30 @@ fn xml_text(data: &[u8]) -> Result<String, String> {
         if !n.starts_with("META-INF") && (n.ends_with(".xml") || n.ends_with(".musicxml"))
             && let Ok(f) = z.by_name(&n)
         {
-            return crate::limits::read_text(f);
+            return Ok(crate::limits::read_text(f)?);
         }
     }
-    Err("No score was found inside this .mxl file.".into())
+    Err(FormatError::Damaged("No score was found inside this .mxl file.".into()))
 }
 
 /// A part's name, MIDI program and channel, and drum sounds (instrument id to MIDI note).
 type PartInfo = (String, Option<u8>, Option<u8>, BTreeMap<String, u8>);
 
 /// Reads a MusicXML file (or compressed .mxl) into a song.
-pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, String> {
+pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, FormatError> {
     let xml = xml_text(data)?;
     // MusicXML files name their DTD, so DOCTYPE is allowed, but none needs entities
     // of its own, and a few of those can unfold into gigabytes.
     if xml.contains("<!ENTITY") {
-        return Err("MusicXML files that define entities of their own aren't supported.".into());
+        return Err(FormatError::Unsupported("MusicXML files that define entities of their own aren't supported.".into()));
     }
     let opt = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
-    let doc = roxmltree::Document::parse_with_options(&xml, opt).map_err(|e| format!("Not a MusicXML file: {e}"))?;
+    let doc = roxmltree::Document::parse_with_options(&xml, opt).map_err(|e| FormatError::Damaged(format!("Not a MusicXML file: {e}")))?;
     let root = doc.root_element();
     match root.tag_name().name() {
         "score-partwise" => {}
-        "score-timewise" => return Err("This MusicXML file is arranged by time (timewise); only the usual part-by-part layout can be read.".into()),
-        _ => return Err("Not a MusicXML file.".into()),
+        "score-timewise" => return Err(FormatError::Unsupported("This MusicXML file is arranged by time (timewise); only the usual part-by-part layout can be read.".into())),
+        _ => return Err(FormatError::Damaged("Not a MusicXML file.".into())),
     }
     let mut song = Song::new_blank();
     song.tracks.clear();
@@ -861,7 +862,7 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, String
         song.tracks.push(tr);
     }
     if song.tracks.is_empty() {
-        return Err("This MusicXML file has no parts.".into());
+        return Err(FormatError::Empty("This MusicXML file has no parts.".into()));
     }
     let n = song.master.len().max(1);
     if song.master.is_empty() {
@@ -1090,14 +1091,22 @@ mod tests {
     use super::*;
 
     #[test]
+    fn xml_that_is_no_score_is_told_apart_from_one_that_is_empty() {
+        assert!(matches!(import_musicxml(b"<not-music/>", "x"), Err(FormatError::Damaged(_))));
+        assert!(matches!(import_musicxml(b"<<<", "x"), Err(FormatError::Damaged(_))));
+        assert!(matches!(import_musicxml(b"<score-timewise/>", "x"), Err(FormatError::Unsupported(_))));
+        assert!(matches!(import_musicxml(b"<score-partwise/>", "x"), Err(FormatError::Empty(_))));
+    }
+
+    #[test]
     fn files_made_to_swell_are_refused() {
         let refused = |xml: String| import_musicxml(xml.as_bytes(), "x").err().unwrap_or_else(|| panic!("read: {} bytes", xml.len()));
         // An entity repeated into a huge title.
         let entity = format!("<!DOCTYPE score-partwise [<!ENTITY e \"{}\">]><score-partwise><work><work-title>{}</work-title></work><part><measure/></part></score-partwise>", "A".repeat(1000), "&e;".repeat(100));
-        assert!(refused(entity).contains("entities"));
+        assert!(matches!(refused(entity), FormatError::Unsupported(m) if m.contains("entities")));
         // Five hundred parts padded to two thousand bars.
         let wide = format!("<score-partwise><part>{}</part>{}</score-partwise>", "<measure/>".repeat(2000), "<part/>".repeat(500));
-        assert!(refused(wide).contains("more tracks and bars"));
+        assert!(matches!(refused(wide), FormatError::TooLarge(m) if m.contains("more tracks and bars")));
         // The usual DTD line is still read.
         let usual = "<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\" \"http://www.musicxml.org/dtds/partwise.dtd\"><score-partwise><part><measure/></part></score-partwise>";
         assert!(import_musicxml(usual.as_bytes(), "x").is_ok());

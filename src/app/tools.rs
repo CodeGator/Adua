@@ -428,7 +428,7 @@ impl App {
                 self.clamp_cursor();
                 self.status = "Imported the tab. Tools \u{25B8} Check Bar Duration finds bars whose rhythm needs fixing.".into();
             }
-            Err(e) => self.status = super::notice::failed(e),
+            Err(e) => self.status = super::notice::failed(e.to_string()),
         }
     }
 

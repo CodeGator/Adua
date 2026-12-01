@@ -101,7 +101,7 @@ fn main() -> eframe::Result {
             let song = if from == "demo" {
                 Ok(model::Song::demo())
             } else {
-                fileio::load_song(std::path::Path::new(&from))
+                fileio::load_song(std::path::Path::new(&from)).map_err(|e| e.to_string())
             };
             let r = song.and_then(|song| {
                 let shown: Vec<usize> = (0..song.tracks.len())
@@ -169,7 +169,7 @@ fn main() -> eframe::Result {
             let mut made = vec![("Check GPX 1 - Adua export", gpx::export_gpx(&demo).unwrap_or_default())];
             let gp8 = std::fs::read("tests/fixtures/gp8/Morning Walk - GP8.gpx")
                 .map_err(|e| e.to_string())
-                .and_then(|d| gpif::gpx_files(&d));
+                .and_then(|d| gpif::gpx_files(&d).map_err(|e| e.to_string()));
             match gp8 {
                 Ok(theirs) => {
                     let pack = |v: &[(String, Vec<u8>)]| {
@@ -410,7 +410,7 @@ pub fn setup_style(ctx: &egui::Context) {
 }
 
 /// Ends a command-line run: exit code 0, or print the error and exit with 1.
-fn exit_with(r: Result<(), String>) -> ! {
+fn exit_with<E: std::fmt::Display>(r: Result<(), E>) -> ! {
     if let Err(e) = r {
         eprintln!("{e}");
         std::process::exit(1);

@@ -1,5 +1,6 @@
 //! Plain-text (ASCII) tablature export and import, and MIDI file import.
 
+use crate::error::FormatError;
 use crate::model::*;
 
 // ---------------------------------------------------------------- ASCII export
@@ -351,10 +352,10 @@ fn tab_blocks(text: &str) -> Vec<Vec<String>> {
 }
 
 /// Reads plain-text tablature. Returns a track and the bars it fills.
-pub fn import_ascii(text: &str) -> Result<Track, String> {
+pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
     let blocks = tab_blocks(text);
     if blocks.is_empty() {
-        return Err("No tablature was found in this text file.".into());
+        return Err(FormatError::Empty("No tablature was found in this text file.".into()));
     }
     let nstr = blocks[0].len();
     let mut track = Track {
@@ -498,7 +499,7 @@ pub fn import_ascii(text: &str) -> Result<Track, String> {
         }
     }
     if bars.is_empty() {
-        return Err("No bars were found in this text file.".into());
+        return Err(FormatError::Empty("No bars were found in this text file.".into()));
     }
     track.bars = bars;
     Ok(track)
@@ -544,15 +545,15 @@ fn read_vlq(d: &[u8], p: &mut usize) -> Option<u32> {
 }
 
 /// Reads a standard MIDI file (format 0 or 1) into a song of guitar and bass tracks.
-pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
-    let bad = || "This doesn't look like a MIDI file.".to_string();
+pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
+    let bad = || FormatError::Damaged("This doesn't look like a MIDI file.".into());
     if data.len() < 14 || &data[0..4] != b"MThd" {
         return Err(bad());
     }
     let ntracks = u16::from_be_bytes([data[10], data[11]]) as usize;
     let division = i16::from_be_bytes([data[12], data[13]]);
     if division <= 0 {
-        return Err("MIDI files timed in SMPTE frames aren't supported.".into());
+        return Err(FormatError::Unsupported("MIDI files timed in SMPTE frames aren't supported.".into()));
     }
     let div = division as u32;
     // Held well inside u32, so that sums of times stay in range.
@@ -683,7 +684,7 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
     }
     parts.retain(|_, v| !v.0.is_empty());
     if parts.is_empty() {
-        return Err("This MIDI file has no notes.".into());
+        return Err(FormatError::Empty("This MIDI file has no notes.".into()));
     }
     let last = parts
         .values()
@@ -929,11 +930,23 @@ mod tests {
     }
 
     #[test]
+    fn files_fail_for_the_reason_they_fail() {
+        assert!(matches!(import_midi(b"not a midi file at all", "x"), Err(FormatError::Damaged(_))));
+        assert!(matches!(import_ascii("nothing like tab"), Err(FormatError::Empty(_))));
+        // SMPTE timing: a division with its top bit set.
+        let mut smpte = b"MThd\0\0\0\x06\0\0\0\x01\xe7\x28MTrk\0\0\0\x04\0\xff\x2f\0".to_vec();
+        assert!(matches!(import_midi(&smpte, "x"), Err(FormatError::Unsupported(_))));
+        // The usual division, but nothing played.
+        smpte[12..14].copy_from_slice(&[0x03, 0xc0]);
+        assert!(matches!(import_midi(&smpte, "x"), Err(FormatError::Empty(_))));
+    }
+
+    #[test]
     fn systems_are_told_apart_whatever_stands_between_them() {
         let system = |names: &[&str]| names.iter().map(|n| format!("{n}|--0--2--|--3--0--|")).collect::<Vec<_>>().join("\n");
         let guitar = system(&["e", "B", "G", "D", "A", "E"]);
         let bass = system(&["G", "D", "A", "E"]);
-        let bars = |text: String| import_ascii(&text).map(|t| (t.tuning.len(), t.bars.len()));
+        let bars = |text: String| import_ascii(&text).map(|t| (t.tuning.len(), t.bars.len())).map_err(|e| e.to_string());
         assert_eq!(bars(format!("{guitar}\n\n{guitar}")), Ok((6, 4)));
         assert_eq!(bars(format!("{guitar}\n{guitar}")), Ok((6, 4)), "nothing between them");
         assert_eq!(bars(format!("{bass}\n\n{bass}")), Ok((4, 4)), "two bass systems, not eight strings");

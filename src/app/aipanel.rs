@@ -47,7 +47,7 @@ impl AiPanel {
             Ok(text) => self.turns.push(Turn { from_user: false, text }),
             Err(e) => {
                 self.take_back();
-                self.error = Some(e);
+                self.error = Some(e.to_string());
             }
         }
     }

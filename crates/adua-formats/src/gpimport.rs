@@ -1,6 +1,7 @@
 //! Reads Guitar Pro 3, 4 and 5 song files (.gp3/.gp4/.gp5), following the
 //! community-documented layout of these formats. Drum tracks are skipped.
 
+use crate::error::FormatError;
 use crate::model::*;
 
 struct R<'a> {
@@ -8,7 +9,7 @@ struct R<'a> {
     p: usize,
 }
 
-type Res<T> = Result<T, String>;
+type Res<T> = Result<T, FormatError>;
 
 impl<'a> R<'a> {
     fn need(&self, n: usize) -> Res<()> {
@@ -83,7 +84,7 @@ enum V {
     Gp51,
 }
 
-pub fn import(data: &[u8]) -> Result<Song, String> {
+pub fn import(data: &[u8]) -> Res<Song> {
     let mut r = R { d: data, p: 0 };
     let ver = r.byte_str(30)?;
     let v = if ver.contains("v3.") {
@@ -95,9 +96,9 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
     } else if ver.contains("5.") {
         V::Gp51
     } else {
-        return Err(format!(
+        return Err(FormatError::Unsupported(format!(
             "Unrecognised file version \"{ver}\". Only Guitar Pro 3, 4 and 5 files can be opened."
-        ));
+        )));
     };
     let mut song = Song::new_blank();
     song.title = r.int_byte_str()?;
@@ -176,7 +177,7 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
     let measures = r.i32()?;
     let ntracks = r.i32()?;
     if !(0..=4096).contains(&measures) || !(1..=128).contains(&ntracks) {
-        return Err("This file has an unexpected layout.".into());
+        return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
     }
     let measures = measures as usize;
     let ntracks = ntracks as usize;
@@ -378,7 +379,7 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
             for voice in 0..voices {
                 let nb = r.i32()?;
                 if !(0..=512).contains(&nb) {
-                    return Err("This file has an unexpected layout.".into());
+                    return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
                 }
                 for _ in 0..nb {
                     let beat = read_beat(&mut r, v, &tracks[ti], &mut last_fret[ti], mb)?;
@@ -420,7 +421,7 @@ pub fn import(data: &[u8]) -> Result<Song, String> {
     }
     song.tracks = tracks;
     if song.tracks.is_empty() {
-        return Err("This file only has drum tracks, which this app can't show yet.".into());
+        return Err(FormatError::Empty("This file only has drum tracks, which this app can't show yet.".into()));
     }
     song.normalize();
     Ok(song)

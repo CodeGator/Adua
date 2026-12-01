@@ -4,6 +4,20 @@ Adua is a music, tablature, and chord chart editor for Windows. Write, edit and 
 
 **It is an early version for trying out.** Save your work often, and keep a copy of any song you care about before editing it.
 
+<p align="center">
+  <a href="https://github.com/CodeGator/Adua/releases/latest"><img alt="Latest release" src="https://img.shields.io/github/v/release/CodeGator/Adua?style=flat-square&label=release&labelColor=171b24&color=ffbf5a"></a>
+  <a href="LICENSE"><img alt="License: GPL-3.0-or-later" src="https://img.shields.io/badge/license-GPL--3.0--or--later-ffbf5a?style=flat-square&labelColor=171b24"></a>
+  <br>
+  <img alt="Runs on Windows x64" src="https://img.shields.io/badge/runs%20on-Windows%20x64-ffbf5a?style=flat-square&labelColor=171b24">
+  <img alt="Written in Rust" src="https://img.shields.io/badge/written%20in-Rust-ffbf5a?style=flat-square&labelColor=171b24&logo=rust&logoColor=white">
+  <a href="https://github.com/CodeGator/Adua/issues"><img alt="Bug reports are welcome" src="https://img.shields.io/badge/bug%20reports-welcome-ffbf5a?style=flat-square&labelColor=171b24"></a>
+  <a href="https://github.com/CodeGator/Adua/discussions"><img alt="Join the discussions" src="https://img.shields.io/badge/discussions-join%20in-ffbf5a?style=flat-square&labelColor=171b24&logo=github&logoColor=white"></a>
+</p>
+
+<p align="center">
+  <a href="https://github.com/CodeGator/Adua/releases/latest"><img alt="Download Adua for Windows" height="40" src="https://img.shields.io/badge/Download%20for%20Windows-171b24?style=for-the-badge"></a>
+</p>
+
 ![Adua editing a song for guitar and bass, with the editing palette, the score and the track mixer](docs/readme/editing.png)
 
 ## How Adua started

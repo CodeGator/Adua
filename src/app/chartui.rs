@@ -38,6 +38,8 @@ pub struct ChartState {
     pub style_dlg: Option<super::chartstyle::ChartStyleDlg>,
     /// The Transpose window, when open.
     pub xpose: Option<super::chartxpose::XposeDlg>,
+    /// The melody's range, as given in Key & Capo (kept while the chart is open).
+    pub melody: super::keyfitui::Melody,
     /// The Chord Diagrams window is open.
     pub diagrams_open: bool,
     /// The Suggest Chords window, when open.
@@ -53,7 +55,7 @@ impl ChartState {
     pub fn new(mut doc: ChordChart) -> ChartState {
         // The sections list shows the playing order.
         doc.sync_sections();
-        ChartState { doc, sel: 0, map_sel: None, tab: 1, zoom: 1.0, page_count: 1, undo: vec![], redo: vec![], last_field: None, press_merge: false, style_dlg: None, xpose: None, diagrams_open: false, suggest: None, tempo_open: false, tempo_ed: Default::default(), sig: None }
+        ChartState { doc, sel: 0, map_sel: None, tab: 1, zoom: 1.0, page_count: 1, undo: vec![], redo: vec![], last_field: None, press_merge: false, style_dlg: None, xpose: None, melody: Default::default(), diagrams_open: false, suggest: None, tempo_open: false, tempo_ed: Default::default(), sig: None }
     }
 }
 
@@ -497,6 +499,10 @@ impl App {
                     self.open_transpose(None);
                     ui.close();
                 }
+                if item(ui, true, "Key & Capo...", "") {
+                    self.open_keyfit();
+                    ui.close();
+                }
                 if item(ui, true, "Transpose Up a Half Step", "") {
                     self.transpose_step(1);
                     ui.close();
@@ -692,6 +698,7 @@ impl App {
         egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::from_rgb(232, 233, 237))).show(ui, |ui| self.chart_pages(ui));
         self.chart_style_window(&ctx);
         self.transpose_window(&ctx);
+        self.keyfit_window(&ctx);
         self.diagrams_window(&ctx);
         self.suggest_window(&ctx);
         self.chart_tempo_window(&ctx);
@@ -768,6 +775,9 @@ impl App {
             }
             if ui.button(RichText::new("\u{266F}").size(15.0)).on_hover_text("Transpose the chart up a half step").clicked() {
                 self.transpose_step(1);
+            }
+            if ui.button("Key & Capo").on_hover_text("Find a capo with easier chords, or a key that suits your voice").clicked() {
+                self.open_keyfit();
             }
             ui.add_space(8.0);
             if ui.button("\u{1F3A8} Stylesheet").on_hover_text(super::shortcuts::tip("Fonts, sizes, colours and columns of this chart", super::shortcuts::Act::Stylesheet)).clicked() {

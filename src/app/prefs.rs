@@ -122,6 +122,9 @@ pub struct Prefs {
     pub ear_direction: u8,
     /// Pitch trainer: the notes practised (one bit each, from C).
     pub pitch_notes: u16,
+    /// Key & Capo: the singer's lowest and highest notes (MIDI numbers).
+    pub voice_low: Option<u8>,
+    pub voice_high: Option<u8>,
     /// What the drumkit view shows (its gear button).
     pub drum_view: super::drumview::DrumViewPrefs,
     /// Reopen the files that were open when Adua was last closed.
@@ -208,6 +211,8 @@ impl Default for Prefs {
             ear_chords: crate::ear::FIRST_CHORDS,
             ear_direction: 0,
             pitch_notes: crate::pitch::FIRST_NOTES,
+            voice_low: None,
+            voice_high: None,
             drum_view: Default::default(),
             reopen_last: false,
             update_check: UpdateCheck::Never,

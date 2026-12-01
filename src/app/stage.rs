@@ -159,6 +159,9 @@ impl App {
         if !c.capo.trim().is_empty() && !c.capo.eq_ignore_ascii_case("none") {
             facts.push(format!("Capo {}", c.capo.trim()));
         }
+        if let Some(key) = c.sounding_key() {
+            facts.push(format!("Sounds in {key}"));
+        }
         facts.push(format!("{} BPM", c.bpm));
         facts.push(c.time.clone());
         p.text(Pos2::new(screen.right() - margin, screen.top() + 24.0), Align2::RIGHT_TOP, facts.join("   \u{00B7}   "), FontId::proportional(20.0), Color32::from_gray(200));

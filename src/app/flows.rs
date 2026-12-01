@@ -1618,6 +1618,45 @@ fn a_progression_goes_into_a_chord_chart_from_the_circle() {
 }
 
 #[test]
+fn key_and_capo_rewrites_a_chart_and_closes_the_microphone() {
+    let mut r = Rig::new();
+    let mut chart = crate::chart::ChordChart::sample();
+    chart.transpose(-1, crate::chart::Spelling::Auto, None);
+    chart.tuning.clear();
+    r.app.chart = Some(super::chartui::ChartState::new(chart));
+    r.app.show_home = false;
+    r.app.open_keyfit();
+    r.frames(3);
+    let before = r.app.chart.as_ref().unwrap().doc.clone();
+    assert_eq!((before.key.as_str(), before.capo.as_str()), ("Eb", "None"));
+    // The first row's Use this: a capo on the third fret.
+    r.click(760.0, 411.0);
+    r.frames(2);
+    let st = r.app.chart.as_ref().unwrap();
+    assert_eq!((st.doc.key.as_str(), st.doc.capo.as_str()), ("C", "3"));
+    assert_eq!(st.doc.sounding_key().as_deref(), Some("Eb"));
+    assert!(r.app.dirty);
+    // One undo step.
+    assert_eq!(st.undo.len(), 1);
+    assert!(st.undo[0] == before);
+    // Escape closes the window.
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(!r.app.keyfit.open);
+    // Fit my voice, then Sing: tests have no microphone, and it says so.
+    r.app.chart = Some(super::chartui::ChartState::new(before));
+    r.app.show_keyfit();
+    r.frames(3);
+    assert!(!r.app.keyfit.listening());
+    r.click(665.0, 417.0);
+    r.frames(2);
+    assert!(r.app.keyfit.listening());
+    // Leaving the chart stops listening.
+    r.app.show_home = true;
+    r.frames(3);
+    assert!(!r.app.keyfit.listening());
+}
+
+#[test]
 fn escape_closes_chords_and_scales() {
     let mut r = on_the_demo();
     r.app.open_chord_scales(chordscales::Mode::Chords);

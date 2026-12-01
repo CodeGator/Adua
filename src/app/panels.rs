@@ -610,6 +610,7 @@ impl App {
             self.pending = Some(Pending::Quit);
         }
         self.handle_midi_input(&ctx);
+        self.keyfit.new_frame();
         if self.stage.is_some() {
             // A question about unsaved changes needs the usual screen.
             if self.pending.is_some() {

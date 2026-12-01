@@ -557,6 +557,14 @@ impl ChordChart {
         out
     }
 
+    /// The key the song is heard in when a capo raises it: the key the chords
+    /// are written in, up by the capo's fret. None without a capo or a key.
+    pub fn sounding_key(&self) -> Option<String> {
+        let fret = crate::keyfit::capo_fret(&self.capo).filter(|&f| f > 0)?;
+        let (root, minor) = split_key(&self.key)?;
+        Some(crate::keyfit::key_name(root + fret as i32, minor))
+    }
+
     /// A chord as the pages write it: its name, or its number in the chart's key.
     pub fn shown_chord(&self, name: &str) -> String {
         crate::chartnum::chord_number(name, &self.key, self.chords_as).unwrap_or_else(|| name.to_string())
@@ -1231,6 +1239,9 @@ pub fn draw_page(p: &Painter, chart: &ChordChart, pages: &[Page], page: usize, o
         p.text(at(MARGIN, h.artist_y), Align2::LEFT_TOP, &chart.artist, info.clone(), ink);
         let mx = MARGIN + width * 0.5;
         p.text(at(mx, 44.0), Align2::LEFT_TOP, format!("Capo: {}", if chart.capo.trim().is_empty() { "None" } else { chart.capo.trim() }), info.clone(), ink);
+        if let Some(key) = chart.sounding_key() {
+            p.text(at(mx, 44.0 + step), Align2::LEFT_TOP, format!("Sounds in {key}"), info.clone(), ink);
+        }
         if !chart.tuning.trim().is_empty() {
             p.text(at(mx, 44.0 + step * 2.2), Align2::LEFT_TOP, format!("(Tuned: {})", chart.tuning.trim()), small, ink);
         }

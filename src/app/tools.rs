@@ -216,7 +216,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 36] = [
+const GUIDE: [(&str, &str); 37] = [
     (
         "The main screen",
         "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
@@ -332,6 +332,10 @@ const GUIDE: [(&str, &str); 36] = [
     (
         "Chord charts",
         "A chord chart is lyrics with chords above them. Start one with {NewChart}. The sections and the map (the order they are played) are on the left, the page in the middle, and the CHART and SECTION settings on the right. In a section's text put a chord in [brackets] just before its syllable, as in [E]Out along the [B]river; a line starting with | is a line of bars, as in | E /// | B //// |. Add, duplicate and delete sections in the Section menu; in the map move entries, set how many times each plays or take them out. Edit \u{25B8} Transpose ({ChartTranspose}) or the flat and sharp buttons move the whole chart, and a section's own Transpose button moves just that section. Set the key, time, tempo, columns and which chords get diagrams in the CHART tab and the View menu. File \u{25B8} Stylesheet ({Stylesheet}) sets fonts, colours and columns. Charts are saved as .gcx files, and print and export to PDF and PNG, and as ChordPro text. The pages can show numbers in the key instead of chord names (see Number charts), and \u{25B6} Stage shows the chart full screen to play from (see Stage mode).",
+    ),
+    (
+        "Key and capo",
+        "Key & Capo, in a chord chart's toolbar and Edit menu, finds an easier or a more singable way to play the song. Its chords are read as the shapes you play with the capo on. Easier shapes keeps the sound and lists capo frets 0 to 7, those leaving the most chords with a common open shape first; the others are in gold. Fit my voice also changes the key: give your lowest and highest comfortable notes and the melody's lowest and highest as the song sounds now, with middle C as C4. Choose each note from its list, with \u{25B6} beside it to hear it, or press Sing, hold the note into the microphone until it can be taken, and press Use. The input is the one chosen in the tuner, and Adua listens only while it is asking for a note. The gear at the bottom right opens the sound settings of Windows. If the microphone can't be used or nothing comes from it, buttons there open those settings or the privacy ones, and Try again listens once more. Each key that puts the melody inside your range, in whichever octave, is listed with its capo and the room left below and above. Use this rewrites the chords as the shapes to play and fills in the chart's capo; Edit \u{25B8} Undo takes it back. The chart's key stays the one the shapes are in, and with a capo the page and stage mode also say what key it sounds in. A tuning note isn't counted. Your range is remembered; the melody's is kept until you close the chart.",
     ),
     (
         "Number charts",
@@ -782,6 +786,7 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Ear training", "readme/ear.png"),
     picture!("Pitch trainer", "readme/pitch.png"),
     picture!("Chord charts", "readme/chart.png"),
+    picture!("Key and capo", "guide/keyfit.png"),
     picture!("Number charts", "readme/numbers.png"),
     picture!("Stage mode", "readme/stage.png"),
     picture!("Set lists", "readme/setlist.png"),

@@ -12,7 +12,7 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   0.17.0". MSI and portable zip, unsigned, with GitHub's generated notes. The public downloads
   match their checksums.
 - **Working branch:** `version-0.18.0`, made from `main` after 0.17.0 was published, with the
-  version bumped. On it so far: "Chord progressions" below. `version-0.17.0` is deleted.
+  version bumped. On it so far: "Chord progressions" and "Key & Capo" below. `version-0.17.0` is deleted.
 - **Branches on GitHub:** `main`, `release` and `version-0.18.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-11-29, on what became 0.17.0): `cargo test --release --workspace` passes:
@@ -603,6 +603,35 @@ First see "Open after 0.17.0" near the top.
    sounds for the percussion that shares one noise; Suggest Chords in real use.
 4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
    "rit." over bar 12 in GP8's numbers-only picture.
+
+## Key & Capo (2026-12-01, on `version-0.18.0`)
+
+The owner liked the key and capo finder idea, asked how it would work, and wanted both the capo
+finder and the singing range: "let's build it and I'll decide if I like it or not". After the
+build: "I'll say it works. My computer's microphone isn't working so I can't test it", and had it
+committed. A window of the chord chart (toolbar and **Edit > Key & Capo**;
+`src/keyfit.rs`, `src/app/keyfitui.rs`; the guide's "Key and capo"): **Easier shapes** (capo 0 to
+7, same sound) and **Fit my voice** (keys that put the melody in the singer's range), with notes
+chosen from a list or sung (the tuner's pitch detector and input; held 0.6 s, then **Use**). The owner
+asked for a way to the microphone settings, as an unset microphone looked like a broken feature: a
+gear at the bottom right (the owner moved it there, out of the way) opens Windows' sound settings (`ms-settings:sound`), and after an error
+or 4 s of silence the window says so, with buttons for those and the privacy settings and **Try
+again**. A level bar shows sound coming in. The Settings pages have not been opened from Adua in a
+test.
+
+- **The chart's Key stays the key the chords are written in**, as Transpose and number charts
+  already had it. We had proposed making it the sounding key; changed while building, as that would
+  have broken number charts and existing capo charts. With a capo, the page and stage mode now add
+  "Sounds in ...". The owner was told.
+- Choices of ours: "easy" is a fixed list of open shapes, counted once per different chord; ranking
+  by that count even when it means a high fret; one capo shown per key; the voice range saved in
+  preferences (`voice_low`, `voice_high`), the melody's only while the chart is open.
+- Not done: reading a melody from a score; the chart's tuning note (the window says it isn't
+  counted); other tunings.
+- Checked: tests (390 pass, 7 ignored) and pictures (`--show keyfit`, `capofit`). **Singing has
+  never been tried with a microphone** (tests use none), and the detector was made for strings.
+  The owner couldn't try it either: their computer's microphone isn't
+  working, so don't ask them to test singing until they say it is.
 
 ## Chord progressions (2026-12-01, on `version-0.18.0`)
 

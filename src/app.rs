@@ -22,6 +22,7 @@ mod chartui;
 mod chartxpose;
 mod chordscales;
 mod circle;
+mod keyfitui;
 mod dock;
 mod expression;
 mod dockui;
@@ -219,6 +220,7 @@ pub struct App {
     /// The Chords & Scales tool.
     cs: chordscales::ChordScales,
     circle: circle::Circle,
+    keyfit: keyfitui::KeyFit,
     lyrics_open: bool,
     lyrics_snap: bool,
     cmd_open: bool,
@@ -443,6 +445,7 @@ impl App {
             chord_ed: Default::default(),
             cs: Default::default(),
             circle: Default::default(),
+            keyfit: Default::default(),
             lyrics_open: false,
             lyrics_snap: false,
             cmd_open: false,
@@ -684,6 +687,16 @@ impl App {
                     app.show_home = false;
                     app.status =
                         "Three columns: lines flow down each column, then on to the next.".into();
+                }
+                "keyfit" | "capofit" => {
+                    let mut chart = crate::chart::ChordChart::sample();
+                    chart.transpose(-1, crate::chart::Spelling::Auto, None);
+                    chart.tuning.clear();
+                    app.chart = Some(chartui::ChartState::new(chart));
+                    app.show_home = false;
+                    app.show_keyfit();
+                    app.keyfit.voice = part == "keyfit";
+                    app.status.clear();
                 }
                 "chartsuggest" => {
                     // Suggest Chords on the first verse with a made-up answer (nothing is asked).

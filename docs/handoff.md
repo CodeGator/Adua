@@ -7,15 +7,9 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
 
 ## Where things stand
 
-- **Released:** v0.17.0, published 2026-11-29
-  (https://github.com/CodeGator/Adua/releases/tag/v0.17.0), from PR #28: the work under "New in
-  0.17.0". MSI and portable zip, unsigned, with GitHub's generated notes. The public downloads
-  match their checksums.
-- **Working branch:** `version-0.18.0`, made from `main` after 0.17.0 was published, with the
-  version bumped. On it so far: "Chord progressions", "Key & Capo", "Add Harmony" and the audit fixes
-  below.
-  `version-0.17.0` is deleted.
-- **Branches on GitHub:** `main`, `release` and `version-0.18.0`.
+- **Released:** v0.18.0, published 2026-12-01 (https://github.com/CodeGator/Adua/releases/tag/v0.18.0), from PR #29: the audit fixes, four crates, typed errors, App grouped, long functions split. MSI and portable zip.
+- **Working branch:** `version-0.19.0`, made from `main` after 0.18.0 was published; version bumped to 0.19.0.
+- **Branches on GitHub:** `main`, `release` and `version-0.19.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-12-01, after the audit fixes and the split into crates below): `cargo test
   --workspace` passes in debug and release: 435 in the four crates (278 in the app), 7 more ignored live tests that need a model, a key or a Claude Code

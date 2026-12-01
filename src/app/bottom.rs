@@ -15,6 +15,16 @@ const HEAD_H: f32 = 24.0;
 const LEFT_W: f32 = 468.0;
 const CELL: f32 = 22.0;
 
+/// What the track list asks for while it is drawn, done once it is.
+struct TrackEvents {
+    open_eq: Option<usize>,
+    select: Option<(usize, Option<usize>)>,
+    track_action: Option<(usize, u8)>,
+    section_sel: Option<(usize, usize)>,
+    changed: bool,
+    master: f32,
+}
+
 impl App {
     pub(super) fn tracks_panel(&mut self, ui: &mut Ui) {
         let full = ui.max_rect();
@@ -22,435 +32,74 @@ impl App {
         let bars = self.song.bar_count();
         let p = ui.painter().clone();
         let grey = Color32::from_gray(170);
-        // Header.
-        let head = Rect::from_min_size(full.min, Vec2::new(full.width(), HEAD_H));
-        p.rect_filled(head, 0.0, Color32::from_rgb(46, 49, 57));
-        let plus = Rect::from_min_size(head.min + Vec2::new(4.0, 2.0), Vec2::new(20.0, 20.0));
-        let pr = ui
-            .interact(plus, ui.id().with("addtrack"), Sense::click())
-            .on_hover_text("Add a track");
-        p.text(
-            plus.center(),
-            Align2::CENTER_CENTER,
-            "+",
-            FontId::proportional(18.0),
-            Color32::WHITE,
-        );
-        if pr.clicked() {
-            self.open_add_track(false);
-        }
-        p.text(
-            head.min + Vec2::new(30.0, 12.0),
-            Align2::LEFT_CENTER,
-            "Tracks",
-            FontId::new(12.5, FontFamily::Name("bold".into())),
-            Color32::from_gray(225),
-        );
-        // Move the selected track up or down.
-        for (k, lab, tip) in [
-            (-1i32, "\u{25B2}", "Move the track up"),
-            (1, "\u{25BC}", "Move the track down"),
-        ] {
-            let r = Rect::from_center_size(
-                head.min + Vec2::new(if k < 0 { 96.0 } else { 116.0 }, 12.0),
-                Vec2::splat(18.0),
-            );
-            let resp = ui
-                .interact(r, ui.id().with(("mvtr", k)), Sense::click())
-                .on_hover_text(tip);
-            p.text(
-                r.center(),
-                Align2::CENTER_CENTER,
-                lab,
-                FontId::proportional(10.0),
-                if resp.hovered() {
-                    Color32::WHITE
-                } else {
-                    Color32::from_gray(160)
-                },
-            );
-            if resp.clicked() {
-                self.move_track(k);
-            }
-        }
-        // Multitrack button above the eye column: all tracks, or only the selected one.
-        let mt = Rect::from_center_size(head.min + Vec2::new(196.0, 12.0), Vec2::new(22.0, 20.0));
-        let mt_resp = ui
-            .interact(mt, ui.id().with("multitrack"), Sense::click())
-            .on_hover_text(if self.single_track {
-                super::shortcuts::tip("Multitrack is off: only the selected track is shown", super::shortcuts::Act::Multitrack)
-            } else {
-                super::shortcuts::tip("Multitrack is on: all tracks with an open eye are shown", super::shortcuts::Act::Multitrack)
-            });
-        let multi = !self.single_track;
-        if multi {
-            p.rect_filled(mt, 3.0, BLUE);
-        } else if mt_resp.hovered() {
-            p.rect_filled(mt, 3.0, Color32::from_gray(80));
-        }
-        multitrack_icon(
-            &p,
-            mt.shrink2(Vec2::new(4.0, 3.0)),
-            if multi { Color32::WHITE } else { grey },
-        );
-        if mt_resp.clicked() {
-            self.single_track = !self.single_track;
-            self.status = if self.single_track {
-                "Single track: only the selected track is shown.".into()
-            } else {
-                "Multitrack: every track with an open eye is shown.".into()
-            };
-        }
-        // The mute and solo buttons at the top: lit while any track is muted
-        // (or soloed); a click clears it for every track, as in Guitar Pro.
-        let any_mute = self.song.tracks.iter().any(|t| t.mute);
-        let any_solo = self.song.tracks.iter().any(|t| t.solo);
-        let hm = Rect::from_center_size(head.min + Vec2::new(220.0, 12.0), Vec2::splat(20.0));
-        let hm_resp = ui
-            .interact(hm, ui.id().with("mute-all"), Sense::click())
-            .on_hover_text(if any_mute { "Unmute all tracks" } else { "No track is muted" });
-        if any_mute {
-            p.rect_filled(hm, 3.0, Color32::from_rgb(200, 70, 70));
-        } else if hm_resp.hovered() {
-            p.rect_filled(hm, 3.0, Color32::from_gray(80));
-        }
-        speaker_icon(&p, hm.shrink(3.0), if any_mute { Color32::WHITE } else { grey });
-        if hm_resp.clicked() && any_mute {
-            for t in &mut self.song.tracks {
-                t.mute = false;
-            }
-            self.dirty = true;
-            self.status = "Every track unmuted.".into();
-        }
-        let hs = Rect::from_center_size(head.min + Vec2::new(244.0, 12.0), Vec2::splat(20.0));
-        let hs_resp = ui
-            .interact(hs, ui.id().with("solo-all"), Sense::click())
-            .on_hover_text(if any_solo { "Turn solo off for all tracks" } else { "No track is soloed" });
-        if any_solo {
-            p.rect_filled(hs, 3.0, Color32::from_rgb(220, 180, 50));
-        } else if hs_resp.hovered() {
-            p.rect_filled(hs, 3.0, Color32::from_gray(80));
-        }
-        headphones_icon(&p, hs.shrink(3.0), if any_solo { Color32::BLACK } else { grey });
-        if hs_resp.clicked() && any_solo {
-            for t in &mut self.song.tracks {
-                t.solo = false;
-            }
-            self.dirty = true;
-            self.status = "Solo turned off for every track.".into();
-        }
-        p.text(
-            head.min + Vec2::new(318.0, 12.0),
-            Align2::CENTER_CENTER,
-            "Vol.",
-            FontId::proportional(11.5),
-            grey,
-        );
-        p.text(
-            head.min + Vec2::new(405.0, 12.0),
-            Align2::CENTER_CENTER,
-            "Pan.",
-            FontId::proportional(11.5),
-            grey,
-        );
-        p.text(
-            head.min + Vec2::new(446.0, 12.0),
-            Align2::CENTER_CENTER,
-            "EQ",
-            FontId::proportional(11.5),
-            grey,
-        );
-        let mut open_eq: Option<usize> = None;
-        let mut select: Option<(usize, Option<usize>)> = None;
-        let mut track_action: Option<(usize, u8)> = None;
-        let mut section_sel: Option<(usize, usize)> = None;
-        let mut changed = false;
-        let mut master = self.play.master_volume;
-        // Left columns.
-        for ti in 0..=n {
-            let y = full.top() + HEAD_H + ti as f32 * ROW_H;
-            let row = Rect::from_min_size(Pos2::new(full.left(), y), Vec2::new(LEFT_W, ROW_H));
-            let is_master = ti == n;
-            if !is_master && ti == self.track {
-                p.rect_filled(row, 0.0, Color32::from_rgb(56, 60, 70));
-            }
-            p.line_segment(
-                [row.left_bottom(), Pos2::new(full.right(), row.bottom())],
-                PStroke::new(1.0, Color32::from_rgb(28, 30, 35)),
-            );
-            let (vol, pan_opt) = if is_master {
-                p.text(
-                    row.min + Vec2::new(46.0, ROW_H * 0.5),
-                    Align2::LEFT_CENTER,
-                    "Master",
-                    FontId::proportional(13.0),
-                    Color32::from_gray(210),
-                );
-                (&mut master, None)
-            } else {
-                let t = &mut self.song.tracks[ti];
-                // As in Guitar Pro: the track's colour as a thin chip at the
-                // row's edge, and a light picture of the instrument.
-                let col = Color32::from_rgb(t.color[0], t.color[1], t.color[2]);
-                p.rect_filled(
-                    Rect::from_min_size(row.min + Vec2::new(0.0, 1.0), Vec2::new(4.0, ROW_H - 2.0)),
-                    0.0,
-                    col,
-                );
-                super::trackicons::draw(
-                    &p,
-                    Rect::from_center_size(
-                        row.min + Vec2::new(17.0, ROW_H * 0.5),
-                        Vec2::new(14.0, 17.0),
-                    ),
-                    Color32::from_gray(222),
-                    super::trackicons::icon_of(t),
-                );
-                let name_r =
-                    Rect::from_min_size(row.min + Vec2::new(28.0, 0.0), Vec2::new(150.0, ROW_H));
-                let nr = ui.interact(name_r, ui.id().with(("trk", ti)), Sense::click());
-                let label = format!("{}. {}", ti + 1, t.name);
-                let tc = if ti == self.track {
-                    Color32::WHITE
-                } else {
-                    Color32::from_gray(205)
-                };
-                let gal = p.layout_no_wrap(label, FontId::proportional(13.0), tc);
-                p.with_clip_rect(name_r).galley(
-                    Pos2::new(name_r.left() + 6.0, name_r.center().y - gal.size().y * 0.5),
-                    gal,
-                    tc,
-                );
-                if nr.clicked() {
-                    select = Some((ti, None));
-                }
-                nr.context_menu(|ui| {
-                    for (code, lab) in [
-                        (0u8, "Add a track..."),
-                        (1, "Duplicate"),
-                        (2, "Move up"),
-                        (3, "Move down"),
-                        (4, "Show / hide in the score"),
-                        (5, "Remove"),
-                    ] {
-                        if ui.button(lab).clicked() {
-                            track_action = Some((ti, code));
-                            ui.close();
-                        }
-                    }
-                });
-                // Eye, mute, solo.
-                // The eyes choose the tracks shown in multitrack mode; in single-track mode they're greyed.
-                let er = Rect::from_center_size(
-                    row.min + Vec2::new(196.0, ROW_H * 0.5),
-                    Vec2::splat(20.0),
-                );
-                if multi {
-                    if ui
-                        .interact(er, ui.id().with(("eye", ti)), Sense::click())
-                        .on_hover_text("Show this track in the score")
-                        .clicked()
-                    {
-                        t.visible = !t.visible;
-                        changed = true;
-                    }
-                } else {
-                    ui.interact(er, ui.id().with(("eye", ti)), Sense::hover())
-                        .on_hover_text(
-                            "Turn on multitrack (the button above) to choose which tracks to show",
-                        );
-                }
-                let eye_col = if !multi {
-                    Color32::from_gray(70)
-                } else if t.visible {
-                    Color32::from_gray(225)
-                } else {
-                    Color32::from_gray(90)
-                };
-                eye_icon(&p, er.shrink(3.0), eye_col, t.visible);
-                let mr = Rect::from_center_size(
-                    row.min + Vec2::new(220.0, ROW_H * 0.5),
-                    Vec2::splat(20.0),
-                );
-                if ui
-                    .interact(mr, ui.id().with(("mute", ti)), Sense::click())
-                    .on_hover_text("Mute")
-                    .clicked()
-                {
-                    t.mute = !t.mute;
-                    changed = true;
-                }
-                if t.mute {
-                    p.rect_filled(mr, 3.0, Color32::from_rgb(200, 70, 70));
-                }
-                speaker_icon(
-                    &p,
-                    mr.shrink(3.0),
-                    if t.mute {
-                        Color32::WHITE
-                    } else {
-                        Color32::from_gray(130)
-                    },
-                );
-                let sr = Rect::from_center_size(
-                    row.min + Vec2::new(244.0, ROW_H * 0.5),
-                    Vec2::splat(20.0),
-                );
-                if ui
-                    .interact(sr, ui.id().with(("solo", ti)), Sense::click())
-                    .on_hover_text("Solo")
-                    .clicked()
-                {
-                    t.solo = !t.solo;
-                    changed = true;
-                }
-                if t.solo {
-                    p.rect_filled(sr, 3.0, Color32::from_rgb(220, 180, 50));
-                }
-                headphones_icon(
-                    &p,
-                    sr.shrink(3.0),
-                    if t.solo {
-                        Color32::BLACK
-                    } else {
-                        Color32::from_gray(130)
-                    },
-                );
-                // Equalizer button: lit while the track's EQ is not flat.
-                let er = Rect::from_center_size(
-                    row.min + Vec2::new(446.0, ROW_H * 0.5),
-                    Vec2::new(26.0, 16.0),
-                );
-                let eq_on = t.equalizer.on;
-                let eresp = ui
-                    .interact(er, ui.id().with(("eq", ti)), Sense::click())
-                    .on_hover_text(if eq_on {
-                        let g = t.equalizer.gains_db();
-                        format!(
-                            "Equalizer on: {:+.1} / {:+.1} / {:+.1} / {:+.1} / {:+.1} dB",
-                            g[0], g[1], g[2], g[3], g[4]
-                        )
-                    } else {
-                        "Equalizer (off)".into()
-                    });
-                if eresp.clicked() {
-                    open_eq = Some(ti);
-                }
-                p.rect_filled(
-                    er,
-                    3.0,
-                    if eq_on {
-                        BLUE
-                    } else if eresp.hovered() {
-                        Color32::from_gray(80)
-                    } else {
-                        Color32::from_rgb(36, 38, 44)
-                    },
-                );
-                p.text(
-                    er.center(),
-                    Align2::CENTER_CENTER,
-                    "EQ",
-                    FontId::proportional(10.5),
-                    if eq_on { Color32::WHITE } else { Color32::from_gray(150) },
-                );
-                (&mut t.volume, Some(&mut t.pan))
-            };
-            // Volume bar.
-            let vr = Rect::from_min_size(
-                row.min + Vec2::new(262.0, ROW_H * 0.5 - 4.0),
-                Vec2::new(112.0, 8.0),
-            );
-            let vresp = ui
-                .interact(
-                    vr.expand2(Vec2::new(4.0, 6.0)),
-                    ui.id().with(("vol", ti)),
-                    Sense::click_and_drag(),
-                )
-                .on_hover_text(format!("Volume {}%", (*vol * 100.0).round()));
-            if (vresp.dragged() || vresp.clicked())
-                && let Some(pp) = vresp.interact_pointer_pos()
-            {
-                *vol = ((pp.x - vr.left()) / vr.width())
-                    .clamp(0.0, if is_master { 1.5 } else { 1.0 })
-                    * if is_master { 1.5 } else { 1.0 };
-                if is_master {
-                    *vol = ((pp.x - vr.left()) / vr.width()).clamp(0.0, 1.0) * 1.5;
-                }
-                changed = true;
-            }
-            let frac = if is_master { *vol / 1.5 } else { *vol };
-            p.rect_filled(vr, 2.0, Color32::from_rgb(24, 26, 30));
-            p.rect_filled(
-                Rect::from_min_size(
-                    vr.min,
-                    Vec2::new(vr.width() * frac.clamp(0.0, 1.0), vr.height()),
-                ),
-                2.0,
-                Color32::from_gray(150),
-            );
-            let hx = vr.left() + vr.width() * frac.clamp(0.0, 1.0);
-            p.rect_filled(
-                Rect::from_center_size(Pos2::new(hx, vr.center().y), Vec2::new(5.0, 16.0)),
-                1.0,
-                Color32::from_gray(225),
-            );
-            // Pan knob.
-            let kc = row.min + Vec2::new(405.0, ROW_H * 0.5);
-            let kr = Rect::from_center_size(kc, Vec2::splat(18.0));
-            let value = pan_opt.as_ref().map(|v| **v).unwrap_or(0.0);
-            if let Some(pan) = pan_opt {
-                let kresp = ui
-                    .interact(kr, ui.id().with(("pan", ti)), Sense::click_and_drag())
-                    .on_hover_text("Pan: drag left or right, double-click to centre");
-                if kresp.dragged() {
-                    *pan = (*pan + kresp.drag_delta().x / 60.0 - kresp.drag_delta().y / 60.0)
-                        .clamp(-1.0, 1.0);
-                    changed = true;
-                }
-                if kresp.double_clicked() {
-                    *pan = 0.0;
-                    changed = true;
-                }
-            }
-            knob(&p, kc, 8.0, value);
-            if is_master {
-                // Focus / Unfocus: the selected track against the others (not saved).
-                let fc = row.min + Vec2::new(446.0, ROW_H * 0.5);
-                let fr = Rect::from_center_size(fc, Vec2::splat(18.0));
-                let name = self.song.tracks.get(self.track).map(|t| t.name.as_str()).unwrap_or("");
-                let fresp = ui
-                    .interact(fr, ui.id().with("focus"), Sense::click_and_drag())
-                    .on_hover_text(format!(
-                        "Focus: {:+.0}%
-Right brings the selected track ({name}) forward by                          turning the others down; left pushes it back. Double-click to reset.",
-                        self.mixer.focus * 100.0
-                    ));
-                if fresp.dragged() {
-                    let d = fresp.drag_delta();
-                    self.mixer.focus = (self.mixer.focus + d.x / 60.0 - d.y / 60.0).clamp(-1.0, 1.0);
-                }
-                if fresp.double_clicked() {
-                    self.mixer.focus = 0.0;
-                }
-                if self.mixer.focus.abs() > 0.005 {
-                    p.circle_stroke(fc, 10.5, PStroke::new(1.5, BLUE));
-                }
-                knob(&p, fc, 8.0, self.mixer.focus);
-            }
-        }
-        if let Some(ti) = open_eq {
+        self.tracks_header(ui, &p, full, grey);
+        let mut ev = TrackEvents {
+            open_eq: None,
+            select: None,
+            track_action: None,
+            section_sel: None,
+            changed: false,
+            master: self.play.master_volume,
+        };
+        self.tracks_left(ui, &p, full, n, &mut ev);
+        if let Some(ti) = ev.open_eq {
             self.mixer.eq_track = if self.mixer.eq_track == Some(ti) { None } else { Some(ti) };
         }
         self.eq_window(ui.ctx());
-        if (master - self.play.master_volume).abs() > 1e-6 {
-            self.play.master_volume = master;
+        if (ev.master - self.play.master_volume).abs() > 1e-6 {
+            self.play.master_volume = ev.master;
             if let Some(a) = &self.play.audio
                 && let Ok(mut st) = a.state.lock()
             {
-                st.master = master;
+                st.master = ev.master;
             }
         }
+        self.tracks_grid(ui, full, n, bars, &mut ev);
+        self.tracks_apply(ev);
+    }
+
+    /// Does what the track list asked for.
+    fn tracks_apply(&mut self, ev: TrackEvents) {
+        if ev.changed {
+            self.dirty = true;
+        }
+        if let Some((ti, code)) = ev.track_action {
+            self.track = ti;
+            self.clamp_cursor();
+            match code {
+                0 => self.open_add_track(false),
+                1 => self.duplicate_track(),
+                2 => self.move_track(-1),
+                3 => self.move_track(1),
+                4 => {
+                    self.song.tracks[ti].visible = !self.song.tracks[ti].visible;
+                    self.dirty = true;
+                }
+                _ => self.remove_track(),
+            }
+        }
+        if let Some((a, b)) = ev.section_sel {
+            self.sel_anchor = Some((a, 0));
+            self.bar = b;
+            self.beat = self.song.tracks[self.track].bars[b].voice(self.voice).len() - 1;
+            self.status = format!("Selected bars {}\u{2013}{}.", a + 1, b + 1);
+        }
+        if let Some((ti, b)) = ev.select {
+            self.track = ti;
+            if let Some(b) = b {
+                self.goto_bar(b);
+            }
+            self.clamp_cursor();
+            // Choosing a track brings the bar being worked on into view.
+            self.view.scroll_to_cursor = true;
+            if self.inspector == InspectorTab::Song {
+                self.inspector = InspectorTab::Track;
+            }
+        }
+    }
+
+    /// The bars of every track, with the section names under them.
+    fn tracks_grid(&mut self, ui: &mut Ui, full: Rect, n: usize, bars: usize, ev: &mut TrackEvents) {
         // Bar grid with section names underneath (scrolls sideways).
         let grid_r = Rect::from_min_max(Pos2::new(full.left() + LEFT_W, full.top()), full.max);
         let mut child = ui.new_child(UiBuilder::new().max_rect(grid_r));
@@ -579,9 +228,9 @@ Right brings the selected track ({name}) forward by                          tur
                             .map(|&m| m - 1)
                             .unwrap_or(bars - 1);
                         if resp.double_clicked() {
-                            section_sel = Some((start, end));
+                            ev.section_sel = Some((start, end));
                         } else {
-                            select = Some((self.track, Some(start)));
+                            ev.select = Some((self.track, Some(start)));
                         }
                     }
                 }
@@ -594,48 +243,432 @@ Right brings the selected track ({name}) forward by                          tur
                         return;
                     }
                     if row >= 0.0 && (row as usize) < n && b < bars {
-                        select = Some((row as usize, Some(b)));
+                        ev.select = Some((row as usize, Some(b)));
                     } else if b < bars {
-                        select = Some((self.track, Some(b)));
+                        ev.select = Some((self.track, Some(b)));
                     }
                 }
             });
-        if changed {
-            self.dirty = true;
-        }
-        if let Some((ti, code)) = track_action {
-            self.track = ti;
-            self.clamp_cursor();
-            match code {
-                0 => self.open_add_track(false),
-                1 => self.duplicate_track(),
-                2 => self.move_track(-1),
-                3 => self.move_track(1),
-                4 => {
-                    self.song.tracks[ti].visible = !self.song.tracks[ti].visible;
-                    self.dirty = true;
+    }
+
+    /// One row for each track: eye, name, buttons, volume and pan.
+    fn tracks_left(&mut self, ui: &mut Ui, p: &egui::Painter, full: Rect, n: usize, ev: &mut TrackEvents) {
+        let multi = !self.single_track;
+        // Left columns.
+        for ti in 0..=n {
+            let y = full.top() + HEAD_H + ti as f32 * ROW_H;
+            let row = Rect::from_min_size(Pos2::new(full.left(), y), Vec2::new(LEFT_W, ROW_H));
+            let is_master = ti == n;
+            if !is_master && ti == self.track {
+                p.rect_filled(row, 0.0, Color32::from_rgb(56, 60, 70));
+            }
+            p.line_segment(
+                [row.left_bottom(), Pos2::new(full.right(), row.bottom())],
+                PStroke::new(1.0, Color32::from_rgb(28, 30, 35)),
+            );
+            let (vol, pan_opt) = if is_master {
+                p.text(
+                    row.min + Vec2::new(46.0, ROW_H * 0.5),
+                    Align2::LEFT_CENTER,
+                    "Master",
+                    FontId::proportional(13.0),
+                    Color32::from_gray(210),
+                );
+                (&mut ev.master, None)
+            } else {
+                let t = &mut self.song.tracks[ti];
+                // As in Guitar Pro: the track's colour as a thin chip at the
+                // row's edge, and a light picture of the instrument.
+                let col = Color32::from_rgb(t.color[0], t.color[1], t.color[2]);
+                p.rect_filled(
+                    Rect::from_min_size(row.min + Vec2::new(0.0, 1.0), Vec2::new(4.0, ROW_H - 2.0)),
+                    0.0,
+                    col,
+                );
+                super::trackicons::draw(
+                    p,
+                    Rect::from_center_size(
+                        row.min + Vec2::new(17.0, ROW_H * 0.5),
+                        Vec2::new(14.0, 17.0),
+                    ),
+                    Color32::from_gray(222),
+                    super::trackicons::icon_of(t),
+                );
+                let name_r =
+                    Rect::from_min_size(row.min + Vec2::new(28.0, 0.0), Vec2::new(150.0, ROW_H));
+                let nr = ui.interact(name_r, ui.id().with(("trk", ti)), Sense::click());
+                let label = format!("{}. {}", ti + 1, t.name);
+                let tc = if ti == self.track {
+                    Color32::WHITE
+                } else {
+                    Color32::from_gray(205)
+                };
+                let gal = p.layout_no_wrap(label, FontId::proportional(13.0), tc);
+                p.with_clip_rect(name_r).galley(
+                    Pos2::new(name_r.left() + 6.0, name_r.center().y - gal.size().y * 0.5),
+                    gal,
+                    tc,
+                );
+                if nr.clicked() {
+                    ev.select = Some((ti, None));
                 }
-                _ => self.remove_track(),
+                nr.context_menu(|ui| {
+                    for (code, lab) in [
+                        (0u8, "Add a track..."),
+                        (1, "Duplicate"),
+                        (2, "Move up"),
+                        (3, "Move down"),
+                        (4, "Show / hide in the score"),
+                        (5, "Remove"),
+                    ] {
+                        if ui.button(lab).clicked() {
+                            ev.track_action = Some((ti, code));
+                            ui.close();
+                        }
+                    }
+                });
+                // Eye, mute, solo.
+                // The eyes choose the tracks shown in multitrack mode; in single-track mode they're greyed.
+                let er = Rect::from_center_size(
+                    row.min + Vec2::new(196.0, ROW_H * 0.5),
+                    Vec2::splat(20.0),
+                );
+                if multi {
+                    if ui
+                        .interact(er, ui.id().with(("eye", ti)), Sense::click())
+                        .on_hover_text("Show this track in the score")
+                        .clicked()
+                    {
+                        t.visible = !t.visible;
+                        ev.changed = true;
+                    }
+                } else {
+                    ui.interact(er, ui.id().with(("eye", ti)), Sense::hover())
+                        .on_hover_text(
+                            "Turn on multitrack (the button above) to choose which tracks to show",
+                        );
+                }
+                let eye_col = if !multi {
+                    Color32::from_gray(70)
+                } else if t.visible {
+                    Color32::from_gray(225)
+                } else {
+                    Color32::from_gray(90)
+                };
+                eye_icon(p, er.shrink(3.0), eye_col, t.visible);
+                let mr = Rect::from_center_size(
+                    row.min + Vec2::new(220.0, ROW_H * 0.5),
+                    Vec2::splat(20.0),
+                );
+                if ui
+                    .interact(mr, ui.id().with(("mute", ti)), Sense::click())
+                    .on_hover_text("Mute")
+                    .clicked()
+                {
+                    t.mute = !t.mute;
+                    ev.changed = true;
+                }
+                if t.mute {
+                    p.rect_filled(mr, 3.0, Color32::from_rgb(200, 70, 70));
+                }
+                speaker_icon(
+                    p,
+                    mr.shrink(3.0),
+                    if t.mute {
+                        Color32::WHITE
+                    } else {
+                        Color32::from_gray(130)
+                    },
+                );
+                let sr = Rect::from_center_size(
+                    row.min + Vec2::new(244.0, ROW_H * 0.5),
+                    Vec2::splat(20.0),
+                );
+                if ui
+                    .interact(sr, ui.id().with(("solo", ti)), Sense::click())
+                    .on_hover_text("Solo")
+                    .clicked()
+                {
+                    t.solo = !t.solo;
+                    ev.changed = true;
+                }
+                if t.solo {
+                    p.rect_filled(sr, 3.0, Color32::from_rgb(220, 180, 50));
+                }
+                headphones_icon(
+                    p,
+                    sr.shrink(3.0),
+                    if t.solo {
+                        Color32::BLACK
+                    } else {
+                        Color32::from_gray(130)
+                    },
+                );
+                // Equalizer button: lit while the track's EQ is not flat.
+                let er = Rect::from_center_size(
+                    row.min + Vec2::new(446.0, ROW_H * 0.5),
+                    Vec2::new(26.0, 16.0),
+                );
+                let eq_on = t.equalizer.on;
+                let eresp = ui
+                    .interact(er, ui.id().with(("eq", ti)), Sense::click())
+                    .on_hover_text(if eq_on {
+                        let g = t.equalizer.gains_db();
+                        format!(
+                            "Equalizer on: {:+.1} / {:+.1} / {:+.1} / {:+.1} / {:+.1} dB",
+                            g[0], g[1], g[2], g[3], g[4]
+                        )
+                    } else {
+                        "Equalizer (off)".into()
+                    });
+                if eresp.clicked() {
+                    ev.open_eq = Some(ti);
+                }
+                p.rect_filled(
+                    er,
+                    3.0,
+                    if eq_on {
+                        BLUE
+                    } else if eresp.hovered() {
+                        Color32::from_gray(80)
+                    } else {
+                        Color32::from_rgb(36, 38, 44)
+                    },
+                );
+                p.text(
+                    er.center(),
+                    Align2::CENTER_CENTER,
+                    "EQ",
+                    FontId::proportional(10.5),
+                    if eq_on { Color32::WHITE } else { Color32::from_gray(150) },
+                );
+                (&mut t.volume, Some(&mut t.pan))
+            };
+            // Volume bar.
+            let vr = Rect::from_min_size(
+                row.min + Vec2::new(262.0, ROW_H * 0.5 - 4.0),
+                Vec2::new(112.0, 8.0),
+            );
+            let vresp = ui
+                .interact(
+                    vr.expand2(Vec2::new(4.0, 6.0)),
+                    ui.id().with(("vol", ti)),
+                    Sense::click_and_drag(),
+                )
+                .on_hover_text(format!("Volume {}%", (*vol * 100.0).round()));
+            if (vresp.dragged() || vresp.clicked())
+                && let Some(pp) = vresp.interact_pointer_pos()
+            {
+                *vol = ((pp.x - vr.left()) / vr.width())
+                    .clamp(0.0, if is_master { 1.5 } else { 1.0 })
+                    * if is_master { 1.5 } else { 1.0 };
+                if is_master {
+                    *vol = ((pp.x - vr.left()) / vr.width()).clamp(0.0, 1.0) * 1.5;
+                }
+                ev.changed = true;
+            }
+            let frac = if is_master { *vol / 1.5 } else { *vol };
+            p.rect_filled(vr, 2.0, Color32::from_rgb(24, 26, 30));
+            p.rect_filled(
+                Rect::from_min_size(
+                    vr.min,
+                    Vec2::new(vr.width() * frac.clamp(0.0, 1.0), vr.height()),
+                ),
+                2.0,
+                Color32::from_gray(150),
+            );
+            let hx = vr.left() + vr.width() * frac.clamp(0.0, 1.0);
+            p.rect_filled(
+                Rect::from_center_size(Pos2::new(hx, vr.center().y), Vec2::new(5.0, 16.0)),
+                1.0,
+                Color32::from_gray(225),
+            );
+            // Pan knob.
+            let kc = row.min + Vec2::new(405.0, ROW_H * 0.5);
+            let kr = Rect::from_center_size(kc, Vec2::splat(18.0));
+            let value = pan_opt.as_ref().map(|v| **v).unwrap_or(0.0);
+            if let Some(pan) = pan_opt {
+                let kresp = ui
+                    .interact(kr, ui.id().with(("pan", ti)), Sense::click_and_drag())
+                    .on_hover_text("Pan: drag left or right, double-click to centre");
+                if kresp.dragged() {
+                    *pan = (*pan + kresp.drag_delta().x / 60.0 - kresp.drag_delta().y / 60.0)
+                        .clamp(-1.0, 1.0);
+                    ev.changed = true;
+                }
+                if kresp.double_clicked() {
+                    *pan = 0.0;
+                    ev.changed = true;
+                }
+            }
+            knob(p, kc, 8.0, value);
+            if is_master {
+                // Focus / Unfocus: the selected track against the others (not saved).
+                let fc = row.min + Vec2::new(446.0, ROW_H * 0.5);
+                let fr = Rect::from_center_size(fc, Vec2::splat(18.0));
+                let name = self.song.tracks.get(self.track).map(|t| t.name.as_str()).unwrap_or("");
+                let fresp = ui
+                    .interact(fr, ui.id().with("focus"), Sense::click_and_drag())
+                    .on_hover_text(format!(
+                        "Focus: {:+.0}%
+Right brings the selected track ({name}) forward by                          turning the others down; left pushes it back. Double-click to reset.",
+                        self.mixer.focus * 100.0
+                    ));
+                if fresp.dragged() {
+                    let d = fresp.drag_delta();
+                    self.mixer.focus = (self.mixer.focus + d.x / 60.0 - d.y / 60.0).clamp(-1.0, 1.0);
+                }
+                if fresp.double_clicked() {
+                    self.mixer.focus = 0.0;
+                }
+                if self.mixer.focus.abs() > 0.005 {
+                    p.circle_stroke(fc, 10.5, PStroke::new(1.5, BLUE));
+                }
+                knob(p, fc, 8.0, self.mixer.focus);
             }
         }
-        if let Some((a, b)) = section_sel {
-            self.sel_anchor = Some((a, 0));
-            self.bar = b;
-            self.beat = self.song.tracks[self.track].bars[b].voice(self.voice).len() - 1;
-            self.status = format!("Selected bars {}\u{2013}{}.", a + 1, b + 1);
+    }
+
+    /// The title row of the track list: add, move, multitrack, mute and solo.
+    fn tracks_header(&mut self, ui: &mut Ui, p: &egui::Painter, full: Rect, grey: Color32) {
+        // Header.
+        let head = Rect::from_min_size(full.min, Vec2::new(full.width(), HEAD_H));
+        p.rect_filled(head, 0.0, Color32::from_rgb(46, 49, 57));
+        let plus = Rect::from_min_size(head.min + Vec2::new(4.0, 2.0), Vec2::new(20.0, 20.0));
+        let pr = ui
+            .interact(plus, ui.id().with("addtrack"), Sense::click())
+            .on_hover_text("Add a track");
+        p.text(
+            plus.center(),
+            Align2::CENTER_CENTER,
+            "+",
+            FontId::proportional(18.0),
+            Color32::WHITE,
+        );
+        if pr.clicked() {
+            self.open_add_track(false);
         }
-        if let Some((ti, b)) = select {
-            self.track = ti;
-            if let Some(b) = b {
-                self.goto_bar(b);
-            }
-            self.clamp_cursor();
-            // Choosing a track brings the bar being worked on into view.
-            self.view.scroll_to_cursor = true;
-            if self.inspector == InspectorTab::Song {
-                self.inspector = InspectorTab::Track;
+        p.text(
+            head.min + Vec2::new(30.0, 12.0),
+            Align2::LEFT_CENTER,
+            "Tracks",
+            FontId::new(12.5, FontFamily::Name("bold".into())),
+            Color32::from_gray(225),
+        );
+        // Move the selected track up or down.
+        for (k, lab, tip) in [
+            (-1i32, "\u{25B2}", "Move the track up"),
+            (1, "\u{25BC}", "Move the track down"),
+        ] {
+            let r = Rect::from_center_size(
+                head.min + Vec2::new(if k < 0 { 96.0 } else { 116.0 }, 12.0),
+                Vec2::splat(18.0),
+            );
+            let resp = ui
+                .interact(r, ui.id().with(("mvtr", k)), Sense::click())
+                .on_hover_text(tip);
+            p.text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                lab,
+                FontId::proportional(10.0),
+                if resp.hovered() {
+                    Color32::WHITE
+                } else {
+                    Color32::from_gray(160)
+                },
+            );
+            if resp.clicked() {
+                self.move_track(k);
             }
         }
+        // Multitrack button above the eye column: all tracks, or only the selected one.
+        let mt = Rect::from_center_size(head.min + Vec2::new(196.0, 12.0), Vec2::new(22.0, 20.0));
+        let mt_resp = ui
+            .interact(mt, ui.id().with("multitrack"), Sense::click())
+            .on_hover_text(if self.single_track {
+                super::shortcuts::tip("Multitrack is off: only the selected track is shown", super::shortcuts::Act::Multitrack)
+            } else {
+                super::shortcuts::tip("Multitrack is on: all tracks with an open eye are shown", super::shortcuts::Act::Multitrack)
+            });
+        let multi = !self.single_track;
+        if multi {
+            p.rect_filled(mt, 3.0, BLUE);
+        } else if mt_resp.hovered() {
+            p.rect_filled(mt, 3.0, Color32::from_gray(80));
+        }
+        multitrack_icon(
+            p,
+            mt.shrink2(Vec2::new(4.0, 3.0)),
+            if multi { Color32::WHITE } else { grey },
+        );
+        if mt_resp.clicked() {
+            self.single_track = !self.single_track;
+            self.status = if self.single_track {
+                "Single track: only the selected track is shown.".into()
+            } else {
+                "Multitrack: every track with an open eye is shown.".into()
+            };
+        }
+        // The mute and solo buttons at the top: lit while any track is muted
+        // (or soloed); a click clears it for every track, as in Guitar Pro.
+        let any_mute = self.song.tracks.iter().any(|t| t.mute);
+        let any_solo = self.song.tracks.iter().any(|t| t.solo);
+        let hm = Rect::from_center_size(head.min + Vec2::new(220.0, 12.0), Vec2::splat(20.0));
+        let hm_resp = ui
+            .interact(hm, ui.id().with("mute-all"), Sense::click())
+            .on_hover_text(if any_mute { "Unmute all tracks" } else { "No track is muted" });
+        if any_mute {
+            p.rect_filled(hm, 3.0, Color32::from_rgb(200, 70, 70));
+        } else if hm_resp.hovered() {
+            p.rect_filled(hm, 3.0, Color32::from_gray(80));
+        }
+        speaker_icon(p, hm.shrink(3.0), if any_mute { Color32::WHITE } else { grey });
+        if hm_resp.clicked() && any_mute {
+            for t in &mut self.song.tracks {
+                t.mute = false;
+            }
+            self.dirty = true;
+            self.status = "Every track unmuted.".into();
+        }
+        let hs = Rect::from_center_size(head.min + Vec2::new(244.0, 12.0), Vec2::splat(20.0));
+        let hs_resp = ui
+            .interact(hs, ui.id().with("solo-all"), Sense::click())
+            .on_hover_text(if any_solo { "Turn solo off for all tracks" } else { "No track is soloed" });
+        if any_solo {
+            p.rect_filled(hs, 3.0, Color32::from_rgb(220, 180, 50));
+        } else if hs_resp.hovered() {
+            p.rect_filled(hs, 3.0, Color32::from_gray(80));
+        }
+        headphones_icon(p, hs.shrink(3.0), if any_solo { Color32::BLACK } else { grey });
+        if hs_resp.clicked() && any_solo {
+            for t in &mut self.song.tracks {
+                t.solo = false;
+            }
+            self.dirty = true;
+            self.status = "Solo turned off for every track.".into();
+        }
+        p.text(
+            head.min + Vec2::new(318.0, 12.0),
+            Align2::CENTER_CENTER,
+            "Vol.",
+            FontId::proportional(11.5),
+            grey,
+        );
+        p.text(
+            head.min + Vec2::new(405.0, 12.0),
+            Align2::CENTER_CENTER,
+            "Pan.",
+            FontId::proportional(11.5),
+            grey,
+        );
+        p.text(
+            head.min + Vec2::new(446.0, 12.0),
+            Align2::CENTER_CENTER,
+            "EQ",
+            FontId::proportional(11.5),
+            grey,
+        );
     }
 
     pub(super) fn fretboard_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {

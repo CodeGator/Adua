@@ -1448,6 +1448,28 @@ fn tempo_label(st: &Stylesheet, bpm: u32) -> String {
     }
 }
 
+/// What the parts of one system's drawing share.
+struct SystemView<'a> {
+    p: &'a Painter,
+    lay: &'a Layout,
+    dc: &'a DrawCtx<'a>,
+    si: usize,
+    o: Pos2,
+    z: f32,
+    sys: &'a SysLay,
+    song: &'a Song,
+    y0: f32,
+    x_start: f32,
+    x_end: f32,
+    st: &'a Stylesheet,
+    fz: f32,
+    line: PStroke,
+    thick: PStroke,
+    cg: Geom,
+    first_top: f32,
+    last_bottom: f32,
+}
+
 fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
     let z = lay.z;
     let sys = &lay.systems[si];
@@ -1465,108 +1487,1015 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
     let thick = PStroke::new(1.0 * z.max(1.0), INK);
     let cb = lay.cur_block;
     let cg = sys.blocks[cb].g;
-
-    // Highlights for the current track (under everything).
-    for bl in &sys.bars {
-        let (vxs, vws) = bl.voice_xs(song.tracks[dc.ti].bars[bl.bar].voice(dc.voice));
-        for (bj, (&bx, &bw)) in vxs.iter().zip(vws.iter()).enumerate() {
-            let col = Rect::from_min_max(
-                Pos2::new(o.x + bx - bw * 0.35, y0 + cg.chord_y + 4.0 * z),
-                Pos2::new(o.x + bx + bw * 0.65, y0 + cg.bottom - 4.0 * z),
-            );
-            if let Some((a, b)) = dc.selection {
-                let k = (bl.bar, bj);
-                if k >= a && k <= b {
-                    p.rect_filled(col, 0.0, Color32::from_rgba_unmultiplied(80, 140, 240, 45));
-                }
-            }
-        }
-        // Playback: the bar being played is lightly marked, the notes sounding now
-        // (in every track) are highlighted, and a line glides from note to note.
-        if let Some((pb, tick)) = dc.play_tick
-            && pb == bl.bar
-            && !bl.cols_t.is_empty()
-        {
-            let top = y0 + 20.0 * z;
-            let bottom = y0 + sys.h - 18.0 * z;
-            let bar_r = Rect::from_min_max(
-                Pos2::new(o.x + bl.x, top),
-                Pos2::new(o.x + bl.x + bl.w, bottom),
-            );
-            if dc.play_bar {
-                p.rect_filled(
-                    bar_r,
-                    0.0,
-                    Color32::from_rgba_unmultiplied(250, 150, 30, 14),
-                );
-            }
-            let k = bl
-                .cols_t
-                .partition_point(|&t| t as f32 <= tick)
-                .saturating_sub(1);
-            let cw = bl.cols_w.get(k).copied().unwrap_or(20.0);
-            let cx = bl.cols_x.get(k).copied().unwrap_or(bl.cols_end);
-            let col =
-                Rect::from_min_max(Pos2::new(o.x + cx, top), Pos2::new(o.x + cx + cw, bottom));
-            p.rect_filled(col, 2.0, Color32::from_rgba_unmultiplied(250, 150, 30, 46));
-            let t0 = bl.cols_t[k] as f32;
-            let t1 = bl
-                .cols_t
-                .get(k + 1)
-                .map(|&t| t as f32)
-                .unwrap_or(song.master[bl.bar].ticks() as f32)
-                .max(t0 + 1.0);
-            let x0 = o.x + cx + cw * 0.35;
-            let x1 = o.x
-                + bl.cols_x
-                    .get(k + 1)
-                    .map(|&x| x + bl.cols_w[k + 1] * 0.35)
-                    .unwrap_or(bl.x + bl.w);
-            let f = match dc.play_cursor {
-                PlayCursor::EachNote | PlayCursor::None => 0.0,
-                PlayCursor::Smooth => ((tick - t0) / (t1 - t0)).clamp(0.0, 1.0),
-                PlayCursor::Metronome => {
-                    // Jump on each beat of the time signature: where the line would be
-                    // at the start of the beat being played.
-                    let mb = &song.master[bl.bar];
-                    let beat = (QUARTER * 4 / mb.den.max(1) as u32).max(1) as f32;
-                    let at = (tick / beat).floor() * beat;
-                    ((at - t0) / (t1 - t0)).clamp(0.0, 1.0)
-                }
-            };
-            let x = x0 - 6.0 * z + (x1 - x0) * f;
-            if dc.play_cursor != PlayCursor::None {
-                p.line_segment(
-                    [Pos2::new(x, top), Pos2::new(x, bottom)],
-                    PStroke::new(2.0 * z, PLAY),
-                );
-            }
-        }
-    }
-
     let first_top = sys.blocks[0].g.staff_span().0;
     let last_bottom = sys.blocks.last().unwrap().g.staff_span().1;
-    // The line joining all the staves at the start of the system.
-    p.line_segment(
-        [
-            Pos2::new(x_start, y0 + first_top),
-            Pos2::new(x_start, y0 + last_bottom),
-        ],
-        thick,
-    );
-    // "//" between systems of a full score.
-    if st.separator && sys.blocks.len() > 1 && si > 0 && lay.systems[si - 1].page == sys.page {
-        let sy = y0 + first_top - 26.0 * z;
-        for dx in [0.0, 5.0] {
-            p.line_segment(
-                [
-                    Pos2::new(x_start - 14.0 * z + dx * z, sy + 5.0 * z),
-                    Pos2::new(x_start - 8.0 * z + dx * z, sy - 5.0 * z),
-                ],
-                PStroke::new(2.2 * z, INK),
+    let v = SystemView {
+        p, lay, dc, si, o, z, sys, song, y0, x_start, x_end, st, fz, line, thick, cg, first_top, last_bottom,
+    };
+
+    draw_system_highlights(&v);
+    draw_system_joins(&v);
+    draw_system_names(&v);
+    draw_system_bars(&v);
+    draw_system_rings(&v);
+    draw_system_cursor(&v);
+}
+
+/// The cursor.
+fn draw_system_cursor(v: &SystemView<'_>) {
+    let p = v.p;
+    let dc = v.dc;
+    let o = v.o;
+    let z = v.z;
+    let sys = v.sys;
+    let song = v.song;
+    let y0 = v.y0;
+    let cg = v.cg;
+    // The cursor: a yellow box in the staff being edited (notation or tab) and a
+    // grey box on the same note in the other staff.
+    if dc.show_cursor
+        && let Some(bl) = sys
+            .bars
+            .iter()
+            .find(|b| b.bar == dc.cursor.0 || (b.run > 1 && (b.bar..b.bar + b.run).contains(&dc.cursor.0)))
+    {
+        let track = &song.tracks[dc.ti];
+        let (cxs, _) = bl.voice_xs(track.bars[dc.cursor.0].voice(dc.voice));
+        if let (Some(&bx), Some(beat)) = (
+            cxs.get(dc.cursor.1),
+            track.bars[dc.cursor.0].voice(dc.voice).get(dc.cursor.1),
+        ) {
+            let key = song.master[dc.cursor.0].key;
+            let x = o.x + bx;
+            let std_y = |pos: i32| y0 + cg.pos_y(pos);
+            let tab_c = |s: usize| Pos2::new(x, y0 + cg.string_y(s.min(cg.strings - 1)));
+            const FILL: [(u8, u8, u8); 4] = [
+                (255, 214, 110),
+                (130, 215, 140),
+                (240, 150, 200),
+                (180, 150, 240),
+            ];
+            const EDGE: [(u8, u8, u8); 4] = [
+                (196, 140, 30),
+                (50, 140, 70),
+                (180, 60, 130),
+                (110, 70, 190),
+            ];
+            let (fr, fg, fb) = FILL[dc.voice.min(3)];
+            let (er, eg, eb) = EDGE[dc.voice.min(3)];
+            let yellow = |r: Rect| {
+                p.rect_filled(r, 3.0 * z, Color32::from_rgba_unmultiplied(fr, fg, fb, 150));
+                p.rect_stroke(
+                    r,
+                    3.0 * z,
+                    PStroke::new(1.3, Color32::from_rgb(er, eg, eb)),
+                    egui::StrokeKind::Outside,
+                );
+            };
+            let grey = |r: Rect| {
+                p.rect_filled(
+                    r,
+                    3.0 * z,
+                    Color32::from_rgba_unmultiplied(150, 150, 150, 70),
+                );
+                p.rect_stroke(
+                    r,
+                    3.0 * z,
+                    PStroke::new(1.0, Color32::from_gray(120)),
+                    egui::StrokeKind::Outside,
+                );
+            };
+            let tab_box =
+                |s: usize| Rect::from_center_size(tab_c(s), Vec2::new(15.0 * z, cg.ts * 0.95));
+            let std_box = |pos: i32| {
+                Rect::from_center_size(Pos2::new(x, std_y(pos)), Vec2::new(14.0 * z, cg.ls * 1.25))
+            };
+            match dc.cursor_std {
+                // Numbered notation alone: the box is on the beat's digit.
+                _ if cg.num_only() => yellow(Rect::from_center_size(Pos2::new(x, y0 + cg.num_y()), Vec2::new(13.0 * z, 16.0 * z))),
+                Some(pos) if cg.std => {
+                    yellow(std_box(pos));
+                    if cg.tab
+                        && let Some(n) = beat.notes.iter().find(|n| {
+                            draw::note_staff_pos(
+                                track,
+                                track.clef_at(dc.cursor.0),
+                                beat,
+                                key,
+                                n,
+                                dc.song.style.capo_affects_std,
+                            ) == pos
+                        })
+                    {
+                        grey(tab_box(n.string as usize));
+                    }
+                }
+                _ if cg.tab => {
+                    yellow(tab_box(dc.cursor.2));
+                    if cg.std
+                        && let Some(n) = beat.note_on(dc.cursor.2 as u8)
+                    {
+                        grey(std_box(draw::note_staff_pos(
+                            track,
+                            track.clef_at(dc.cursor.0),
+                            beat,
+                            key,
+                            n,
+                            dc.song.style.capo_affects_std,
+                        )));
+                    }
+                }
+                _ => {
+                    yellow(std_box(4));
+                }
+            }
+        }
+    }
+}
+
+/// A disc behind each note that has its own playback settings.
+fn draw_system_rings(v: &SystemView<'_>) {
+    let p = v.p;
+    let dc = v.dc;
+    let o = v.o;
+    let z = v.z;
+    let sys = v.sys;
+    let song = v.song;
+    let y0 = v.y0;
+    let cg = v.cg;
+    // A blue disc behind each note that has its own playback settings.
+    if dc.ring_playback {
+        let track = &song.tracks[dc.ti];
+        for bl in &sys.bars {
+            let beats = track.bars[bl.bar].voice(dc.voice);
+            let (xs, _) = bl.voice_xs(beats);
+            for (beat, &bx) in beats.iter().zip(xs.iter()) {
+                for n in beat.notes.iter().filter(|n| n.playback != crate::model::NotePlayback::default()) {
+                    let disc = |y: f32| {
+                        p.circle_filled(Pos2::new(o.x + bx, y0 + y), 10.0 * z, Color32::from_rgba_unmultiplied(60, 120, 235, 70));
+                    };
+                    if cg.std {
+                        let pos = draw::note_staff_pos(track, track.clef_at(bl.bar), beat, song.master[bl.bar].key, n, song.style.capo_affects_std);
+                        disc(cg.pos_y(pos));
+                    }
+                    if cg.tab {
+                        disc(cg.string_y((n.string as usize).min(cg.strings - 1)));
+                    }
+                    if cg.num_only() {
+                        disc(cg.num_y());
+                    }
+                }
+            }
+        }
+    }
+
+}
+
+/// What the parts of one bar of a system share.
+struct BarView<'a> {
+    sv: &'a SystemView<'a>,
+    lyric_maps: &'a [std::collections::HashMap<(usize, usize), String>],
+    kbar: usize,
+    bl: &'a BarLay,
+    bi: usize,
+    mb: &'a MasterBar,
+    bx: f32,
+    ex: f32,
+    top0: f32,
+}
+
+/// The bars of the system, each with its numbers, marks and tracks.
+fn draw_system_bars(v: &SystemView<'_>) {
+    let o = v.o;
+    let sys = v.sys;
+    let song = v.song;
+    let y0 = v.y0;
+    let lyric_maps: Vec<std::collections::HashMap<(usize, usize), String>> =
+        sys.blocks.iter().map(|b| song.lyric_map(b.ti)).collect();
+    for (kbar, bl) in sys.bars.iter().enumerate() {
+        let bi = bl.bar;
+        let mb = &song.master[bi];
+        let bx = o.x + bl.x;
+        let ex = bx + bl.w;
+        let g0 = sys.blocks[0].g;
+        let top0 = y0 + g0.staff_span().0;
+        let bv = BarView { sv: v, lyric_maps: &lyric_maps, kbar, bl, bi, mb, bx, ex, top0 };
+        draw_bar_marks(&bv);
+        draw_bar_tracks(&bv);
+    }
+}
+
+/// What the parts of one bar of one track share.
+struct TrackBar<'a> {
+    bv: &'a BarView<'a>,
+    k: usize,
+    blk: &'a Block,
+    g: Geom,
+    track: &'a Track,
+    bar: &'a Bar,
+    top: f32,
+    bottom: f32,
+    wrong: bool,
+}
+
+/// A bar in every track of the system.
+fn draw_bar_tracks(v: &BarView<'_>) {
+    let dc = v.sv.dc;
+    let sys = v.sv.sys;
+    let song = v.sv.song;
+    let y0 = v.sv.y0;
+    let bi = v.bi;
+    let mb = v.mb;
+    for (k, blk) in sys.blocks.iter().enumerate() {
+        let g = blk.g;
+        let track = &song.tracks[blk.ti];
+        let bar = &track.bars[bi];
+        let (top, bottom) = g.staff_span();
+        let (top, bottom) = (y0 + top, y0 + bottom);
+        let wrong = !dc.printing
+            && ((dc.bar_errors & crate::model::ERR_LENGTH != 0 && bar.wrong_length(mb.ticks()))
+                || bar.note_errors(track.frets) & dc.bar_errors != 0
+                || (dc.bar_errors & crate::model::ERR_UNREACHABLE != 0 && dc.unreached.get(bi) == Some(&true)));
+        let tb = TrackBar { bv: v, k, blk, g, track, bar, top, bottom, wrong };
+        draw_track_errors(&tb);
+        draw_track_barlines(&tb);
+        draw_track_header(&tb);
+        if draw_track_run(&tb) || draw_track_simile(&tb) {
+            continue;
+        }
+        draw_track_voices(&tb);
+    }
+}
+
+/// Every voice with notes, on the same staff.
+fn draw_track_voices(v: &TrackBar<'_>) {
+    let p = v.bv.sv.p;
+    let lay = v.bv.sv.lay;
+    let dc = v.bv.sv.dc;
+    let o = v.bv.sv.o;
+    let z = v.bv.sv.z;
+    let song = v.bv.sv.song;
+    let y0 = v.bv.sv.y0;
+    let st = v.bv.sv.st;
+    let lyric_maps = v.bv.lyric_maps;
+    let bl = v.bv.bl;
+    let bi = v.bv.bi;
+    let mb = v.bv.mb;
+    let k = v.k;
+    let blk = v.blk;
+    let g = v.g;
+    let track = v.track;
+    let bar = v.bar;
+    // Every voice with notes, on the same staff. Voices not being edited are grey.
+    let multi = (1..VOICES).any(|v| bar.voice_used(v));
+    let rhythm_voice = (0..VOICES).find(|&v| bar.voice_used(v)).unwrap_or(0);
+    let rv_pos = tab_rhythm_pos(st, rhythm_voice, g.std);
+    for v in 0..VOICES {
+        let editing = blk.ti == dc.ti && v == dc.voice;
+        if v > 0 && !bar.voice_used(v) && !editing {
+            continue;
+        }
+        if v == 0 && multi && !bar.voice_used(0) && !editing && !g.grand {
+            continue;
+        }
+        let vbar = Bar::new(bar.voice(v).clone());
+        let (xs, ws) = if v == 0 {
+            (bl.beats_x[k].clone(), bl.beats_w[k].clone())
+        } else {
+            bl.voice_xs(&vbar.beats)
+        };
+        let grey = multi && blk.ti == dc.ti && v != dc.voice && !dc.printing;
+        let bctx = BarCtx {
+            song,
+            ti: blk.ti,
+            bi,
+            g,
+            y0,
+            o,
+            z,
+            xs: &xs,
+            ws: &ws,
+            music_font: dc.music_font,
+            lay,
+            block: k,
+            lyrics: &lyric_maps[k],
+            voice: v,
+            vbar: &vbar,
+            multi,
+            rhythm: {
+                let rp = tab_rhythm_pos(st, v, g.std);
+                rp != 2 && (v == rhythm_voice || rp != rv_pos)
+            },
+            vbar_main_used: bar.voice_used(0),
+            lower: false,
+            ink: if grey { Color32::from_gray(150) } else { INK },
+        };
+        if g.grand {
+            let split = |bar: &Bar| draw::split_grand(track, bar, mb.key, st.capo_affects_std);
+            let (up, low) = split(&vbar);
+            let on = grand_voices(|w| {
+                let (u, l) = split(&Bar::new(bar.voice(w).clone()));
+                (!u.is_empty(), !l.is_empty())
+            });
+            // Stems are turned apart only where a staff has more than one voice.
+            let upper = BarCtx { vbar: &up, multi: on.iter().filter(|s| s.0).count() > 1, ..bctx };
+            if on[v].0 {
+                draw_bar_content(p, &upper);
+            }
+            let mut g2 = g;
+            g2.std_top = g.std2_top;
+            let lower = BarCtx {
+                vbar: &low,
+                g: g2,
+                lower: true,
+                multi: on.iter().filter(|s| s.1).count() > 1,
+                ..upper
+            };
+            if on[v].1 {
+                draw::draw_lower_staff(p, &lower);
+            }
+        } else {
+            draw_bar_content(p, &bctx);
+        }
+    }
+}
+
+/// A repeat sign for the previous bar or two.
+fn draw_track_simile(v: &TrackBar<'_>) -> bool {
+    let p = v.bv.sv.p;
+    let o = v.bv.sv.o;
+    let z = v.bv.sv.z;
+    let sys = v.bv.sv.sys;
+    let y0 = v.bv.sv.y0;
+    let kbar = v.bv.kbar;
+    let bl = v.bv.bl;
+    let bi = v.bv.bi;
+    let bx = v.bv.bx;
+    let k = v.k;
+    let g = v.g;
+    let track = v.track;
+    let bar = v.bar;
+    // A repeat sign for the previous bar (or two) stands in for the notes.
+    if bar.simile > 0 {
+        // A two-bar repeat has one sign, across the bar line between its bars, as in
+        // Guitar Pro 8 (where the two are on one line of music).
+        let second = bar.simile == 2 && track.bars[..bi].iter().rev().take_while(|b| b.simile == 2).count() % 2 == 1;
+        if bar.simile == 2 && !second && kbar + 1 < sys.bars.len() && track.bars.get(bi + 1).is_some_and(|b| b.simile == 2) {
+            return true;
+        }
+        let first_note = bl
+            .beats_x
+            .get(k)
+            .and_then(|v| v.first())
+            .copied()
+            .unwrap_or(bl.x + 20.0 * z);
+        let cx = if second && kbar > 0 { bx } else { o.x + (first_note + bl.x + bl.w) * 0.5 - 4.0 * z };
+        let mut mids = vec![];
+        for (sy, _) in g.std_staves() {
+            mids.push((y0 + sy + 2.0 * g.ls, g.ls));
+        }
+        if g.tab {
+            mids.push((
+                y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5,
+                g.ts * 0.8,
+            ));
+        }
+        // The numbered lane shows the sign too, as in Guitar Pro 8.
+        if g.num {
+            mids.push((y0 + g.num_y(), 7.0 * z));
+        }
+        for (my, sp) in mids {
+            for s in 0..bar.simile {
+                let dx = s as f32 * 7.0 * z - (bar.simile as f32 - 1.0) * 3.5 * z;
+                p.line_segment(
+                    [
+                        Pos2::new(cx - 5.0 * z + dx, my + sp),
+                        Pos2::new(cx + 5.0 * z + dx, my - sp),
+                    ],
+                    PStroke::new(3.0 * z, INK),
+                );
+            }
+            let half = (bar.simile as f32) * 3.5 * z + 4.0 * z;
+            p.circle_filled(Pos2::new(cx - half, my - sp * 0.5), 1.8 * z, INK);
+            p.circle_filled(Pos2::new(cx + half, my + sp * 0.5), 1.8 * z, INK);
+        }
+        return true;
+    }
+    false
+}
+
+/// Several empty bars shown as one.
+fn draw_track_run(v: &TrackBar<'_>) -> bool {
+    let p = v.bv.sv.p;
+    let z = v.bv.sv.z;
+    let y0 = v.bv.sv.y0;
+    let bl = v.bv.bl;
+    let bx = v.bv.bx;
+    let ex = v.bv.ex;
+    let g = v.g;
+    // Several empty bars shown as one: a thick bar across the staff, and their number.
+    if bl.run > 1 {
+        let mut mids = vec![];
+        for (sy, _) in g.std_staves() {
+            mids.push((y0 + sy + 2.0 * g.ls, g.ls));
+        }
+        if g.tab {
+            mids.push((y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5, g.ts * 0.8));
+        }
+        if g.num_only() {
+            mids.push((y0 + g.num_y(), 7.0 * z));
+        }
+        let (lx, rx) = (bx + 12.0 * z, ex - 12.0 * z);
+        for (my, sp) in &mids {
+            p.rect_filled(Rect::from_min_max(Pos2::new(lx, my - sp * 0.5), Pos2::new(rx, my + sp * 0.5)), 0.0, INK);
+            for x in [lx, rx] {
+                p.line_segment([Pos2::new(x, my - sp * 1.4), Pos2::new(x, my + sp * 1.4)], PStroke::new(1.5 * z, INK));
+            }
+        }
+        if let Some((my, sp)) = mids.first() {
+            p.text(
+                Pos2::new((lx + rx) * 0.5, my - sp * 2.4),
+                Align2::CENTER_BOTTOM,
+                format!("{}", bl.run),
+                serif_bi(15.0 * z),
+                INK,
+            );
+        }
+        return true;
+    }
+    false
+}
+
+/// The clef, key, time signature and repeat start at the front of a bar.
+fn draw_track_header(v: &TrackBar<'_>) {
+    let p = v.bv.sv.p;
+    let dc = v.bv.sv.dc;
+    let z = v.bv.sv.z;
+    let sys = v.bv.sv.sys;
+    let song = v.bv.sv.song;
+    let y0 = v.bv.sv.y0;
+    let st = v.bv.sv.st;
+    let line = v.bv.sv.line;
+    let kbar = v.bv.kbar;
+    let bl = v.bv.bl;
+    let bi = v.bv.bi;
+    let mb = v.bv.mb;
+    let bx = v.bv.bx;
+    let g = v.g;
+    let track = v.track;
+    let top = v.top;
+    let bottom = v.bottom;
+    let mut hx = bx + 4.0 * z;
+    if bl.clef {
+        // In the middle of a line, only the staves whose clef changes show it.
+        let here = track.clef_at(bi);
+        let redraw = kbar == 0 || (bi > 0 && here != track.clef_at(bi - 1));
+        for (st, cl) in g.std_staves_in(here).into_iter().filter(|_| redraw) {
+            clef(
+                p,
+                // A clef in the middle of a line stands clear of the bar line.
+                Pos2::new(hx + if kbar == 0 { 10.0 } else { 15.0 } * z, y0 + st),
+                &g,
+                cl,
+                dc.music_font,
+                INK,
+            );
+        }
+        if g.tab && kbar == 0 {
+            let mid = y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5;
+            let sp = ((g.strings as f32 - 1.0) * g.ts / 3.2).min(13.0 * z);
+            for (i, ch) in ["T", "A", "B"].iter().enumerate() {
+                p.text(
+                    Pos2::new(hx + 10.0 * z, mid + (i as f32 - 1.0) * sp),
+                    Align2::CENTER_CENTER,
+                    *ch,
+                    bold(sp * 1.05),
+                    INK,
+                );
+            }
+        }
+        hx += if kbar == 0 { 28.0 } else { 32.0 } * z;
+    }
+    // The numbered lane says which note is 1: "1=G".
+    // Alone, Guitar Pro 8 says it at the start and where the key changes, not on every line.
+    let new_key = bi == 0 || song.master[bi - 1].key != mb.key;
+    let at_start = bl.clef && kbar == 0;
+    if g.num && (at_start || bl.key_shown) && (!g.num_only() || new_key) {
+        p.text(
+            // In the clef's column at the start of a system, so the key and the repeat sign stay clear.
+            Pos2::new(if at_start { bx + 3.0 * z } else { hx - 4.0 * z }, y0 + g.num_top + g.num_base),
+            Align2::LEFT_CENTER,
+            format!("1={}", draw::jianpu_tonic(written_key(mb.key, track.written_shift()))),
+            bold(11.0 * z),
+            INK,
+        );
+    }
+    let on_line: Vec<usize> = sys.blocks.iter().map(|b| b.ti).collect();
+    let signs = key_signs(song, &on_line, mb.key);
+    if bl.key_shown && signs > 0 {
+        // In the middle of a line, only where this staff's clef or the key changes.
+        let here = track.clef_at(bi);
+        let again = kbar == 0 || bi == 0 || song.master[bi - 1].key != mb.key || here != track.clef_at(bi - 1);
+        for (st, cl) in g.std_staves_in(here).into_iter().filter(|_| again) {
+            if cl == Clef::Percussion {
+                continue;
+            }
+            let wkey = written_key(mb.key, cl.shift());
+            let glyph = if wkey > 0 { "\u{266F}" } else { "\u{266D}" };
+            for (i, &pos) in draw::key_positions_on(wkey, cl.sign()).iter().enumerate() {
+                let yy = y0 + st + 4.0 * g.ls - pos as f32 * g.ls * 0.5;
+                p.text(
+                    Pos2::new(hx + 5.0 * z + i as f32 * 9.0 * z, yy),
+                    Align2::CENTER_CENTER,
+                    glyph,
+                    music(g.ls * 2.8),
+                    INK,
+                );
+            }
+        }
+        hx += signs as f32 * 9.0 * z + 6.0 * z;
+    }
+    // With numbered notation alone, Guitar Pro 8 has the time signature before the
+    // repeat sign.
+    let time_first = g.num_only() && bl.time;
+    if mb.repeat_open {
+        let lx = if time_first { hx + 17.0 * z } else if kbar == 0 && !bl.clef { bx } else { hx };
+        p.line_segment(
+            [Pos2::new(lx, top), Pos2::new(lx, bottom)],
+            PStroke::new(3.0 * z, INK),
+        );
+        p.line_segment(
+            [
+                Pos2::new(lx + 4.0 * z, top),
+                Pos2::new(lx + 4.0 * z, bottom),
+            ],
+            line,
+        );
+        repeat_dots(p, &g, y0, lx + 9.0 * z, z, INK);
+        hx += 10.0 * z;
+    }
+    if bl.time {
+        // The repeat sign moved hx on; a time signature before it stays where hx was.
+        let tx = hx + 8.0 * z - if time_first && mb.repeat_open { 10.0 * z } else { 0.0 };
+        if g.num_only() {
+            for (n, dy) in [(mb.num, -6.5), (mb.den, 7.0)] {
+                p.text(Pos2::new(tx, y0 + g.num_y() + dy * z), Align2::CENTER_CENTER, n.to_string(), bold(14.0 * z), INK);
+            }
+        }
+        let common = st.common_time_c && matches!((mb.num, mb.den), (4, 4) | (2, 2));
+        for (sy, _) in g.std_staves() {
+            if common {
+                let cut = mb.num == 2;
+                if dc.music_font {
+                    p.text(
+                        Pos2::new(tx, y0 + sy + 2.0 * g.ls),
+                        Align2::CENTER_CENTER,
+                        if cut { "\u{1D135}" } else { "\u{1D134}" },
+                        music(g.ls * 4.2),
+                        INK,
+                    );
+                } else {
+                    p.text(
+                        Pos2::new(tx, y0 + sy + 2.0 * g.ls),
+                        Align2::CENTER_CENTER,
+                        "C",
+                        bold(g.ls * 3.4),
+                        INK,
+                    );
+                    if cut {
+                        p.line_segment(
+                            [
+                                Pos2::new(tx, y0 + sy - 0.5 * g.ls),
+                                Pos2::new(tx, y0 + sy + 4.5 * g.ls),
+                            ],
+                            PStroke::new(1.2 * z, INK),
+                        );
+                    }
+                }
+                continue;
+            }
+            let f = bold(g.ls * 2.6);
+            p.text(
+                Pos2::new(tx, y0 + sy + g.ls),
+                Align2::CENTER_CENTER,
+                format!("{}", mb.num),
+                f.clone(),
+                INK,
+            );
+            p.text(
+                Pos2::new(tx, y0 + sy + 3.0 * g.ls),
+                Align2::CENTER_CENTER,
+                format!("{}", mb.den),
+                f,
+                INK,
+            );
+        }
+        if g.tab {
+            let h = (g.strings as f32 - 1.0) * g.ts;
+            let f = bold((h * 0.42).min(26.0 * z));
+            p.text(
+                Pos2::new(tx, y0 + g.tab_top + h * 0.27),
+                Align2::CENTER_CENTER,
+                format!("{}", mb.num),
+                f.clone(),
+                INK,
+            );
+            p.text(
+                Pos2::new(tx, y0 + g.tab_top + h * 0.73),
+                Align2::CENTER_CENTER,
+                format!("{}", mb.den),
+                f,
+                INK,
             );
         }
     }
+}
+
+/// The bar lines, repeat signs and ends.
+fn draw_track_barlines(v: &TrackBar<'_>) {
+    let p = v.bv.sv.p;
+    let z = v.bv.sv.z;
+    let sys = v.bv.sv.sys;
+    let song = v.bv.sv.song;
+    let y0 = v.bv.sv.y0;
+    let st = v.bv.sv.st;
+    let line = v.bv.sv.line;
+    let bi = v.bv.bi;
+    let mb = v.bv.mb;
+    let ex = v.bv.ex;
+    let k = v.k;
+    let g = v.g;
+    let top = v.top;
+    let bottom = v.bottom;
+    // Bar lines.
+    if mb.repeat_close > 0 {
+        p.line_segment(
+            [
+                Pos2::new(ex - 4.0 * z, top),
+                Pos2::new(ex - 4.0 * z, bottom),
+            ],
+            line,
+        );
+        p.line_segment(
+            [Pos2::new(ex, top), Pos2::new(ex, bottom)],
+            PStroke::new(3.0 * z, INK),
+        );
+        repeat_dots(p, &g, y0, ex - 9.0 * z, z, INK);
+        if mb.repeat_close > 2 && k == 0 {
+            p.text(
+                Pos2::new(ex - 2.0 * z, top - 4.0 * z),
+                Align2::RIGHT_BOTTOM,
+                format!("x{}", mb.repeat_close),
+                fid(10.0 * z),
+                INK,
+            );
+        }
+    } else if mb.double_bar && bi + 1 != song.bar_count() {
+        p.line_segment(
+            [
+                Pos2::new(ex - 3.5 * z, top),
+                Pos2::new(ex - 3.5 * z, bottom),
+            ],
+            line,
+        );
+        p.line_segment([Pos2::new(ex, top), Pos2::new(ex, bottom)], line);
+    } else if bi + 1 == song.bar_count() {
+        p.line_segment(
+            [
+                Pos2::new(ex - 4.0 * z, top),
+                Pos2::new(ex - 4.0 * z, bottom),
+            ],
+            line,
+        );
+        p.line_segment(
+            [Pos2::new(ex, top), Pos2::new(ex, bottom)],
+            PStroke::new(3.0 * z, INK),
+        );
+    } else if st.extended_barlines {
+        if k == 0 {
+            let lb = y0 + sys.blocks.last().unwrap().g.staff_span().1;
+            p.line_segment([Pos2::new(ex, top), Pos2::new(ex, lb)], line);
+        }
+    } else if mb.free_time {
+        // Free time: dotted bar lines.
+        let mut spans = vec![];
+        if g.std {
+            let low = if g.grand { g.std2_top } else { g.std_top };
+            spans.push((y0 + g.std_top, y0 + low + 4.0 * g.ls));
+        }
+        if g.tab {
+            spans.push((y0 + g.tab_top, y0 + g.string_y(g.strings - 1)));
+        }
+        if g.num_only() {
+            spans.push((top, bottom));
+        }
+        for (a, b) in spans {
+            p.add(egui::Shape::dashed_line(
+                &[Pos2::new(ex, a), Pos2::new(ex, b)],
+                line,
+                2.5 * z,
+                2.0 * z,
+            ));
+        }
+    } else {
+        if g.std {
+            let low = if g.grand { g.std2_top } else { g.std_top };
+            p.line_segment(
+                [
+                    Pos2::new(ex, y0 + g.std_top),
+                    Pos2::new(ex, y0 + low + 4.0 * g.ls),
+                ],
+                line,
+            );
+        }
+        if g.tab {
+            p.line_segment(
+                [
+                    Pos2::new(ex, y0 + g.tab_top),
+                    Pos2::new(ex, y0 + g.string_y(g.strings - 1)),
+                ],
+                line,
+            );
+        }
+    }
+    // The numbered lane gets the bar line too (heavier at a repeat or the song's end).
+    if g.num {
+        let heavy = mb.repeat_close > 0 || bi + 1 == song.bar_count();
+        // Joins the staff above to the tablature below, so the bar line runs unbroken.
+        let low = if g.grand { g.std2_top } else { g.std_top };
+        let a = if g.std { y0 + low + 4.0 * g.ls } else { y0 + g.num_top };
+        let b = if g.tab { y0 + g.tab_top } else { y0 + g.num_top + g.num_lane };
+        let w = if heavy { 2.5 * z } else { line.width };
+        p.line_segment([Pos2::new(ex, a), Pos2::new(ex, b)], PStroke::new(w, INK));
+    }
+}
+
+/// A bar of the wrong length shows in red, with how far off it is.
+fn draw_track_errors(v: &TrackBar<'_>) {
+    let p = v.bv.sv.p;
+    let dc = v.bv.sv.dc;
+    let z = v.bv.sv.z;
+    let bi = v.bv.bi;
+    let mb = v.bv.mb;
+    let bx = v.bv.bx;
+    let ex = v.bv.ex;
+    let bar = v.bar;
+    let top = v.top;
+    let bottom = v.bottom;
+    let wrong = v.wrong;
+    // Bars that are too short or too long show in red (except the one being edited).
+    if wrong && dc.cursor.0 != bi {
+        p.rect_filled(
+            Rect::from_min_max(
+                Pos2::new(bx + 1.0, top - 3.0 * z),
+                Pos2::new(ex - 1.0, bottom + 3.0 * z),
+            ),
+            0.0,
+            Color32::from_rgba_unmultiplied(235, 60, 60, 30),
+        );
+        p.rect_filled(
+            Rect::from_min_max(
+                Pos2::new(bx + 1.0, top - 2.0 * z),
+                Pos2::new(ex - 1.0, top),
+            ),
+            0.0,
+            Color32::from_rgba_unmultiplied(230, 60, 60, 160),
+        );
+    }
+    // How far off the bar is: "+1 beat" to add, "-1/2 beat" to remove (for the first wrong voice).
+    if wrong && let Some(&(_, d)) = bar.length_errors(mb.ticks()).first() {
+        let words = crate::model::beats_words(d.unsigned_abs() as u32, mb.den);
+        let label = if d < 0 {
+            format!("+{words} needed")
+        } else {
+            format!("\u{2212}{words} too many")
+        };
+        p.text(
+            Pos2::new(ex - 4.0 * z, top - 4.0 * z),
+            Align2::RIGHT_BOTTOM,
+            label,
+            bold(8.5 * z),
+            Color32::from_rgb(210, 45, 45),
+        );
+    }
+}
+
+/// A bar's number, endings, feel, marker, directions and tempo, above the first track.
+fn draw_bar_marks(v: &BarView<'_>) {
+    let p = v.sv.p;
+    let lay = v.sv.lay;
+    let o = v.sv.o;
+    let z = v.sv.z;
+    let song = v.sv.song;
+    let y0 = v.sv.y0;
+    let st = v.sv.st;
+    let fz = v.sv.fz;
+    let kbar = v.kbar;
+    let bl = v.bl;
+    let bi = v.bi;
+    let mb = v.mb;
+    let bx = v.bx;
+    let ex = v.ex;
+    let top0 = v.top0;
+    // Bar number, section name and tempo changes, above the first track.
+    if st.bar_numbers == 0 || (st.bar_numbers == 1 && kbar == 0) {
+        p.text(
+            Pos2::new(bx + 2.0 * z, top0 - 3.0 * z),
+            Align2::LEFT_BOTTOM,
+            format!("{}", bi + 1),
+            st.font_bar_number.id(fz),
+            Color32::from_gray(100),
+        );
+    }
+    if mb.endings != 0 {
+        let ey = top0 - 13.0 * z;
+        let first = bi == 0 || song.master[bi - 1].endings != mb.endings;
+        let last = bi + 1 >= song.bar_count() || song.master[bi + 1].endings != mb.endings;
+        let st = PStroke::new(1.0 * z, INK);
+        p.line_segment(
+            [Pos2::new(bx + 2.0 * z, ey), Pos2::new(ex - 3.0 * z, ey)],
+            st,
+        );
+        if first {
+            p.line_segment(
+                [
+                    Pos2::new(bx + 2.0 * z, ey),
+                    Pos2::new(bx + 2.0 * z, ey + 8.0 * z),
+                ],
+                st,
+            );
+            let lab: Vec<String> = (0..8)
+                .filter(|k| mb.endings & (1 << k) != 0)
+                .map(|k| format!("{}.", k + 1))
+                .collect();
+            p.text(
+                Pos2::new(bx + 5.0 * z, ey + 1.0 * z),
+                Align2::LEFT_TOP,
+                lab.join(" "),
+                serif(11.0 * z),
+                INK,
+            );
+        }
+        if last {
+            p.line_segment(
+                [
+                    Pos2::new(ex - 3.0 * z, ey),
+                    Pos2::new(ex - 3.0 * z, ey + 8.0 * z),
+                ],
+                st,
+            );
+        }
+    }
+    let prev_feel = bi > 0 && song.master[bi - 1].triplet_feel;
+    if mb.triplet_feel != prev_feel {
+        let lab = if mb.triplet_feel {
+            "Swing feel (\u{266B} = \u{2669}\u{00B3}\u{266A})"
+        } else {
+            "Straight feel"
+        };
+        p.text(
+            Pos2::new(bx + 4.0 * z, y0 + 7.0 * z),
+            Align2::LEFT_TOP,
+            lab,
+            serif_bi(11.0 * z),
+            INK,
+        );
+    }
+    if let Some(m) = &mb.marker {
+        let framed = m.starts_with('[') && m.ends_with(']') && m.len() > 2;
+        let label = if framed {
+            &m[1..m.len() - 1]
+        } else {
+            m.as_str()
+        };
+        let (sx, sy) = section_anchor(song, lay, bl, y0, z);
+        let r = p.text(
+            Pos2::new(o.x + sx + if framed { 3.0 * z } else { 0.0 }, sy),
+            Align2::LEFT_BOTTOM,
+            label,
+            st.font_section.id(fz),
+            INK,
+        );
+        if framed {
+            p.rect_stroke(
+                r.expand2(Vec2::new(3.0 * z, 1.0 * z)),
+                0.0,
+                PStroke::new(1.0 * z, INK),
+                egui::StrokeKind::Outside,
+            );
+        }
+    }
+    // Direction targets (Segno, Coda, Fine) at the start of the bar, jumps at its end.
+    if mb.direction_target != 0 {
+        let tx = bx + 6.0 * z;
+        // Above the section name when the bar has one.
+        let ty = if mb.marker.is_some() {
+            section_anchor(song, lay, bl, y0, z).1 - 22.0 * z
+        } else {
+            top0 - 16.0 * z
+        };
+        match mb.direction_target {
+            DIR_FINE => {
+                p.text(
+                    Pos2::new(tx, ty),
+                    Align2::LEFT_CENTER,
+                    "Fine",
+                    serif_bi(13.0 * z),
+                    INK,
+                );
+            }
+            t => {
+                let glyph = match t {
+                    DIR_SEGNO => "\u{1D10B}",
+                    DIR_SEGNO_SEGNO => "\u{1D10B}\u{1D10B}",
+                    DIR_CODA => "\u{1D10C}",
+                    _ => "\u{1D10C}\u{1D10C}",
+                };
+                let gx = if mb.marker.is_some() {
+                    bx + bl.w * 0.5
+                } else {
+                    tx + 6.0 * z
+                };
+                p.text(
+                    Pos2::new(gx, ty - 2.0 * z),
+                    Align2::CENTER_CENTER,
+                    glyph,
+                    music(20.0 * z),
+                    INK,
+                );
+            }
+        }
+    }
+    if mb.direction_jump != 0 {
+        let mut lab = jump_label(mb.direction_jump).to_string();
+        if matches!(mb.direction_jump, 9 | 10) {
+            lab.push_str(if mb.direction_jump == 9 {
+                " \u{1D10C}"
+            } else {
+                " \u{1D10C}\u{1D10C}"
+            });
+        }
+        p.text(
+            Pos2::new(ex - 4.0 * z, top0 - 14.0 * z),
+            Align2::RIGHT_CENTER,
+            lab,
+            FontId::new(12.5 * z, FontFamily::Name("serif-bi".into())),
+            INK,
+        );
+    }
+
+    if let Some(t) = mb.tempo
+        && bi != 0
+    {
+        let tp = Pos2::new(bx + 70.0 * z, y0 + 14.0 * z);
+        draw_small_note(p, tp, z, INK);
+        let r = p.text(
+            Pos2::new(tp.x + 9.0 * z, tp.y),
+            Align2::LEFT_CENTER,
+            tempo_label(st, t),
+            st.font_tempo.id(fz),
+            INK,
+        );
+        if mb.tempo_ramp {
+            let next = song
+                .tempo_points()
+                .into_iter()
+                .find(|q| q.0 > bi)
+                .map(|q| q.1)
+                .unwrap_or(t);
+            let word = if next > t {
+                "accel."
+            } else if next < t {
+                "rit."
+            } else {
+                ""
+            };
+            p.text(
+                Pos2::new(r.right() + 6.0 * z, tp.y),
+                Align2::LEFT_CENTER,
+                word,
+                serif_bi(12.0 * z),
+                INK,
+            );
+        }
+    }
+}
+
+/// Brackets, track names and tunings, down the left of the system.
+fn draw_system_names(v: &SystemView<'_>) {
+    let p = v.p;
+    let lay = v.lay;
+    let dc = v.dc;
+    let si = v.si;
+    let z = v.z;
+    let sys = v.sys;
+    let song = v.song;
+    let y0 = v.y0;
+    let x_start = v.x_start;
+    let x_end = v.x_end;
+    let st = v.st;
+    let fz = v.fz;
+    let line = v.line;
     // Brackets: per track (notation with its tablature) or per group of similar instruments.
     let bracket = |a: f32, b: f32| {
         let bx = x_start - 6.0 * z;
@@ -1737,784 +2666,132 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
         }
     }
 
-    let lyric_maps: Vec<std::collections::HashMap<(usize, usize), String>> =
-        sys.blocks.iter().map(|b| song.lyric_map(b.ti)).collect();
-    for (kbar, bl) in sys.bars.iter().enumerate() {
-        let bi = bl.bar;
-        let mb = &song.master[bi];
-        let bx = o.x + bl.x;
-        let ex = bx + bl.w;
-        let g0 = sys.blocks[0].g;
-        let top0 = y0 + g0.staff_span().0;
-        // Bar number, section name and tempo changes, above the first track.
-        if st.bar_numbers == 0 || (st.bar_numbers == 1 && kbar == 0) {
-            p.text(
-                Pos2::new(bx + 2.0 * z, top0 - 3.0 * z),
-                Align2::LEFT_BOTTOM,
-                format!("{}", bi + 1),
-                st.font_bar_number.id(fz),
-                Color32::from_gray(100),
-            );
-        }
-        if mb.endings != 0 {
-            let ey = top0 - 13.0 * z;
-            let first = bi == 0 || song.master[bi - 1].endings != mb.endings;
-            let last = bi + 1 >= song.bar_count() || song.master[bi + 1].endings != mb.endings;
-            let st = PStroke::new(1.0 * z, INK);
+}
+
+/// The line joining the staves, and the separator between systems.
+fn draw_system_joins(v: &SystemView<'_>) {
+    let p = v.p;
+    let lay = v.lay;
+    let si = v.si;
+    let z = v.z;
+    let sys = v.sys;
+    let y0 = v.y0;
+    let x_start = v.x_start;
+    let st = v.st;
+    let thick = v.thick;
+    let first_top = v.first_top;
+    let last_bottom = v.last_bottom;
+    // The line joining all the staves at the start of the system.
+    p.line_segment(
+        [
+            Pos2::new(x_start, y0 + first_top),
+            Pos2::new(x_start, y0 + last_bottom),
+        ],
+        thick,
+    );
+    // "//" between systems of a full score.
+    if st.separator && sys.blocks.len() > 1 && si > 0 && lay.systems[si - 1].page == sys.page {
+        let sy = y0 + first_top - 26.0 * z;
+        for dx in [0.0, 5.0] {
             p.line_segment(
-                [Pos2::new(bx + 2.0 * z, ey), Pos2::new(ex - 3.0 * z, ey)],
-                st,
-            );
-            if first {
-                p.line_segment(
-                    [
-                        Pos2::new(bx + 2.0 * z, ey),
-                        Pos2::new(bx + 2.0 * z, ey + 8.0 * z),
-                    ],
-                    st,
-                );
-                let lab: Vec<String> = (0..8)
-                    .filter(|k| mb.endings & (1 << k) != 0)
-                    .map(|k| format!("{}.", k + 1))
-                    .collect();
-                p.text(
-                    Pos2::new(bx + 5.0 * z, ey + 1.0 * z),
-                    Align2::LEFT_TOP,
-                    lab.join(" "),
-                    serif(11.0 * z),
-                    INK,
-                );
-            }
-            if last {
-                p.line_segment(
-                    [
-                        Pos2::new(ex - 3.0 * z, ey),
-                        Pos2::new(ex - 3.0 * z, ey + 8.0 * z),
-                    ],
-                    st,
-                );
-            }
-        }
-        let prev_feel = bi > 0 && song.master[bi - 1].triplet_feel;
-        if mb.triplet_feel != prev_feel {
-            let lab = if mb.triplet_feel {
-                "Swing feel (\u{266B} = \u{2669}\u{00B3}\u{266A})"
-            } else {
-                "Straight feel"
-            };
-            p.text(
-                Pos2::new(bx + 4.0 * z, y0 + 7.0 * z),
-                Align2::LEFT_TOP,
-                lab,
-                serif_bi(11.0 * z),
-                INK,
+                [
+                    Pos2::new(x_start - 14.0 * z + dx * z, sy + 5.0 * z),
+                    Pos2::new(x_start - 8.0 * z + dx * z, sy - 5.0 * z),
+                ],
+                PStroke::new(2.2 * z, INK),
             );
         }
-        if let Some(m) = &mb.marker {
-            let framed = m.starts_with('[') && m.ends_with(']') && m.len() > 2;
-            let label = if framed {
-                &m[1..m.len() - 1]
-            } else {
-                m.as_str()
-            };
-            let (sx, sy) = section_anchor(song, lay, bl, y0, z);
-            let r = p.text(
-                Pos2::new(o.x + sx + if framed { 3.0 * z } else { 0.0 }, sy),
-                Align2::LEFT_BOTTOM,
-                label,
-                st.font_section.id(fz),
-                INK,
-            );
-            if framed {
-                p.rect_stroke(
-                    r.expand2(Vec2::new(3.0 * z, 1.0 * z)),
-                    0.0,
-                    PStroke::new(1.0 * z, INK),
-                    egui::StrokeKind::Outside,
-                );
-            }
-        }
-        // Direction targets (Segno, Coda, Fine) at the start of the bar, jumps at its end.
-        if mb.direction_target != 0 {
-            let tx = bx + 6.0 * z;
-            // Above the section name when the bar has one.
-            let ty = if mb.marker.is_some() {
-                section_anchor(song, lay, bl, y0, z).1 - 22.0 * z
-            } else {
-                top0 - 16.0 * z
-            };
-            match mb.direction_target {
-                DIR_FINE => {
-                    p.text(
-                        Pos2::new(tx, ty),
-                        Align2::LEFT_CENTER,
-                        "Fine",
-                        serif_bi(13.0 * z),
-                        INK,
-                    );
-                }
-                t => {
-                    let glyph = match t {
-                        DIR_SEGNO => "\u{1D10B}",
-                        DIR_SEGNO_SEGNO => "\u{1D10B}\u{1D10B}",
-                        DIR_CODA => "\u{1D10C}",
-                        _ => "\u{1D10C}\u{1D10C}",
-                    };
-                    let gx = if mb.marker.is_some() {
-                        bx + bl.w * 0.5
-                    } else {
-                        tx + 6.0 * z
-                    };
-                    p.text(
-                        Pos2::new(gx, ty - 2.0 * z),
-                        Align2::CENTER_CENTER,
-                        glyph,
-                        music(20.0 * z),
-                        INK,
-                    );
-                }
-            }
-        }
-        if mb.direction_jump != 0 {
-            let mut lab = jump_label(mb.direction_jump).to_string();
-            if matches!(mb.direction_jump, 9 | 10) {
-                lab.push_str(if mb.direction_jump == 9 {
-                    " \u{1D10C}"
-                } else {
-                    " \u{1D10C}\u{1D10C}"
-                });
-            }
-            p.text(
-                Pos2::new(ex - 4.0 * z, top0 - 14.0 * z),
-                Align2::RIGHT_CENTER,
-                lab,
-                FontId::new(12.5 * z, FontFamily::Name("serif-bi".into())),
-                INK,
-            );
-        }
+    }
+}
 
-        if let Some(t) = mb.tempo
-            && bi != 0
+/// The current track marked under everything, and playback.
+fn draw_system_highlights(v: &SystemView<'_>) {
+    let p = v.p;
+    let dc = v.dc;
+    let o = v.o;
+    let z = v.z;
+    let sys = v.sys;
+    let song = v.song;
+    let y0 = v.y0;
+    let cg = v.cg;
+    // Highlights for the current track (under everything).
+    for bl in &sys.bars {
+        let (vxs, vws) = bl.voice_xs(song.tracks[dc.ti].bars[bl.bar].voice(dc.voice));
+        for (bj, (&bx, &bw)) in vxs.iter().zip(vws.iter()).enumerate() {
+            let col = Rect::from_min_max(
+                Pos2::new(o.x + bx - bw * 0.35, y0 + cg.chord_y + 4.0 * z),
+                Pos2::new(o.x + bx + bw * 0.65, y0 + cg.bottom - 4.0 * z),
+            );
+            if let Some((a, b)) = dc.selection {
+                let k = (bl.bar, bj);
+                if k >= a && k <= b {
+                    p.rect_filled(col, 0.0, Color32::from_rgba_unmultiplied(80, 140, 240, 45));
+                }
+            }
+        }
+        // Playback: the bar being played is lightly marked, the notes sounding now
+        // (in every track) are highlighted, and a line glides from note to note.
+        if let Some((pb, tick)) = dc.play_tick
+            && pb == bl.bar
+            && !bl.cols_t.is_empty()
         {
-            let tp = Pos2::new(bx + 70.0 * z, y0 + 14.0 * z);
-            draw_small_note(p, tp, z, INK);
-            let r = p.text(
-                Pos2::new(tp.x + 9.0 * z, tp.y),
-                Align2::LEFT_CENTER,
-                tempo_label(st, t),
-                st.font_tempo.id(fz),
-                INK,
+            let top = y0 + 20.0 * z;
+            let bottom = y0 + sys.h - 18.0 * z;
+            let bar_r = Rect::from_min_max(
+                Pos2::new(o.x + bl.x, top),
+                Pos2::new(o.x + bl.x + bl.w, bottom),
             );
-            if mb.tempo_ramp {
-                let next = song
-                    .tempo_points()
-                    .into_iter()
-                    .find(|q| q.0 > bi)
-                    .map(|q| q.1)
-                    .unwrap_or(t);
-                let word = if next > t {
-                    "accel."
-                } else if next < t {
-                    "rit."
-                } else {
-                    ""
-                };
-                p.text(
-                    Pos2::new(r.right() + 6.0 * z, tp.y),
-                    Align2::LEFT_CENTER,
-                    word,
-                    serif_bi(12.0 * z),
-                    INK,
-                );
-            }
-        }
-        for (k, blk) in sys.blocks.iter().enumerate() {
-            let g = blk.g;
-            let track = &song.tracks[blk.ti];
-            let bar = &track.bars[bi];
-            let (top, bottom) = g.staff_span();
-            let (top, bottom) = (y0 + top, y0 + bottom);
-            let wrong = !dc.printing
-                && ((dc.bar_errors & crate::model::ERR_LENGTH != 0 && bar.wrong_length(mb.ticks()))
-                    || bar.note_errors(track.frets) & dc.bar_errors != 0
-                    || (dc.bar_errors & crate::model::ERR_UNREACHABLE != 0 && dc.unreached.get(bi) == Some(&true)));
-            // Bars that are too short or too long show in red (except the one being edited).
-            if wrong && dc.cursor.0 != bi {
+            if dc.play_bar {
                 p.rect_filled(
-                    Rect::from_min_max(
-                        Pos2::new(bx + 1.0, top - 3.0 * z),
-                        Pos2::new(ex - 1.0, bottom + 3.0 * z),
-                    ),
+                    bar_r,
                     0.0,
-                    Color32::from_rgba_unmultiplied(235, 60, 60, 30),
-                );
-                p.rect_filled(
-                    Rect::from_min_max(
-                        Pos2::new(bx + 1.0, top - 2.0 * z),
-                        Pos2::new(ex - 1.0, top),
-                    ),
-                    0.0,
-                    Color32::from_rgba_unmultiplied(230, 60, 60, 160),
+                    Color32::from_rgba_unmultiplied(250, 150, 30, 14),
                 );
             }
-            // How far off the bar is: "+1 beat" to add, "-1/2 beat" to remove (for the first wrong voice).
-            if wrong && let Some(&(_, d)) = bar.length_errors(mb.ticks()).first() {
-                let words = crate::model::beats_words(d.unsigned_abs() as u32, mb.den);
-                let label = if d < 0 {
-                    format!("+{words} needed")
-                } else {
-                    format!("\u{2212}{words} too many")
-                };
-                p.text(
-                    Pos2::new(ex - 4.0 * z, top - 4.0 * z),
-                    Align2::RIGHT_BOTTOM,
-                    label,
-                    bold(8.5 * z),
-                    Color32::from_rgb(210, 45, 45),
-                );
-            }
-            // Bar lines.
-            if mb.repeat_close > 0 {
+            let k = bl
+                .cols_t
+                .partition_point(|&t| t as f32 <= tick)
+                .saturating_sub(1);
+            let cw = bl.cols_w.get(k).copied().unwrap_or(20.0);
+            let cx = bl.cols_x.get(k).copied().unwrap_or(bl.cols_end);
+            let col =
+                Rect::from_min_max(Pos2::new(o.x + cx, top), Pos2::new(o.x + cx + cw, bottom));
+            p.rect_filled(col, 2.0, Color32::from_rgba_unmultiplied(250, 150, 30, 46));
+            let t0 = bl.cols_t[k] as f32;
+            let t1 = bl
+                .cols_t
+                .get(k + 1)
+                .map(|&t| t as f32)
+                .unwrap_or(song.master[bl.bar].ticks() as f32)
+                .max(t0 + 1.0);
+            let x0 = o.x + cx + cw * 0.35;
+            let x1 = o.x
+                + bl.cols_x
+                    .get(k + 1)
+                    .map(|&x| x + bl.cols_w[k + 1] * 0.35)
+                    .unwrap_or(bl.x + bl.w);
+            let f = match dc.play_cursor {
+                PlayCursor::EachNote | PlayCursor::None => 0.0,
+                PlayCursor::Smooth => ((tick - t0) / (t1 - t0)).clamp(0.0, 1.0),
+                PlayCursor::Metronome => {
+                    // Jump on each beat of the time signature: where the line would be
+                    // at the start of the beat being played.
+                    let mb = &song.master[bl.bar];
+                    let beat = (QUARTER * 4 / mb.den.max(1) as u32).max(1) as f32;
+                    let at = (tick / beat).floor() * beat;
+                    ((at - t0) / (t1 - t0)).clamp(0.0, 1.0)
+                }
+            };
+            let x = x0 - 6.0 * z + (x1 - x0) * f;
+            if dc.play_cursor != PlayCursor::None {
                 p.line_segment(
-                    [
-                        Pos2::new(ex - 4.0 * z, top),
-                        Pos2::new(ex - 4.0 * z, bottom),
-                    ],
-                    line,
+                    [Pos2::new(x, top), Pos2::new(x, bottom)],
+                    PStroke::new(2.0 * z, PLAY),
                 );
-                p.line_segment(
-                    [Pos2::new(ex, top), Pos2::new(ex, bottom)],
-                    PStroke::new(3.0 * z, INK),
-                );
-                repeat_dots(p, &g, y0, ex - 9.0 * z, z, INK);
-                if mb.repeat_close > 2 && k == 0 {
-                    p.text(
-                        Pos2::new(ex - 2.0 * z, top - 4.0 * z),
-                        Align2::RIGHT_BOTTOM,
-                        format!("x{}", mb.repeat_close),
-                        fid(10.0 * z),
-                        INK,
-                    );
-                }
-            } else if mb.double_bar && bi + 1 != song.bar_count() {
-                p.line_segment(
-                    [
-                        Pos2::new(ex - 3.5 * z, top),
-                        Pos2::new(ex - 3.5 * z, bottom),
-                    ],
-                    line,
-                );
-                p.line_segment([Pos2::new(ex, top), Pos2::new(ex, bottom)], line);
-            } else if bi + 1 == song.bar_count() {
-                p.line_segment(
-                    [
-                        Pos2::new(ex - 4.0 * z, top),
-                        Pos2::new(ex - 4.0 * z, bottom),
-                    ],
-                    line,
-                );
-                p.line_segment(
-                    [Pos2::new(ex, top), Pos2::new(ex, bottom)],
-                    PStroke::new(3.0 * z, INK),
-                );
-            } else if st.extended_barlines {
-                if k == 0 {
-                    let lb = y0 + sys.blocks.last().unwrap().g.staff_span().1;
-                    p.line_segment([Pos2::new(ex, top), Pos2::new(ex, lb)], line);
-                }
-            } else if mb.free_time {
-                // Free time: dotted bar lines.
-                let mut spans = vec![];
-                if g.std {
-                    let low = if g.grand { g.std2_top } else { g.std_top };
-                    spans.push((y0 + g.std_top, y0 + low + 4.0 * g.ls));
-                }
-                if g.tab {
-                    spans.push((y0 + g.tab_top, y0 + g.string_y(g.strings - 1)));
-                }
-                if g.num_only() {
-                    spans.push((top, bottom));
-                }
-                for (a, b) in spans {
-                    p.add(egui::Shape::dashed_line(
-                        &[Pos2::new(ex, a), Pos2::new(ex, b)],
-                        line,
-                        2.5 * z,
-                        2.0 * z,
-                    ));
-                }
-            } else {
-                if g.std {
-                    let low = if g.grand { g.std2_top } else { g.std_top };
-                    p.line_segment(
-                        [
-                            Pos2::new(ex, y0 + g.std_top),
-                            Pos2::new(ex, y0 + low + 4.0 * g.ls),
-                        ],
-                        line,
-                    );
-                }
-                if g.tab {
-                    p.line_segment(
-                        [
-                            Pos2::new(ex, y0 + g.tab_top),
-                            Pos2::new(ex, y0 + g.string_y(g.strings - 1)),
-                        ],
-                        line,
-                    );
-                }
-            }
-            // The numbered lane gets the bar line too (heavier at a repeat or the song's end).
-            if g.num {
-                let heavy = mb.repeat_close > 0 || bi + 1 == song.bar_count();
-                // Joins the staff above to the tablature below, so the bar line runs unbroken.
-                let low = if g.grand { g.std2_top } else { g.std_top };
-                let a = if g.std { y0 + low + 4.0 * g.ls } else { y0 + g.num_top };
-                let b = if g.tab { y0 + g.tab_top } else { y0 + g.num_top + g.num_lane };
-                let w = if heavy { 2.5 * z } else { line.width };
-                p.line_segment([Pos2::new(ex, a), Pos2::new(ex, b)], PStroke::new(w, INK));
-            }
-            let mut hx = bx + 4.0 * z;
-            if bl.clef {
-                // In the middle of a line, only the staves whose clef changes show it.
-                let here = track.clef_at(bi);
-                let redraw = kbar == 0 || (bi > 0 && here != track.clef_at(bi - 1));
-                for (st, cl) in g.std_staves_in(here).into_iter().filter(|_| redraw) {
-                    clef(
-                        p,
-                        // A clef in the middle of a line stands clear of the bar line.
-                        Pos2::new(hx + if kbar == 0 { 10.0 } else { 15.0 } * z, y0 + st),
-                        &g,
-                        cl,
-                        dc.music_font,
-                        INK,
-                    );
-                }
-                if g.tab && kbar == 0 {
-                    let mid = y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5;
-                    let sp = ((g.strings as f32 - 1.0) * g.ts / 3.2).min(13.0 * z);
-                    for (i, ch) in ["T", "A", "B"].iter().enumerate() {
-                        p.text(
-                            Pos2::new(hx + 10.0 * z, mid + (i as f32 - 1.0) * sp),
-                            Align2::CENTER_CENTER,
-                            *ch,
-                            bold(sp * 1.05),
-                            INK,
-                        );
-                    }
-                }
-                hx += if kbar == 0 { 28.0 } else { 32.0 } * z;
-            }
-            // The numbered lane says which note is 1: "1=G".
-            // Alone, Guitar Pro 8 says it at the start and where the key changes, not on every line.
-            let new_key = bi == 0 || song.master[bi - 1].key != mb.key;
-            let at_start = bl.clef && kbar == 0;
-            if g.num && (at_start || bl.key_shown) && (!g.num_only() || new_key) {
-                p.text(
-                    // In the clef's column at the start of a system, so the key and the repeat sign stay clear.
-                    Pos2::new(if at_start { bx + 3.0 * z } else { hx - 4.0 * z }, y0 + g.num_top + g.num_base),
-                    Align2::LEFT_CENTER,
-                    format!("1={}", draw::jianpu_tonic(written_key(mb.key, track.written_shift()))),
-                    bold(11.0 * z),
-                    INK,
-                );
-            }
-            let on_line: Vec<usize> = sys.blocks.iter().map(|b| b.ti).collect();
-            let signs = key_signs(song, &on_line, mb.key);
-            if bl.key_shown && signs > 0 {
-                // In the middle of a line, only where this staff's clef or the key changes.
-                let here = track.clef_at(bi);
-                let again = kbar == 0 || bi == 0 || song.master[bi - 1].key != mb.key || here != track.clef_at(bi - 1);
-                for (st, cl) in g.std_staves_in(here).into_iter().filter(|_| again) {
-                    if cl == Clef::Percussion {
-                        continue;
-                    }
-                    let wkey = written_key(mb.key, cl.shift());
-                    let glyph = if wkey > 0 { "\u{266F}" } else { "\u{266D}" };
-                    for (i, &pos) in draw::key_positions_on(wkey, cl.sign()).iter().enumerate() {
-                        let yy = y0 + st + 4.0 * g.ls - pos as f32 * g.ls * 0.5;
-                        p.text(
-                            Pos2::new(hx + 5.0 * z + i as f32 * 9.0 * z, yy),
-                            Align2::CENTER_CENTER,
-                            glyph,
-                            music(g.ls * 2.8),
-                            INK,
-                        );
-                    }
-                }
-                hx += signs as f32 * 9.0 * z + 6.0 * z;
-            }
-            // With numbered notation alone, Guitar Pro 8 has the time signature before the
-            // repeat sign.
-            let time_first = g.num_only() && bl.time;
-            if mb.repeat_open {
-                let lx = if time_first { hx + 17.0 * z } else if kbar == 0 && !bl.clef { bx } else { hx };
-                p.line_segment(
-                    [Pos2::new(lx, top), Pos2::new(lx, bottom)],
-                    PStroke::new(3.0 * z, INK),
-                );
-                p.line_segment(
-                    [
-                        Pos2::new(lx + 4.0 * z, top),
-                        Pos2::new(lx + 4.0 * z, bottom),
-                    ],
-                    line,
-                );
-                repeat_dots(p, &g, y0, lx + 9.0 * z, z, INK);
-                hx += 10.0 * z;
-            }
-            if bl.time {
-                // The repeat sign moved hx on; a time signature before it stays where hx was.
-                let tx = hx + 8.0 * z - if time_first && mb.repeat_open { 10.0 * z } else { 0.0 };
-                if g.num_only() {
-                    for (n, dy) in [(mb.num, -6.5), (mb.den, 7.0)] {
-                        p.text(Pos2::new(tx, y0 + g.num_y() + dy * z), Align2::CENTER_CENTER, n.to_string(), bold(14.0 * z), INK);
-                    }
-                }
-                let common = st.common_time_c && matches!((mb.num, mb.den), (4, 4) | (2, 2));
-                for (sy, _) in g.std_staves() {
-                    if common {
-                        let cut = mb.num == 2;
-                        if dc.music_font {
-                            p.text(
-                                Pos2::new(tx, y0 + sy + 2.0 * g.ls),
-                                Align2::CENTER_CENTER,
-                                if cut { "\u{1D135}" } else { "\u{1D134}" },
-                                music(g.ls * 4.2),
-                                INK,
-                            );
-                        } else {
-                            p.text(
-                                Pos2::new(tx, y0 + sy + 2.0 * g.ls),
-                                Align2::CENTER_CENTER,
-                                "C",
-                                bold(g.ls * 3.4),
-                                INK,
-                            );
-                            if cut {
-                                p.line_segment(
-                                    [
-                                        Pos2::new(tx, y0 + sy - 0.5 * g.ls),
-                                        Pos2::new(tx, y0 + sy + 4.5 * g.ls),
-                                    ],
-                                    PStroke::new(1.2 * z, INK),
-                                );
-                            }
-                        }
-                        continue;
-                    }
-                    let f = bold(g.ls * 2.6);
-                    p.text(
-                        Pos2::new(tx, y0 + sy + g.ls),
-                        Align2::CENTER_CENTER,
-                        format!("{}", mb.num),
-                        f.clone(),
-                        INK,
-                    );
-                    p.text(
-                        Pos2::new(tx, y0 + sy + 3.0 * g.ls),
-                        Align2::CENTER_CENTER,
-                        format!("{}", mb.den),
-                        f,
-                        INK,
-                    );
-                }
-                if g.tab {
-                    let h = (g.strings as f32 - 1.0) * g.ts;
-                    let f = bold((h * 0.42).min(26.0 * z));
-                    p.text(
-                        Pos2::new(tx, y0 + g.tab_top + h * 0.27),
-                        Align2::CENTER_CENTER,
-                        format!("{}", mb.num),
-                        f.clone(),
-                        INK,
-                    );
-                    p.text(
-                        Pos2::new(tx, y0 + g.tab_top + h * 0.73),
-                        Align2::CENTER_CENTER,
-                        format!("{}", mb.den),
-                        f,
-                        INK,
-                    );
-                }
-            }
-            // Several empty bars shown as one: a thick bar across the staff, and their number.
-            if bl.run > 1 {
-                let mut mids = vec![];
-                for (sy, _) in g.std_staves() {
-                    mids.push((y0 + sy + 2.0 * g.ls, g.ls));
-                }
-                if g.tab {
-                    mids.push((y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5, g.ts * 0.8));
-                }
-                if g.num_only() {
-                    mids.push((y0 + g.num_y(), 7.0 * z));
-                }
-                let (lx, rx) = (bx + 12.0 * z, ex - 12.0 * z);
-                for (my, sp) in &mids {
-                    p.rect_filled(Rect::from_min_max(Pos2::new(lx, my - sp * 0.5), Pos2::new(rx, my + sp * 0.5)), 0.0, INK);
-                    for x in [lx, rx] {
-                        p.line_segment([Pos2::new(x, my - sp * 1.4), Pos2::new(x, my + sp * 1.4)], PStroke::new(1.5 * z, INK));
-                    }
-                }
-                if let Some((my, sp)) = mids.first() {
-                    p.text(
-                        Pos2::new((lx + rx) * 0.5, my - sp * 2.4),
-                        Align2::CENTER_BOTTOM,
-                        format!("{}", bl.run),
-                        serif_bi(15.0 * z),
-                        INK,
-                    );
-                }
-                continue;
-            }
-            // A repeat sign for the previous bar (or two) stands in for the notes.
-            if bar.simile > 0 {
-                // A two-bar repeat has one sign, across the bar line between its bars, as in
-                // Guitar Pro 8 (where the two are on one line of music).
-                let second = bar.simile == 2 && track.bars[..bi].iter().rev().take_while(|b| b.simile == 2).count() % 2 == 1;
-                if bar.simile == 2 && !second && kbar + 1 < sys.bars.len() && track.bars.get(bi + 1).is_some_and(|b| b.simile == 2) {
-                    continue;
-                }
-                let first_note = bl
-                    .beats_x
-                    .get(k)
-                    .and_then(|v| v.first())
-                    .copied()
-                    .unwrap_or(bl.x + 20.0 * z);
-                let cx = if second && kbar > 0 { bx } else { o.x + (first_note + bl.x + bl.w) * 0.5 - 4.0 * z };
-                let mut mids = vec![];
-                for (sy, _) in g.std_staves() {
-                    mids.push((y0 + sy + 2.0 * g.ls, g.ls));
-                }
-                if g.tab {
-                    mids.push((
-                        y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5,
-                        g.ts * 0.8,
-                    ));
-                }
-                // The numbered lane shows the sign too, as in Guitar Pro 8.
-                if g.num {
-                    mids.push((y0 + g.num_y(), 7.0 * z));
-                }
-                for (my, sp) in mids {
-                    for s in 0..bar.simile {
-                        let dx = s as f32 * 7.0 * z - (bar.simile as f32 - 1.0) * 3.5 * z;
-                        p.line_segment(
-                            [
-                                Pos2::new(cx - 5.0 * z + dx, my + sp),
-                                Pos2::new(cx + 5.0 * z + dx, my - sp),
-                            ],
-                            PStroke::new(3.0 * z, INK),
-                        );
-                    }
-                    let half = (bar.simile as f32) * 3.5 * z + 4.0 * z;
-                    p.circle_filled(Pos2::new(cx - half, my - sp * 0.5), 1.8 * z, INK);
-                    p.circle_filled(Pos2::new(cx + half, my + sp * 0.5), 1.8 * z, INK);
-                }
-                continue;
-            }
-            // Every voice with notes, on the same staff. Voices not being edited are grey.
-            let multi = (1..VOICES).any(|v| bar.voice_used(v));
-            let rhythm_voice = (0..VOICES).find(|&v| bar.voice_used(v)).unwrap_or(0);
-            let rv_pos = tab_rhythm_pos(st, rhythm_voice, g.std);
-            for v in 0..VOICES {
-                let editing = blk.ti == dc.ti && v == dc.voice;
-                if v > 0 && !bar.voice_used(v) && !editing {
-                    continue;
-                }
-                if v == 0 && multi && !bar.voice_used(0) && !editing && !g.grand {
-                    continue;
-                }
-                let vbar = Bar::new(bar.voice(v).clone());
-                let (xs, ws) = if v == 0 {
-                    (bl.beats_x[k].clone(), bl.beats_w[k].clone())
-                } else {
-                    bl.voice_xs(&vbar.beats)
-                };
-                let grey = multi && blk.ti == dc.ti && v != dc.voice && !dc.printing;
-                let bctx = BarCtx {
-                    song,
-                    ti: blk.ti,
-                    bi,
-                    g,
-                    y0,
-                    o,
-                    z,
-                    xs: &xs,
-                    ws: &ws,
-                    music_font: dc.music_font,
-                    lay,
-                    block: k,
-                    lyrics: &lyric_maps[k],
-                    voice: v,
-                    vbar: &vbar,
-                    multi,
-                    rhythm: {
-                        let rp = tab_rhythm_pos(st, v, g.std);
-                        rp != 2 && (v == rhythm_voice || rp != rv_pos)
-                    },
-                    vbar_main_used: bar.voice_used(0),
-                    lower: false,
-                    ink: if grey { Color32::from_gray(150) } else { INK },
-                };
-                if g.grand {
-                    let split = |bar: &Bar| draw::split_grand(track, bar, mb.key, st.capo_affects_std);
-                    let (up, low) = split(&vbar);
-                    let on = grand_voices(|w| {
-                        let (u, l) = split(&Bar::new(bar.voice(w).clone()));
-                        (!u.is_empty(), !l.is_empty())
-                    });
-                    // Stems are turned apart only where a staff has more than one voice.
-                    let upper = BarCtx { vbar: &up, multi: on.iter().filter(|s| s.0).count() > 1, ..bctx };
-                    if on[v].0 {
-                        draw_bar_content(p, &upper);
-                    }
-                    let mut g2 = g;
-                    g2.std_top = g.std2_top;
-                    let lower = BarCtx {
-                        vbar: &low,
-                        g: g2,
-                        lower: true,
-                        multi: on.iter().filter(|s| s.1).count() > 1,
-                        ..upper
-                    };
-                    if on[v].1 {
-                        draw::draw_lower_staff(p, &lower);
-                    }
-                } else {
-                    draw_bar_content(p, &bctx);
-                }
             }
         }
     }
 
-    // A blue disc behind each note that has its own playback settings.
-    if dc.ring_playback {
-        let track = &song.tracks[dc.ti];
-        for bl in &sys.bars {
-            let beats = track.bars[bl.bar].voice(dc.voice);
-            let (xs, _) = bl.voice_xs(beats);
-            for (beat, &bx) in beats.iter().zip(xs.iter()) {
-                for n in beat.notes.iter().filter(|n| n.playback != crate::model::NotePlayback::default()) {
-                    let disc = |y: f32| {
-                        p.circle_filled(Pos2::new(o.x + bx, y0 + y), 10.0 * z, Color32::from_rgba_unmultiplied(60, 120, 235, 70));
-                    };
-                    if cg.std {
-                        let pos = draw::note_staff_pos(track, track.clef_at(bl.bar), beat, song.master[bl.bar].key, n, song.style.capo_affects_std);
-                        disc(cg.pos_y(pos));
-                    }
-                    if cg.tab {
-                        disc(cg.string_y((n.string as usize).min(cg.strings - 1)));
-                    }
-                    if cg.num_only() {
-                        disc(cg.num_y());
-                    }
-                }
-            }
-        }
-    }
-
-    // The cursor: a yellow box in the staff being edited (notation or tab) and a
-    // grey box on the same note in the other staff.
-    if dc.show_cursor
-        && let Some(bl) = sys
-            .bars
-            .iter()
-            .find(|b| b.bar == dc.cursor.0 || (b.run > 1 && (b.bar..b.bar + b.run).contains(&dc.cursor.0)))
-    {
-        let track = &song.tracks[dc.ti];
-        let (cxs, _) = bl.voice_xs(track.bars[dc.cursor.0].voice(dc.voice));
-        if let (Some(&bx), Some(beat)) = (
-            cxs.get(dc.cursor.1),
-            track.bars[dc.cursor.0].voice(dc.voice).get(dc.cursor.1),
-        ) {
-            let key = song.master[dc.cursor.0].key;
-            let x = o.x + bx;
-            let std_y = |pos: i32| y0 + cg.pos_y(pos);
-            let tab_c = |s: usize| Pos2::new(x, y0 + cg.string_y(s.min(cg.strings - 1)));
-            const FILL: [(u8, u8, u8); 4] = [
-                (255, 214, 110),
-                (130, 215, 140),
-                (240, 150, 200),
-                (180, 150, 240),
-            ];
-            const EDGE: [(u8, u8, u8); 4] = [
-                (196, 140, 30),
-                (50, 140, 70),
-                (180, 60, 130),
-                (110, 70, 190),
-            ];
-            let (fr, fg, fb) = FILL[dc.voice.min(3)];
-            let (er, eg, eb) = EDGE[dc.voice.min(3)];
-            let yellow = |r: Rect| {
-                p.rect_filled(r, 3.0 * z, Color32::from_rgba_unmultiplied(fr, fg, fb, 150));
-                p.rect_stroke(
-                    r,
-                    3.0 * z,
-                    PStroke::new(1.3, Color32::from_rgb(er, eg, eb)),
-                    egui::StrokeKind::Outside,
-                );
-            };
-            let grey = |r: Rect| {
-                p.rect_filled(
-                    r,
-                    3.0 * z,
-                    Color32::from_rgba_unmultiplied(150, 150, 150, 70),
-                );
-                p.rect_stroke(
-                    r,
-                    3.0 * z,
-                    PStroke::new(1.0, Color32::from_gray(120)),
-                    egui::StrokeKind::Outside,
-                );
-            };
-            let tab_box =
-                |s: usize| Rect::from_center_size(tab_c(s), Vec2::new(15.0 * z, cg.ts * 0.95));
-            let std_box = |pos: i32| {
-                Rect::from_center_size(Pos2::new(x, std_y(pos)), Vec2::new(14.0 * z, cg.ls * 1.25))
-            };
-            match dc.cursor_std {
-                // Numbered notation alone: the box is on the beat's digit.
-                _ if cg.num_only() => yellow(Rect::from_center_size(Pos2::new(x, y0 + cg.num_y()), Vec2::new(13.0 * z, 16.0 * z))),
-                Some(pos) if cg.std => {
-                    yellow(std_box(pos));
-                    if cg.tab
-                        && let Some(n) = beat.notes.iter().find(|n| {
-                            draw::note_staff_pos(
-                                track,
-                                track.clef_at(dc.cursor.0),
-                                beat,
-                                key,
-                                n,
-                                dc.song.style.capo_affects_std,
-                            ) == pos
-                        })
-                    {
-                        grey(tab_box(n.string as usize));
-                    }
-                }
-                _ if cg.tab => {
-                    yellow(tab_box(dc.cursor.2));
-                    if cg.std
-                        && let Some(n) = beat.note_on(dc.cursor.2 as u8)
-                    {
-                        grey(std_box(draw::note_staff_pos(
-                            track,
-                            track.clef_at(dc.cursor.0),
-                            beat,
-                            key,
-                            n,
-                            dc.song.style.capo_affects_std,
-                        )));
-                    }
-                }
-                _ => {
-                    yellow(std_box(4));
-                }
-            }
-        }
-    }
 }
 
 /// Finds which track, beat and string a click on the page hits.

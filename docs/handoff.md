@@ -655,11 +655,21 @@ tackle the issues that were found, now."
 - **M9, `App` broken up (half done):** the 190-odd fields of `App` are now 78 plus 20 groups in
   `src/app/state.rs` (`self.play.looping`, `self.view.zoom`, `self.layout.dock`, `self.clip.beats`,
   `self.history.undo`, `self.browse.show`, `self.pop.*` and so on). Done by script, then by the
-  compiler: no behaviour changed, all tests pass. Still to do: the long functions, and more
-  groups (the song and cursor, tabs, the tool windows).
+  compiler: no behaviour changed, all tests pass. Still to do: more groups (the song and cursor,
+  tabs, the tool windows).
+- **M9, the long functions (done for the worst):** the longest function was 1068 lines
+  (`draw_system`), and is now 30; `palette` (800 lines) is split by its sections and the Effects
+  section by its rows; `tracks_panel` (621), `tuning_window` (451), `inspector_body` (410) and
+  `parse_gpif` (534) likewise. Each part shares its locals through a small struct
+  (`SystemView`, `BarView`, `TrackBar`, `PaletteCtx`, `TrackEvents`, `TuningEvents`). Checked by
+  exporting 21 scores to PNG and taking 7 window pictures with the build before and after: every
+  file is byte for byte the same. Still over 300 lines: `draw_std_beat`, `draw_tab_beat`,
+  `draw_bar_content`, `layout_ex`, `home_ui`, `chord_window`, `inspector_track`, the Guitar Pro 3-5
+  importer, `import_midi`, `build_voice_schedule`, `export_gp5`; `run_act` is one `match` over
+  every command and is better left whole.
 
-**Not done, to be put to the owner:** the long functions of M9, and L2 and L3 (enums for
-integer codes and flags): large refactors.
+**Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer
+codes and flags): large refactors.
 Also left: opening, exporting and printing still run on the window's thread (rest of M5); the
 audio callback still locks and allocates (rest of M4); `cfg!(test)` branches (L9); doc comments
 and cast lints (rest of L10); `cargo audit` / `cargo deny` (dependencies still unchecked).

@@ -115,6 +115,8 @@ pub struct Prefs {
     pub stage_text: f32,
     /// The set list shown last.
     pub set_list: Option<PathBuf>,
+    /// Network servers whose songs set lists may open.
+    pub network_hosts: Vec<String>,
     /// Ear training: the intervals and chords practised (one bit each), and how an
     /// interval's notes are played (a place in `ear::Direction::ALL`).
     pub ear_intervals: u16,
@@ -207,6 +209,7 @@ impl Default for Prefs {
             split_score: false,
             stage_text: 1.0,
             set_list: None,
+            network_hosts: vec![],
             ear_intervals: crate::ear::FIRST_INTERVALS,
             ear_chords: crate::ear::FIRST_CHORDS,
             ear_direction: 0,
@@ -266,13 +269,24 @@ pub(super) fn write_json<T: Serialize + ?Sized>(f: Option<PathBuf>, v: &T) {
         let _ = std::fs::create_dir_all(dir);
     }
     if let Ok(s) = serde_json::to_string_pretty(v) {
-        let _ = std::fs::write(f, s);
+        let _ = crate::safefile::write(&f, s);
     }
+}
+
+/// The preferences in a file. A file that can't be understood is put aside
+/// under another name, so that saving the defaults doesn't destroy it.
+fn read_settings(f: &std::path::Path) -> Option<Prefs> {
+    let data = std::fs::read(f).ok()?;
+    let read = serde_json::from_slice::<Prefs>(&data);
+    if read.is_err() {
+        let _ = std::fs::rename(f, f.with_extension("damaged.json"));
+    }
+    read.ok()
 }
 
 impl Prefs {
     pub fn load() -> Prefs {
-        let read = prefs_file().and_then(|f| std::fs::read(f).ok()).and_then(|d| serde_json::from_slice::<Prefs>(&d).ok());
+        let read = prefs_file().and_then(|f| read_settings(&f));
         let Some(read) = read else { return Prefs::default() };
         let had_password = super::ai::without_password(&read.ollama_url).is_some();
         let prefs = read.fixed();

@@ -720,6 +720,28 @@ impl Stylesheet {
         (self.proportion / BASE_PROPORTION).clamp(0.4, 3.0)
     }
 
+    /// Every text's font.
+    fn fonts_mut(&mut self) -> impl Iterator<Item = &mut FontSpec> {
+        let named = [
+            &mut self.font_fret,
+            &mut self.font_grace,
+            &mut self.font_text,
+            &mut self.font_chord,
+            &mut self.font_tuning,
+            &mut self.font_section,
+            &mut self.font_tempo,
+            &mut self.font_timer,
+            &mut self.font_capo,
+            &mut self.font_barre,
+            &mut self.font_track_h,
+            &mut self.font_track_v,
+            &mut self.font_lyrics,
+            &mut self.font_bar_number,
+        ];
+        let headers = [&mut self.first_header, &mut self.first_footer, &mut self.other_header, &mut self.other_footer];
+        named.into_iter().chain(headers.into_iter().flatten().map(|h| &mut h.font)).chain(self.symbols.iter_mut().map(|s| &mut s.font))
+    }
+
     /// Makes a stylesheet read from a file safe to use (lists of the right length, sane numbers).
     pub fn fixed(mut self) -> Stylesheet {
         let d = Stylesheet::standard();
@@ -741,6 +763,32 @@ impl Stylesheet {
         }
         if !self.proportion.is_finite() || self.proportion <= 0.0 {
             self.proportion = d.proportion;
+        }
+        // Numbers that would ask for an enormous page or text, or none at all.
+        let held = |v: &mut f32, usual: f32, least: f32, most: f32| *v = if v.is_finite() { v.clamp(least, most) } else { usual };
+        held(&mut self.proportion, d.proportion, 0.2, 20.0);
+        held(&mut self.page_w, d.page_w, 50.0, 2000.0);
+        held(&mut self.page_h, d.page_h, 50.0, 2000.0);
+        // Margins leave at least a third of the page.
+        let (w, h) = (self.page_w.min(self.page_h), self.page_w.max(self.page_h));
+        let (side, end) = if self.landscape { (h / 3.0, w / 3.0) } else { (w / 3.0, h / 3.0) };
+        held(&mut self.margin_top, d.margin_top, 0.0, end);
+        held(&mut self.margin_bottom, d.margin_bottom, 0.0, end);
+        held(&mut self.margin_left, d.margin_left, 0.0, side);
+        held(&mut self.margin_right, d.margin_right, 0.0, side);
+        held(&mut self.rhythm_spacing, d.rhythm_spacing, 0.0, 1.0);
+        held(&mut self.chords_top_size, d.chords_top_size, 1.0, 100.0);
+        held(&mut self.chords_top_spacing, d.chords_top_spacing, 0.0, 100.0);
+        held(&mut self.chords_in_score_size, d.chords_in_score_size, 1.0, 100.0);
+        held(&mut self.staff_line, d.staff_line, 0.01, 2.0);
+        held(&mut self.system_gap, d.system_gap, 0.0, 200.0);
+        held(&mut self.indent, d.indent, 0.0, side);
+        held(&mut self.coda_space, d.coda_space, 0.0, 200.0);
+        held(&mut self.scale_grid, d.scale_grid, 0.1, 20.0);
+        held(&mut self.lh_scale, d.lh_scale, 0.1, 10.0);
+        held(&mut self.rh_scale, d.rh_scale, 0.1, 10.0);
+        for font in self.fonts_mut() {
+            held(&mut font.size, 10.0, 1.0, 200.0);
         }
         self.page_format = self.page_format.min(PAGE_FORMATS.len());
         self
@@ -804,6 +852,33 @@ impl Tokens<'_> {
             }
         }
         (!out.trim().is_empty()).then_some(out)
+    }
+}
+
+#[cfg(test)]
+mod limit_tests {
+    use super::*;
+
+    #[test]
+    fn sizes_from_a_file_are_held_to_what_can_be_drawn() {
+        let mut s = Stylesheet::standard();
+        s.page_w = 1e30;
+        s.page_h = f32::NAN;
+        s.margin_left = 1e9;
+        s.font_fret.size = f32::INFINITY;
+        s.symbols[0].font.size = 1e12;
+        let s = s.fixed();
+        assert_eq!((s.page_w, s.page_h), (2000.0, 297.0));
+        assert!(s.margin_left <= 100.0, "{}", s.margin_left);
+        assert!(s.font_fret.size <= 200.0 && s.symbols[0].font.size <= 200.0);
+        // The ready-made styles stay as they are.
+        for style in [Stylesheet::standard(), Stylesheet::rock(), Stylesheet::classic(), Stylesheet::jazz()] {
+            assert!(style.clone().fixed() == style);
+        }
+        // And a huge page is drawn smaller, not at an impossible size.
+        let images = crate::render::render_with(egui::Vec2::new(8000.0, 8000.0), 2000.0, &[0], 600.0, &mut |_, _, _| {});
+        let (w, h) = images[0].dimensions();
+        assert!(w as u64 * h as u64 <= 80_100_000, "{w} x {h}");
     }
 }
 

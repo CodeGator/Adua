@@ -13,6 +13,8 @@ mod chordshape;
 mod drums;
 mod ear;
 mod pitch;
+mod programs;
+mod recovery;
 mod progressions;
 mod extras;
 mod fileio;
@@ -30,10 +32,12 @@ mod gpx;
 mod gpsv;
 mod harmony;
 mod keyfit;
+mod limits;
 mod midi;
 mod model;
 mod musicxml;
 mod render;
+mod safefile;
 mod score;
 mod setlist;
 mod sounds;
@@ -95,7 +99,7 @@ fn main() -> eframe::Result {
                         return doc.save(&to);
                     }
                     if chordpro::is_chordpro_path(&to) {
-                        return std::fs::write(&to, chordpro::export(&doc)).map_err(|e| e.to_string());
+                        return safefile::write(&to, chordpro::export(&doc)).map_err(|e| e.to_string());
                     }
                     let imgs = render::render_chart(&doc, &pages, dpi);
                     if to
@@ -103,9 +107,9 @@ fn main() -> eframe::Result {
                         .map(|e| e.eq_ignore_ascii_case("png"))
                         .unwrap_or(false)
                     {
-                        render::stack(&imgs).save(&to).map_err(|e| e.to_string())
+                        render::stack(&imgs).and_then(|i| render::save_png(&i, &to))
                     } else {
-                        std::fs::write(
+                        safefile::write(
                             &to,
                             render::pdf(&imgs, chart::PAGE_MM.0, chart::PAGE_MM.1, &doc.title),
                         )
@@ -136,10 +140,10 @@ fn main() -> eframe::Result {
                     .unwrap_or(false);
                 let imgs = render::render_pages(&spec, &pages, dpi, false);
                 if png {
-                    render::stack(&imgs).save(&to).map_err(|e| e.to_string())
+                    render::stack(&imgs).and_then(|i| render::save_png(&i, &to))
                 } else {
                     let (w, h) = spec.page_mm();
-                    std::fs::write(&to, render::pdf(&imgs, w, h, &song.title))
+                    safefile::write(&to, render::pdf(&imgs, w, h, &song.title))
                         .map_err(|e| e.to_string())
                 }
             });
@@ -182,7 +186,7 @@ fn main() -> eframe::Result {
             );
             let _ = std::fs::create_dir_all(&dir);
             let demo = model::Song::demo();
-            let mut made = vec![("Check GPX 1 - Adua export", gpx::export_gpx(&demo))];
+            let mut made = vec![("Check GPX 1 - Adua export", gpx::export_gpx(&demo).unwrap_or_default())];
             let gp8 = std::fs::read("tests/fixtures/gp8/Morning Walk - GP8.gpx")
                 .map_err(|e| e.to_string())
                 .and_then(|d| gpif::gpx_files(&d));

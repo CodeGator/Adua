@@ -12,18 +12,15 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   0.17.0". MSI and portable zip, unsigned, with GitHub's generated notes. The public downloads
   match their checksums.
 - **Working branch:** `version-0.18.0`, made from `main` after 0.17.0 was published, with the
-  version bumped. On it so far: "Chord progressions", "Key & Capo" and "Add Harmony" below.
+  version bumped. On it so far: "Chord progressions", "Key & Capo", "Add Harmony" and the audit fixes
+  below.
   `version-0.17.0` is deleted.
 - **Branches on GitHub:** `main`, `release` and `version-0.18.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
-- **Tests** (2026-11-29, on what became 0.17.0): `cargo test --release --workspace` passes:
-  372 in the app, 7 more ignored live tests that need a model, a key or a Claude Code sign-in,
-  and the 9 of `xtask`. `cargo clippy --release --all-targets` gives 11 style warnings in the
-  app and 2 more in its tests.
-- **Debug tests** (`cargo test`, last run before MIDI page turning): three `dock` tests fail
-  ("Dropped TexturesDelta with 1 unapplied deltas", from `epaint`; first seen 2026-11-27). The
-  likely fix is for the tests' `drawn` helper in `dock.rs` to clear the output it throws away;
-  offered to the owner, not tried.
+- **Tests** (2026-12-01, after the audit fixes below): `cargo test --workspace` passes in debug
+  and release: 430 in the app, 7 more ignored live tests that need a model, a key or a Claude Code
+  sign-in, and the 9 of `xtask`. `cargo clippy --workspace --all-targets -- -D warnings` is clean.
+  The three debug `dock` tests that failed since 2026-11-27 are fixed.
 
 ### New in 0.17.0 (released)
 
@@ -604,6 +601,43 @@ First see "Open after 0.17.0" near the top.
    sounds for the percussion that shares one noise; Suggest Chords in real use.
 4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
    "rit." over bar 12 in GP8's numbers-only picture.
+
+## The audit of 2026-11-30, and the fixes (2026-12-01)
+
+An audit in another session (its report: https://claude.ai/artifact/BAfNpnskTMNjknh2fwu8XG; the
+owner also has a .docx) found 28 things, C1-C2, H1-H6, M1-M10 and L1-L10. The owner: "Let's go
+tackle the issues that were found, now."
+
+**Fixed:**
+
+- C1: a song too large for `.gpx` is refused (limit 986 data sectors a file). How Guitar Pro lays
+  out longer lists is still unknown.
+- C2: Batch Converter replaces nothing unless **Replace files that are already there** is ticked,
+  and never a file of the list or one made earlier in the run. The export window warns and says
+  **Replace**.
+- H1: MIDI running status.
+- H2: every save goes through `safefile::write`; unsaved files are copied every 30 s to
+  `recovery/` in the settings folder and reopened after an unexpected end (`recovery.rs`,
+  `app/recover.rs`); a damaged `preferences.json` is kept as `preferences.damaged.json`.
+- H3-H5, L1: `limits.rs` (64 MB unpacked, 200,000 track-bars, 2,000,000 beats, 16 strings);
+  MusicXML with its own entities is refused; checked arithmetic in the importers.
+- H6: `.github/workflows/ci.yml`; dock tests fixed; no lint warnings. **The workflow has not run
+  yet** (it will on the next push).
+- M1, L7: `curl` and Explorer by full path; `curl` ignores `.curlrc`, takes only web protocols,
+  limits the answer. M6: stopping a question stops `curl`.
+- M2: stylesheet sizes from files are held to limits, and pictures to a pixel limit.
+- M3: network songs of a set list wait for **Allow** (`network_hosts` in preferences).
+- M4 (in part): silence if the player's lock fails. M7: printing handles owned, failures
+  reported. L4, L5, L6, L8, and L10 in part (unsafe code must be documented).
+- M5 (in part): Batch Converter runs on its own thread.
+
+**Not done, to be put to the owner:** M8 (split into crates), M9 (break up `App` and the long
+functions), M10 (typed errors), L2 and L3 (enums for integer codes and flags): large refactors.
+Also left: opening, exporting and printing still run on the window's thread (rest of M5); the
+audio callback still locks and allocates (rest of M4); `cfg!(test)` branches (L9); doc comments
+and cast lints (rest of L10); `cargo audit` / `cargo deny` (dependencies still unchecked).
+
+**Not tried by hand:** printing, a real crash and recovery, a network set list, a MIDI input.
 
 ## Add Harmony (2026-12-01, on `version-0.18.0`)
 

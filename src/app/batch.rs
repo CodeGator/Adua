@@ -6,6 +6,7 @@ use super::App;
 use crate::render::PrintSpec;
 use egui::{Align2, Color32, RichText, Vec2};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
 
 /// Formats the converter can write: (name shown, file extension).
 pub const FORMATS: [(&str, &str); 7] = [
@@ -21,28 +22,82 @@ pub const FORMATS: [(&str, &str); 7] = [
 /// Song files the converter can read.
 pub const READS: [&str; 12] = ["gp", "gpx", "gp3", "gp4", "gp5", "mid", "midi", "musicxml", "xml", "mxl", "txt", "tab"];
 
+/// What happened to one file: its name, and the new file's or why there is none.
+pub type Outcome = (String, Result<String, String>);
+
 #[derive(Default)]
 pub struct BatchDlg {
     pub files: Vec<PathBuf>,
     pub format: usize,
     /// Save everything here; None: next to each file.
     pub folder: Option<PathBuf>,
+    /// Write over files that are already there (never over one being converted).
+    pub replace: bool,
     /// What happened to each file: (file name, Ok(new file) or Err(why)).
-    pub results: Vec<(String, Result<String, String>)>,
+    pub results: Vec<Outcome>,
+    /// A conversion under way: its results as they come, and how many there will be.
+    /// Dropping it (closing the window) stops after the file in hand.
+    pub job: Option<(Receiver<Outcome>, usize)>,
+}
+
+/// A path's file name, as the window shows it.
+fn short(p: &Path) -> String {
+    p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
 }
 
 fn readable(p: &Path) -> bool {
     p.extension().map(|e| READS.contains(&e.to_string_lossy().to_ascii_lowercase().as_str())).unwrap_or(false)
 }
 
-/// Converts one file; returns the new file's path.
-pub fn convert(src: &Path, ext: &str, folder: Option<&Path>) -> Result<PathBuf, String> {
+/// Whether two paths name the same file, however they are spelled.
+fn same_file(a: &Path, b: &Path) -> bool {
+    match (std::fs::canonicalize(a), std::fs::canonicalize(b)) {
+        (Ok(a), Ok(b)) => a == b,
+        _ => a == b,
+    }
+}
+
+/// Converts several files in turn; what became of each goes to `report`, in
+/// order, which says whether to go on. A file of the list is never written over,
+/// nor is one written earlier in the same run.
+pub fn convert_each(files: &[PathBuf], ext: &str, folder: Option<&Path>, replace: bool, report: &mut dyn FnMut(&Path, Result<PathBuf, String>) -> bool) {
+    let mut written: Vec<PathBuf> = vec![];
+    for f in files {
+        let done = convert(f, ext, folder, replace, &|dst| {
+            if files.iter().any(|s| s != f && same_file(s, dst)) {
+                Some("one of the files being converted")
+            } else if written.iter().any(|w| same_file(w, dst)) {
+                Some("already made from another file of this list")
+            } else {
+                None
+            }
+        });
+        if let Ok(dst) = &done {
+            written.push(dst.clone());
+        }
+        if !report(f, done) {
+            break;
+        }
+    }
+}
+
+/// Converts one file; returns the new file's path. A file already there is left
+/// alone unless `replace` is set, and always when `kept` gives a reason.
+fn convert(src: &Path, ext: &str, folder: Option<&Path>, replace: bool, kept: &dyn Fn(&Path) -> Option<&'static str>) -> Result<PathBuf, String> {
     let song = crate::fileio::load_song(src)?;
     let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Untitled".into());
     let dir = folder.map(|f| f.to_path_buf()).or_else(|| src.parent().map(|p| p.to_path_buf())).unwrap_or_default();
     let dst = dir.join(format!("{stem}.{ext}"));
-    if dst == src {
+    // Also true of "Song.GP" and "Song.gp" where names ignore capitals.
+    if dst == src || same_file(&dst, src) {
         return Err("it is already in this format here (choose another folder)".into());
+    }
+    let name = dst.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    if let Some(why) = kept(&dst) {
+        return Err(format!("{name} is {why}"));
+    }
+    if !replace && dst.try_exists().map_err(|e| e.to_string())? {
+        return Err(format!("{name} is already there"));
     }
     if ext == "pdf" {
         let mut shown: Vec<usize> = (0..song.tracks.len()).filter(|&i| song.tracks[i].visible).collect();
@@ -53,7 +108,7 @@ pub fn convert(src: &Path, ext: &str, folder: Option<&Path>) -> Result<PathBuf, 
         let pages: Vec<usize> = (0..spec.pages()).collect();
         let imgs = crate::render::render_pages(&spec, &pages, 200.0, false);
         let (w, h) = spec.page_mm();
-        std::fs::write(&dst, crate::render::pdf(&imgs, w, h, &song.title)).map_err(|e| e.to_string())?;
+        crate::safefile::write(&dst, crate::render::pdf(&imgs, w, h, &song.title)).map_err(|e| e.to_string())?;
     } else {
         crate::fileio::export_song(&song, &dst)?;
     }
@@ -67,7 +122,25 @@ impl App {
         }
     }
 
+    /// Takes in what the conversion under way has done.
+    fn poll_batch(&mut self) {
+        let Some(dlg) = &mut self.batch else { return };
+        let Some((rx, total)) = &dlg.job else { return };
+        let total = *total;
+        loop {
+            match rx.try_recv() {
+                Ok(result) => dlg.results.push(result),
+                Err(TryRecvError::Empty) => return,
+                Err(TryRecvError::Disconnected) => break,
+            }
+        }
+        dlg.job = None;
+        let ok = dlg.results.iter().filter(|r| r.1.is_ok()).count();
+        self.status = format!("Batch Converter: {ok} of {total} files converted.");
+    }
+
     pub(super) fn batch_window(&mut self, ctx: &egui::Context) {
+        self.poll_batch();
         let shot = self.screenshot.is_some();
         let start_dir = self.dialog_dir();
         let Some(dlg) = &mut self.batch else { return };
@@ -172,12 +245,21 @@ impl App {
                         });
                     });
                     ui.end_row();
+                    ui.label("");
+                    ui.checkbox(&mut dlg.replace, "Replace files that are already there")
+                        .on_hover_text("The files being converted are never replaced.");
+                    ui.end_row();
                 });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(!dlg.files.is_empty(), egui::Button::new(RichText::new("Convert").color(Color32::WHITE)).fill(super::panels::BLUE)).clicked() {
+                        let ready = !dlg.files.is_empty() && dlg.job.is_none();
+                        if ui.add_enabled(ready, egui::Button::new(RichText::new("Convert").color(Color32::WHITE)).fill(super::panels::BLUE)).clicked() {
                             run = true;
+                        }
+                        if let Some((_, total)) = &dlg.job {
+                            ui.label(format!("Converting {} of {total}\u{2026}", (dlg.results.len() + 1).min(*total)));
+                            ui.spinner();
                         }
                     });
                 });
@@ -197,18 +279,21 @@ impl App {
             });
         if run && !shot {
             let ext = FORMATS[dlg.format].1;
-            let folder = dlg.folder.clone();
-            dlg.results = dlg
-                .files
-                .iter()
-                .map(|f| {
-                    let name = f.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                    let r = convert(f, ext, folder.as_deref()).map(|p| p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default());
-                    (name, r)
-                })
-                .collect();
-            let ok = dlg.results.iter().filter(|r| r.1.is_ok()).count();
-            self.status = format!("Batch Converter: {ok} of {} files converted.", dlg.results.len());
+            let (files, folder, replace) = (dlg.files.clone(), dlg.folder.clone(), dlg.replace);
+            let (tx, rx) = channel();
+            dlg.results.clear();
+            dlg.job = Some((rx, files.len()));
+            let ctx = ctx.clone();
+            std::thread::spawn(move || {
+                convert_each(&files, ext, folder.as_deref(), replace, &mut |from, done| {
+                    let sent = tx.send((short(from), done.map(|p| short(&p)))).is_ok();
+                    ctx.request_repaint();
+                    sent
+                });
+                // The channel closes first, so that the last frame sees the end.
+                drop(tx);
+                ctx.request_repaint();
+            });
         }
         if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
             self.batch = None;
@@ -218,19 +303,85 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn converts_between_formats() {
-        let d = std::env::temp_dir().join(format!("adua-batch-{}", std::process::id()));
+    use std::path::PathBuf;
+
+    fn folder(name: &str) -> PathBuf {
+        let d = std::env::temp_dir().join(format!("adua-batch-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&d);
         std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    fn all(files: &[PathBuf], ext: &str, replace: bool) -> Vec<Result<PathBuf, String>> {
+        let mut out = vec![];
+        super::convert_each(files, ext, None, replace, &mut |_, done| {
+            out.push(done);
+            true
+        });
+        out
+    }
+
+    fn one(src: &std::path::Path, ext: &str, replace: bool) -> Result<PathBuf, String> {
+        all(&[src.to_path_buf()], ext, replace).remove(0)
+    }
+
+    #[test]
+    fn converts_between_formats() {
+        let d = folder("formats");
         let src = d.join("song.gp");
         crate::fileio::save_song(&crate::model::Song::demo(), &src).unwrap();
         for (_, ext) in super::FORMATS.iter().filter(|f| f.1 != "gp") {
-            let out = super::convert(&src, ext, None).unwrap_or_else(|e| panic!("{ext}: {e}"));
+            let out = one(&src, ext, false).unwrap_or_else(|e| panic!("{ext}: {e}"));
             assert!(out.exists() && std::fs::metadata(&out).unwrap().len() > 0, "{ext}");
         }
         // Converting a file into its own format in its own folder is refused.
-        assert!(super::convert(&src, "gp", None).is_err());
+        assert!(one(&src, "gp", true).is_err());
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn files_already_there_are_left_alone_unless_asked() {
+        let d = folder("keep");
+        let (old, src) = (d.join("song.gp"), d.join("song.gp5"));
+        std::fs::write(&old, b"PRECIOUS").unwrap();
+        crate::fileio::save_song(&crate::model::Song::demo(), &src).unwrap();
+        let why = one(&src, "gp", false).unwrap_err();
+        assert!(why.contains("already there"), "{why}");
+        assert_eq!(std::fs::read(&old).unwrap(), b"PRECIOUS");
+        assert!(one(&src, "gp", true).is_ok());
+        assert!(std::fs::read(&old).unwrap() != b"PRECIOUS");
+        // A file in the list is kept even when replacing.
+        std::fs::write(&old, std::fs::read(&src).unwrap()).unwrap();
+        crate::fileio::save_song(&crate::model::Song::demo(), &old).unwrap();
+        let before = std::fs::read(&old).unwrap();
+        let both = all(&[src.clone(), old.clone()], "gp", true);
+        assert!(both[0].is_err() && both[1].is_err(), "{both:?}");
+        assert_eq!(std::fs::read(&old).unwrap(), before);
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn two_files_of_one_name_don_t_write_over_each_other() {
+        let d = folder("twins");
+        let (a, b) = (d.join("song.gp5"), d.join("song.mid"));
+        crate::fileio::save_song(&crate::model::Song::demo(), &a).unwrap();
+        crate::fileio::export_song(&crate::model::Song::demo(), &b).unwrap();
+        let both = all(&[a, b], "gp", true);
+        assert!(both[0].is_ok());
+        assert!(both[1].as_ref().unwrap_err().contains("another file"), "{both:?}");
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn capitals_don_t_hide_a_file_from_itself() {
+        let d = folder("capitals");
+        let up = d.join("Other.GP");
+        crate::fileio::save_song(&crate::model::Song::demo(), &d.join("Other.gp")).unwrap();
+        std::fs::rename(d.join("Other.gp"), &up).unwrap();
+        let before = std::fs::read(&up).unwrap();
+        assert!(one(&up, "gp", true).is_err());
+        assert_eq!(std::fs::read(&up).unwrap(), before);
         let _ = std::fs::remove_dir_all(&d);
     }
 }

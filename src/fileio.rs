@@ -30,7 +30,7 @@ pub fn save_song(song: &Song, path: &std::path::Path) -> Result<(), String> {
             ));
         }
     };
-    std::fs::write(path, data).map_err(|e| e.to_string())
+    crate::safefile::write(path, data).map_err(|e| e.to_string())
 }
 
 /// Writes a song in the format its extension names: Guitar Pro (.gp, .gpx,
@@ -38,13 +38,13 @@ pub fn save_song(song: &Song, path: &std::path::Path) -> Result<(), String> {
 /// .tab). Text tab holds one track, so it takes the first.
 pub fn export_song(song: &Song, path: &std::path::Path) -> Result<(), String> {
     let data = match ext_of(path).as_str() {
-        "gpx" => crate::gpx::export_gpx(song),
+        "gpx" => crate::gpx::export_gpx(song)?,
         "musicxml" | "xml" => crate::musicxml::export_musicxml(song).into_bytes(),
         "mid" | "midi" => export_midi(song),
         "txt" | "tab" => export_ascii(song, 0).into_bytes(),
         _ => return save_song(song, path),
     };
-    std::fs::write(path, data).map_err(|e| e.to_string())
+    crate::safefile::write(path, data).map_err(|e| e.to_string())
 }
 
 /// What a Guitar Pro 5 file can't keep of this song, in plain words (empty if nothing).
@@ -208,8 +208,9 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
     let mut last_tempo = 0;
     let mut last_sig = (0, 0);
     let mut last_key = None;
+    let tempos = song.tempos();
     for &bi in &order {
-        let tempo = song.tempo_at(bi);
+        let tempo = tempos.at(bi);
         if tempo != last_tempo {
             let us = 60_000_000 / tempo;
             tempo_ev.push((

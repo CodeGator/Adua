@@ -23,6 +23,7 @@ mod chartxpose;
 mod chordscales;
 mod circle;
 mod keyfitui;
+mod recover;
 mod harmonyui;
 mod dock;
 mod expression;
@@ -222,6 +223,7 @@ pub struct App {
     cs: chordscales::ChordScales,
     circle: circle::Circle,
     keyfit: keyfitui::KeyFit,
+    recovery: recover::Recovery,
     lyrics_open: bool,
     lyrics_snap: bool,
     cmd_open: bool,
@@ -451,6 +453,7 @@ impl App {
             cs: Default::default(),
             circle: Default::default(),
             keyfit: Default::default(),
+            recovery: Default::default(),
             lyrics_open: false,
             lyrics_snap: false,
             cmd_open: false,
@@ -1082,6 +1085,10 @@ impl App {
         if own_settings && no_file_asked {
             app.prefs_at_start(ctx);
         }
+        // Last, so that anything recovered is what shows.
+        if own_settings && let Some(dir) = home::app_dir() {
+            app.start_recovery(&dir.join("recovery"));
+        }
         app
     }
 
@@ -1152,10 +1159,11 @@ impl App {
     }
 
     fn song_seconds(&self) -> f32 {
+        let tempos = self.song.tempos();
         let mut t = 0.0;
         for bi in self.song.play_order() {
             t += self.song.master[bi].ticks() as f32 / QUARTER as f32 * 60.0
-                / self.song.tempo_at(bi) as f32;
+                / tempos.at(bi) as f32;
         }
         t / (self.speed / 100.0)
     }
@@ -1853,7 +1861,7 @@ impl App {
 
     /// Writes an exported file and says how it went.
     fn write_export(&mut self, p: &std::path::Path, data: impl AsRef<[u8]>) {
-        self.status = match std::fs::write(p, data) {
+        self.status = match crate::safefile::write(p, data) {
             Ok(()) => format!("Exported {}.", p.display()),
             Err(e) => notice::failed(format!("Couldn't export: {e}")),
         };
@@ -1874,7 +1882,10 @@ impl App {
     /// File > Export > GPX: a Guitar Pro 6 file.
     fn export_gpx(&mut self) {
         if let Some(p) = self.export_path("Guitar Pro 6 file", "gpx") {
-            self.write_export(&p, crate::gpx::export_gpx(&self.song));
+            match crate::gpx::export_gpx(&self.song) {
+                Ok(data) => self.write_export(&p, data),
+                Err(e) => self.status = notice::failed(format!("Couldn't export: {e}")),
+            }
         }
     }
 

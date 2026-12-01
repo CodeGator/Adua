@@ -43,7 +43,7 @@ fn write_style(p: &std::path::Path, s: &ChartLook) -> Result<(), String> {
         let _ = std::fs::create_dir_all(dir);
     }
     let json = serde_json::to_string_pretty(s).map_err(|e| e.to_string())?;
-    std::fs::write(p, json).map_err(|e| e.to_string())
+    crate::safefile::write(p, json).map_err(|e| e.to_string())
 }
 
 /// The stylesheet new charts start with (the standard one unless the person chose another).

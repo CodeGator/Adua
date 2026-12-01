@@ -475,8 +475,10 @@ impl Audio {
                     &config,
                     move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
-                        if let Ok(mut s) = st.lock() {
-                            s.render(&mut buf, channels);
+                        match st.lock() {
+                            Ok(mut s) => s.render(&mut buf, channels),
+                            // Never the last buffer again.
+                            Err(_) => buf.fill(0.0),
                         }
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
                             *d = (x.clamp(-1.0, 1.0) * 32767.0) as i16;
@@ -492,8 +494,9 @@ impl Audio {
                     &config,
                     move |data: &mut [u16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
-                        if let Ok(mut s) = st.lock() {
-                            s.render(&mut buf, channels);
+                        match st.lock() {
+                            Ok(mut s) => s.render(&mut buf, channels),
+                            Err(_) => buf.fill(0.0),
                         }
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
                             *d = ((x.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0) as u16;
@@ -660,13 +663,14 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             full[p..].to_vec()
         }
     };
+    let tempos = song.tempos();
     let mut t: u64 = 0;
     // Count-in bar.
     if opt.count_in
         && let Some(&b0) = order.first()
     {
         let mb = &song.master[b0];
-        let spt = sr as f64 * 60.0 / (song.tempo_at(b0) as f64 * speed) / QUARTER as f64;
+        let spt = sr as f64 * 60.0 / (tempos.at(b0) as f64 * speed) / QUARTER as f64;
         let beat_ticks = QUARTER * 4 / mb.den.max(1) as u32;
         for i in 0..mb.num as u32 {
             events.push(click(
@@ -680,7 +684,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
     let start_offset = t;
     for &bi in &order {
         let mb = &song.master[bi];
-        let spt = sr as f64 * 60.0 / (song.tempo_at(bi) as f64 * speed) / QUARTER as f64;
+        let spt = sr as f64 * 60.0 / (tempos.at(bi) as f64 * speed) / QUARTER as f64;
         let bar_ticks = mb.ticks();
         let first_of_bar = events.len();
         timeline.push(TimelineBar {

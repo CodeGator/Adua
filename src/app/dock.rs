@@ -218,7 +218,7 @@ pub fn save(json: &str) {
         if let Some(dir) = f.parent() {
             let _ = std::fs::create_dir_all(dir);
         }
-        let _ = std::fs::write(f, json);
+        let _ = crate::safefile::write(&f, json);
     }
 }
 
@@ -285,9 +285,11 @@ mod tests {
     fn drawn(mut l: Layout) -> Layout {
         let ctx = egui::Context::default();
         let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..Default::default() };
-        let _ = ctx.run_ui(input, |ui| {
+        let mut out = ctx.run_ui(input, |ui| {
             egui_dock::DockArea::new(&mut l.dock).show_inside(ui, &mut Blank);
         });
+        // Nothing paints it: its textures are thrown away on purpose.
+        out.textures_delta.clear();
         l
     }
 

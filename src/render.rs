@@ -88,11 +88,18 @@ pub fn chart_page_count(doc: &crate::chart::ChordChart) -> usize {
     n
 }
 
+/// The most pixels a page is drawn with (an A4 page at 600 dpi has 35 million),
+/// the most along a side, and the most in pages stacked into one picture.
+const MAX_PAGE_PIXELS: f32 = 80_000_000.0;
+const MAX_SIDE: f32 = 16_000.0;
+const MAX_STACK_PIXELS: u64 = 250_000_000;
+
 /// Renders pages of any kind: `size` is a page in points at zoom 1, `w_mm`
 /// its real width, and `draw` paints page `n` at the origin.
 pub fn render_with(size: Vec2, w_mm: f32, pages: &[usize], dpi: f32, draw: &mut dyn FnMut(&egui::Painter, usize, bool)) -> Vec<PageImage> {
     let px_w = (w_mm / 25.4 * dpi).round().max(16.0);
-    let ppp = px_w / size.x;
+    // A page too large to hold as a picture is drawn smaller.
+    let ppp = (px_w / size.x).min((MAX_PAGE_PIXELS / (size.x * size.y).max(1.0)).sqrt()).min(MAX_SIDE / size.x.max(size.y).max(1.0));
     let ctx = egui::Context::default();
     let music_font = crate::setup_fonts(&ctx);
     let mut textures: HashMap<TextureId, ColorImage> = HashMap::new();
@@ -315,16 +322,27 @@ pub fn pdf(pages: &[PageImage], w_mm: f32, h_mm: f32, title: &str) -> Vec<u8> {
 }
 
 /// Pages stacked one under another in a single image (for PNG export).
-pub fn stack(pages: &[PageImage]) -> PageImage {
+pub fn stack(pages: &[PageImage]) -> Result<PageImage, String> {
     let w = pages.iter().map(|p| p.width()).max().unwrap_or(1);
-    let h: u32 = pages.iter().map(|p| p.height()).sum::<u32>().max(1);
+    let h: u64 = pages.iter().map(|p| p.height() as u64).sum::<u64>().max(1);
+    if w as u64 * h > MAX_STACK_PIXELS {
+        return Err("The pages are too large for one picture: export fewer pages or a lower resolution.".into());
+    }
+    let h = h as u32;
     let mut out = image::RgbaImage::new(w, h);
     let mut y = 0;
     for p in pages {
         image::imageops::replace(&mut out, p, 0, y as i64);
         y += p.height();
     }
-    out
+    Ok(out)
+}
+
+/// Writes a picture as a PNG file, whole or not at all.
+pub fn save_png(image: &PageImage, path: &std::path::Path) -> Result<(), String> {
+    let mut data = std::io::Cursor::new(vec![]);
+    image.write_to(&mut data, image::ImageFormat::Png).map_err(|e| e.to_string())?;
+    crate::safefile::write(path, data.into_inner()).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

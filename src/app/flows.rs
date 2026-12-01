@@ -1783,6 +1783,38 @@ fn a_harmony_goes_into_a_voice_of_a_track_and_undoes() {
 }
 
 #[test]
+fn unsaved_work_comes_back_after_a_run_that_ended_unexpectedly() {
+    let root = std::env::temp_dir().join(format!("adua-recover-flow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let mut r = on_the_demo();
+    r.app.start_recovery(&root);
+    r.app.ensure_tab();
+    r.app.song.title = "Not saved yet".into();
+    r.app.dirty = true;
+    // A chart in a second tab.
+    r.app.new_chart();
+    r.app.chart.as_mut().unwrap().doc.title = "Chart not saved".into();
+    r.app.dirty = true;
+    assert!(r.app.keep_unsaved());
+    // The run is lost without finishing.
+    drop(r);
+    let mut next = Rig::new();
+    next.app.start_recovery(&root);
+    next.frames(3);
+    assert_eq!(next.app.tabs.len(), 2);
+    assert!(next.app.status.contains("2 unsaved files"), "{}", next.app.status);
+    assert_eq!(next.app.dirty_count(), 2);
+    assert!(next.app.path.is_none());
+    let mut titles: Vec<String> = next.app.tab_labels().into_iter().map(|t| t.0).collect();
+    titles.sort();
+    assert_eq!(titles, ["Chart not saved", "Not saved yet"]);
+    // Closing in the usual way leaves nothing behind.
+    next.app.finish_recovery();
+    assert!(crate::recovery::left_behind(&root).is_empty());
+    let _ = std::fs::remove_dir_all(&root);
+}
+
+#[test]
 fn escape_closes_chords_and_scales() {
     let mut r = on_the_demo();
     r.app.open_chord_scales(chordscales::Mode::Chords);

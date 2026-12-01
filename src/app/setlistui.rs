@@ -33,6 +33,8 @@ enum Do {
     Move(i32),
     Remove,
     Start,
+    /// Allow songs from the servers the list names.
+    Allow,
 }
 
 impl App {
@@ -72,14 +74,44 @@ impl App {
     /// Adds songs to the end of the list. The selection stays, so that a new list starts
     /// from its first song.
     pub(super) fn add_to_set_list(&mut self, songs: Vec<PathBuf>) {
+        // Chosen by the person, so their servers are allowed.
+        let hosts: Vec<String> = songs.iter().filter_map(|s| setlist::network_host(s)).collect();
+        self.allow_hosts(hosts);
         let Some(w) = &mut self.set_list else { return };
         w.list.songs.extend(songs.into_iter().filter(|s| setlist::is_song_path(s)).map(|s| super::full_path(&s)));
         self.save_set_list();
     }
 
+    fn allow_hosts(&mut self, hosts: Vec<String>) {
+        let mut changed = false;
+        for host in hosts {
+            if !self.prefs.network_hosts.contains(&host) {
+                self.prefs.network_hosts.push(host);
+                changed = true;
+            }
+        }
+        if changed && self.screenshot.is_none() {
+            self.prefs.save();
+        }
+    }
+
+    /// The servers the list names that haven't been allowed, each once.
+    fn waiting_hosts(&self) -> Vec<String> {
+        let Some(w) = &self.set_list else { return vec![] };
+        let mut hosts: Vec<String> = w.list.songs.iter().filter_map(|s| setlist::waits_for_leave(s, &w.path, &self.prefs.network_hosts)).collect();
+        hosts.sort();
+        hosts.dedup();
+        hosts
+    }
+
     /// Stage mode with the list from the selected song on. All the songs are read first, so
     /// that a missing one is found out now and not in the middle of playing.
     pub(super) fn start_set_list(&mut self, ctx: &Context) {
+        let waiting = self.waiting_hosts();
+        if !waiting.is_empty() {
+            self.refuse(format!("The list names songs on a network that you haven't allowed: {}. Press Allow in the Set List window if you trust it.", waiting.join(", ")));
+            return;
+        }
         let Some(w) = &self.set_list else { return };
         let mut songs = vec![];
         let mut bad = vec![];
@@ -99,6 +131,10 @@ impl App {
     fn set_list_action(&mut self, ctx: &Context, what: Do) {
         match what {
             Do::Start => self.start_set_list(ctx),
+            Do::Allow => {
+                let hosts = self.waiting_hosts();
+                self.allow_hosts(hosts);
+            }
             Do::AddOpen => {
                 if let Some(p) = self.path.clone() {
                     self.add_to_set_list(vec![p]);
@@ -153,6 +189,8 @@ impl App {
 
     pub(super) fn set_list_window(&mut self, ctx: &Context) {
         let open_chart = self.chart.is_some() && self.path.as_deref().is_some_and(setlist::is_song_path);
+        let waiting = self.waiting_hosts();
+        let allowed = self.prefs.network_hosts.clone();
         // MIDI switches move the selection, unless a question or Preferences is in front.
         let turns = std::mem::take(&mut self.midi_turns);
         let turns = if self.pending.is_some() { vec![] } else { turns };
@@ -197,8 +235,11 @@ impl App {
                         ui.label(RichText::new("No songs yet. Add chord charts or ChordPro files.").size(15.0).weak());
                     }
                     for (i, song) in w.list.songs.iter().enumerate() {
-                        let there = song.exists();
-                        let mut text = RichText::new(format!("{}.  {}{}", i + 1, stem(song), if there { "" } else { "  (file not found)" })).size(17.0);
+                        // A server not allowed isn't even asked whether the file is there.
+                        let held = setlist::waits_for_leave(song, &w.path, &allowed).is_some();
+                        let there = !held && song.exists();
+                        let note = if held { "  (on a network: not opened)" } else if there { "" } else { "  (file not found)" };
+                        let mut text = RichText::new(format!("{}.  {}{note}", i + 1, stem(song))).size(17.0);
                         if !there {
                             text = text.color(Color32::from_rgb(240, 160, 80));
                         }
@@ -215,6 +256,13 @@ impl App {
                         }
                     }
                 });
+                if !waiting.is_empty() {
+                    ui.separator();
+                    ui.colored_label(Color32::from_rgb(240, 160, 80), format!("This list has songs on {}. Opening them signs in to that computer.", waiting.join(", ")));
+                    if button(ui, true, "Allow").on_hover_text("Only if you know and trust it. Adua remembers your answer.").clicked() {
+                        action = Some(Do::Allow);
+                    }
+                }
                 ui.separator();
                 let (n, sel) = (w.list.songs.len(), w.selected);
                 ui.horizontal(|ui| {

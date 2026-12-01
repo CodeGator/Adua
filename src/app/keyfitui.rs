@@ -175,7 +175,7 @@ fn level_bar(ui: &mut Ui, level: f32) {
 /// Opens one of Windows' Settings pages. False when it couldn't be started.
 fn open_settings(page: &str) -> bool {
     // Tests open nothing.
-    cfg!(test) || std::process::Command::new("explorer").arg(page).spawn().is_ok()
+    cfg!(test) || std::process::Command::new(crate::programs::opener()).arg(page).spawn().is_ok()
 }
 
 /// "C#4": middle C is C4.

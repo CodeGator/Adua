@@ -284,9 +284,11 @@ pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, so
     };
     let names: Vec<String> = zip.file_names().filter(|n| of_the_views(n)).map(String::from).collect();
     kept.views.opened = shape(song);
+    // What is kept, all together, stays within the limit.
+    let mut room = crate::limits::MAX_UNPACKED;
     let mut entry = |name: &str| {
-        let mut data = vec![];
-        zip.by_name(name).ok()?.read_to_end(&mut data).ok()?;
+        let data = crate::limits::read_capped(zip.by_name(name).ok()?, room).ok()?;
+        room -= data.len();
         Some(data)
     };
     for name in FILES {

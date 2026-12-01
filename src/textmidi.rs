@@ -555,7 +555,8 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
         return Err("MIDI files timed in SMPTE frames aren't supported.".into());
     }
     let div = division as u32;
-    let to_ticks = |t: u32| (t as u64 * QUARTER as u64 / div as u64) as u32;
+    // Held well inside u32, so that sums of times stay in range.
+    let to_ticks = |t: u32| (t as u64 * QUARTER as u64 / div as u64).min(u32::MAX as u64 / 2) as u32;
     let mut p = 8 + u32::from_be_bytes([data[4], data[5], data[6], data[7]]) as usize;
     let mut tempos: Vec<(u32, u32)> = vec![];
     let mut sigs: Vec<(u32, u8, u8)> = vec![];
@@ -583,7 +584,7 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
             let Some(dt) = read_vlq(data, &mut q) else {
                 break;
             };
-            t += dt;
+            t = t.saturating_add(dt);
             let Some(&b) = data.get(q) else { break };
             if b == 0xff {
                 let kind = *data.get(q + 1).unwrap_or(&0);
@@ -624,23 +625,22 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
                 q += l as usize;
                 continue;
             }
-            let (st, first) = if b & 0x80 != 0 {
+            // Running status: a data byte repeats the last status, and is read as
+            // that message's first argument.
+            if b & 0x80 != 0 {
                 status = b;
                 q += 1;
-                (b, None)
-            } else {
-                (status, Some(b))
-            };
-            let arg = |q: &mut usize| -> u8 {
-                let v = data.get(*q).copied().unwrap_or(0);
-                *q += 1;
+            }
+            let st = status;
+            let mut arg = || {
+                let v = data.get(q).copied().unwrap_or(0);
+                q += 1;
                 v
             };
             let ch = st & 0x0f;
             match st & 0xf0 {
                 0x80 | 0x90 => {
-                    let key = first.unwrap_or_else(|| arg(&mut q));
-                    let vel = arg(&mut q);
+                    let (key, vel) = (arg(), arg());
                     if st & 0xf0 == 0x90 && vel > 0 {
                         open.insert((ch, key), (to_ticks(t), vel));
                     } else if let Some((s0, v)) = open.remove(&(ch, key)) {
@@ -656,22 +656,18 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
                     }
                 }
                 0xA0 | 0xB0 | 0xE0 => {
-                    if first.is_none() {
-                        arg(&mut q);
-                    }
-                    arg(&mut q);
+                    arg();
+                    arg();
                 }
                 0xC0 => {
-                    let prog = first.unwrap_or_else(|| arg(&mut q));
+                    let prog = arg();
                     programs[ch as usize] = prog;
                     if let Some(e) = parts.get_mut(&(ti, ch)) {
                         e.1 = prog;
                     }
                 }
                 0xD0 => {
-                    if first.is_none() {
-                        arg(&mut q);
-                    }
+                    arg();
                 }
                 _ => break,
             }
@@ -747,6 +743,7 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
             master[bi].marker = Some(text);
         }
     }
+    crate::limits::check_size(parts.len(), master.len())?;
     song.master = master;
     song.tracks.clear();
     const GRID: u32 = QUARTER / 4;
@@ -864,6 +861,34 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A format 0 file: C then E, a quarter note each. With `running`, a status
+    /// byte the same as the one before is left out, as many programs write.
+    fn two_notes(running: bool) -> Vec<u8> {
+        let mut t: Vec<u8> = vec![];
+        // A delta of 960 ticks is 0x87 0x40.
+        if running {
+            t.extend([0, 0x90, 60, 100, 0x87, 0x40, 60, 0, 0, 64, 100, 0x87, 0x40, 64, 0]);
+        } else {
+            t.extend([0, 0x90, 60, 100, 0x87, 0x40, 0x90, 60, 0, 0, 0x90, 64, 100, 0x87, 0x40, 0x90, 64, 0]);
+        }
+        t.extend([0, 0xff, 0x2f, 0]);
+        let mut f = b"MThd\0\0\0\x06\0\0\0\x01\x03\xc0MTrk".to_vec();
+        f.extend((t.len() as u32).to_be_bytes());
+        f.extend(t);
+        f
+    }
+
+    #[test]
+    fn running_status_is_read_like_the_full_bytes() {
+        let pitches = |data: &[u8]| -> Vec<u8> {
+            let s = import_midi(data, "x").unwrap();
+            let t = &s.tracks[0];
+            t.bars.iter().flat_map(|b| &b.beats).flat_map(|b| b.notes.iter().filter(|n| !n.tie).map(|n| t.pitch(n))).collect()
+        };
+        assert_eq!(pitches(&two_notes(false)), [60, 64]);
+        assert_eq!(pitches(&two_notes(true)), [60, 64]);
+    }
 
     /// The demo song's guitar part as text tab, and what the importer reads from it: the
     /// number of beats, and every beat's notes.

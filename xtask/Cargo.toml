@@ -8,3 +8,6 @@ publish = false
 [dependencies]
 # Renders assets/app-icon/icon.svg for `cargo xtask icons`.
 resvg = "0.45"
+
+[lints]
+workspace = true

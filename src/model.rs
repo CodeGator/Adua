@@ -520,16 +520,16 @@ impl Bar {
                 if b.tuplet > 1 {
                     run = if same { run + 1 } else { 1 };
                     let ends = beats.get(i + 1).is_none_or(|n| n.tuplet != b.tuplet);
-                    if ends && run % b.tuplet as usize != 0 {
+                    if ends && !run.is_multiple_of(b.tuplet as usize) {
                         e |= ERR_TUPLET;
                     }
                 }
                 // The flag sits on the note the slur starts from, so the next beat (when it is in
                 // this bar) must have a note on the same string to slur to.
-                if let Some(next) = beats.get(i + 1) {
-                    if b.notes.iter().any(|n| n.hammer && !next.notes.iter().any(|p| p.string == n.string)) {
-                        e |= ERR_HOPO;
-                    }
+                if let Some(next) = beats.get(i + 1)
+                    && b.notes.iter().any(|n| n.hammer && !next.notes.iter().any(|p| p.string == n.string))
+                {
+                    e |= ERR_HOPO;
                 }
             }
         }
@@ -1590,6 +1590,25 @@ pub struct Song {
     pub kept: Option<std::sync::Arc<crate::gpkeep::KeptSong>>,
 }
 
+/// A song's tempo points, in bar order (see `Song::tempos`).
+pub struct Tempos(Vec<(usize, u32, bool)>);
+
+impl Tempos {
+    /// The tempo of a bar.
+    pub fn at(&self, bar: usize) -> u32 {
+        let k = self.0.partition_point(|p| p.0 <= bar).saturating_sub(1);
+        let (b0, t0, ramp) = self.0[k];
+        let t = match self.0.get(k + 1) {
+            Some(&(b1, t1, _)) if ramp && b1 > b0 => {
+                let f = (bar - b0) as f32 / (b1 - b0) as f32;
+                (t0 as f32 + (t1 as f32 - t0 as f32) * f).round() as u32
+            }
+            _ => t0,
+        };
+        t.max(10)
+    }
+}
+
 impl Default for Song {
     fn default() -> Self {
         Song::new_blank()
@@ -1700,6 +1719,7 @@ impl Song {
             if t.tuning.is_empty() {
                 t.tuning = STANDARD_GUITAR.to_vec();
             }
+            t.tuning.truncate(crate::limits::MAX_STRINGS);
             // New bars carry on in the last one's clef.
             let clef = t.bars.last().and_then(|b| b.clef);
             t.bars.resize_with(n, || Bar { clef, ..Bar::empty() });
@@ -1762,19 +1782,15 @@ impl Song {
         v
     }
 
-    /// Tempo of a bar, following gradual changes between tempo points.
+    /// Tempo of a bar, following gradual changes between tempo points. For the
+    /// tempo of many bars, ask `tempos` once.
     pub fn tempo_at(&self, bar: usize) -> u32 {
-        let pts = self.tempo_points();
-        let k = pts.iter().rposition(|p| p.0 <= bar).unwrap_or(0);
-        let (b0, t0, ramp) = pts[k];
-        let t = match pts.get(k + 1) {
-            Some(&(b1, t1, _)) if ramp && b1 > b0 => {
-                let f = (bar - b0) as f32 / (b1 - b0) as f32;
-                (t0 as f32 + (t1 as f32 - t0 as f32) * f).round() as u32
-            }
-            _ => t0,
-        };
-        t.max(10)
+        self.tempos().at(bar)
+    }
+
+    /// The song's tempo changes, gathered for looking up bar after bar.
+    pub fn tempos(&self) -> Tempos {
+        Tempos(self.tempo_points())
     }
 
     /// For each bar, whether playback never gets there (a repeat or jump skips it).

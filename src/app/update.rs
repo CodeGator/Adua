@@ -88,8 +88,11 @@ pub fn read_release(json: &str, current: &str) -> Outcome {
 
 /// Fetches the page with `curl`.
 fn fetch(url: &str) -> Result<String, String> {
-    let mut cmd = std::process::Command::new("curl");
-    cmd.args(["--silent", "--location", "--max-time", "15"])
+    let mut cmd = std::process::Command::new(crate::programs::curl());
+    // "--disable" comes first: the person's .curlrc is left out. Only https, also
+    // after a redirect, and no more than a release's description can be.
+    cmd.args(["--disable", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", "10485760"])
+        .args(["--silent", "--location", "--max-time", "15"])
         .args(["--header", "Accept: application/vnd.github+json"])
         .args(["--header", "User-Agent: Adua"])
         .arg(url);
@@ -110,7 +113,7 @@ fn fetch(url: &str) -> Result<String, String> {
 /// Opens a web page in the person's browser.
 fn open_page(url: &str) {
     #[cfg(windows)]
-    let r = std::process::Command::new("explorer").arg(url).spawn();
+    let r = std::process::Command::new(crate::programs::opener()).arg(url).spawn();
     #[cfg(target_os = "macos")]
     let r = std::process::Command::new("open").arg(url).spawn();
     #[cfg(not(any(windows, target_os = "macos")))]

@@ -1189,7 +1189,8 @@ fn write_beat_ex(
 /// Whole seconds from the start of the song (first time through) to `tick`
 /// ticks into bar `bi`.
 fn seconds_at(song: &Song, bi: usize, tick: u32) -> u32 {
-    let secs = |b: usize, ticks: u32| ticks as f64 / QUARTER as f64 * 60.0 / song.tempo_at(b).max(1) as f64;
+    let tempos = song.tempos();
+    let secs = |b: usize, ticks: u32| ticks as f64 / QUARTER as f64 * 60.0 / tempos.at(b).max(1) as f64;
     let total: f64 = (0..bi).map(|b| secs(b, song.master[b].ticks())).sum::<f64>() + secs(bi, tick);
     total.floor() as u32
 }
@@ -1807,7 +1808,7 @@ mod tests {
         assert!(back.tracks[0].show_num);
         assert_eq!(staves(&back.tracks[0], Notation::Both), (false, false));
         // A .gpx file is the older format: the track shows its notation there.
-        let old = crate::gpif::import_gpx(&crate::gpx::export_gpx(&song)).unwrap();
+        let old = crate::gpif::import_gpx(&crate::gpx::export_gpx(&song).unwrap()).unwrap();
         assert!(!old.tracks[0].show_num);
     }
 
@@ -1880,8 +1881,7 @@ mod tests {
     /// Where notes stand in each clef. A guitar is written an octave above the sound.
     #[test]
     fn notes_stand_where_their_clef_puts_them() {
-        let mut t = crate::model::Track::default();
-        t.bars = vec![Bar::empty()];
+        let mut t = crate::model::Track { bars: vec![Bar::empty()], ..Default::default() };
         // Middle C written: it sounds an octave lower (fret 3 of the A string).
         let c = Note::new(4, 3);
         let beat = Beat { notes: vec![c.clone()], ..Beat::rest(Dur::Quarter) };
@@ -1914,7 +1914,8 @@ mod tests {
         song.normalize();
         song.tracks[0].bars[0].beats[0] = Beat { notes: vec![Note::new(0, 60)], ..Beat::rest(Dur::Whole) };
         let mut xml = without_midi(&gpif_xml(&song));
-        for tag in ["<InstrumentArticulation>0</InstrumentArticulation>"] {
+        {
+            let tag = "<InstrumentArticulation>0</InstrumentArticulation>";
             xml = xml.replace(tag, "");
         }
         while let Some(a) = xml.find("<Property name=\"String\">") {

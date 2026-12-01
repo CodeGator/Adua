@@ -112,7 +112,7 @@ impl App {
         let Some(d) = my_templates_dir() else { return };
         let _ = std::fs::create_dir_all(&d);
         #[cfg(target_os = "windows")]
-        let r = std::process::Command::new("explorer").arg(&d).spawn();
+        let r = std::process::Command::new(crate::programs::opener()).arg(&d).spawn();
         #[cfg(target_os = "macos")]
         let r = std::process::Command::new("open").arg(&d).spawn();
         #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]

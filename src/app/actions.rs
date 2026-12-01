@@ -252,7 +252,7 @@ impl App {
             return;
         };
         #[cfg(target_os = "windows")]
-        let r = std::process::Command::new("explorer")
+        let r = std::process::Command::new(crate::programs::opener())
             .arg(format!("/select,{}", p.display()))
             .spawn();
         #[cfg(target_os = "macos")]

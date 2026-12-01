@@ -91,7 +91,7 @@ pub fn save_recent(list: &[PathBuf]) {
             let _ = std::fs::create_dir_all(dir);
         }
         if let Ok(s) = serde_json::to_string_pretty(list) {
-            let _ = std::fs::write(f, s);
+            let _ = crate::safefile::write(&f, s);
         }
     }
 }

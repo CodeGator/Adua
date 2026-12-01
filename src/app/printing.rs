@@ -38,6 +38,12 @@ fn page_file(path: &std::path::Path, k: usize, count: usize) -> std::path::PathB
     path.with_file_name(format!("{stem}-{}.{ext}", k + 1))
 }
 
+/// The files of an export that are there already.
+fn already_there(kind: ExportKind, path: &std::path::Path, count: usize) -> Vec<std::path::PathBuf> {
+    let count = if kind == ExportKind::Svg { count } else { 1 };
+    (0..count).map(|k| page_file(path, k, count)).filter(|p| p.exists()).collect()
+}
+
 /// The print preview's state.
 pub struct PrintPreview {
     pub page: usize,
@@ -170,6 +176,7 @@ impl App {
                 dlg.kind.ext()
             )
         };
+        let there = already_there(dlg.kind, &dlg.folder.join(&file_name), self.export_list(&dlg, pages).len());
         let mut open = true;
         let (mut go, mut cancel) = (false, false);
         let title = match dlg.kind {
@@ -250,39 +257,53 @@ impl App {
                     ui.checkbox(&mut dlg.open_folder, "Open the folder after exporting");
                     ui.end_row();
                 });
+                if let Some(first) = there.first() {
+                    let name = first.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                    let more = match there.len() - 1 {
+                        0 => " is".to_string(),
+                        n => format!(" and {n} more are"),
+                    };
+                    ui.colored_label(Color32::from_rgb(255, 217, 120), format!("{name}{more} already there, and will be replaced."));
+                }
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("Cancel").clicked() {
                             cancel = true;
                         }
-                        if ui.add(egui::Button::new(RichText::new("Export").color(Color32::WHITE)).fill(super::panels::BLUE)).clicked() {
+                        let go_label = if there.is_empty() { "Export" } else { "Replace" };
+                        if ui.add(egui::Button::new(RichText::new(go_label).color(Color32::WHITE)).fill(super::panels::BLUE)).clicked() {
                             go = true;
                         }
                     });
                 });
             });
         if go {
-            let list: Vec<usize> = match dlg.scope {
-                1 => {
-                    let (a, b) = (dlg.from.min(dlg.to).max(1), dlg.from.max(dlg.to).min(pages));
-                    (a - 1..b).collect()
-                }
-                2 => match self.selection() {
-                    Some((a, b)) => {
-                        let (p0, p1) = self.print_spec().pages_of_bars(a.0, b.0);
-                        (p0..=p1).collect()
-                    }
-                    None => (0..pages).collect(),
-                },
-                _ => (0..pages).collect(),
-            };
+            let list = self.export_list(&dlg, pages);
             let path = dlg.folder.join(&file_name);
             self.export_pages(dlg.kind, &path, &list, dlg.dpi as f32, dlg.transparent, dlg.open_folder);
             return;
         }
         if open && !cancel {
             self.export_dlg = Some(dlg);
+        }
+    }
+
+    /// The pages (from 0) the export window asks for, of `pages` in all.
+    fn export_list(&self, dlg: &ExportDlg, pages: usize) -> Vec<usize> {
+        match dlg.scope {
+            1 => {
+                let (a, b) = (dlg.from.min(dlg.to).max(1), dlg.from.max(dlg.to).min(pages));
+                (a - 1..b).collect()
+            }
+            2 => match self.selection() {
+                Some((a, b)) => {
+                    let (p0, p1) = self.print_spec().pages_of_bars(a.0, b.0);
+                    (p0..=p1).collect()
+                }
+                None => (0..pages).collect(),
+            },
+            _ => (0..pages).collect(),
         }
     }
 
@@ -293,13 +314,13 @@ impl App {
         let r = if kind == ExportKind::Svg {
             let svgs = render::svg_pages(&self.print_spec(), pages);
             let n = svgs.len();
-            svgs.iter().enumerate().try_for_each(|(k, s)| std::fs::write(page_file(path, k, n), s).map_err(|e| e.to_string()))
+            svgs.iter().enumerate().try_for_each(|(k, s)| crate::safefile::write(&page_file(path, k, n), s).map_err(|e| e.to_string()))
         } else {
             let imgs = self.doc_render(pages, dpi, transparent && kind == ExportKind::Png);
             let (w, h) = self.doc_mm();
             match kind {
-                ExportKind::Pdf => std::fs::write(path, render::pdf(&imgs, w, h, &self.doc_title())).map_err(|e| e.to_string()),
-                _ => render::stack(&imgs).save(path).map_err(|e| e.to_string()),
+                ExportKind::Pdf => crate::safefile::write(path, render::pdf(&imgs, w, h, &self.doc_title())).map_err(|e| e.to_string()),
+                _ => render::stack(&imgs).and_then(|i| render::save_png(&i, path)),
             }
         };
         self.status = match r {
@@ -513,7 +534,14 @@ impl App {
         #[cfg(not(target_os = "windows"))]
         {
             // Elsewhere: a PDF opened in the system's viewer, to print from there.
-            let path = std::env::temp_dir().join(format!("{}.pdf", super::widgets::sanitize(&self.doc_title())));
+            // A name of this run's own, made new: nothing already there (a file, or
+            // a link someone planted) is written through.
+            let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default();
+            let path = std::env::temp_dir().join(format!("{}-{}-{stamp}.pdf", super::widgets::sanitize(&self.doc_title()), std::process::id()));
+            if let Err(e) = std::fs::OpenOptions::new().write(true).create_new(true).open(&path) {
+                self.status = super::notice::failed(format!("Couldn't print: {e}"));
+                return;
+            }
             let list: Vec<usize> = (0..pages).collect();
             self.export_pages(ExportKind::Pdf, &path, &list, 300.0, false, false);
             #[cfg(target_os = "macos")]
@@ -527,22 +555,59 @@ impl App {
 
 fn show_in_folder(path: &std::path::Path) {
     #[cfg(target_os = "windows")]
-    let _ = std::process::Command::new("explorer").arg(format!("/select,{}", path.display())).spawn();
+    let _ = std::process::Command::new(crate::programs::opener()).arg(format!("/select,{}", path.display())).spawn();
     #[cfg(target_os = "macos")]
     let _ = std::process::Command::new("open").arg("-R").arg(path).spawn();
     #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
     let _ = std::process::Command::new("xdg-open").arg(path.parent().unwrap_or(path)).spawn();
 }
 
+/// What Windows' print dialog gave: the printer and its settings, and whether a
+/// document is open on it.
+#[cfg(target_os = "windows")]
+struct PrintJob {
+    pd: windows_sys::Win32::UI::Controls::Dialogs::PRINTDLGW,
+    /// Started and not yet ended.
+    started: bool,
+}
+
+#[cfg(target_os = "windows")]
+impl Drop for PrintJob {
+    fn drop(&mut self) {
+        use windows_sys::Win32::Foundation::GlobalFree;
+        use windows_sys::Win32::Graphics::Gdi::DeleteDC;
+        use windows_sys::Win32::Storage::Xps::AbortDoc;
+        let pd = &self.pd;
+        // SAFETY: the handles came from a successful PrintDlgW, belong to this
+        // value alone, and are released here once. A document still open is
+        // abandoned first.
+        unsafe {
+            if !pd.hDC.is_null() {
+                if self.started {
+                    AbortDoc(pd.hDC);
+                }
+                DeleteDC(pd.hDC);
+            }
+            if !pd.hDevMode.is_null() {
+                GlobalFree(pd.hDevMode);
+            }
+            if !pd.hDevNames.is_null() {
+                GlobalFree(pd.hDevNames);
+            }
+        }
+    }
+}
+
 /// Shows Windows' print dialog and prints the chosen pages. Ok(None) when cancelled.
 #[cfg(target_os = "windows")]
 fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
-    use windows_sys::Win32::Foundation::GlobalFree;
     use windows_sys::Win32::Graphics::Gdi::*;
     use windows_sys::Win32::Storage::Xps::*;
     use windows_sys::Win32::UI::Controls::Dialogs::*;
 
     let max_page = pages.clamp(1, u16::MAX as usize) as u16;
+    // SAFETY: PRINTDLGW is plain data (numbers, handles, pointers and optional
+    // functions), for which all zeroes means "not set".
     let mut pd: PRINTDLGW = unsafe { std::mem::zeroed() };
     pd.lStructSize = std::mem::size_of::<PRINTDLGW>() as u32;
     pd.Flags = PD_RETURNDC | PD_USEDEVMODECOPIESANDCOLLATE | PD_NOSELECTION;
@@ -551,23 +616,14 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
     pd.nFromPage = 1;
     pd.nToPage = max_page;
     pd.nCopies = 1;
+    // SAFETY: `pd` is ours, with its size set, for as long as the dialog shows.
     if unsafe { PrintDlgW(&mut pd) } == 0 {
         return Ok(None);
     }
-    let hdc = pd.hDC;
-    let free = |pd: &PRINTDLGW| unsafe {
-        if !pd.hDC.is_null() {
-            DeleteDC(pd.hDC);
-        }
-        if !pd.hDevMode.is_null() {
-            GlobalFree(pd.hDevMode);
-        }
-        if !pd.hDevNames.is_null() {
-            GlobalFree(pd.hDevNames);
-        }
-    };
+    // From here the handles are released however the function ends.
+    let mut job = PrintJob { pd, started: false };
+    let (pd, hdc) = (job.pd, job.pd.hDC);
     if hdc.is_null() {
-        free(&pd);
         return Err("the printer couldn't be opened".into());
     }
     let list: Vec<usize> = if pd.Flags & PD_PAGENUMS != 0 {
@@ -578,6 +634,7 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
     };
     let copies = pd.nCopies.max(1) as usize;
     // The printer's resolution and printable area.
+    // SAFETY: `hdc` is the printer's device context, alive as long as `job`.
     let (dpi_x, dpi_y, area_w, area_h) = unsafe {
         (
             GetDeviceCaps(hdc, LOGPIXELSX as i32).max(72) as f32,
@@ -597,12 +654,13 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
     let render_dpi = dpi_x.min(300.0);
     let title: Vec<u16> = app.doc_title().encode_utf16().chain(std::iter::once(0)).collect();
     let di = DOCINFOW { cbSize: std::mem::size_of::<DOCINFOW>() as i32, lpszDocName: title.as_ptr(), lpszOutput: std::ptr::null(), lpszDatatype: std::ptr::null(), fwType: 0 };
+    // SAFETY: `di` and the title it points to live until the call returns.
     if unsafe { StartDocW(hdc, &di) } <= 0 {
-        free(&pd);
         return Err("the printer didn't start the document".into());
     }
+    job.started = true;
     let mut sent = 0;
-    'outer: for _ in 0..copies {
+    for _ in 0..copies {
         for &page in &list {
             let img = app.doc_render(&[page], render_dpi, false).remove(0);
             let (iw, ih) = img.dimensions();
@@ -613,6 +671,7 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
                 let mix = |c: u8| ((c as u32 * a + 255 * (255 - a)) / 255) as u8;
                 bgra.extend_from_slice(&[mix(p[2]), mix(p[1]), mix(p[0]), 0]);
             }
+            // SAFETY: BITMAPINFO is plain numbers, for which zero is a value.
             let mut bmi: BITMAPINFO = unsafe { std::mem::zeroed() };
             bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
             bmi.bmiHeader.biWidth = iw as i32;
@@ -620,24 +679,28 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
             bmi.bmiHeader.biPlanes = 1;
             bmi.bmiHeader.biBitCount = 32;
             bmi.bmiHeader.biCompression = BI_RGB;
+            // SAFETY: `hdc` is the open document's. `bgra` holds the `iw` by `ih`
+            // pixels of 4 bytes that `bmi` describes, and both outlive the calls.
             unsafe {
                 if StartPage(hdc) <= 0 {
-                    AbortDoc(hdc);
-                    free(&pd);
                     return Err("the printer refused a page".into());
                 }
                 SetStretchBltMode(hdc, HALFTONE);
-                StretchDIBits(hdc, ox as i32, oy as i32, pw as i32, ph as i32, 0, 0, iw as i32, ih as i32, bgra.as_ptr() as *const _, &bmi, DIB_RGB_COLORS, SRCCOPY);
+                let drawn = StretchDIBits(hdc, ox as i32, oy as i32, pw as i32, ph as i32, 0, 0, iw as i32, ih as i32, bgra.as_ptr() as *const _, &bmi, DIB_RGB_COLORS, SRCCOPY);
+                if drawn <= 0 {
+                    return Err(format!("page {} couldn't be drawn", page + 1));
+                }
                 if EndPage(hdc) <= 0 {
-                    break 'outer;
+                    return Err(format!("the printer didn't take page {}", page + 1));
                 }
             }
             sent += 1;
         }
     }
-    unsafe {
-        EndDoc(hdc);
+    // SAFETY: the document is open, and is ended once: `job` no longer aborts it.
+    if unsafe { EndDoc(hdc) } <= 0 {
+        return Err("the printer didn't finish the document".into());
     }
-    free(&pd);
+    job.started = false;
     Ok(Some(sent))
 }

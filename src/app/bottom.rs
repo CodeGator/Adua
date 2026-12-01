@@ -824,7 +824,7 @@ Right brings the selected track ({name}) forward by                          tur
                     let o = lay.page_origin(page, left, rect.top());
                     let pr = Rect::from_min_size(o, Vec2::new(lay.page_w(), lay.page_h()));
                     if pr.intersects(clip) {
-                        score::draw_page(&painter, &lay, &dc, page, o);
+                        score::draw_page(&painter, lay, &dc, page, o);
                     }
                 }
                 // Which page and beat is under a screen point.
@@ -840,7 +840,7 @@ Right brings the selected track ({name}) forward by                          tur
                     if let Some(pp) = resp.interact_pointer_pos()
                         && let Some((page, rel)) = locate(pp)
                         && let Some((ti, b, j, _)) =
-                            score::hit_test(&lay, &self.song, self.voice, page, rel)
+                            score::hit_test(lay, &self.song, self.voice, page, rel)
                     {
                         self.track = ti;
                         self.bar = b;
@@ -852,7 +852,7 @@ Right brings the selected track ({name}) forward by                          tur
                     && let Some(pp) = resp.interact_pointer_pos()
                     && let Some((page, rel)) = locate(pp)
                     && let Some((ti, b, j, _)) =
-                        score::hit_test(&lay, &self.song, self.voice, page, rel)
+                        score::hit_test(lay, &self.song, self.voice, page, rel)
                     && ti == self.track
                 {
                     self.bar = b;
@@ -864,7 +864,7 @@ Right brings the selected track ({name}) forward by                          tur
                     && let Some((page, rel)) = locate(pp)
                 {
                     if let Some((ti, b, j, s)) =
-                        score::hit_test(&lay, &self.song, self.voice, page, rel)
+                        score::hit_test(lay, &self.song, self.voice, page, rel)
                     {
                         let shift = ui.input(|i| i.modifiers.shift);
                         if shift && ti == self.track {
@@ -931,7 +931,7 @@ Right brings the selected track ({name}) forward by                          tur
                             }
                             _ => {}
                         }
-                    } else if let Some(zone) = score::header_zone(&lay, page, rel) {
+                    } else if let Some(zone) = score::header_zone(lay, page, rel) {
                         // Clicking the title, tunings or tempo opens their settings.
                         self.show_panel(super::dock::Pane::Inspector);
                         if zone == 2 {
@@ -949,7 +949,7 @@ Right brings the selected track ({name}) forward by                          tur
                 if resp.secondary_clicked()
                     && let Some(pp) = resp.interact_pointer_pos()
                     && let Some((page, rel)) = locate(pp)
-                    && let Some((ti, b, j, s)) = score::hit_test(&lay, &self.song, self.voice, page, rel)
+                    && let Some((ti, b, j, s)) = score::hit_test(lay, &self.song, self.voice, page, rel)
                 {
                     let inside = ti == self.track && self.selection().map(|(a, z)| (b, j) >= a && (b, j) <= z).unwrap_or(false);
                     if !inside {

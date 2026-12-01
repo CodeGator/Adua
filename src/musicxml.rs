@@ -491,7 +491,8 @@ fn step_pc(s: &str) -> Option<i32> {
 }
 
 fn midi_of(step: &str, alter: f64, octave: i32) -> Option<u8> {
-    let p = (octave + 1) * 12 + step_pc(step)? + alter.round() as i32;
+    let alter = alter.round().clamp(-24.0, 24.0) as i32;
+    let p = (octave.clamp(-2, 11) + 1) * 12 + step_pc(step)? + alter;
     (0..=127).contains(&p).then_some(p as u8)
 }
 
@@ -554,14 +555,8 @@ fn xml_text(data: &[u8]) -> Result<String, String> {
         let s = String::from_utf8_lossy(data);
         return Ok(s.trim_start_matches('\u{feff}').to_string());
     }
-    use std::io::Read;
     let mut z = zip::ZipArchive::new(std::io::Cursor::new(data)).map_err(|e| format!("Not a MusicXML file: {e}"))?;
-    let mut read = |name: &str| -> Option<String> {
-        let mut f = z.by_name(name).ok()?;
-        let mut s = String::new();
-        f.read_to_string(&mut s).ok()?;
-        Some(s)
-    };
+    let mut read = |name: &str| -> Option<String> { crate::limits::read_text(z.by_name(name).ok()?).ok() };
     // The container names the score; otherwise the first .xml/.musicxml file.
     let root = read("META-INF/container.xml").and_then(|c| {
         let doc = roxmltree::Document::parse(&c).ok()?;
@@ -575,12 +570,9 @@ fn xml_text(data: &[u8]) -> Result<String, String> {
     let names: Vec<String> = z.file_names().map(|s| s.to_string()).collect();
     for n in names {
         if !n.starts_with("META-INF") && (n.ends_with(".xml") || n.ends_with(".musicxml"))
-            && let Ok(mut f) = z.by_name(&n)
+            && let Ok(f) = z.by_name(&n)
         {
-            let mut s = String::new();
-            if f.read_to_string(&mut s).is_ok() {
-                return Ok(s);
-            }
+            return crate::limits::read_text(f);
         }
     }
     Err("No score was found inside this .mxl file.".into())
@@ -592,6 +584,11 @@ type PartInfo = (String, Option<u8>, Option<u8>, BTreeMap<String, u8>);
 /// Reads a MusicXML file (or compressed .mxl) into a song.
 pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, String> {
     let xml = xml_text(data)?;
+    // MusicXML files name their DTD, so DOCTYPE is allowed, but none needs entities
+    // of its own, and a few of those can unfold into gigabytes.
+    if xml.contains("<!ENTITY") {
+        return Err("MusicXML files that define entities of their own aren't supported.".into());
+    }
     let opt = roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
     let doc = roxmltree::Document::parse_with_options(&xml, opt).map_err(|e| format!("Not a MusicXML file: {e}"))?;
     let root = doc.root_element();
@@ -648,6 +645,9 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, String
             info.insert(id, (name, program, channel, drums));
         }
     }
+    // Every part is padded to the longest, so their product is what counts.
+    let longest = children(root, "part").map(|p| children(p, "measure").count()).max().unwrap_or(0);
+    crate::limits::check_size(children(root, "part").count(), longest)?;
     let mut tempo_set = false;
     for (pi, part) in children(root, "part").enumerate() {
         let id = part.attribute("id").unwrap_or("").to_string();
@@ -667,7 +667,8 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, String
             let mut last_start = 0u32;
             let mut voices: BTreeMap<(u32, u32), Vec<Ev>> = BTreeMap::new();
             let mut pending = Ev::default();
-            let to_ticks = |d: u32, div: u32| (d as u64 * QUARTER as u64 / div.max(1) as u64) as u32;
+            // A length far past any bar is held there, so that sums stay in range.
+            let to_ticks = |d: u32, div: u32| (d as u64 * QUARTER as u64 / div.max(1) as u64).min(1 << 28) as u32;
             for c in m.children().filter(|c| c.is_element()) {
                 match c.tag_name().name() {
                     "attributes" => {
@@ -741,7 +742,7 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, String
                     }
                     "harmony" => pending.chord = chord_name(c),
                     "backup" => cursor = cursor.saturating_sub(to_ticks(num(child(c, "duration")).unwrap_or(0), divisions)),
-                    "forward" => cursor += to_ticks(num(child(c, "duration")).unwrap_or(0), divisions),
+                    "forward" => cursor = cursor.saturating_add(to_ticks(num(child(c, "duration")).unwrap_or(0), divisions)),
                     "barline" => {
                         let mb = &mut song.master[mi];
                         if let Some(r) = child(c, "repeat") {
@@ -772,7 +773,7 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, String
                         let ticks = to_ticks(num(child(c, "duration")).unwrap_or(0), divisions);
                         let start = if is_chord { last_start } else { cursor };
                         if !is_chord {
-                            cursor += ticks;
+                            cursor = cursor.saturating_add(ticks);
                             last_start = start;
                         }
                         let staff: u32 = num(child(c, "staff")).unwrap_or(1);
@@ -923,9 +924,10 @@ fn make_track(part: Node, name: &str, program: Option<u8>, channel: Option<u8>, 
                 tuning.push((line, p));
             }
         }
-        capo = num(child(sd, "capo")).unwrap_or(0);
+        capo = num::<u8>(child(sd, "capo")).unwrap_or(0).min(24);
     }
     tuning.sort_by_key(|t| std::cmp::Reverse(t.0));
+    tuning.truncate(crate::limits::MAX_STRINGS);
     let prog = program.unwrap_or(25);
     let mut tr = if percussion {
         Track::of_instrument(Instrument::Drums, "Drums")
@@ -1020,7 +1022,7 @@ fn build_bar(tr: &Track, voices: &BTreeMap<(u32, u32), Vec<Ev>>, bar_ticks: u32)
                 }
                 beats.push(b);
             }
-            pos = e.start + ticks;
+            pos = e.start.saturating_add(ticks);
         }
         if beats.iter().all(|b| b.is_rest()) && slot > 0 {
             continue;
@@ -1086,6 +1088,27 @@ fn place_notes(tr: &Track, notes: &[NoteIn]) -> Vec<Note> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_made_to_swell_are_refused() {
+        let refused = |xml: String| import_musicxml(xml.as_bytes(), "x").err().unwrap_or_else(|| panic!("read: {} bytes", xml.len()));
+        // An entity repeated into a huge title.
+        let entity = format!("<!DOCTYPE score-partwise [<!ENTITY e \"{}\">]><score-partwise><work><work-title>{}</work-title></work><part><measure/></part></score-partwise>", "A".repeat(1000), "&e;".repeat(100));
+        assert!(refused(entity).contains("entities"));
+        // Five hundred parts padded to two thousand bars.
+        let wide = format!("<score-partwise><part>{}</part>{}</score-partwise>", "<measure/>".repeat(2000), "<part/>".repeat(500));
+        assert!(refused(wide).contains("more tracks and bars"));
+        // The usual DTD line is still read.
+        let usual = "<!DOCTYPE score-partwise PUBLIC \"-//Recordare//DTD MusicXML 4.0 Partwise//EN\" \"http://www.musicxml.org/dtds/partwise.dtd\"><score-partwise><part><measure/></part></score-partwise>";
+        assert!(import_musicxml(usual.as_bytes(), "x").is_ok());
+    }
+
+    #[test]
+    fn numbers_far_out_of_range_do_no_harm() {
+        let note = "<note><pitch><step>C</step><alter>1e300</alter><octave>2000000000</octave></pitch><duration>4294967295</duration></note>";
+        let xml = format!("<score-partwise><part><measure><attributes><divisions>1</divisions><staff-details><staff-tuning line=\"1\"><tuning-step>E</tuning-step><tuning-octave>2147483647</tuning-octave></staff-tuning><capo>255</capo></staff-details></attributes>{note}{note}<forward><duration>4294967295</duration></forward>{note}</measure></part></score-partwise>");
+        let _ = import_musicxml(xml.as_bytes(), "x");
+    }
 
     #[test]
     fn round_trip_keeps_the_music() {

@@ -186,9 +186,12 @@ pub fn ask(system: &str, model: &str, turns: &[Turn], limit: Duration, stop: &St
     let program = find().ok_or(NOT_FOUND)?;
     let mut cmd = command(&program);
     cmd.args(question_args(system, model));
-    let out = run(cmd, prompt(turns), limit, stop)?;
+    let out = run(cmd, NAME, prompt(turns), limit, stop)?;
     read_reply(&out.stdout, &out.stderr)
 }
+
+/// What failures call the program.
+const NAME: &str = "Claude Code";
 
 /// "Test connection": whether Claude Code is there and signed in. Asks it nothing.
 pub fn test() -> Test {
@@ -197,20 +200,21 @@ pub fn test() -> Test {
     };
     let mut cmd = command(&program);
     cmd.args(["auth", "status", "--json"]);
-    match run(cmd, String::new(), Duration::from_secs(15), &Stop::default()) {
+    match run(cmd, NAME, String::new(), Duration::from_secs(15), &Stop::default()) {
         Ok(out) => read_status(&out.stdout),
         Err(e) => Test::Failed(e),
     }
 }
 
-/// What the program printed before it ended.
-struct Output {
-    stdout: String,
+/// What the program printed before it ended, and whether it ended well.
+pub(super) struct Output {
+    pub stdout: String,
     stderr: String,
+    pub success: bool,
 }
 
 /// Runs the program to its end, giving it `input`, unless `stop` is used or `limit` passes first.
-fn run(mut cmd: Command, input: String, limit: Duration, stop: &Stop) -> Result<Output, String> {
+pub(super) fn run(mut cmd: Command, who: &str, input: String, limit: Duration, stop: &Stop) -> Result<Output, String> {
     cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     let (stdout, stderr) = {
         // Held while starting, so a Stop at this moment can't miss the program.
@@ -218,7 +222,7 @@ fn run(mut cmd: Command, input: String, limit: Duration, stop: &Stop) -> Result<
         if r.stopped {
             return Err("Stopped.".into());
         }
-        let mut child = cmd.spawn().map_err(|e| format!("Adua couldn't start Claude Code: {e}"))?;
+        let mut child = cmd.spawn().map_err(|e| format!("Adua couldn't start {who}: {e}"))?;
         // Written on its own thread: a program that doesn't read must still be stoppable.
         if let Some(mut stdin) = child.stdin.take() {
             std::thread::spawn(move || {
@@ -230,33 +234,33 @@ fn run(mut cmd: Command, input: String, limit: Duration, stop: &Stop) -> Result<
         pipes
     };
     let started = Instant::now();
-    loop {
+    let success = loop {
         {
             let mut r = stop.lock();
             let Some(child) = r.child.as_mut() else {
                 return Err("Stopped.".into());
             };
             match child.try_wait() {
-                Ok(Some(_)) => {
+                Ok(Some(status)) => {
                     r.child = None;
-                    break;
+                    break status.success();
                 }
                 Ok(None) if started.elapsed() < limit => {}
                 Ok(None) => {
                     end(&mut r);
-                    return Err(format!("Claude Code didn't answer within {} seconds.", limit.as_secs()));
+                    return Err(format!("{who} didn't answer within {} seconds.", limit.as_secs()));
                 }
                 Err(e) => {
                     end(&mut r);
-                    return Err(format!("Claude Code didn't finish: {e}"));
+                    return Err(format!("{who} didn't finish: {e}"));
                 }
             }
         }
         std::thread::sleep(Duration::from_millis(50));
-    }
+    };
     // The pipes close with the program; the wait is limited in case something it started holds on.
     let text = |rx: Receiver<String>| rx.recv_timeout(Duration::from_secs(5)).unwrap_or_default();
-    Ok(Output { stdout: text(stdout), stderr: text(stderr) })
+    Ok(Output { stdout: text(stdout), stderr: text(stderr), success })
 }
 
 /// Everything a pipe delivers, read on its own thread so a full pipe never stalls the program.
@@ -450,18 +454,18 @@ mod tests {
     #[test]
     fn a_question_can_be_stopped_and_has_a_time_limit() {
         let started = Instant::now();
-        let late = run(slow(), String::new(), Duration::from_millis(200), &Stop::default());
+        let late = run(slow(), NAME, String::new(), Duration::from_millis(200), &Stop::default());
         assert!(late.err().unwrap().contains("didn't answer"));
 
         let stop = Stop::default();
         let other = stop.clone();
-        let waiting = std::thread::spawn(move || run(slow(), String::new(), Duration::from_secs(60), &other).err());
+        let waiting = std::thread::spawn(move || run(slow(), NAME, String::new(), Duration::from_secs(60), &other).err());
         std::thread::sleep(Duration::from_millis(200));
         stop.stop();
         assert_eq!(waiting.join().unwrap(), Some("Stopped.".into()));
 
         // Stopped before it began: nothing is started.
-        assert_eq!(run(slow(), String::new(), Duration::from_secs(60), &stop).err(), Some("Stopped.".into()));
+        assert_eq!(run(slow(), NAME, String::new(), Duration::from_secs(60), &stop).err(), Some("Stopped.".into()));
         assert!(started.elapsed() < Duration::from_secs(20), "the program was ended, not waited for");
     }
 

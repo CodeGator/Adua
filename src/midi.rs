@@ -8,7 +8,9 @@ use crate::model::{InstrumentType, MidiSetup, Patch, Track};
 use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
-use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, SyncSender, channel, sync_channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
+#[cfg(test)]
+use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 const CLIENT: &str = "Adua";
@@ -131,11 +133,11 @@ pub fn playing(tracks: &[Track]) -> Vec<Playing> {
         used[STRING_CHANNEL as usize..].fill(true);
     }
     for &key in &keys {
-        if !to.contains_key(&key) {
+        to.entry(key).or_insert_with(|| {
             let c = (0..16u8).find(|&c| !used[c as usize]).unwrap_or(key.1 & 15);
             used[c as usize] = true;
-            to.insert(key, c);
-        }
+            c
+        });
     }
     tracks
         .iter()
@@ -555,7 +557,7 @@ impl Midi {
             .find(|p| m.port_name(p).is_ok_and(|n| n == name))
             .ok_or_else(|| format!("MIDI input \"{name}\" isn't connected"))?;
         let count = self.activity.clone();
-        let (tx, rx): (Sender<Heard>, Receiver<Heard>) = channel();
+        let (tx, rx): (SyncSender<Heard>, Receiver<Heard>) = sync_channel(1024);
         self.input = Some(
             m.connect(
                 &port,
@@ -564,7 +566,8 @@ impl Midi {
                     count.fetch_add(1, Ordering::Relaxed);
                     // The screen picks them up on its next frame.
                     if let Some((control, value)) = control_message(bytes) {
-                        let _ = tx.send(Heard { control, value, at: Instant::now() });
+                        // Dropped when the screen has stopped taking them.
+                        let _ = tx.try_send(Heard { control, value, at: Instant::now() });
                     }
                 },
                 (),

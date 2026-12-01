@@ -582,9 +582,13 @@ impl ChordChart {
         Ok(c)
     }
 
+    /// The chart as its file holds it.
+    pub fn to_json(&self) -> Result<String, String> {
+        serde_json::to_string_pretty(self).map_err(|e| e.to_string())
+    }
+
     pub fn save(&self, path: &std::path::Path) -> Result<(), String> {
-        let json = serde_json::to_string_pretty(self).map_err(|e| e.to_string())?;
-        std::fs::write(path, json).map_err(|e| e.to_string())
+        crate::safefile::write(path, self.to_json()?).map_err(|e| e.to_string())
     }
 }
 

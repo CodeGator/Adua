@@ -594,6 +594,7 @@ impl App {
         if cycle != 0 {
             self.cycle_tab(cycle);
         }
+        self.autosave(&ctx);
         // Remember the open files for Preferences > Open last session's documents.
         if ctx.input(|i| i.viewport().close_requested()) && self.screenshot.is_none() && !cfg!(test) {
             super::prefs::save_session(&self.open_paths());
@@ -608,6 +609,8 @@ impl App {
                 self.switch_to(i);
             }
             self.pending = Some(Pending::Quit);
+        } else if ctx.input(|i| i.viewport().close_requested()) {
+            self.finish_recovery();
         }
         self.handle_midi_input(&ctx);
         self.keyfit.new_frame();

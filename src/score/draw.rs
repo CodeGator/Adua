@@ -2488,7 +2488,8 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
 
 /// Seconds from the start of the song (first time through) to a point in bar `bi`.
 fn time_at(song: &Song, bi: usize, tick: u32) -> f32 {
-    let secs = |b: usize, ticks: u32| ticks as f32 / QUARTER as f32 * 60.0 / song.tempo_at(b).max(1) as f32;
+    let tempos = song.tempos();
+    let secs = |b: usize, ticks: u32| ticks as f32 / QUARTER as f32 * 60.0 / tempos.at(b).max(1) as f32;
     (0..bi).map(|b| secs(b, song.master[b].ticks())).sum::<f32>() + secs(bi, tick)
 }
 

@@ -350,6 +350,13 @@ mod tests {
     use super::*;
 
     #[test]
+    fn a_huge_page_is_drawn_smaller_not_at_an_impossible_size() {
+        let images = render_with(egui::Vec2::new(8000.0, 8000.0), 2000.0, &[0], 600.0, &mut |_, _, _| {});
+        let (w, h) = images[0].dimensions();
+        assert!(w as u64 * h as u64 <= 80_100_000, "{w} x {h}");
+    }
+
+    #[test]
     fn renders_and_writes_pdf() {
         let song = Song::demo();
         let spec = PrintSpec { song: &song, shown: vec![0, 1], track: 0, notation: Notation::Both };

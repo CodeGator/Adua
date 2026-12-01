@@ -4,9 +4,7 @@
 //! styles (Rock, Classic, Jazz) can be applied, and styles can be saved to and
 //! loaded from files.
 
-use egui::{FontData, FontDefinitions, FontFamily, FontId};
 use serde::{Deserialize, Serialize};
-use std::sync::Arc;
 
 /// Page units per millimetre (an A4 page is 820 units wide).
 pub const MM: f32 = 820.0 / 210.0;
@@ -76,29 +74,6 @@ pub const JAZZ_FONT: &str = "Ink Free";
 
 pub const STYLE_NAMES: [&str; 4] = ["Regular", "Bold", "Italic", "Bold Italic"];
 
-/// Adds every font of the list to egui, each style as its own family
-/// ("Name|0" .. "Name|3"), falling back to `fallback` for missing glyphs.
-pub fn register_fonts(
-    fonts: &mut FontDefinitions,
-    fallback: &[String],
-    read: impl Fn(&str) -> Option<Vec<u8>>,
-) {
-    for (name, files) in FONTS {
-        for (k, file) in files.iter().enumerate() {
-            let key = format!("{name}|{k}");
-            let mut fam = vec![];
-            if let Some(d) = read(file) {
-                fonts
-                    .font_data
-                    .insert(key.clone(), Arc::new(FontData::from_owned(d)));
-                fam.push(key.clone());
-            }
-            fam.extend(fallback.iter().cloned());
-            fonts.families.insert(FontFamily::Name(key.into()), fam);
-        }
-    }
-}
-
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct FontSpec {
@@ -130,18 +105,6 @@ impl FontSpec {
     pub fn set_style_index(&mut self, k: usize) {
         self.bold = k & 1 != 0;
         self.italic = k & 2 != 0;
-    }
-    /// The egui font at a zoom (page units to screen pixels).
-    pub fn id(&self, zoom: f32) -> FontId {
-        let fam = if FONTS.iter().any(|f| f.0 == self.family) {
-            self.family.as_str()
-        } else {
-            "Times New Roman"
-        };
-        FontId::new(
-            (self.size * PT * zoom).max(1.0),
-            FontFamily::Name(format!("{fam}|{}", self.style_index()).into()),
-        )
     }
 }
 
@@ -875,10 +838,6 @@ mod limit_tests {
         for style in [Stylesheet::standard(), Stylesheet::rock(), Stylesheet::classic(), Stylesheet::jazz()] {
             assert!(style.clone().fixed() == style);
         }
-        // And a huge page is drawn smaller, not at an impossible size.
-        let images = crate::render::render_with(egui::Vec2::new(8000.0, 8000.0), 2000.0, &[0], 600.0, &mut |_, _, _| {});
-        let (w, h) = images[0].dimensions();
-        assert!(w as u64 * h as u64 <= 80_100_000, "{w} x {h}");
     }
 }
 
@@ -921,29 +880,6 @@ mod tests {
         // Older files without a stylesheet get the standard one.
         let empty: Stylesheet = serde_json::from_str("{}").unwrap();
         assert_eq!(empty, Stylesheet::standard());
-    }
-
-    #[test]
-    fn style_is_saved_in_gp_files() {
-        let mut song = crate::model::Song::demo();
-        song.style = Stylesheet::jazz();
-        song.style.first_header[0].text = "Song: %TITLE%".into();
-        let data = crate::gpifwrite::export_gp(&song).unwrap();
-        let back = crate::gpif::import_gp(&data).unwrap();
-        assert_eq!(back.style, song.style);
-        // Only the files Guitar Pro itself writes are in the archive.
-        let zip = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
-        let known = ["VERSION", "Content/score.gpif", "Content/PartConfiguration", "Content/BinaryStylesheet", "Content/LayoutConfiguration"];
-        assert!(zip.file_names().all(|n| known.contains(&n) || n.starts_with("Content/ScoreViews/")));
-        // The score stays well-formed XML with the stylesheet comment in it.
-        let xml = crate::gpifwrite::gpif_xml(&song);
-        assert!(roxmltree::Document::parse(&xml).is_ok());
-        // A song with the standard style doesn't need the extra file.
-        let plain = crate::gpif::import_gp(
-            &crate::gpifwrite::export_gp(&crate::model::Song::demo()).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(plain.style, Stylesheet::standard());
     }
 
     #[test]

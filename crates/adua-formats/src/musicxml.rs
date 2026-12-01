@@ -114,7 +114,7 @@ const KINDS: [(&str, &str); 20] = [
 
 /// A chord name as MusicXML harmony.
 fn harmony_xml(name: &str) -> Option<String> {
-    let (root, rest, bass) = crate::chart::split_chord(name)?;
+    let (root, rest, bass) = crate::chordname::split_chord(name)?;
     let flats = name.chars().nth(1) == Some('b');
     let (step, alter, _) = spell(root as u8 + 60, flats);
     let kind = if rest == "5" {

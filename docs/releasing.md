@@ -117,8 +117,8 @@ Up to 0.14.0 the app was called GuitarCraft. These must stay:
 - Settings are copied once from `%APPDATA%\GuitarCraft`, leaving the old folder
   (`bring_old_settings` in `src/app/home.rs`).
 - The Claude API key is moved in Windows Credential Manager when first read (`src/app/ai.rs`).
-- `.gp` files saved then are still read for their hidden notes (`src/extras.rs`,
-  `src/gpifwrite.rs`), and `.gcx` charts open as before.
+- `.gp` files saved then are still read for their hidden notes (`crates/adua-formats/src/extras.rs`,
+  `crates/adua-formats/src/gpifwrite.rs`), and `.gcx` charts open as before.
 - The installer upgrades a GuitarCraft copy in either scope (counting it when choosing and
   refusing scopes), but installs into Adua's own folder, not the old one.
 - Update checks from old copies reach this repository through GitHub's redirect, so **never

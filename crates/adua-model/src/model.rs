@@ -439,9 +439,9 @@ pub struct Bar {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sound: Option<u8>,
     /// What the bar holds in the Guitar Pro file it was read from that the app doesn't use, to be
-    /// written back (see `gpkeep.rs`). It moves with the bar.
+    /// written back (see `gpkeep` in `adua-formats`). It moves with the bar.
     #[serde(skip)]
-    pub kept: Option<std::sync::Arc<crate::gpkeep::KeptBar>>,
+    pub kept: Option<crate::kept::Kept>,
 }
 
 impl Bar {
@@ -669,9 +669,9 @@ pub struct MasterBar {
     /// the first bar.
     pub pickup: bool,
     /// What the bar holds in the Guitar Pro file it was read from that the app doesn't use, to be
-    /// written back (see `gpkeep.rs`). It moves with the bar.
+    /// written back (see `gpkeep` in `adua-formats`). It moves with the bar.
     #[serde(skip)]
-    pub kept: Option<std::sync::Arc<crate::gpkeep::KeptMasterBar>>,
+    pub kept: Option<crate::kept::Kept>,
 }
 
 impl Default for MasterBar {
@@ -1311,9 +1311,9 @@ pub struct Track {
     #[serde(skip)]
     pub swapped: usize,
     /// What the track holds in the Guitar Pro file it was read from that the app doesn't use,
-    /// to be written back (see `gpkeep.rs`). It stays with the track.
+    /// to be written back (see `gpkeep` in `adua-formats`). It stays with the track.
     #[serde(skip)]
-    pub kept: Option<std::sync::Arc<crate::gpkeep::KeptTrack>>,
+    pub kept: Option<crate::kept::Kept>,
 }
 
 impl Default for Track {
@@ -1585,9 +1585,9 @@ pub struct Song {
     /// How the score looks: page, staves, header and footer, fonts, notation.
     pub style: crate::style::Stylesheet,
     /// What the Guitar Pro file this song was read from holds that the app doesn't use, to be
-    /// written back (see `gpkeep.rs`). Shared, so the undo history stays small.
+    /// written back (see `gpkeep` in `adua-formats`). Shared, so the undo history stays small.
     #[serde(skip)]
-    pub kept: Option<std::sync::Arc<crate::gpkeep::KeptSong>>,
+    pub kept: Option<crate::kept::Kept>,
 }
 
 /// A song's tempo points, in bar order (see `Song::tempos`).

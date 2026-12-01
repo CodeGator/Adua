@@ -1,0 +1,64 @@
+//! Giving the notes of a track that changes sound the sound it has in each bar: on the
+//! built-in sound and for a MIDI device. (Which sound a bar has is in `adua_model::sounds`.)
+
+use crate::audio::{NoteEvent, Timbre};
+use crate::model::Song;
+
+/// Gives the notes of bar `bar` the sound their track has there, on the built-in sound and
+/// for a MIDI device. Tracks that never change are left as they are.
+pub fn apply_to_events(song: &Song, bar: usize, events: &mut [NoteEvent]) {
+    let switching: Vec<bool> = song.tracks.iter().map(|t| t.switches()).collect();
+    for e in events {
+        let Some(track) = song.tracks.get(e.track).filter(|_| switching.get(e.track) == Some(&true)) else { continue };
+        let k = track.sound_at(bar);
+        let patch = track.sound_patch(k);
+        if k != 0 {
+            e.timbre = Timbre::of_program(track.instrument, patch.program);
+        }
+        if let Some(m) = &mut e.midi {
+            m.program = patch.program;
+            m.bank = Some((patch.msb, patch.lsb));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::Instrument;
+
+    /// The demo song with a trombone on its guitar from bar 5 to bar 8.
+    fn changing() -> Song {
+        let mut song = Song::demo();
+        let t = &mut song.tracks[0];
+        let trombone = t.add_sound(57);
+        t.bars[4].sound = Some(trombone as u8);
+        t.bars[8].sound = Some(0);
+        song
+    }
+
+    #[test]
+    fn playing_and_midi_use_the_bars_sound() {
+        let song = changing();
+        let sch = crate::audio::build_schedule(&song, 44100.0, &crate::audio::ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None });
+        // The first note of a bar the first time it is played (the song has repeats).
+        let at = |bar: usize| {
+            let start = sch.timeline.iter().find(|b| b.bar == bar).unwrap().start;
+            sch.events.iter().find(|e| e.track == 0 && e.start >= start && e.midi.is_some()).unwrap()
+        };
+        assert_eq!(at(0).midi.unwrap().program, Instrument::SteelGuitar.midi_program());
+        assert_eq!(at(0).timbre, Timbre::Steel);
+        assert_eq!((at(4).midi.unwrap().program, at(4).midi.unwrap().bank), (57, Some((0, 0))));
+        assert_eq!(at(4).timbre, Timbre::of_program(Instrument::SteelGuitar, 57));
+        assert_ne!(at(4).timbre, Timbre::Steel);
+        assert_eq!(at(8).timbre, Timbre::Steel);
+        // The bass doesn't change, so its notes name no bank.
+        assert!(sch.events.iter().filter(|e| e.track == 1).all(|e| e.midi.is_none_or(|m| m.bank.is_none())));
+        // The MIDI file changes program on the way and back.
+        let midi = adua_formats::fileio::export_midi(&song);
+        let programs: Vec<u8> = midi.windows(2).filter(|w| w[0] == 0xC0).map(|w| w[1]).collect();
+        // Channel 1: the guitar starts as itself, changes and changes back. (Only the end is
+        // compared: a byte of the file's text can look like a program change.)
+        assert!(programs.ends_with(&[25, 57, 25]), "{programs:?}");
+    }
+}

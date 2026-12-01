@@ -79,7 +79,7 @@ Preset. With one sound on the track, all but Copy and Save were greyed out.
 
 ## What Adua keeps today
 
-A `.gp` file's own values survive saving (`src/gpkeep.rs`, `KeptTrack`) while the track keeps
+A `.gp` file's own values survive saving (`crates/adua-formats/src/gpkeep.rs`, `KeptTrack`) while the track keeps
 its instrument: `Transpose`, `Sounds`, `MidiConnection`, `AudioEngineState`,
 `UseOneChannelPerString` and the changes of sound (`Automations`). They are stored as the file's
 own XML: the model doesn't hold them, so they can't be shown or changed. Each control built here

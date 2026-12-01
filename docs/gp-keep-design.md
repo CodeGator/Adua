@@ -1,7 +1,7 @@
 # Keeping a Guitar Pro file's own settings: design
 
 Status: 2026-11-27. The owner agreed the plan (see "Decisions"). **Steps 0 to 4 are built**
-(`src/gpkeep.rs`; step 4 was done before step 3). The owner checked steps 1 to 4 in Guitar Pro 8,
+(`crates/adua-formats/src/gpkeep.rs`; step 4 was done before step 3). The owner checked steps 1 to 4 in Guitar Pro 8,
 which completes the plan. The owner checked steps 1 and 2 in Guitar
 Pro 8 (after step 2, saved copies sound the same and differ in layout).
 

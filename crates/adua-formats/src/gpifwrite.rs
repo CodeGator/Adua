@@ -116,7 +116,7 @@ pub fn sound_change(bar: usize, sound: &str) -> String {
 /// the element and how a change names each sound.
 fn with_further_sounds(first: &str, t: &Track) -> (String, Vec<String>) {
     let Ok(doc) = roxmltree::Document::parse(first) else { return (first.to_string(), vec![]) };
-    let had: Vec<(String, &str)> = doc.root_element().children().filter(|c| c.has_tag_name("Sound")).map(|c| (crate::sounds::identity(c), &first[c.range()])).collect();
+    let had: Vec<(String, &str)> = doc.root_element().children().filter(|c| c.has_tag_name("Sound")).map(|c| (crate::gpsounds::identity(c), &first[c.range()])).collect();
     let Some((first_name, first_sound)) = had.first() else { return (first.to_string(), vec![]) };
     let mut names = vec![first_name.clone()];
     let mut out = format!("<Sounds>\n{first_sound}");
@@ -210,7 +210,7 @@ fn staff_tunings(t: &Track) -> Vec<Vec<u8>> {
         .iter()
         .enumerate()
         .map(|(staff, &(low, usual))| {
-            let usual = t.kept.as_deref().and_then(|k| k.tuning(t, staff)).unwrap_or(usual);
+            let usual = crate::gpkeep::of_track(t).and_then(|k| k.tuning(t, staff)).unwrap_or(usual);
             let mut chords = vec![];
             for beat in t.bars.iter().flat_map(|b| (0..VOICES).flat_map(move |v| b.voice(v).iter())) {
                 let here = || beat.notes.iter().filter(move |n| on_staff(t.pitch(n), low));
@@ -387,14 +387,14 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     let mut x = String::with_capacity(256 * 1024);
     // Guitar Pro 8 shows numbered notation only in a file that requires revision 12026 (with an
     // older number it opens the file and ignores the setting).
-    let revision = if song.tracks.iter().any(crate::score::has_numbered) {
+    let revision = if song.tracks.iter().any(crate::notation::has_numbered) {
         "<GPRevision required=\"12026\" recommended=\"12026\">12026</GPRevision>"
     } else {
         "<GPRevision required=\"12021\" recommended=\"12023\">12025</GPRevision>"
     };
     let _ = write!(x, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<GPIF>\n<GPVersion>7</GPVersion>\n{revision}\n<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>\n");
     // Song information. What was kept from an opened file goes back in its place.
-    let kept = song.kept.as_deref();
+    let kept = crate::gpkeep::of_song(song);
     let page_text = |tag: &str| match kept.and_then(|k| k.page_text(tag, song)) {
         Some(element) => element.to_string(),
         None => format!("<{tag}>{}</{tag}>", cdata("")),
@@ -462,7 +462,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         let (ty, label) = inst_type(t.instrument);
         let drum = t.instrument == Instrument::Drums;
         // What was read with the track goes back in its place (see `gpkeep.rs`).
-        let kept = t.kept.as_deref();
+        let kept = crate::gpkeep::of_track(t);
         // "Stringed", which only stringed instruments show here; others keep what their file had.
         let stringed = match t.has_strings() {
             true if t.stringed => "<UseOneChannelPerString />",
@@ -493,7 +493,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                 1 | 2 => PLAYING_STYLES[t.playing_style as usize].1,
                 _ => "Default",
             },
-            crate::app::trackicons::icon_of(t)
+            crate::trackicon::icon_of(t)
         );
         // The instrument: its family and how notes are shown.
         if let Some(set) = kept.and_then(|k| k.instrument_set(t)) {
@@ -714,7 +714,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         .tracks
         .iter()
         .map(|t| {
-            let kept = t.kept.as_deref();
+            let kept = crate::gpkeep::of_track(t);
             kept.and_then(|k| k.kit(t)).map(<[_]>::to_vec)
         })
         .collect();
@@ -825,7 +825,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                     );
                     vids.push(vid.to_string());
                 }
-                let settings = bar.kept.as_deref().and_then(|k| k.settings((low == Some(true)) as usize)).unwrap_or("");
+                let settings = crate::gpkeep::of_bar(bar).and_then(|k| k.settings((low == Some(true)) as usize)).unwrap_or("");
                 let id = ids.nbars;
                 ids.nbars += 1;
                 // The bar's own clef and its octave sign (drums and grand staves keep theirs).
@@ -847,7 +847,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
             }
         }
         // The bar's settings shared by all tracks.
-        let spelling = mb.kept.as_deref().and_then(|k| k.transpose_as(mb)).map(String::from).unwrap_or_else(|| {
+        let spelling = crate::gpkeep::of_master_bar(mb).and_then(|k| k.transpose_as(mb)).map(String::from).unwrap_or_else(|| {
             format!("<TransposeAs>{}</TransposeAs>", if mb.key < 0 { "Flats" } else { "Sharps" })
         });
         let _ = write!(
@@ -962,7 +962,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         x.push_str("</Rhythm>\n");
     }
     x.push_str("</Rhythms>\n");
-    if let Some(element) = song.kept.as_deref().and_then(|k| k.views_element(song)) {
+    if let Some(element) = crate::gpkeep::of_song(song).and_then(|k| k.views_element(song)) {
         x.push_str(element);
     } else if o.views {
         x.push_str("<ScoreViews>");
@@ -1372,8 +1372,8 @@ pub(crate) fn part_configuration(song: &Song) -> Vec<u8> {
         .tracks
         .iter()
         .map(|t| {
-            let (std, tab) = crate::score::staves(t, crate::score::Notation::Both);
-            (if std { 1 } else { 0 }) | (if tab { 2 } else { 0 }) | (if crate::score::has_numbered(t) { 8 } else { 0 })
+            let (std, tab) = crate::notation::staves(t, crate::notation::Notation::Both);
+            (if std { 1 } else { 0 }) | (if tab { 2 } else { 0 }) | (if crate::notation::has_numbered(t) { 8 } else { 0 })
         })
         .collect();
     let mut b = vec![];
@@ -1412,7 +1412,7 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, String> {
         z.start_file("Content/score.gpif", opt).map_err(e)?;
         z.write_all(xml.as_bytes()).map_err(|e| e.to_string())?;
         // Views kept from the file that was opened, if they still describe the song.
-        let views = song.kept.as_deref().and_then(|k| k.view_files(song));
+        let views = crate::gpkeep::of_song(song).and_then(|k| k.view_files(song));
         let has = |name: &str| views.as_ref().is_some_and(|v| v.iter().any(|f| f.0 == name));
         if !has("Content/PartConfiguration") {
             z.start_file("Content/PartConfiguration", opt).map_err(e)?;
@@ -1421,7 +1421,7 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, String> {
         }
         // The stylesheet and the layout settings Guitar Pro's own files carry.
         z.start_file("Content/BinaryStylesheet", opt).map_err(e)?;
-        let kept = song.kept.as_deref();
+        let kept = crate::gpkeep::of_song(song);
         let stylesheet = kept.and_then(|k| k.stylesheet(song)).unwrap_or_else(|| crate::gpstyle::write(&song.style));
         z.write_all(&stylesheet).map_err(|e| e.to_string())?;
         if !has("Content/LayoutConfiguration") {
@@ -1434,7 +1434,7 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, String> {
         }
         // Score views: the full score lists only the tracks that are shown.
         let staves_of = |k: usize| -> Vec<(usize, usize)> {
-            let (std, tab) = crate::score::staves(&song.tracks[k], crate::score::Notation::Both);
+            let (std, tab) = crate::notation::staves(&song.tracks[k], crate::notation::Notation::Both);
             let mut v = vec![];
             // Numbered notation alone takes the notation staff's place in a view.
             if std || !tab {
@@ -1779,7 +1779,7 @@ mod tests {
     /// saved by Guitar Pro 8.1.5 with it on for the guitar, and shown alone there.
     #[test]
     fn numbered_notation_read_and_written_like_guitar_pro() {
-        use crate::score::{Notation, staves};
+        use crate::notation::{Notation, staves};
         for (num, guitar, flags) in [(false, (true, true), 0x03), (true, (true, true), 0x0b), (true, (false, false), 0x08)] {
             let mut song = Song::demo();
             let t = &mut song.tracks[0];
@@ -1878,26 +1878,6 @@ mod tests {
         assert_eq!(song.tracks[0].bars.last().unwrap().clef, Some(clef(ClefSign::G2, 1)));
     }
 
-    /// Where notes stand in each clef. A guitar is written an octave above the sound.
-    #[test]
-    fn notes_stand_where_their_clef_puts_them() {
-        let mut t = crate::model::Track { bars: vec![Bar::empty()], ..Default::default() };
-        // Middle C written: it sounds an octave lower (fret 3 of the A string).
-        let c = Note::new(4, 3);
-        let beat = Beat { notes: vec![c.clone()], ..Beat::rest(Dur::Quarter) };
-        let at = |t: &Track| crate::score::note_staff_pos(t, t.clef_at(0), &beat, 0, &c, false);
-        // Staff positions count half-spaces up from the bottom line.
-        for (sign, pos) in [(ClefSign::G2, -2), (ClefSign::F4, 10), (ClefSign::C3, 4), (ClefSign::C4, 6)] {
-            t.set_clef(0, BarClef { sign, ottava: 0 });
-            assert_eq!(at(&t), pos, "{sign:?}");
-        }
-        // Under an 8va the note is written an octave lower.
-        t.set_clef(0, BarClef { sign: ClefSign::G2, ottava: 1 });
-        assert_eq!(at(&t), -9);
-        // And a click gives back the pitch written there.
-        assert_eq!(crate::score::staff_pos_pitch(t.clef_at(0), 0, 0, -9), t.pitch(&c) as i32);
-    }
-
     /// Guitar Pro draws the staff from these pitches, numbering middle C as C5. The expected ones
     /// are those of a new guitar file made in Guitar Pro 8.1.5, with the open top string.
     #[test]
@@ -1940,10 +1920,6 @@ mod tests {
         let beat = &t.bars[0].beats[0];
         let n = &beat.notes[0];
         assert_eq!(t.pitch(n), 43);
-        assert_eq!(crate::score::written_name(t, t.clef_at(0), beat, song.master[0].key, n), "A 2");
-        // A click on that place gives the same sounding pitch.
-        let place = crate::score::note_staff_pos(t, t.clef_at(0), beat, song.master[0].key, n, false);
-        assert_eq!(crate::score::staff_pos_pitch(t.clef_at(0), song.master[0].key, 0, place), 43);
         let xml = gpif_xml(&song);
         assert!(xml.contains("<Transpose><Chromatic>-2</Chromatic><Octave>0</Octave></Transpose>"));
         let back = crate::gpif::parse_gpif(&xml).unwrap();

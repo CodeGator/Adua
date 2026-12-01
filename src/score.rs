@@ -7,6 +7,7 @@ pub use draw::{
     written_alter, written_name, drum_note, key_alter, jianpu_degree, jianpu_pitch,
 };
 
+use crate::fontspec::FontSpecExt;
 use crate::model::*;
 use draw::*;
 use egui::{
@@ -30,12 +31,8 @@ use crate::style::{FontSpec, HeaderItem, MM, Stylesheet, Tokens};
 pub const INK: Color32 = Color32::from_rgb(20, 20, 24);
 pub const PLAY: Color32 = Color32::from_rgb(240, 130, 20);
 
-#[derive(Clone, Copy, PartialEq)]
-pub enum Notation {
-    Both,
-    TabOnly,
-    StandardOnly,
-}
+// Which staves a track shows is in the model crate, where the file formats need it too.
+pub use crate::notation::{Notation, has_numbered, staves};
 
 /// Vertical layout of one track inside a system (offsets from the system top).
 #[derive(Clone, Copy)]
@@ -154,23 +151,6 @@ fn key_signs(song: &Song, tis: &[usize], key: i8) -> usize {
         .map(|t| written_key(key, t.written_shift()).unsigned_abs() as usize)
         .max()
         .unwrap_or(0)
-}
-
-/// Whether a track shows numbered (jianpu) notation. Drums have none.
-pub fn has_numbered(t: &Track) -> bool {
-    t.show_num && t.clef() != Clef::Percussion
-}
-
-/// Which staves a track shows (notation, tablature) for the chosen view. Only
-/// stringed instruments have tablature; other tracks show their notation, unless
-/// numbered notation is shown instead. Neither: numbered notation alone.
-pub fn staves(t: &Track, notation: Notation) -> (bool, bool) {
-    let tab_ok = t.has_tab();
-    match notation {
-        Notation::Both => (t.show_std || (!tab_ok && !has_numbered(t)), tab_ok),
-        Notation::TabOnly => (!tab_ok, tab_ok),
-        Notation::StandardOnly => (true, false),
-    }
 }
 
 impl Geom {
@@ -2886,5 +2866,46 @@ mod jianpu_tests {
                 assert_eq!(of(pitch, key), (degree, 0, 0), "key {key}");
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod staff_position_tests {
+    use super::*;
+    use crate::model::{Bar, BarClef, ClefSign, Dur, Note, Song};
+
+    /// Where notes stand in each clef. A guitar is written an octave above the sound.
+    #[test]
+    fn notes_stand_where_their_clef_puts_them() {
+        let mut t = crate::model::Track { bars: vec![Bar::empty()], ..Default::default() };
+        // Middle C written: it sounds an octave lower (fret 3 of the A string).
+        let c = Note::new(4, 3);
+        let beat = Beat { notes: vec![c.clone()], ..Beat::rest(Dur::Quarter) };
+        let at = |t: &Track| note_staff_pos(t, t.clef_at(0), &beat, 0, &c, false);
+        // Staff positions count half-spaces up from the bottom line.
+        for (sign, pos) in [(ClefSign::G2, -2), (ClefSign::F4, 10), (ClefSign::C3, 4), (ClefSign::C4, 6)] {
+            t.set_clef(0, BarClef { sign, ottava: 0 });
+            assert_eq!(at(&t), pos, "{sign:?}");
+        }
+        // Under an 8va the note is written an octave lower.
+        t.set_clef(0, BarClef { sign: ClefSign::G2, ottava: 1 });
+        assert_eq!(at(&t), -9);
+        // And a click gives back the pitch written there.
+        assert_eq!(staff_pos_pitch(t.clef_at(0), 0, 0, -9), t.pitch(&c) as i32);
+    }
+
+    /// A transposed track is written where its notes sit in the new key, not where they sound.
+    #[test]
+    fn a_transposed_track_is_written_apart_from_how_it_sounds() {
+        let mut song = Song::demo();
+        song.tracks[0].set_transposition(-2);
+        let t = &song.tracks[0];
+        let beat = &t.bars[0].beats[0];
+        let n = &beat.notes[0];
+        assert_eq!(t.pitch(n), 43);
+        assert_eq!(written_name(t, t.clef_at(0), beat, song.master[0].key, n), "A 2");
+        // A click on that place gives the same sounding pitch.
+        let place = note_staff_pos(t, t.clef_at(0), beat, song.master[0].key, n, false);
+        assert_eq!(staff_pos_pitch(t.clef_at(0), song.master[0].key, 0, place), 43);
     }
 }

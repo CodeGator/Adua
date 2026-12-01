@@ -32,7 +32,7 @@ impl Rng {
         Rng(seed | 1)
     }
     #[inline]
-    pub fn next(&mut self) -> f32 {
+    pub fn noise(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
         self.0 ^= self.0 >> 17;
         self.0 ^= self.0 << 5;
@@ -337,7 +337,7 @@ impl Str {
         let mut lp = 0.0;
         let nc = 0.2 + 0.6 * bright;
         for x in noise.iter_mut() {
-            lp += nc * (rng.next() - lp);
+            lp += nc * (rng.noise() - lp);
             *x = lp;
         }
         let tidy = |v: &mut Vec<f32>| {
@@ -532,8 +532,8 @@ impl Piano {
             let tk = tau0 / (1.0 + 0.35 * (kf - 1.0));
             p.inc1[i] = fk * cents(-detune) / sr;
             p.inc2[i] = fk * cents(detune) / sr;
-            p.ph1[i] = rng.next() * 0.5 + 0.5;
-            p.ph2[i] = rng.next() * 0.5 + 0.5;
+            p.ph1[i] = rng.noise() * 0.5 + 0.5;
+            p.ph2[i] = rng.noise() * 0.5 + 0.5;
             p.e1[i] = 0.6 * a;
             p.e2[i] = 0.4 * a;
             p.d1[i] = (-1.0 / (tk * 0.1 * sr)).exp();
@@ -1318,7 +1318,7 @@ impl Voice {
             semis += self.vib_depth * grow * (tsec * 5.5 * TAU).sin();
         }
         let f = if semis != 0.0 { self.f0 * (semis / 12.0).exp2() } else { self.f0 };
-        let n = self.rng.next();
+        let n = self.rng.noise();
         let (s, mut alive) = match &mut self.eng {
             Engine::Str(x) => x.run(f, n, tsec, sr),
             Engine::Piano(x) => x.run(f, n, tsec, sr),

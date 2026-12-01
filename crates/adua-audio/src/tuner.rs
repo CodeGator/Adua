@@ -86,7 +86,7 @@ pub fn input_device_names() -> Vec<String> {
 impl Tuner {
     /// Starts listening on the named input (None: the system's default input).
     pub fn start(name: Option<&str>) -> Result<Tuner, String> {
-        if cfg!(test) {
+        if !crate::devices_allowed() {
             return Err("Tests don't use the microphone.".into());
         }
         let host = cpal::default_host();

@@ -5,46 +5,28 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod app;
-mod audio;
 mod chart;
 mod chartnum;
 mod chordpro;
 mod chordshape;
-mod drums;
 mod ear;
-mod pitch;
-mod programs;
-mod recovery;
-mod progressions;
-mod extras;
-mod fileio;
+mod fontspec;
 mod fretboard;
-mod gp5write;
-mod gpkit;
-mod gm;
-mod gpif;
-mod gpifwrite;
-mod gpimport;
-mod gpinstr;
-mod gpkeep;
-mod gpstyle;
-mod gpx;
-mod gpsv;
 mod harmony;
 mod keyfit;
-mod limits;
-mod midi;
-mod model;
-mod musicxml;
+mod pitch;
+mod programs;
+mod progressions;
+mod recovery;
 mod render;
-mod safefile;
 mod score;
 mod setlist;
-mod sounds;
-mod style;
-mod synth;
 mod theory;
-mod tuner;
+
+// What the app is built on, under the names its modules use (see `crates/`).
+use adua_audio::{audio, midi, tuner};
+use adua_formats::{fileio, gp5write, gpif, gpifwrite, gpx, musicxml, textmidi};
+use adua_model::{chordname, drums, gm, model, notation, safefile, sounds, style, trackicon};
 
 /// The name the app had up to version 0.14.0. What was made under it is still read: the
 /// settings folder, the saved Claude API key and the hidden notes in `.gp` files.
@@ -57,8 +39,6 @@ pub fn fixture(path: &str) -> Vec<u8> {
     let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(path);
     std::fs::read(&p).unwrap_or_else(|e| panic!("test fixture {} missing: {e}", p.display()))
 }
-mod textmidi;
-
 use egui::{FontData, FontDefinitions, FontFamily};
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -382,7 +362,7 @@ pub fn setup_fonts(ctx: &egui::Context) -> bool {
         fonts.families.insert(FontFamily::Name(fam.into()), v);
     }
     // The fonts a stylesheet can choose.
-    style::register_fonts(&mut fonts, &prop, font_file);
+    fontspec::register_fonts(&mut fonts, &prop, font_file);
     let mut m = vec![];
     if music {
         m.push("music".to_string());

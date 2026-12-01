@@ -17,8 +17,8 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   `version-0.17.0` is deleted.
 - **Branches on GitHub:** `main`, `release` and `version-0.18.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
-- **Tests** (2026-12-01, after the audit fixes below): `cargo test --workspace` passes in debug
-  and release: 430 in the app, 7 more ignored live tests that need a model, a key or a Claude Code
+- **Tests** (2026-12-01, after the audit fixes and the split into crates below): `cargo test
+  --workspace` passes in debug and release: 435 in the four crates (278 in the app), 7 more ignored live tests that need a model, a key or a Claude Code
   sign-in, and the 9 of `xtask`. `cargo clippy --workspace --all-targets -- -D warnings` is clean.
   The three debug `dock` tests that failed since 2026-11-27 are fixed.
 
@@ -42,7 +42,7 @@ All asked for by the owner on 2026-11-29, who hasn't yet reported on how any of 
   as `pitch_notes`); after an answer the fretboard shows where the heard note can be played. A
   **Hear C** reference button was offered. Pictured with `--show pitch`
   (`docs/readme/pitch.png`). Nobody has listened to it yet, as far as we know.
-- **MIDI page turning** (the guide's "Stage mode"; `Control` in `src/midi.rs`, `switch_row` and
+- **MIDI page turning** (the guide's "Stage mode"; `Control` in `crates/adua-model/src/midimap.rs`, `switch_row` and
   `midi_message` in `src/app/prefs.rs`): two switches, Previous and Next, learned in
   **Preferences > Audio & MIDI > Page turning** (the owner agreed to Preferences). They turn
   pages in stage mode and move the selection in the Set List window. A switch may send a
@@ -196,7 +196,7 @@ All five suggested features are built. How the files for the last one were got:
   picture of the **A** window (Bar, Position (ticks), Sound; "Add an automation at the cursor").
   The file is now the fixture `tests/fixtures/gp8/Sound change.gp`.
 
-5. **Instrument changes, built 2026-11-29** (`src/sounds.rs`, `src/app/soundchanges.rs`; the
+5. **Instrument changes, built 2026-11-29** (`crates/adua-model/src/sounds.rs`, `src/app/soundchanges.rs`; the
    guide's "Changing instruments during a song"; details and what's left in the gap list).
    GP8 writes a `Sound` automation per change (`<Value>` "path;name;role") and `<Variation>` n on
    every beat played with sound n. Choices of ours: changes only at the start of a bar; a sound
@@ -337,10 +337,10 @@ of that file now that dynamics aren't hidden; we show no default mf (not yet cha
 ## Drumkit view (2026-11-27, in 0.11.0)
 
 Built from the owner's picture of Guitar Pro 8 (`src/app/drumview.rs`; names, numbers, staff
-positions and noteheads in `src/drums.rs`). The owner called it good for now (2026-11-27). It changed
+positions and noteheads in `crates/adua-model/src/drums.rs`). The owner called it good for now (2026-11-27). It changed
 where many drum notes are written in the score to match Guitar Pro. Drum notes keep Guitar Pro's
 sound numbers (91 = rim shot) and play and export to MIDI and GP5 as the sound Guitar Pro gives
-them (`Track::sound`). `src/gpkit.rs` is Guitar Pro's kit definition, which `.gp` and `.gpx`
+them (`Track::sound`). `crates/adua-formats/src/gpkit.rs` is Guitar Pro's kit definition, which `.gp` and `.gpx`
 saving now writes; it was read from a drum file of the owner's saved by **Guitar Pro 7** (revision
 12019). That file is **copyrighted: never copy it or its music into the repo**.
 
@@ -381,7 +381,7 @@ sound engine (RSE), kept the drum kit sound.
 
 **Saving a Guitar Pro file keeps its settings (2026-11-27; plan and decisions in
 `docs/gp-keep-design.md`).** We rebuild a `.gp` file from our own model, so what the model doesn't
-hold used to be lost. The plan is complete (`src/gpkeep.rs`), each step checked by the owner in
+hold used to be lost. The plan is complete (`crates/adua-formats/src/gpkeep.rs`), each step checked by the owner in
 GP8. Only per-beat settings are still lost, by the owner's choice; the exact list is `ACCEPTED` in
 `gpkeep.rs`, and its test fails on any new loss.
 
@@ -389,7 +389,7 @@ GP8. Only per-beat settings are still lost, by the owner's choice; the exact lis
 GP8's own file in GuitarCraft: "looks good").** GP8
 crashed opening a file of ours with voice and orchestra tracks, and we opened GP8's piano, voice,
 violin and synth tracks as electric guitars. Guitar Pro tunes every staff, even of these, and puts
-each note on a string; `src/gpinstr.rs` now writes and reads them as in `Instruments.gp` (type
+each note on a string; `crates/adua-formats/src/gpinstr.rs` now writes and reads them as in `Instruments.gp` (type
 names, sounds, tunings with strings added for notes out of reach, concert octaves numbered one
 higher). Which part caused the crash was not isolated: guitars, synth, piano (one and two staves)
 and drums opened before the fix. GP8 maps our `Midi/<name>` guitar sounds correctly. Still open:
@@ -630,9 +630,22 @@ tackle the issues that were found, now."
 - M4 (in part): silence if the player's lock fails. M7: printing handles owned, failures
   reported. L4, L5, L6, L8, and L10 in part (unsafe code must be documented).
 - M5 (in part): Batch Converter runs on its own thread.
+- M8 (the owner: "do M8, split into crates", afterwards): the code is a workspace of four crates,
+  `adua-model`, `adua-formats`, `adua-audio` and the app at the root (the table in
+  `docs/development.md`). Files moved with `git mv`; what changed besides paths: the model
+  carries kept Guitar Pro data as a type-erased `Kept` (`kept.rs`) and `gpkeep` puts its own types
+  in it; `midi.rs` is split into `midimap` (pure, in the model crate) and the devices;
+  `sounds.rs` into the model's part, `gpsounds` (reading) and `sound_changes` (applying them to
+  notes); the stylesheet no longer knows egui (`src/fontspec.rs` does); `Notation` and track
+  icons moved to the model crate for the Guitar Pro writer; tests that needed two crates moved to
+  the higher one. Devices are refused in tests by `adua-audio`'s `testing` feature, which the
+  root turns on as a dev-dependency (it replaced the `cfg!(test)` checks that would no longer
+  work across crates: L9 is done for those). Converting a sample to every format gives the same
+  files as before. **Not tried by hand:** playing sound, the tuner and a MIDI device with this
+  build.
 
-**Not done, to be put to the owner:** M8 (split into crates), M9 (break up `App` and the long
-functions), M10 (typed errors), L2 and L3 (enums for integer codes and flags): large refactors.
+**Not done, to be put to the owner:** M9 (break up `App` and the long functions), M10 (typed
+errors), L2 and L3 (enums for integer codes and flags): large refactors.
 Also left: opening, exporting and printing still run on the window's thread (rest of M5); the
 audio callback still locks and allocates (rest of M4); `cfg!(test)` branches (L9); doc comments
 and cast lints (rest of L10); `cargo audit` / `cargo deny` (dependencies still unchecked).

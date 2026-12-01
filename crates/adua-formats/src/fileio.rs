@@ -408,24 +408,3 @@ mod tests {
         let _ = std::fs::remove_dir_all(&d);
     }
 }
-
-#[cfg(test)]
-mod simile_tests {
-    use super::*;
-
-    #[test]
-    fn a_long_run_of_bar_repeats_plays_and_exports_the_notes() {
-        let mut song = Song::new_blank();
-        let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
-        let first = Bar::new(vec![Beat { notes: vec![Note::new(0, 36)], ..Beat::rest(Dur::Whole) }]);
-        let mut again = Bar::new(vec![Beat::rest(Dur::Whole)]);
-        again.simile = 1;
-        drums.bars = std::iter::once(first).chain(std::iter::repeat_n(again, 39)).collect();
-        song.master = vec![MasterBar::default(); 40];
-        song.tracks = vec![drums];
-        let kicks = export_midi(&song).windows(2).filter(|w| w == &[0x99, 36]).count();
-        assert_eq!(kicks, 40, "MIDI");
-        let sound = crate::audio::build_schedule(&song, 8000.0, &crate::audio::ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None });
-        assert_eq!(sound.events.len(), 40, "playback");
-    }
-}

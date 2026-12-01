@@ -395,7 +395,7 @@ impl Audio {
             error: None,
         };
         // Tests are silent: the player is there and takes notes, but no device is opened.
-        if cfg!(test) {
+        if !crate::devices_allowed() {
             return a;
         }
         // A buffer size the device refuses falls back to the device's own.
@@ -941,7 +941,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                 tick += bt;
             }
         }
-        crate::sounds::apply_to_events(song, bi, &mut events[first_of_bar..]);
+        crate::sound_changes::apply_to_events(song, bi, &mut events[first_of_bar..]);
         t += (bar_ticks as f64 * spt) as u64;
     }
     events.sort_by_key(|e| e.start);
@@ -1235,9 +1235,9 @@ mod tests {
     #[test]
     fn midi_and_text_export() {
         let song = Song::demo();
-        let m = crate::fileio::export_midi(&song);
+        let m = adua_formats::fileio::export_midi(&song);
         assert_eq!(&m[0..4], b"MThd");
-        let t = crate::fileio::export_ascii(&song, 0);
+        let t = adua_formats::fileio::export_ascii(&song, 0);
         assert!(t.contains("Morning Walk"));
         let j = serde_json::to_string(&song).unwrap();
         let mut back: Song = serde_json::from_str(&j).unwrap();
@@ -1346,7 +1346,7 @@ mod note_playback_tests {
         assert!((changed[1].len as i64 - (plain[1].len / 2) as i64).abs() <= 1);
         assert!((changed[1].vel / plain[1].vel - 0.501).abs() < 0.01);
         // MIDI export says the same.
-        let midi = crate::fileio::export_midi(&song);
+        let midi = adua_formats::fileio::export_midi(&song);
         let soft = (plain_velocity() as f32 * 0.501).round() as u8;
         assert!(midi.windows(3).any(|w| w[0] == 0x90 && w[2] == soft), "{soft}");
     }
@@ -1366,5 +1366,27 @@ mod silence_tests {
         assert!(audio._stream.is_none(), "no output stream");
         assert!(audio.error.is_none(), "and the app carries on as if there were one");
         assert!(crate::tuner::Tuner::start(None).is_err(), "no microphone");
+    }
+}
+
+#[cfg(test)]
+mod simile_tests {
+    use super::*;
+    use crate::model::{Bar, Beat, Dur, Instrument, MasterBar, Note, Song, Track};
+
+    #[test]
+    fn a_long_run_of_bar_repeats_plays_and_exports_the_notes() {
+        let mut song = Song::new_blank();
+        let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
+        let first = Bar::new(vec![Beat { notes: vec![Note::new(0, 36)], ..Beat::rest(Dur::Whole) }]);
+        let mut again = Bar::new(vec![Beat::rest(Dur::Whole)]);
+        again.simile = 1;
+        drums.bars = std::iter::once(first).chain(std::iter::repeat_n(again, 39)).collect();
+        song.master = vec![MasterBar::default(); 40];
+        song.tracks = vec![drums];
+        let kicks = adua_formats::fileio::export_midi(&song).windows(2).filter(|w| w == &[0x99, 36]).count();
+        assert_eq!(kicks, 40, "MIDI");
+        let sound = build_schedule(&song, 8000.0, &ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None });
+        assert_eq!(sound.events.len(), 40, "playback");
     }
 }

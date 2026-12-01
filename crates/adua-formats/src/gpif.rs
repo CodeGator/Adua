@@ -72,7 +72,7 @@ pub fn import_gp(data: &[u8]) -> Result<Song, String> {
     }
     // What the app doesn't use is kept for saving (once the song is as it was read).
     let kept = crate::gpkeep::read(&mut zip, &xml, &mut song);
-    song.kept = Some(std::sync::Arc::new(kept));
+    song.kept = Some(crate::kept::Kept::new(kept));
     Ok(song)
 }
 
@@ -275,7 +275,7 @@ fn entry_data(fs: &[u8], at: usize) -> Option<Vec<u8>> {
 
 /// Every file in a .gpx file, by name, in the order its root folder lists
 /// them (or the order of the sectors when there is no folder).
-pub(crate) fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+pub fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     const SECTOR: usize = 0x1000;
     let fs = if data.starts_with(b"BCFZ") {
         decompress_bcfz(&data[4..])?
@@ -627,7 +627,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
                 tr.set_patch(if ours { Patch { label: String::new(), ..patch } } else { patch });
             }
             // Further sounds and the changes between them (a drum track has one kit).
-            let (further, switches) = if drum { Default::default() } else { crate::sounds::read(t) };
+            let (further, switches) = if drum { Default::default() } else { crate::gpsounds::read(t) };
             tr.sounds = further;
             if let Some(el) = child(t, "MidiConnection") {
                 let number = |tag: &str, most: u8| text(child(el, tag)).trim().parse::<u8>().unwrap_or(0).min(most);
@@ -728,7 +728,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, String> {
             }
             let bars = child(root, "MasterBars").map_or(0, |m| m.children().filter(|c| c.has_tag_name("MasterBar")).count());
             let (kept, changes) = crate::gpkeep::read_track(t, xml, &tr, bars);
-            tr.kept = Some(std::sync::Arc::new(kept));
+            tr.kept = Some(crate::kept::Kept::new(kept));
             infos.push(TrackInfo {
                 keep,
                 staff_offset,

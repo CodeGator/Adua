@@ -1,4 +1,4 @@
-//! Adua: a music, tablature, and chord chart editor.
+//! Adua: a toolkit for musicians.
 
 // A Windows GUI app: no console window opens with it. Command-line runs (--export, --convert)
 // reattach to the terminal they were started from; see `attach_parent_console`.

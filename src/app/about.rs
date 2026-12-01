@@ -1,7 +1,7 @@
 //! Help > About Adua, laid out like the original's About window but with
-//! Adua's own content: the Application tab (icon, name, version,
-//! copyright), the Contributors tab (the people, AI models and tools in the
-//! project's CONTRIBUTORS.md, built into the program), the License tab (Adua is free software under the GNU GPL,
+//! Adua's own content: the Application tab (icon, name, version, a link
+//! to the project on GitHub, copyright), the Contributors tab (the people,
+//! AI models and tools in the project's CONTRIBUTORS.md, built into the program), the License tab (Adua is free software under the GNU GPL,
 //! version 3 or later: a plain-English summary, then the full text from the
 //! project's LICENSE file) and the Open Source tab (every component Adua
 //! is built from, with its license; the list is made by build.rs from
@@ -13,6 +13,8 @@ use egui::{Align, Align2, Color32, FontFamily, FontId, Layout, RichText, Sense, 
 use serde::Deserialize;
 
 const TABS: [&str; 4] = ["APPLICATION", "CONTRIBUTORS", "LICENSE", "OPEN SOURCE"];
+/// Where Adua's source code lives.
+const REPOSITORY: &str = "https://github.com/CodeGator/Adua";
 /// Who made Adua: the list the Contributors tab shows.
 const CONTRIBUTORS: &str = include_str!("../../CONTRIBUTORS.md");
 /// Adua's own license (the GNU GPL, version 3).
@@ -138,8 +140,9 @@ fn application_tab(ui: &mut egui::Ui, st: &mut AboutState) {
         let (r, _) = ui.allocate_exact_size(name.size(), Sense::hover());
         ui.painter().galley(r.min, name, Color32::WHITE);
         ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(Color32::from_gray(130)));
+        ui.hyperlink_to("Adua on GitHub \u{2197}", REPOSITORY).on_hover_text(REPOSITORY);
         ui.add_space(18.0);
-        ui.label(RichText::new("A music, tablature, and chord chart editor.").color(Color32::from_gray(210)));
+        ui.label(RichText::new("A toolkit for musicians").color(Color32::from_gray(210)));
         let rest = ui.available_height() - 30.0;
         if rest > 0.0 {
             ui.add_space(rest);

@@ -1,6 +1,6 @@
 # Adua
 
-Adua is a music, tablature, and chord chart editor for Windows. Write, edit and play music in tablature and standard notation, and make chord charts: lyrics with the chords above them, ready to print.
+Adua is a toolkit for musicians, running on Windows. Write, edit and play music in tablature and standard notation, and make chord charts: lyrics with the chords above them, ready to print.
 
 **It is an early version for trying out.** Save your work often, and keep a copy of any song you care about before editing it.
 

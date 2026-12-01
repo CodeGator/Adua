@@ -132,6 +132,7 @@ impl App {
         self.chord_lib_open = false;
         self.lyrics_open = false;
         self.voices_open = false;
+        self.harmony_open = None;
         self.auto_open = false;
         self.export_dlg = None;
         self.print_preview = None;

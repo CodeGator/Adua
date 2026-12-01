@@ -146,6 +146,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         ("chord: Chord name and diagram", |a| a.open_chord_tool()),
         ("lyrics: Lyrics editor", |a| a.lyrics_open = true),
         ("transpose: Transpose", |a| a.transpose_open = true),
+        ("harmony: Add harmony", |a| a.open_harmony()),
         ("scales: Chords & Scales", |a| a.open_chord_scales(super::chordscales::Mode::Scales)),
         ("circle: Circle of Fifths", |a| a.open_circle()),
         ("section: Name this section", |a| a.edit_section()),
@@ -216,7 +217,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 37] = [
+const GUIDE: [(&str, &str); 38] = [
     (
         "The main screen",
         "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
@@ -268,6 +269,10 @@ const GUIDE: [(&str, &str); 37] = [
     (
         "Tuning and the tuner",
         "The gear button beside a track's tuning opens the Tuning window: pick a tuning from the library or set each string, and set a capo or partial capo and the tuning's label. Adjust the Fingering keeps every note's pitch and moves the frets; Keep the Fingering keeps the frets and changes the pitch. Tools \u{25B8} Tuner, or the tuning fork in the toolbar, tunes your instrument through a microphone or line input: all strings of the track from one strum, or one string at a time. It listens only while its window is open.",
+    ),
+    (
+        "Harmony",
+        "Tools \u{25B8} Add Harmony writes a harmony to the part at the cursor, on a new track under it. Choose a third, sixth or octave, above or below, and whether it is for the whole of it or the selected beats; with beats selected, everything else in the harmony is rests. The harmony has the same rhythm, ties, dynamics, effects and lyrics, in every voice, and starts a little quieter, so balance it in the mixer. It moves along the scale of each bar's key signature, so a third is major or minor as the key has it; a note outside the key gets a major or minor third or sixth too. Follow chooses what it fits. The key signature only gives parallel notes. The key and the chord names, offered when the score names chords, also moves a harmony note that isn't in the chord to a nearby one that is, wherever the melody's note is in the chord, is longer than a quarter, or falls at the start of the bar or its second half; short notes passing between keep to the key, and octaves aren't changed. A chord lasts until the next one named anywhere in the score, and after a name that can't be read, such as N.C., only the key counts. Where there is a capo, the notes under a chord's name show whether it names the shape or the sound. In a minor key the signature's notes are used unless a chord says otherwise. It is a first draft, so listen through and change what you don't like. On stringed instruments the notes keep their string where they fit, which may not be the easiest fingering, and any that don't fit are left out and counted. Chord names and text stay on the part they were written on, and drums can't be harmonized. Edit \u{25B8} Undo takes the harmony away.",
     ),
     (
         "Voices",
@@ -770,6 +775,7 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Changing instruments during a song", "guide/sounds.png"),
     picture!("Changing instruments during a song", "guide/sound-changes.png"),
     picture!("Tuning and the tuner", "guide/tuner.png"),
+    picture!("Harmony", "guide/harmony.png"),
     picture!("Voices", "guide/voices.png"),
     picture!("Copy and paste", "guide/special-paste.png"),
     picture!("Playing back", "guide/transport.png"),

@@ -693,6 +693,7 @@ impl App {
         self.popup_window(&ctx);
         self.zoom_custom_window(&ctx);
         self.voices_window(&ctx);
+        self.harmony_window(&ctx);
         self.sound_changes_window(&ctx);
         self.automation_window(&ctx);
         if let Some(id) = self.focus_request.take() {

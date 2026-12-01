@@ -12,7 +12,8 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   0.17.0". MSI and portable zip, unsigned, with GitHub's generated notes. The public downloads
   match their checksums.
 - **Working branch:** `version-0.18.0`, made from `main` after 0.17.0 was published, with the
-  version bumped. On it so far: "Chord progressions" and "Key & Capo" below. `version-0.17.0` is deleted.
+  version bumped. On it so far: "Chord progressions", "Key & Capo" and "Add Harmony" below.
+  `version-0.17.0` is deleted.
 - **Branches on GitHub:** `main`, `release` and `version-0.18.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-11-29, on what became 0.17.0): `cargo test --release --workspace` passes:
@@ -603,6 +604,38 @@ First see "Open after 0.17.0" near the top.
    sounds for the percussion that shares one noise; Suggest Chords in real use.
 4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
    "rit." over bar 12 in GP8's numbers-only picture.
+
+## Add Harmony (2026-12-01, on `version-0.18.0`)
+
+The owner asked whether harmony for a singer's track would be a good feature (whole track, selected
+parts, or a new track), heard our three-step plan and said "yes, build step 1". Built: **Tools >
+Add Harmony** (`src/harmony.rs`, `src/app/harmonyui.rs`; the guide's "Harmony"): a third, sixth or
+octave above or below, from the key signature, into a new track under the part, for the whole track
+or the selected beats.
+
+- Choices of ours: the new track copies the instrument at 80% of the volume; all voices; chord names
+  and text left off it; a note outside the key takes the major or minor interval its letter gives
+  (flat 3rd and 7th read as lowered, others as raised); strings kept where they fit, notes that
+  don't fit left out and counted; natural and pinch harmonics become ordinary notes; a bar repeat
+  sign is written out when the keys differ or only beats are selected.
+- **Step 2, built the same day** (the owner, after the capo fix: "sure, fix those too, then move
+  to step 2"): **Follow: The key and the chord names**, the default where chords are named. A
+  harmony note outside the chord moves to a chord note 3 to 7 half steps away (7 to 12 for a
+  sixth) when the melody note is in the chord, longer than a quarter, or at the start of the bar
+  or its middle; octaves don't move. Chords come from every track (the harmonized one first) and
+  last until the next; an unreadable name such as N.C. ends them. On a capo track the beat's notes
+  decide whether a name is the shape or the sound; with no notes it is taken as written. A bar
+  repeat sign stays only when the harmony under it is the same. These rules are all ours.
+- **Step 3, not built or asked for yet:** another voice on the same staff, and warnings outside a
+  singing range.
+- Checked: tests (406 pass, 7 ignored) and pictures (`--show harmony`). **Not heard or tried by
+  the owner yet.** Not tried: opening a harmony track in Guitar Pro.
+- Seen while reading and then fixed (the owner: "yes fix that bug"): **Tools > Transpose**
+  worked out pitches without the capo (`transpose_song` in `src/app/actions.rs`), so **Steps of
+  the key's scale** gave wrong notes on a track with a capo, and a partial capo could change a
+  pitch when a note moved to another string. It now counts `capo_at`; a flows test covers both.
+  Two more found then, fixed at the owner's word: moving a note to another string now counts a
+  partial capo, and Transpose with **Change the key signature too** is one undo step.
 
 ## Key & Capo (2026-12-01, on `version-0.18.0`)
 

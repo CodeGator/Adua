@@ -814,6 +814,10 @@ impl App {
             self.transpose_open = true;
             ui.close();
         }
+        if item_if(ui, song, "Add Harmony...", "") {
+            self.open_harmony();
+            ui.close();
+        }
         ui.separator();
         if item_if(ui, song, "Move/Swap Voices...", &sc(Act::MoveVoices)) {
             self.vfrom = self.voice;

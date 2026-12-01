@@ -1657,6 +1657,100 @@ fn key_and_capo_rewrites_a_chart_and_closes_the_microphone() {
 }
 
 #[test]
+fn a_harmony_track_goes_in_under_the_track_and_undoes() {
+    let mut r = on_the_demo();
+    let before = r.app.song.clone();
+    r.app.track = 0;
+    r.app.open_harmony();
+    r.frames(3);
+    assert!(r.app.dialog_open());
+    // Escape adds nothing.
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(r.app.harmony_open.is_none() && r.app.song == before);
+    // Bars 5 to 8 selected: the window offers them.
+    r.app.sel_anchor = Some((4, 0));
+    r.app.bar = 7;
+    r.app.beat = 0;
+    r.app.open_harmony();
+    assert!(r.app.harmony_open.as_ref().is_some_and(|d| d.selected));
+    r.app.add_harmony(crate::harmony::Interval::ThirdAbove, true, true);
+    r.frames(3);
+    assert_eq!((r.app.song.tracks.len(), r.app.track), (before.tracks.len() + 1, 1));
+    let part = &r.app.song.tracks[1];
+    assert_eq!(part.name, format!("{} harmony", before.tracks[0].name));
+    assert!(part.bars[..4].iter().all(|b| b.is_empty()) && !part.bars[4].is_empty());
+    assert!(part.bars[8..].iter().all(|b| b.is_empty()));
+    assert!(r.app.song.tracks[0] == before.tracks[0], "the part itself stays as it is");
+    r.app.do_undo();
+    assert!(r.app.song == before);
+}
+
+#[test]
+fn transposing_by_steps_of_the_key_counts_the_capo() {
+    use crate::model::{Beat, Dur, Note};
+    let mut r = on_the_demo();
+    r.app.track = 0;
+    for m in &mut r.app.song.master {
+        m.key = 0;
+    }
+    r.app.song.tracks[0].capo = 2;
+    // With the capo on 2, the low string's fifth fret sounds B.
+    r.app.song.tracks[0].bars[0].beats[0] = Beat { notes: vec![Note::new(5, 5)], ..Beat::rest(Dur::Quarter) };
+    r.app.transpose_diatonic = true;
+    r.app.transpose_sel_only = false;
+    r.app.transpose_song(1, false);
+    // A step up the C scale is C, a half step: the sixth fret.
+    let t = &r.app.song.tracks[0];
+    let n = &t.bars[0].beats[0].notes[0];
+    assert_eq!((n.string, n.fret, t.pitch(n)), (5, 6, 48));
+    // By half steps the fret moves as far as the note, capo or not.
+    r.app.transpose_diatonic = false;
+    r.app.transpose_song(-2, false);
+    assert_eq!(r.app.song.tracks[0].bars[0].beats[0].notes[0].fret, 4);
+    // A partial capo raises only its own strings. On the A string with it on 2, the open
+    // string sounds B; three half steps down is G sharp, the low string's fourth fret.
+    let t = &mut r.app.song.tracks[0];
+    (t.capo, t.partial_capo, t.partial_capo_strings) = (0, 2, 1 << 4);
+    t.bars[0].beats[0].notes = vec![Note::new(4, 0)];
+    r.app.transpose_song(-3, false);
+    let t = &r.app.song.tracks[0];
+    let n = &t.bars[0].beats[0].notes[0];
+    assert_eq!((n.string, n.fret, t.pitch(n)), (5, 4, 44));
+}
+
+#[test]
+fn moving_a_note_to_another_string_counts_a_partial_capo() {
+    use crate::model::{Beat, Dur, Note};
+    let mut r = on_the_demo();
+    (r.app.track, r.app.bar, r.app.beat, r.app.string) = (0, 0, 0, 4);
+    // A capo on the second fret of the A string only: its third fret sounds D.
+    let t = &mut r.app.song.tracks[0];
+    (t.partial_capo, t.partial_capo_strings) = (2, 1 << 4);
+    t.bars[0].beats[0] = Beat { notes: vec![Note::new(4, 3)], ..Beat::rest(Dur::Quarter) };
+    // To the low string, which has none: the tenth fret.
+    r.app.move_note_string(1);
+    let t = &r.app.song.tracks[0];
+    let n = &t.bars[0].beats[0].notes[0];
+    assert_eq!((n.string, n.fret, t.pitch(n)), (5, 10, 50));
+    r.app.move_note_string(-1);
+    let n = &r.app.song.tracks[0].bars[0].beats[0].notes[0];
+    assert_eq!((n.string, n.fret), (4, 3));
+}
+
+#[test]
+fn transposing_with_the_key_signature_is_one_undo_step() {
+    let mut r = on_the_demo();
+    let before = r.app.song.clone();
+    r.app.transpose_diatonic = false;
+    r.app.transpose_sel_only = false;
+    r.app.transpose_key = true;
+    r.app.transpose_song(2, true);
+    assert!(r.app.song.master[0].key != before.master[0].key && r.app.song.tracks != before.tracks);
+    r.app.do_undo();
+    assert!(r.app.song == before);
+}
+
+#[test]
 fn escape_closes_chords_and_scales() {
     let mut r = on_the_demo();
     r.app.open_chord_scales(chordscales::Mode::Chords);

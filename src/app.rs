@@ -23,6 +23,7 @@ mod chartxpose;
 mod chordscales;
 mod circle;
 mod keyfitui;
+mod harmonyui;
 mod dock;
 mod expression;
 mod dockui;
@@ -246,6 +247,10 @@ pub struct App {
     /// The voice being edited (0 = voice 1).
     voice: usize,
     voices_open: bool,
+    /// The Add Harmony window, when open, and the interval chosen last.
+    harmony_open: Option<harmonyui::HarmonyDlg>,
+    harmony_last: crate::harmony::Interval,
+    harmony_key_only: bool,
     auto_open: bool,
     auto_sel: usize,
     auto_snap: bool,
@@ -468,6 +473,9 @@ impl App {
             std_cursor: None,
             voice: 0,
             voices_open: false,
+            harmony_open: None,
+            harmony_last: Default::default(),
+            harmony_key_only: false,
             auto_open: false,
             auto_sel: 0,
             auto_snap: false,
@@ -1002,6 +1010,14 @@ impl App {
                 }
                 "tab1" => app.string = 1,
                 "voicetool" => app.voices_open = true,
+                // Add Harmony over the demo, with bars 5 to 8 selected.
+                "harmony" => {
+                    app.sel_anchor = Some((4, 0));
+                    app.bar = 7;
+                    app.beat = 0;
+                    app.open_harmony();
+                    app.status.clear();
+                }
                 "tempo" => {
                     app.song.master[4].tempo = Some(112);
                     app.song.master[8].tempo_ramp = false;

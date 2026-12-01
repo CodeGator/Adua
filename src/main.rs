@@ -28,6 +28,7 @@ mod gpkeep;
 mod gpstyle;
 mod gpx;
 mod gpsv;
+mod harmony;
 mod keyfit;
 mod midi;
 mod model;

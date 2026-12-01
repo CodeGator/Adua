@@ -16,6 +16,7 @@ impl App {
             || self.chord_open
             || self.popup.is_some()
             || self.voices_open
+            || self.harmony_open.is_some()
             || self.auto_open
             || self.special_paste.is_some()
             || self.export_dlg.is_some()
@@ -307,7 +308,8 @@ impl App {
                 }
                 let maxf = t.frets as i32;
                 let nstr = t.tuning.len();
-                let tuning = t.tuning.clone();
+                // Each string's open pitch, with any capo on it.
+                let open: Vec<i32> = (0..nstr).map(|s| t.tuning[s] as i32 + t.capo_at(s) as i32).collect();
                 for (bi, bar) in t.bars.iter_mut().enumerate() {
                     if bi < range.0 || bi > range.1 {
                         continue;
@@ -316,7 +318,7 @@ impl App {
                     for beat in bar.all_beats_mut() {
                         let mut out: Vec<Note> = vec![];
                         for n in beat.notes.drain(..) {
-                            let from = tuning[n.string as usize] as i32 + n.fret as i32;
+                            let from = open[n.string as usize] + n.fret as i32;
                             let target = if diatonic {
                                 diatonic_shift(from, key, semis)
                             } else {
@@ -327,7 +329,7 @@ impl App {
                             let mut order: Vec<usize> = (0..nstr).collect();
                             order.sort_by_key(|&s| (s as i32 - n.string as i32).abs());
                             for s in order {
-                                let f = target - tuning[s] as i32;
+                                let f = target - open[s];
                                 if (0..=maxf).contains(&f)
                                     && !out.iter().any(|o| o.string as usize == s)
                                 {
@@ -350,16 +352,13 @@ impl App {
                     }
                 }
             }
-        });
-        if change_key {
-            let (a, b) = range;
-            self.edit(|s, _, _, _, _| {
-                for m in &mut s.master[a..=b] {
+            if change_key {
+                for m in &mut s.master[range.0..=range.1] {
                     let k = (m.key as i32 + semis * 7).rem_euclid(12);
                     m.key = if k > 6 { (k - 12) as i8 } else { k as i8 };
                 }
-            });
-        }
+            }
+        });
         if clipped {
             self.refuse("Transposed. Some notes didn't fit on the fretboard and were removed.");
         } else {
@@ -665,8 +664,8 @@ impl App {
             self.refuse("That string already has a note.");
             return;
         }
-        let pitch = tr.tuning[s as usize] as i32 + n.fret as i32;
-        let f = pitch - tr.tuning[to as usize] as i32;
+        let open = |s: i32| tr.tuning[s as usize] as i32 + tr.capo_at(s as usize) as i32;
+        let f = open(s) + n.fret as i32 - open(to);
         if !(0..=tr.frets as i32).contains(&f) {
             self.refuse("The note doesn't fit on that string.");
             return;

@@ -1150,6 +1150,25 @@ fn clicking_the_drumkit_view_adds_and_removes_a_sound() {
 }
 
 #[test]
+fn clicking_the_drum_kit_adds_and_removes_a_piece() {
+    use super::dock::Pane;
+    let mut r = on_the_drums();
+    r.app.show_panel(Pane::Kit);
+    r.frames(3);
+    let node = r.app.layout.dock.find_tab(&Pane::Kit).expect("open").node;
+    let pane = r.app.layout.dock.main_surface()[node].rect().expect("drawn");
+    // The kick is in the middle of the picture, below its centre.
+    let tab = 24.0;
+    let area = Rect::from_min_max(Pos2::new(pane.left(), pane.top() + tab), pane.max).shrink(4.0);
+    let k = (area.width() / 1000.0).min(area.height() / 500.0);
+    let at = area.center() + Vec2::new(-5.0, 150.0) * k;
+    r.click(at.x, at.y);
+    assert_eq!(beat_pitches(&r), vec![36]);
+    r.click(at.x, at.y);
+    assert!(beat_pitches(&r).is_empty());
+}
+
+#[test]
 fn number_keys_choose_among_the_drum_sounds_of_a_line() {
     let mut r = on_the_drums();
     assert!(r.app.std_cursor.is_some(), "drums are edited in the notation");
@@ -1179,6 +1198,24 @@ fn a_beat_holds_eight_drum_sounds() {
     r.app.toggle_drum(51);
     assert_eq!(beat_pitches(&r).len(), 8);
     assert_eq!(r.app.status, "A beat holds at most 8 drum sounds.");
+}
+
+#[test]
+fn the_views_list_ticks_views_on_and_off() {
+    use super::dock::Pane;
+    let mut r = on_the_drums();
+    assert!(!r.app.panel_shown(Pane::Fretboard));
+    // The list at the right of the toolbar, then its first entry, the fretboard.
+    r.click(1380.0, 52.0);
+    r.click(1370.0, 80.0);
+    assert!(r.app.panel_shown(Pane::Fretboard));
+    r.click(1380.0, 52.0);
+    r.click(1370.0, 80.0);
+    assert!(!r.app.panel_shown(Pane::Fretboard));
+    // The mandolin view waits for a mandolin track.
+    assert!(r.app.view_unusable(Pane::Mandolin).is_some());
+    r.app.song.tracks[0].set_instrument(crate::model::Instrument::Mandolin);
+    assert!(r.app.view_unusable(Pane::Mandolin).is_none());
 }
 
 #[test]

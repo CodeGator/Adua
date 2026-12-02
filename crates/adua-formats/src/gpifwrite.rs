@@ -49,6 +49,10 @@ pub fn inst_type(i: Instrument) -> (&'static str, &'static str) {
         Bass => ("electricBass", "Electric Bass"),
         Ukulele => ("ukulele", "Ukulele"),
         Banjo => ("banjo", "Banjo"),
+        // No file from Guitar Pro has shown us its name for a mandolin, and Guitar Pro 8 has
+        // crashed on a type it didn't know: a steel guitar's, with our own sound name and the
+        // mandolin icon, by which `gpif.rs` knows it again.
+        Mandolin => ("steelGuitar", "Steel Guitar"),
         // The others are the names in a file Guitar Pro 8 saved (see `gpinstr.rs`).
         Piano | ElectricPiano | Organ | Synth | LeadVocals | Choir | Violin | Cello | Strings | Trumpet | Saxophone | Flute => {
             crate::gpinstr::pitched(i).map(|g| (g.kind, g.set)).unwrap_or(("steelGuitar", "Steel Guitar"))
@@ -535,6 +539,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         let (sound, sound_name, patch) = match &pitched {
             _ if drum => (DRUM_SOUND.to_string(), label, "Drumkit-Master"),
             Some(g) => (g.path.to_string(), g.sound, g.patch),
+            None if t.instrument == Instrument::Mandolin => ("Midi/Mandolin".to_string(), "Mandolin", ""),
             None => (format!("Midi/{label}"), label, ""),
         };
         let patch = if patch.is_empty() {
@@ -2352,5 +2357,23 @@ mod tests {
         )
         .unwrap();
         assert_eq!(part_configuration(&song), theirs);
+    }
+
+    #[test]
+    fn a_mandolin_comes_back_as_a_mandolin() {
+        let mut song = Song::demo();
+        song.tracks[0] = Track { bars: song.tracks[0].bars.clone(), ..Track::of_instrument(Instrument::Mandolin, "Mando") };
+        for beat in song.tracks[0].bars.iter_mut().flat_map(|b| b.beats.iter_mut()) {
+            beat.notes.retain(|n| n.string < 4);
+        }
+        let back = crate::gpif::parse_gpif(&gpif_xml(&song)).unwrap();
+        let t = &back.tracks[0];
+        assert_eq!((t.instrument, &t.tuning[..]), (Instrument::Mandolin, &MANDOLIN[..]));
+        // With another icon chosen, the sound's name still tells it.
+        song.tracks[0].icon = 7;
+        let back = crate::gpif::parse_gpif(&gpif_xml(&song)).unwrap();
+        assert_eq!(back.tracks[0].instrument, Instrument::Mandolin);
+        let xml = crate::musicxml::import_musicxml(crate::musicxml::export_musicxml(&song).as_bytes(), "x");
+        assert_eq!(xml.unwrap().tracks[0].instrument, Instrument::Mandolin);
     }
 }

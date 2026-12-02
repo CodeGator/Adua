@@ -28,7 +28,7 @@ pub fn groups(kind: InstrumentType) -> Vec<(&'static str, Vec<Entry>)> {
                 vec![(CleanGuitar, "Clean", "Electric Guitar Clean"), (OverdriveGuitar, "Overdrive", "Electric Guitar Overdrive"), (DistortionGuitar, "Distortion", "Electric Guitar Distortion")],
             ),
             ("Bass", vec![(Bass, "Electric Bass", "Electric Bass")]),
-            ("Other", vec![(Ukulele, "Ukulele", "Ukulele"), (Banjo, "Banjo", "Banjo")]),
+            ("Other", vec![(Ukulele, "Ukulele", "Ukulele"), (Banjo, "Banjo", "Banjo"), (Mandolin, "Mandolin", "Mandolin")]),
         ],
         InstrumentType::Keyboard => vec![("Keyboards", vec![(Piano, "Grand Piano", "Piano"), (ElectricPiano, "Electric Piano", "Electric Piano"), (Organ, "Organ", "Organ"), (Synth, "Synth Lead", "Synth")])],
         InstrumentType::Vocal => vec![("Vocals", vec![(LeadVocals, "Lead Vocals", "Lead Vocals"), (Choir, "Choir", "Choir")])],

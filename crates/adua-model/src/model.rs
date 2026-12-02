@@ -843,6 +843,7 @@ pub enum Instrument {
     Bass,
     Ukulele,
     Banjo,
+    Mandolin,
     Piano,
     ElectricPiano,
     Organ,
@@ -859,7 +860,7 @@ pub enum Instrument {
 }
 
 impl Instrument {
-    pub const ALL: [Instrument; 21] = [
+    pub const ALL: [Instrument; 22] = [
         Instrument::SteelGuitar,
         Instrument::NylonGuitar,
         Instrument::CleanGuitar,
@@ -868,6 +869,7 @@ impl Instrument {
         Instrument::Bass,
         Instrument::Ukulele,
         Instrument::Banjo,
+        Instrument::Mandolin,
         Instrument::Piano,
         Instrument::ElectricPiano,
         Instrument::Organ,
@@ -892,6 +894,7 @@ impl Instrument {
             Instrument::Bass => "Electric Bass",
             Instrument::Ukulele => "Ukulele",
             Instrument::Banjo => "Banjo",
+            Instrument::Mandolin => "Mandolin",
             Instrument::Piano => "Grand Piano",
             Instrument::ElectricPiano => "Electric Piano",
             Instrument::Organ => "Organ",
@@ -911,7 +914,7 @@ impl Instrument {
         use Instrument::*;
         match self {
             SteelGuitar | NylonGuitar | CleanGuitar | OverdriveGuitar | DistortionGuitar | Bass
-            | Ukulele | Banjo => InstrumentType::Stringed,
+            | Ukulele | Banjo | Mandolin => InstrumentType::Stringed,
             Piano | ElectricPiano | Organ | Synth => InstrumentType::Keyboard,
             LeadVocals | Choir => InstrumentType::Vocal,
             Violin | Cello | Strings | Trumpet | Saxophone | Flute => InstrumentType::Orchestra,
@@ -929,6 +932,8 @@ impl Instrument {
             Bass => 33,
             Ukulele => 24,
             Banjo => 105,
+            // General MIDI has no mandolin: a device plays it as a steel guitar.
+            Mandolin => 25,
             Piano => 0,
             ElectricPiano => 4,
             Organ => 16,
@@ -1015,14 +1020,20 @@ impl Instrument {
         match self {
             Instrument::Bass => tuning_presets(4)[0].1.clone(),
             Instrument::Ukulele => tuning_presets(4)[2].1.clone(),
-            Instrument::Banjo => vec![62, 59, 55, 50, 67],
+            Instrument::Banjo => BANJO.to_vec(),
+            // Four courses of two strings, tuned as a violin.
+            Instrument::Mandolin => MANDOLIN.to_vec(),
             _ if self.kind() != InstrumentType::Stringed => vec![0; self.virtual_strings()],
             _ => tuning_presets(6)[0].1.clone(),
         }
     }
     /// Highest "fret" for a new track (for instruments without strings, the highest pitch).
     pub fn default_frets(self) -> u8 {
-        if self.kind() == InstrumentType::Stringed {
+        if self == Instrument::Mandolin {
+            20
+        } else if self == Instrument::Banjo {
+            22
+        } else if self.kind() == InstrumentType::Stringed {
             24
         } else {
             127
@@ -1045,6 +1056,10 @@ pub use crate::drums::{drum_at_pos, drum_name, drum_sign, drum_sign_below, drum_
 pub const STANDARD_GUITAR: [u8; 6] = [64, 59, 55, 50, 45, 40];
 /// Standard bass tuning, highest string first: G2 D2 A1 E1 (MIDI note numbers).
 pub const STANDARD_BASS: [u8; 4] = [43, 38, 33, 28];
+/// Standard mandolin tuning, one note a course, highest first: E5 A4 D4 G3.
+pub const MANDOLIN: [u8; 4] = [76, 69, 62, 55];
+/// Five-string banjo in open G, from the first string: D4 B3 G3 D3, then the short fifth, G4.
+pub const BANJO: [u8; 5] = [62, 59, 55, 50, 67];
 
 /// Common tunings: (name, notes from highest string to lowest).
 pub fn tuning_presets(strings: usize) -> Vec<(&'static str, Vec<u8>)> {
@@ -1053,8 +1068,12 @@ pub fn tuning_presets(strings: usize) -> Vec<(&'static str, Vec<u8>)> {
             ("Bass standard (E A D G)", STANDARD_BASS.to_vec()),
             ("Bass drop D", vec![43, 38, 33, 26]),
             ("Ukulele (G C E A)", vec![69, 64, 60, 67]),
+            ("Mandolin (G D A E)", MANDOLIN.to_vec()),
         ],
-        5 => vec![("5-string bass (B E A D G)", vec![43, 38, 33, 28, 23])],
+        5 => vec![
+            ("5-string bass (B E A D G)", vec![43, 38, 33, 28, 23]),
+            ("Banjo open G (G D G B D)", BANJO.to_vec()),
+        ],
         7 => vec![("7-string standard", vec![64, 59, 55, 50, 45, 40, 35])],
         _ => vec![
             ("Standard (E A D G B E)", STANDARD_GUITAR.to_vec()),

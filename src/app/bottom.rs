@@ -3,6 +3,7 @@
 use super::panels::BLUE;
 use super::widgets::*;
 use super::{App, InspectorTab};
+use crate::model::Instrument;
 use crate::fretboard::{self, FretAction};
 use crate::score;
 use egui::{
@@ -671,10 +672,42 @@ Right brings the selected track ({name}) forward by                          tur
         );
     }
 
+    pub(super) fn has_track_of(&self, instrument: Instrument) -> bool {
+        self.song.tracks.iter().any(|t| t.instrument == instrument)
+    }
+
+    /// The bass, mandolin and banjo views: the neck of the `instrument` track being edited.
+    pub(super) fn instrument_neck_panel(&mut self, ui: &mut Ui, instrument: Instrument, sounding: &[(usize, u8, u8)]) {
+        if self.tr().instrument == instrument {
+            self.fretboard_panel(ui, sounding);
+            return;
+        }
+        let kind = match instrument {
+            Instrument::Bass => "bass".to_string(),
+            _ => instrument.name().to_lowercase(),
+        };
+        let first = self.song.tracks.iter().position(|t| t.instrument == instrument);
+        let text = match first {
+            Some(_) => format!("{} is not a {kind} track.", self.tr().name),
+            None => format!("This song has no {kind} track. Add one with Track \u{25B8} Add Track."),
+        };
+        ui.add_space(30.0);
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new(text).color(Color32::from_gray(170)));
+            if let Some(t) = first {
+                ui.add_space(6.0);
+                if ui.button(format!("Go to the {kind} track")).clicked() {
+                    self.track = t;
+                    self.clamp_cursor();
+                }
+            }
+        });
+    }
+
     pub(super) fn fretboard_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {
         let tr = self.song.tracks[self.track].clone();
         if !tr.has_strings() {
-            let view = if self.on_drum_track() { "Drumkit" } else { "Keyboard" };
+            let view = if self.on_drum_track() { "Drum Staff" } else { "Keyboard" };
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
                 ui.label(
@@ -850,6 +883,11 @@ Right brings the selected track ({name}) forward by                          tur
                     transparent: false,
                     play_cursor: self.prefs.play_cursor,
                     play_bar: self.prefs.highlight_played_bar,
+                    play_note: self.prefs.play_note,
+                    play_color: {
+                        let [r, g, b] = self.prefs.play_color;
+                        Color32::from_rgb(r, g, b)
+                    },
                     bar_errors: self.prefs.error_bits(),
                     unreached: &unreached,
                 };
@@ -1059,7 +1097,7 @@ Right brings the selected track ({name}) forward by                          tur
 fn suggested_eq(i: crate::model::Instrument) -> usize {
     use crate::audio::Timbre as T;
     match T::of(i) {
-        T::Steel | T::Nylon | T::Uke | T::Banjo => 1,
+        T::Steel | T::Nylon | T::Uke | T::Banjo | T::Mandolin => 1,
         T::Clean => 2,
         T::Overdrive | T::Distortion => 3,
         T::Bass => 4,

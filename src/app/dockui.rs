@@ -3,6 +3,7 @@
 //! View menu and the shortcuts use. The arrangement itself (`Pane`, where panels start, saving)
 //! is in `dock.rs`.
 
+use crate::model::Instrument;
 use super::dock::{self, Pane};
 use super::float;
 use super::panels::PANEL_BG;
@@ -156,6 +157,21 @@ impl App {
         }
     }
 
+    /// Why `pane` can't be opened for this song, if it can't: some views need a track of their
+    /// own kind. A panel that is open can always be closed.
+    pub(super) fn view_unusable(&self, pane: Pane) -> Option<&'static str> {
+        if self.panel_shown(pane) {
+            return None;
+        }
+        match pane {
+            Pane::Kit | Pane::Drums if !self.has_drum_track() => Some("Add a drum track to use this view"),
+            Pane::Bass if !self.has_track_of(Instrument::Bass) => Some("Add a bass track to use this view"),
+            Pane::Mandolin if !self.has_track_of(Instrument::Mandolin) => Some("Add a mandolin track to use this view"),
+            Pane::Banjo if !self.has_track_of(Instrument::Banjo) => Some("Add a banjo track to use this view"),
+            _ => None,
+        }
+    }
+
     /// Moves a panel out of the main window into a window of its own.
     pub(super) fn pop_out(&mut self, pane: Pane) {
         if !pane.closeable() {
@@ -193,11 +209,22 @@ impl App {
                 filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.fretboard_panel(ui, &sounding));
                 self.play.sounding = sounding;
             }
+            Pane::Bass | Pane::Mandolin | Pane::Banjo => {
+                let instrument = match pane {
+                    Pane::Bass => Instrument::Bass,
+                    Pane::Banjo => Instrument::Banjo,
+                    _ => Instrument::Mandolin,
+                };
+                let sounding = std::mem::take(&mut self.play.sounding);
+                filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.instrument_neck_panel(ui, instrument, &sounding));
+                self.play.sounding = sounding;
+            }
             Pane::Keyboard => {
                 let sounding = std::mem::take(&mut self.play.sounding);
                 filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| self.keyboard_panel(ui, &sounding));
                 self.play.sounding = sounding;
             }
+            Pane::Kit => filled(ui, Color32::from_rgb(28, 30, 34), 4, |ui| self.kit_panel(ui)),
             Pane::Drums => {
                 let sounding = std::mem::take(&mut self.play.sounding);
                 filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| self.drum_panel(ui, &sounding));

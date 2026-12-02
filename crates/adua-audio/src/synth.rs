@@ -253,6 +253,17 @@ fn str_params(t: Timbre) -> StrP {
             release: 0.02,
             ..base
         },
+        Timbre::Mandolin => StrP {
+            tau: 1.1,
+            damp: 0.12,
+            bright: 0.6,
+            pp: 0.15,
+            nz: 0.25,
+            body: [(290.0, 4.0, 0.7), (540.0, 5.0, 0.5)],
+            nb: 2,
+            release: 0.03,
+            ..base
+        },
         _ => base,
     }
 }
@@ -1169,6 +1180,7 @@ fn trim(t: Timbre) -> f32 {
         Timbre::Bass => 1.4,
         Timbre::Uke => 1.5,
         Timbre::Banjo => 1.6,
+        Timbre::Mandolin => 1.5,
         Timbre::Piano => 1.2,
         Timbre::EPiano => 0.85,
         Timbre::Organ => 0.65,
@@ -1539,7 +1551,7 @@ mod tests {
         ((c * c + s * s).sqrt() / x.len() as f64) as f32
     }
 
-    const ALL: [Timbre; 17] = [
+    const ALL: [Timbre; 18] = [
         Timbre::Steel,
         Timbre::Nylon,
         Timbre::Clean,
@@ -1548,6 +1560,7 @@ mod tests {
         Timbre::Bass,
         Timbre::Uke,
         Timbre::Banjo,
+        Timbre::Mandolin,
         Timbre::Piano,
         Timbre::EPiano,
         Timbre::Organ,
@@ -1585,6 +1598,7 @@ mod tests {
             Timbre::Bass,
             Timbre::Uke,
             Timbre::Banjo,
+            Timbre::Mandolin,
             Timbre::Piano,
             Timbre::EPiano,
             Timbre::Synth,

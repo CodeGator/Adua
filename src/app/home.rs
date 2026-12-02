@@ -764,6 +764,8 @@ impl App {
                     transparent: false,
                     play_cursor: crate::score::PlayCursor::Smooth,
                     play_bar: true,
+                    play_note: Default::default(),
+                    play_color: crate::score::PLAY,
                     bar_errors: 0,
  unreached: &[],
                 };

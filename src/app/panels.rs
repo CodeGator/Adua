@@ -189,30 +189,7 @@ impl App {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(4.0);
-                let on_drums = self.on_drum_track();
-                let tip = |label: &str, here: bool| {
-                    if here { super::shortcuts::tip(label, super::shortcuts::Act::KeyboardView) } else { label.to_string() }
-                };
-                if icon_toggle(
-                    ui,
-                    self.panel_shown(Pane::Keyboard),
-                    &tip("Keyboard view", !on_drums),
-                    icon_keyboard,
-                )
-                .clicked()
-                {
-                    self.toggle_panel(Pane::Keyboard);
-                }
-                if icon_toggle(ui, self.panel_shown(Pane::Fretboard), "Fretboard view", icon_fretboard).clicked()
-                {
-                    self.toggle_panel(Pane::Fretboard);
-                }
-                // Only for songs with drums.
-                if (self.has_drum_track() || self.panel_shown(Pane::Drums))
-                    && icon_toggle(ui, self.panel_shown(Pane::Drums), &tip("Drumkit view", on_drums), icon_drum).clicked()
-                {
-                    self.toggle_panel(Pane::Drums);
-                }
+                self.views_list(ui);
                 egui::ComboBox::from_id_salt("notation")
                     .width(96.0)
                     .selected_text(match self.notation {
@@ -231,6 +208,32 @@ impl App {
                     });
             });
         });
+    }
+
+    /// The toolbar's list of instrument views: each can be ticked on or off.
+    fn views_list(&mut self, ui: &mut Ui) {
+        let shown: Vec<Pane> = Pane::VIEWS.into_iter().filter(|p| self.panel_shown(*p)).collect();
+        let text = match shown[..] {
+            [] => "Views".to_string(),
+            [one] => one.title().to_string(),
+            _ => format!("{} views", shown.len()),
+        };
+        egui::ComboBox::from_id_salt("views").width(96.0).selected_text(text).show_ui(ui, |ui| {
+            for pane in Pane::VIEWS {
+                let mut on = shown.contains(&pane);
+                let unusable = self.view_unusable(pane);
+                // The keyboard shortcut shows the drumkit on a drum track, else the keyboard.
+                let keys = if self.on_drum_track() { Pane::Drums } else { Pane::Keyboard };
+                let tip = format!("{} view", pane.title());
+                let tip = if pane == keys { super::shortcuts::tip(&tip, super::shortcuts::Act::KeyboardView) } else { tip };
+                let item = ui.add_enabled(unusable.is_none(), egui::Checkbox::new(&mut on, pane.title()));
+                if item.on_hover_text(tip).on_disabled_hover_text(unusable.unwrap_or_default()).clicked() {
+                    self.toggle_panel(pane);
+                }
+            }
+        })
+        .response
+        .on_hover_text("Instrument views");
     }
 
     fn lcd(&mut self, ui: &mut Ui) {

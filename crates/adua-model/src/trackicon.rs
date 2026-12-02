@@ -56,6 +56,7 @@ pub fn default_icon(i: Instrument) -> u8 {
         Bass => 5,
         Ukulele => 7,
         Banjo => 8,
+        Mandolin => 11,
         Piano => 15,
         ElectricPiano | Organ => 16,
         Synth => 23,

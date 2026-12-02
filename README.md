@@ -28,8 +28,8 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 
 ## Features
 
-- **Write songs** for guitar, bass, drums, keyboard and other instruments, in tablature, standard or numbered notation, with fretboard, keyboard and drumkit views to click notes in.
-- **Play them back** with the built-in sound or a MIDI device, with a mixer, looping and a speed trainer.
+- **Write songs** for guitar, bass, mandolin, banjo, drums, keyboard and other instruments, in tablature, standard or numbered notation, with guitar fretboard, bass, mandolin, banjo, keyboard, drum kit and drum staff views to click notes in.
+- **Play them back** with the built-in sound or a MIDI device, with a mixer, looping and a speed trainer, and choose how the score shows what is playing, in your own colour.
 - **Add harmony:** a third, sixth or octave above or below a part, into a new track or one you have, following the key and the chords.
 - **Change instruments during a song:** give a track more sounds and choose the bars where it switches.
 - **Fine-tune how notes sound:** how long they last, how early or late they start and how loud they are.
@@ -51,9 +51,17 @@ Not there yet: importing TablEdit and Power Tab files. Not planned for now: Guit
 
 ## Screenshots
 
-**Writing a drum part with the drumkit view**
+**Bass, mandolin and banjo necks to click notes in**
 
-![A drum part in the score, with the drumkit view below it showing each sound of the kit](docs/readme/drums.png)
+![The bass, mandolin and banjo views, each showing the notes of a beat on its neck](docs/readme/necks.png)
+
+**The drum kit view: pieces flash as they are played, and a click adds or removes them**
+
+![A band song on its drum track, with a picture of the drum kit below and the kick and crash lit](docs/readme/kit.png)
+
+**Writing a drum part with the drum staff view**
+
+![A drum part in the score, with the drum staff view below it showing each sound of the kit](docs/readme/drums.png)
 
 **A chord chart**
 

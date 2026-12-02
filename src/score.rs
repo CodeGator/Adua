@@ -2,6 +2,7 @@
 //! with every shown track stacked in each system (a full score).
 
 mod draw;
+mod playing;
 pub use draw::{
     draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
     written_alter, written_name, drum_note, key_alter, jianpu_degree, jianpu_pitch,
@@ -1140,6 +1141,21 @@ pub enum PlayCursor {
     Metronome,
 }
 
+/// How the notes playing now are marked (Preferences > Interface > Playing note highlight).
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug, serde::Serialize, serde::Deserialize)]
+pub enum PlayNote {
+    /// A glow on each note, rest or sign.
+    #[default]
+    Glow,
+    /// A box round them, on each staff.
+    Box,
+    /// An arrow above and below the line of music.
+    Arrows,
+    /// A shaded column through every track.
+    Column,
+    None,
+}
+
 pub struct DrawCtx<'a> {
     pub song: &'a Song,
     pub ti: usize,
@@ -1162,6 +1178,10 @@ pub struct DrawCtx<'a> {
     pub play_cursor: PlayCursor,
     /// Shade the bar being played.
     pub play_bar: bool,
+    /// How the notes playing now are marked.
+    pub play_note: PlayNote,
+    /// The colour of everything that marks playback (`PLAY` unless chosen otherwise).
+    pub play_color: Color32,
     /// Which mistakes show a bar in red (`model::ERR_*` bits).
     pub bar_errors: u8,
     /// Bars playback never reaches (empty when not checked).
@@ -1499,6 +1519,7 @@ fn draw_system(p: &Painter, lay: &Layout, dc: &DrawCtx, si: usize, o: Pos2) {
     draw_system_bars(&v);
     draw_system_rings(&v);
     draw_system_cursor(&v);
+    playing::draw_system_playing(&v);
 }
 
 /// The cursor.
@@ -2729,8 +2750,9 @@ fn draw_system_highlights(v: &SystemView<'_>) {
                 }
             }
         }
-        // Playback: the bar being played is lightly marked, the notes sounding now
-        // (in every track) are highlighted, and a line glides from note to note.
+        // Playback: the bar being played is lightly marked, the column of the notes sounding
+        // now is shaded if chosen (other highlights are in `playing.rs`), and a line moves
+        // along.
         if let Some((pb, tick)) = dc.play_tick
             && pb == bl.bar
             && !bl.cols_t.is_empty()
@@ -2745,7 +2767,7 @@ fn draw_system_highlights(v: &SystemView<'_>) {
                 p.rect_filled(
                     bar_r,
                     0.0,
-                    Color32::from_rgba_unmultiplied(250, 150, 30, 14),
+                    tinted(dc.play_color, 14),
                 );
             }
             let k = bl
@@ -2756,7 +2778,9 @@ fn draw_system_highlights(v: &SystemView<'_>) {
             let cx = bl.cols_x.get(k).copied().unwrap_or(bl.cols_end);
             let col =
                 Rect::from_min_max(Pos2::new(o.x + cx, top), Pos2::new(o.x + cx + cw, bottom));
-            p.rect_filled(col, 2.0, Color32::from_rgba_unmultiplied(250, 150, 30, 46));
+            if dc.play_note == PlayNote::Column {
+                p.rect_filled(col, 2.0, tinted(dc.play_color, 46));
+            }
             let t0 = bl.cols_t[k] as f32;
             let t1 = bl
                 .cols_t
@@ -2786,12 +2810,17 @@ fn draw_system_highlights(v: &SystemView<'_>) {
             if dc.play_cursor != PlayCursor::None {
                 p.line_segment(
                     [Pos2::new(x, top), Pos2::new(x, bottom)],
-                    PStroke::new(2.0 * z, PLAY),
+                    PStroke::new(2.0 * z, dc.play_color),
                 );
             }
         }
     }
 
+}
+
+/// A colour seen through, as strongly as `alpha`.
+fn tinted(c: Color32, alpha: u8) -> Color32 {
+    Color32::from_rgba_unmultiplied(c.r(), c.g(), c.b(), alpha)
 }
 
 /// Finds which track, beat and string a click on the page hits.

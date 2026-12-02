@@ -286,33 +286,6 @@ pub fn icon_countin(p: &egui::Painter, r: Rect, c: Color32) {
         c,
     );
 }
-pub fn icon_fretboard(p: &egui::Painter, r: Rect, c: Color32) {
-    let s = PStroke::new(1.2, c);
-    p.rect_stroke(
-        Rect::from_min_max(
-            Pos2::new(r.left(), r.top() + 3.0),
-            Pos2::new(r.right(), r.bottom() - 3.0),
-        ),
-        1.0,
-        s,
-        egui::StrokeKind::Inside,
-    );
-    for k in 1..4 {
-        let x = r.left() + k as f32 * r.width() / 4.0;
-        p.line_segment(
-            [Pos2::new(x, r.top() + 3.0), Pos2::new(x, r.bottom() - 3.0)],
-            s,
-        );
-    }
-    for k in 1..3 {
-        let y = r.top() + 3.0 + k as f32 * (r.height() - 6.0) / 3.0;
-        p.line_segment(
-            [Pos2::new(r.left(), y), Pos2::new(r.right(), y)],
-            PStroke::new(0.8, c),
-        );
-    }
-}
-
 pub fn eye_icon(p: &egui::Painter, r: Rect, c: Color32, open: bool) {
     let mut pts: Vec<Pos2> = (0..=16)
         .map(|i| {
@@ -415,55 +388,6 @@ pub fn flag_icon(p: &egui::Painter, r: Rect, c: Color32) {
         c,
         PStroke::NONE,
     ));
-}
-
-pub fn icon_keyboard(p: &egui::Painter, r: Rect, c: Color32) {
-    let body = Rect::from_min_max(
-        Pos2::new(r.left(), r.top() + 2.0),
-        Pos2::new(r.right(), r.bottom() - 2.0),
-    );
-    p.rect_stroke(body, 1.0, PStroke::new(1.2, c), egui::StrokeKind::Inside);
-    for k in 1..4 {
-        let x = body.left() + k as f32 * body.width() / 4.0;
-        p.line_segment(
-            [Pos2::new(x, body.top()), Pos2::new(x, body.bottom())],
-            PStroke::new(1.0, c),
-        );
-    }
-    for k in [1.0f32, 2.0, 3.0] {
-        let x = body.left() + k * body.width() / 4.0;
-        p.rect_filled(
-            Rect::from_center_size(
-                Pos2::new(x, body.top() + body.height() * 0.3),
-                Vec2::new(2.5, body.height() * 0.6),
-            ),
-            0.0,
-            c,
-        );
-    }
-}
-
-/// A drum with two sticks over it.
-pub fn icon_drum(p: &egui::Painter, r: Rect, c: Color32) {
-    let s = PStroke::new(1.2, c);
-    let (cx, rx, ry) = (r.center().x, r.width() * 0.46, r.height() * 0.13);
-    let (top, bottom) = (r.top() + r.height() * 0.46, r.bottom() - ry - 1.0);
-    let arc = |y: f32, from: f32, to: f32| {
-        (0..=16)
-            .map(|i| {
-                let a = from + (to - from) * i as f32 / 16.0;
-                Pos2::new(cx + a.cos() * rx, y + a.sin() * ry)
-            })
-            .collect::<Vec<_>>()
-    };
-    p.add(egui::Shape::line(arc(top, 0.0, std::f32::consts::TAU), s));
-    p.add(egui::Shape::line(arc(bottom, 0.0, std::f32::consts::PI), s));
-    for x in [cx - rx, cx + rx] {
-        p.line_segment([Pos2::new(x, top), Pos2::new(x, bottom)], s);
-    }
-    for dir in [-1.0, 1.0] {
-        p.line_segment([Pos2::new(cx + dir * rx, r.top() + 1.0), Pos2::new(cx - dir * rx * 0.15, top - 1.0)], s);
-    }
 }
 
 /// Multitrack: several staves stacked, like a page of a full score.

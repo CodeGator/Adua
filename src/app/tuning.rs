@@ -31,10 +31,14 @@ pub fn named(midi: u8, flat: bool) -> String {
 }
 
 /// The instrument families of the tuning library.
-const FAMILIES: [&str; 3] = ["Guitar", "Bass", "Ukulele"];
+const FAMILIES: [&str; 5] = ["Guitar", "Bass", "Ukulele", "Mandolin", "Banjo"];
 
 fn family_of(name: &str) -> usize {
-    if name.contains("Ukulele") {
+    if name.contains("Banjo") {
+        4
+    } else if name.contains("Mandolin") {
+        3
+    } else if name.contains("Ukulele") {
         2
     } else if name.contains("ass") {
         1

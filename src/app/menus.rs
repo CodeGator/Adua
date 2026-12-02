@@ -17,9 +17,24 @@ pub(super) fn item_if(ui: &mut Ui, on: bool, label: &str, sc: &str) -> bool {
     ui.add_enabled(on, egui::Button::new(label).shortcut_text(sc)).clicked()
 }
 
+/// The left margin of a menu with on/off items, where their ticks go.
+const TICK_COLUMN: f32 = 20.0;
+
+/// Called first in a menu that has `check` items, so that all its items line up: each gets the
+/// same left margin, ticked or not.
+fn tick_column(ui: &mut Ui) {
+    ui.spacing_mut().button_padding.x = TICK_COLUMN;
+}
+
+/// A menu item for something that is on or off, with a tick in the margin while it is on.
 fn check(ui: &mut Ui, on: bool, label: &str, sc: &str) -> Response {
-    let text = format!("{}  {}", if on { "\u{2714}" } else { "   " }, label);
-    ui.add(egui::Button::new(text).shortcut_text(sc))
+    let resp = item(ui, label, sc);
+    if on {
+        let at = egui::pos2(resp.rect.left() + TICK_COLUMN * 0.5, resp.rect.center().y);
+        let font = egui::TextStyle::Button.resolve(ui.style());
+        ui.painter().text(at, egui::Align2::CENTER_CENTER, "\u{2714}", font, ui.style().interact(&resp).text_color());
+    }
+    resp
 }
 
 impl App {
@@ -281,6 +296,7 @@ impl App {
         self.clipboard_items(ui);
         ui.separator();
         ui.menu_button("Voices", |ui| {
+            tick_column(ui);
             for v in 0..VOICES {
                 if check(
                     ui,
@@ -327,6 +343,7 @@ impl App {
     }
 
     fn track_menu(&mut self, ui: &mut Ui) {
+        tick_column(ui);
         if item(ui, "Add...", &sc(Act::AddTrack)).clicked() {
             self.open_add_track(false);
             ui.close();
@@ -393,6 +410,7 @@ impl App {
     }
 
     pub(super) fn bar_menu(&mut self, ui: &mut Ui) {
+        tick_column(ui);
         #[cfg(test)]
         super::flows::MENU_ENABLED.with(|c| c.set(ui.is_enabled()));
         let mb = self.song.master[self.bar].clone();
@@ -461,6 +479,7 @@ impl App {
     }
 
     pub(super) fn note_menu(&mut self, ui: &mut Ui) {
+        tick_column(ui);
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
@@ -482,6 +501,7 @@ impl App {
         }
         ui.separator();
         ui.menu_button("Duration", |ui| {
+            tick_column(ui);
             for d in Dur::ALL {
                 if check(ui, cur.dur == d, d.name(), "").clicked() {
                     self.set_duration(d);
@@ -509,6 +529,7 @@ impl App {
             }
         });
         ui.menu_button("Dynamic", |ui| {
+            tick_column(ui);
             for d in Dynamic::ALL {
                 if check(ui, cur.dynamic == d, d.label(), "").clicked() {
                     self.beat_edit(|b| b.dynamic = d);
@@ -551,6 +572,7 @@ impl App {
         ui.separator();
         ui.add_enabled_ui(has, |ui| {
             ui.menu_button("Accidentals", |ui| {
+                tick_column(ui);
                 for (v, l) in [
                     (0u8, "Automatic"),
                     (1, "Sharps (\u{266F})"),
@@ -599,6 +621,7 @@ impl App {
         }
         ui.separator();
         ui.menu_button("Octave Sign", |ui| {
+            tick_column(ui);
             for (v, l) in [
                 (0i8, "None"),
                 (1, "8va"),
@@ -615,6 +638,7 @@ impl App {
     }
 
     pub(super) fn effects_menu(&mut self, ui: &mut Ui) {
+        tick_column(ui);
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
@@ -624,6 +648,7 @@ impl App {
             .unwrap_or_default();
         ui.add_enabled_ui(has, |ui| {
             ui.menu_button("Grace Note", |ui| {
+                tick_column(ui);
                 if check(ui, n.grace.is_none(), "None", "").clicked() {
                     self.note_edit(|x| x.grace = None);
                     ui.close();
@@ -643,6 +668,7 @@ impl App {
             }
         });
         ui.menu_button("Tremolo", |ui| {
+            tick_column(ui);
             if check(ui, cur.tremolo, "Tremolo Picking", "").clicked() {
                 self.beat_edit(|b| b.tremolo = !b.tremolo);
                 ui.close();
@@ -688,6 +714,7 @@ impl App {
                 ui.close();
             }
             ui.menu_button("Slide", |ui| {
+                tick_column(ui);
                 if check(ui, n.slide, "Legato Slide", &sc(Act::Slide)).clicked() {
                     self.toggle_note_flag("Slide", |n| &mut n.slide);
                     ui.close();
@@ -702,6 +729,7 @@ impl App {
                 }
             });
             ui.menu_button("Vibrato", |ui| {
+                tick_column(ui);
                 if check(ui, n.vibrato, "Slight", &sc(Act::Vibrato)).clicked() {
                     self.toggle_note_flag("Vibrato", |n| &mut n.vibrato);
                     ui.close();
@@ -750,6 +778,7 @@ impl App {
     }
 
     fn section_menu(&mut self, ui: &mut Ui) {
+        tick_column(ui);
         let has = self.song.master[self.bar].marker.is_some();
         if check(ui, has, "Edit...", &sc(Act::Section)).clicked() {
             self.edit_section();
@@ -777,7 +806,10 @@ impl App {
             .filter_map(|(i, m)| m.marker.clone().map(|n| (i, n)))
             .collect();
         if marks.is_empty() {
-            ui.label(RichText::new("No sections yet").weak());
+            ui.horizontal(|ui| {
+                ui.add_space(TICK_COLUMN);
+                ui.label(RichText::new("No sections yet").weak());
+            });
         }
         for (i, n) in marks {
             if ui.button(n).clicked() {
@@ -855,6 +887,7 @@ impl App {
     }
 
     fn sound_menu(&mut self, ui: &mut Ui) {
+        tick_column(ui);
         if item(ui, if self.play.playing { "Pause" } else { "Play" }, &sc(Act::PlayPause)).clicked() {
             self.toggle_play();
             ui.close();
@@ -911,6 +944,7 @@ impl App {
         }
         ui.separator();
         ui.menu_button("Relative Speed", |ui| {
+            tick_column(ui);
             for v in [25.0f32, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0] {
                 if check(
                     ui,
@@ -929,18 +963,22 @@ impl App {
             self.trainer.open = true;
             ui.close();
         }
-        ui.add(
-            egui::Slider::new(&mut self.play.speed, 10.0..=300.0)
-                .suffix("%")
-                .text("Speed"),
-        );
-        ui.add(egui::Slider::new(&mut self.play.master_volume, 0.0..=1.5).text("Volume"));
+        ui.horizontal(|ui| {
+            ui.add_space(TICK_COLUMN);
+            ui.add(egui::Slider::new(&mut self.play.speed, 10.0..=300.0).suffix("%").text("Speed"));
+        });
+        ui.horizontal(|ui| {
+            ui.add_space(TICK_COLUMN);
+            ui.add(egui::Slider::new(&mut self.play.master_volume, 0.0..=1.5).text("Volume"));
+        });
     }
 
     fn view_menu(&mut self, ui: &mut Ui) {
+        tick_column(ui);
         // Everything about the panels in one place: which are shown, docking those popped
         // out (a panel's tab pops it out), and the layout.
         ui.menu_button("Panels", |ui| {
+            tick_column(ui);
             for (pane, label, keys) in [
                 (Pane::Palette, "Show Editing Palette", sc(Act::ShowPalette)),
                 (Pane::Inspector, "Show Inspector", String::new()),
@@ -979,6 +1017,7 @@ impl App {
             self.single_track = !self.single_track;
         }
         ui.menu_button("Notation", |ui| {
+            tick_column(ui);
             for (v, l) in [
                 (Notation::Both, "Standard + Tablature"),
                 (Notation::TabOnly, "Tablature Only"),
@@ -991,6 +1030,7 @@ impl App {
             }
         });
         ui.menu_button("Score", |ui| {
+            tick_column(ui);
             for (v, l) in [
                 (0u8, "Page - Vertical"),
                 (1, "Page - Horizontal"),
@@ -1033,6 +1073,7 @@ impl App {
     }
 
     fn window_menu(&mut self, ui: &mut Ui) {
+        tick_column(ui);
         // The open files, one to a tab.
         for (i, (name, _)) in self.tab_labels().into_iter().enumerate() {
             let on = !self.browse.show && i == self.active_tab;

@@ -24,6 +24,8 @@ pub enum Pane {
     /// The tracks and mixer.
     Tracks,
     Fretboard,
+    /// A mandolin's neck, for mandolin tracks.
+    Mandolin,
     Keyboard,
     /// The drumkit view.
     Drums,
@@ -35,8 +37,12 @@ pub enum Pane {
 }
 
 impl Pane {
-    /// The panels the View menu and the toolbar switch on and off.
-    pub const PANELS: [Pane; 7] = [Pane::Palette, Pane::Inspector, Pane::Ai, Pane::Tracks, Pane::Fretboard, Pane::Keyboard, Pane::Drums];
+    /// Every panel that can be switched on and off, for the tests to go through.
+    #[cfg(test)]
+    pub const PANELS: [Pane; 8] = [Pane::Palette, Pane::Inspector, Pane::Ai, Pane::Tracks, Pane::Fretboard, Pane::Mandolin, Pane::Keyboard, Pane::Drums];
+
+    /// The instrument views, in the order of the toolbar's Views list.
+    pub const VIEWS: [Pane; 4] = [Pane::Fretboard, Pane::Mandolin, Pane::Keyboard, Pane::Drums];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -45,6 +51,7 @@ impl Pane {
             Pane::Inspector => "Inspector",
             Pane::Tracks => "Tracks",
             Pane::Fretboard => "Fretboard",
+            Pane::Mandolin => "Mandolin",
             Pane::Keyboard => "Keyboard",
             Pane::Drums => "Drumkit",
             Pane::Ai => "AI Assistant",
@@ -58,7 +65,7 @@ impl Pane {
             Pane::Palette => [240.0, 640.0],
             Pane::Inspector => [280.0, 640.0],
             Pane::Tracks => [820.0, 260.0],
-            Pane::Fretboard => [900.0, 190.0],
+            Pane::Fretboard | Pane::Mandolin => [900.0, 190.0],
             Pane::Keyboard => [900.0, 150.0],
             Pane::Drums => [1160.0, 520.0],
             Pane::Ai => [380.0, 620.0],
@@ -142,14 +149,14 @@ pub fn open(dock: &mut DockState<Pane>, pane: Pane) {
         Pane::Palette => split_score(dock, Split::Left, PALETTE_SHARE, pane),
         Pane::Inspector => split_score(dock, Split::Right, 1.0 - INSPECTOR_SHARE, pane),
         // Along the bottom, beside the tracks if they are there.
-        Pane::Fretboard | Pane::Keyboard => {
-            let beside = if pane == Pane::Fretboard { [Pane::Tracks, Pane::Keyboard] } else { [Pane::Tracks, Pane::Fretboard] };
-            if !join(dock, &beside, pane) {
+        Pane::Fretboard | Pane::Mandolin | Pane::Keyboard => {
+            // `pane` isn't open, so it never finds itself.
+            if !join(dock, &[Pane::Tracks, Pane::Fretboard, Pane::Mandolin, Pane::Keyboard], pane) {
                 dock.main_surface_mut().split_below(NodeIndex::root(), 1.0 - TRACKS_SHARE, vec![pane]);
             }
         }
         Pane::Tracks => {
-            if !join(dock, &[Pane::Fretboard, Pane::Keyboard], pane) {
+            if !join(dock, &[Pane::Fretboard, Pane::Mandolin, Pane::Keyboard], pane) {
                 dock.main_surface_mut().split_below(NodeIndex::root(), 1.0 - TRACKS_SHARE, vec![pane]);
             }
         }

@@ -3,6 +3,7 @@
 use super::panels::BLUE;
 use super::widgets::*;
 use super::{App, InspectorTab};
+use crate::model::Instrument;
 use crate::fretboard::{self, FretAction};
 use crate::score;
 use egui::{
@@ -671,6 +672,34 @@ Right brings the selected track ({name}) forward by                          tur
         );
     }
 
+    pub(super) fn has_mandolin_track(&self) -> bool {
+        self.song.tracks.iter().any(|t| t.instrument == Instrument::Mandolin)
+    }
+
+    /// The mandolin view: the neck of the mandolin track being edited.
+    pub(super) fn mandolin_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {
+        if self.tr().instrument == Instrument::Mandolin {
+            self.fretboard_panel(ui, sounding);
+            return;
+        }
+        let first = self.song.tracks.iter().position(|t| t.instrument == Instrument::Mandolin);
+        let text = match first {
+            Some(_) => format!("{} is not a mandolin track.", self.tr().name),
+            None => "This song has no mandolin track. Add one with Track \u{25B8} Add Track.".into(),
+        };
+        ui.add_space(30.0);
+        ui.vertical_centered(|ui| {
+            ui.label(RichText::new(text).color(Color32::from_gray(170)));
+            if let Some(t) = first {
+                ui.add_space(6.0);
+                if ui.button("Go to the mandolin track").clicked() {
+                    self.track = t;
+                    self.clamp_cursor();
+                }
+            }
+        });
+    }
+
     pub(super) fn fretboard_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {
         let tr = self.song.tracks[self.track].clone();
         if !tr.has_strings() {
@@ -1059,7 +1088,7 @@ Right brings the selected track ({name}) forward by                          tur
 fn suggested_eq(i: crate::model::Instrument) -> usize {
     use crate::audio::Timbre as T;
     match T::of(i) {
-        T::Steel | T::Nylon | T::Uke | T::Banjo => 1,
+        T::Steel | T::Nylon | T::Uke | T::Banjo | T::Mandolin => 1,
         T::Clean => 2,
         T::Overdrive | T::Distortion => 3,
         T::Bass => 4,

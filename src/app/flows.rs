@@ -1182,6 +1182,24 @@ fn a_beat_holds_eight_drum_sounds() {
 }
 
 #[test]
+fn the_views_list_ticks_views_on_and_off() {
+    use super::dock::Pane;
+    let mut r = on_the_drums();
+    assert!(!r.app.panel_shown(Pane::Fretboard));
+    // The list at the right of the toolbar, then its first entry, the fretboard.
+    r.click(1380.0, 52.0);
+    r.click(1370.0, 80.0);
+    assert!(r.app.panel_shown(Pane::Fretboard));
+    r.click(1380.0, 52.0);
+    r.click(1370.0, 80.0);
+    assert!(!r.app.panel_shown(Pane::Fretboard));
+    // The mandolin view waits for a mandolin track.
+    assert!(r.app.view_unusable(Pane::Mandolin).is_some());
+    r.app.song.tracks[0].set_instrument(crate::model::Instrument::Mandolin);
+    assert!(r.app.view_unusable(Pane::Mandolin).is_none());
+}
+
+#[test]
 fn the_view_key_opens_the_view_that_suits_the_track() {
     use super::dock::Pane;
     let mut r = on_the_drums();

@@ -908,6 +908,10 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
             {
                 tr.instrument = i;
             }
+            // A mandolin: four courses, with the mandolin icon or the sound we name it by.
+            if tuning.len() == 4 && (inst_type == "mandolin" || inst_type == "steelguitar" && (tr.icon == 11 || sound == "Midi/Mandolin")) {
+                tr.instrument = Instrument::Mandolin;
+            }
             if drum {
                 tr.instrument = Instrument::Drums;
             } else if let Some(i) = pitched {

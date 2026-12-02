@@ -43,7 +43,7 @@ exist under another name. Check before starting work on one, and tick items off 
       failing those, text above the beat; chord and key both show for "G maj". The guide gives no
       preset list and its Windows shortcuts aren't stated (we use Ctrl+Alt+E and Ctrl+Shift+E by
       analogy with the Mac ones). Not tried by hand in the running app. Clefs added 2026-11-28.
-- [x] **Drum view** (View > Panels > Show Drumkit View, the drum toolbar button, or Ctrl+F6 on a
+- [x] **Drum view** (View > Panels > Show Drumkit View, the toolbar's Views list, or Ctrl+F6 on a
       drum track): added 2026-11-27 from the owner's picture of Guitar Pro 8 and its online guide
       (`src/app/drumview.rs`, the kit table in `crates/adua-model/src/drums.rs`): the staff with 24 sounds, the
       list of all sounds, previous/next beat, number keys 1-9 for the sounds on a line, and the

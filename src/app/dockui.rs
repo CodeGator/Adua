@@ -156,6 +156,19 @@ impl App {
         }
     }
 
+    /// Why `pane` can't be opened for this song, if it can't: some views need a track of their
+    /// own kind. A panel that is open can always be closed.
+    pub(super) fn view_unusable(&self, pane: Pane) -> Option<&'static str> {
+        if self.panel_shown(pane) {
+            return None;
+        }
+        match pane {
+            Pane::Drums if !self.has_drum_track() => Some("Add a drum track to use this view"),
+            Pane::Mandolin if !self.has_mandolin_track() => Some("Add a mandolin track to use this view"),
+            _ => None,
+        }
+    }
+
     /// Moves a panel out of the main window into a window of its own.
     pub(super) fn pop_out(&mut self, pane: Pane) {
         if !pane.closeable() {
@@ -191,6 +204,11 @@ impl App {
             Pane::Fretboard => {
                 let sounding = std::mem::take(&mut self.play.sounding);
                 filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.fretboard_panel(ui, &sounding));
+                self.play.sounding = sounding;
+            }
+            Pane::Mandolin => {
+                let sounding = std::mem::take(&mut self.play.sounding);
+                filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.mandolin_panel(ui, &sounding));
                 self.play.sounding = sounding;
             }
             Pane::Keyboard => {

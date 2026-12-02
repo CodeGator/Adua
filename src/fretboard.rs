@@ -1,4 +1,5 @@
-//! The fretboard view at the bottom of the window.
+//! The fretboard and mandolin views at the bottom of the window. A mandolin track's neck has
+//! its strings in pairs.
 
 use crate::model::*;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
@@ -30,6 +31,7 @@ pub fn fretboard_sized(
 ) -> FretAction {
     let frets = track.frets.clamp(12, 30) as usize;
     let n = track.strings().max(1);
+    let mandolin = track.instrument == Instrument::Mandolin;
     let (resp, p) = ui.allocate_painter(Vec2::new(ui.available_size().x, height), Sense::click());
     let r = resp.rect;
     p.rect_filled(r, 4.0, Color32::from_rgb(34, 36, 40));
@@ -39,7 +41,7 @@ pub fn fretboard_sized(
     let bottom = r.bottom() - 20.0 * k;
     let neck = Rect::from_min_max(Pos2::new(left, top - 6.0 * k), Pos2::new(right, bottom + 6.0 * k));
     // Wood.
-    p.rect_filled(neck, 3.0, Color32::from_rgb(92, 58, 36));
+    p.rect_filled(neck, 3.0, if mandolin { Color32::from_rgb(58, 40, 32) } else { Color32::from_rgb(92, 58, 36) });
     // Fret positions using a gently compressed scale so high frets stay usable.
     let scale = |f: f32| -> f32 {
         let full = 1.0 - 2f32.powf(-(frets as f32 + 1.0) / 17.0);
@@ -72,7 +74,9 @@ pub fn fretboard_sized(
     }
     // Inlays.
     let mid = (top + bottom) * 0.5;
-    for f in [3, 5, 7, 9, 15, 17, 19, 21] {
+    // A mandolin's third inlay is at the tenth fret, not the ninth.
+    let inlays: &[usize] = if mandolin { &[3, 5, 7, 10, 15, 17] } else { &[3, 5, 7, 9, 15, 17, 19, 21] };
+    for &f in inlays {
         if f <= frets {
             let x = (scale(f as f32) + scale(f as f32 - 1.0)) * 0.5;
             p.circle_filled(Pos2::new(x, mid), 4.5 * k, Color32::from_rgb(230, 220, 200));
@@ -95,10 +99,14 @@ pub fn fretboard_sized(
         } else {
             Color32::from_rgb(210, 205, 195)
         };
-        p.line_segment(
-            [Pos2::new(left + 22.0 * k, y), Pos2::new(right, y)],
-            Stroke::new(w, col),
-        );
+        // A mandolin's strings come in courses of two, tuned alike.
+        let offsets: &[f32] = if mandolin { &[-2.5, 2.5] } else { &[0.0] };
+        for dy in offsets {
+            p.line_segment(
+                [Pos2::new(left + 22.0 * k, y + dy * k), Pos2::new(right, y + dy * k)],
+                Stroke::new(w, col),
+            );
+        }
         let open = track.tuning.get(s).copied().unwrap_or(40) + track.capo_at(s);
         p.text(
             Pos2::new(r.left() + 22.0 * k, y),

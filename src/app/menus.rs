@@ -938,7 +938,8 @@ impl App {
     }
 
     fn view_menu(&mut self, ui: &mut Ui) {
-        // Everything about the panels in one place: which are shown, popping them out, the layout.
+        // Everything about the panels in one place: which are shown, docking those popped
+        // out (a panel's tab pops it out), and the layout.
         ui.menu_button("Panels", |ui| {
             for (pane, label, keys) in [
                 (Pane::Palette, "Show Editing Palette", sc(Act::ShowPalette)),
@@ -946,33 +947,21 @@ impl App {
                 (Pane::Ai, "Show AI Assistant", String::new()),
                 (Pane::Tracks, "Show Global View", sc(Act::ShowGlobalView)),
                 (Pane::Fretboard, "Show Fretboard View", String::new()),
+                (Pane::Mandolin, "Show Mandolin View", String::new()),
                 (Pane::Keyboard, "Show Keyboard View", if self.on_drum_track() { String::new() } else { sc(Act::KeyboardView) }),
                 (Pane::Drums, "Show Drumkit View", if self.on_drum_track() { sc(Act::KeyboardView) } else { String::new() }),
             ] {
                 if pane == Pane::Fretboard {
                     ui.separator();
                 }
-                // The drumkit view needs a drum track; an open one can always be closed.
-                let usable = pane != Pane::Drums || self.has_drum_track() || self.panel_shown(pane);
-                let item = ui.add_enabled_ui(usable, |ui| check(ui, self.panel_shown(pane), label, &keys)).inner;
-                if item.on_disabled_hover_text("Add a drum track to use this view").clicked() {
+                let unusable = self.view_unusable(pane);
+                let item = ui.add_enabled_ui(unusable.is_none(), |ui| check(ui, self.panel_shown(pane), label, &keys)).inner;
+                let item = item.on_hover_text("Right-click the panel's tab to pop it out into its own window.");
+                if item.on_disabled_hover_text(unusable.unwrap_or_default()).clicked() {
                     self.toggle_panel(pane);
                 }
             }
             ui.separator();
-            ui.menu_button("Pop Out Panel", |ui| {
-                for pane in Pane::PANELS {
-                    let out = self.layout.popped.contains(&pane);
-                    if ui.selectable_label(out, pane.title()).on_hover_text("A panel in a window of its own, which can leave the main window").clicked() {
-                        if out {
-                            self.dock_panel(pane);
-                        } else {
-                            self.pop_out(pane);
-                        }
-                        ui.close();
-                    }
-                }
-            });
             if ui.add_enabled(!self.layout.popped.is_empty(), egui::Button::new("Dock All Panels")).clicked() {
                 for pane in std::mem::take(&mut self.layout.popped) {
                     self.show_panel(pane);

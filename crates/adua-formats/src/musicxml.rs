@@ -935,14 +935,16 @@ fn make_track(part: Node, name: &str, program: Option<u8>, channel: Option<u8>, 
     } else if !tuning.is_empty() {
         let low = tuning.iter().map(|t| t.1).min().unwrap_or(40);
         let inst = Instrument::from_midi_program(prog);
-        let inst = if inst.has_strings_kind() {
+        let inst = if tuning.iter().map(|t| t.1).eq(MANDOLIN) {
+            Instrument::Mandolin
+        } else if inst.has_strings_kind() {
             inst
         } else if low < 36 {
             Instrument::Bass
         } else {
             Instrument::SteelGuitar
         };
-        Track { instrument: inst, tuning: tuning.iter().map(|t| t.1).collect(), capo, ..Track::default() }
+        Track { instrument: inst, tuning: tuning.iter().map(|t| t.1).collect(), frets: inst.default_frets(), capo, ..Track::default() }
     } else if (32..=39).contains(&prog) {
         Track { instrument: Instrument::Bass, tuning: STANDARD_BASS.to_vec(), ..Track::default() }
     } else {

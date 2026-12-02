@@ -1,22 +1,38 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-02, after the instrument views and the playing
-note highlight on `version-0.19.0`.
+Written 2026-11-27; last updated 2026-12-02, after releasing 0.19.0 and starting
+`version-0.20.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.18.0, published 2026-12-01 (https://github.com/CodeGator/Adua/releases/tag/v0.18.0), from PR #29: the audit fixes, four crates, typed errors, App grouped, long functions split. MSI and portable zip.
-- **Working branch:** `version-0.19.0`, made from `main` after 0.18.0 was published; version bumped to 0.19.0.
-  Its work so far is under "The instrument views" and "Playing note highlight" below; none of it is
-  pushed. The owner means these to be the last changes before releasing 0.19.0.
-- **Branches on GitHub:** `main`, `release` and `version-0.19.0`.
+- **Released:** v0.19.0, published 2026-12-02
+  (https://github.com/CodeGator/Adua/releases/tag/v0.19.0), from PR #30: what "The instrument
+  views" and "Playing note highlight" below describe. MSI and portable zip, unsigned, with GitHub's
+  generated notes. The public downloads matched their checksums; the MSI wasn't installed by hand.
+  Before it, v0.18.0 (2026-12-01, PR #29): the audit fixes, four crates, typed errors, App grouped,
+  long functions split.
+- **Working branch:** `version-0.20.0`, made from `main` after 0.19.0 was published; version bumped
+  to 0.20.0. No features chosen for it yet. It holds the installer fix below, not yet released.
+- **Installer fix** (2026-12-02): the owner's updates failed with "Error writing file". Cause: up
+  to 0.19.0, **Only for me** in the wizard ran elevated and gave the files to SYSTEM. Now the
+  package says it is for either scope (`Scope="perUserOrMachine"`), and the wizard runs the
+  search for older versions itself (without that, an update left two copies). The step of
+  `package.ps1` that changed the MSI after WiX is gone. See "What the installer does" in
+  `docs/releasing.md`. Tested with renamed copies of the installer ("Adua Test"), clicked through
+  by script: fresh installs, updates, and an update over a SYSTEM-owned copy with an emptied exe
+  on D: (as the owner's was) all left one copy owned by the user. **Not tested:** Everyone on
+  this computer (needs an administrator; `shots/installer-test/everyone-test.msi` is for that),
+  and the real installer by hand. The owner's installed 0.18.0 was left as found, with an empty
+  `adua.exe`.
+- **Branches on GitHub:** `main`, `release` and `version-0.20.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
-- **Tests** (2026-12-02, with the instrument views): `cargo test --workspace` passes in debug:
+- **Tests** (2026-12-02, before releasing 0.19.0): `cargo test --workspace` passes in debug and
+  release:
   447 in the four crates (285 in the app), 7 more ignored live tests that need a model, a key or a
-  Claude Code sign-in, and the 9 of `xtask`. `cargo clippy --workspace --all-targets` is clean.
-  Release tests were last run 2026-12-01.
+  Claude Code sign-in, and the 9 of `xtask`. `cargo clippy --workspace --all-targets -- -D warnings`
+  is clean.
   The three debug `dock` tests that failed since 2026-11-27 are fixed.
 
 ### New in 0.17.0 (released)
@@ -793,7 +809,7 @@ other ideas that need chord playback (read as chart playback and the progression
 for now, then asked for the progression builder in the Circle of Fifths. Chart playback is still
 set aside.
 
-## The instrument views (2026-12-02, on `version-0.19.0`)
+## The instrument views (2026-12-02, released in 0.19.0)
 
 All asked for by the owner.
 
@@ -821,7 +837,7 @@ All asked for by the owner.
 - **Not checked:** by ear, or the Drum Kit's timing against the sound; clicking on the bass and
   banjo necks; the new guide pictures inside the guide window.
 
-## Playing note highlight (2026-12-02, on `version-0.19.0`)
+## Playing note highlight (2026-12-02, released in 0.19.0)
 
 The owner didn't want the orange column round the playback line, but a glow on what is playing, and
 a choice. **Preferences > Interface > Playing note highlight**: Glow (the new default, also for

@@ -3,7 +3,6 @@
   Adua's installer (WiX 5). Build it with package.ps1, which passes
     Version  the numeric X.Y.Z
     ExePath  the adua.exe to install
-  and finishes the MSI (see Scope below).
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <?define Repository = "https://github.com/CodeGator/Adua" ?>
@@ -24,14 +23,17 @@
   <?define Taken = "(($(ChoseUser) AND $(MachineCopy)) OR ($(ChoseMachine) AND $(UserCopy)))" ?>
 
   <!--
-    Scope="perUser" leaves ALLUSERS unset, which means "only for me"; ALLUSERS=1 installs for
-    everyone. (ALLUSERS=2 must not be used: the search for older versions would then miss a
-    per-user copy.) WiX also marks such a package as never needing elevation, so package.ps1
-    clears that bit, or installing for everyone couldn't elevate.
+    One package for both scopes (Scope="perUserOrMachine": the package holds ALLUSERS=2 and
+    MSIINSTALLPERUSER=1, which Windows reads as "only for me"); ALLUSERS=1 installs for everyone.
+    Without those two, the package, which may ask for elevation (it must, to install for
+    everyone), asks for it for "only for me" too: the files then belong to SYSTEM, and the next
+    update fails with error 1310 (system error 1307). That was so up to 0.19.0. "For everyone"
+    is tested as ALLUSERS="1", never as ALLUSERS alone. Don't set ALLUSERS=2 again later: after
+    the install has started, Windows reads it as "for everyone" (error 1925).
     The UpgradeCode never changes.
   -->
   <Package Name="Adua" Manufacturer="CodeGator" Version="$(Version)"
-           UpgradeCode="82E6056C-F62C-41C2-A2C2-DE5F329175D9" Scope="perUser">
+           UpgradeCode="82E6056C-F62C-41C2-A2C2-DE5F329175D9" Scope="perUserOrMachine">
     <SummaryInformation Description="Adua, a toolkit for musicians" />
     <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
     <MajorUpgrade AllowSameVersionUpgrades="yes"
@@ -70,46 +72,52 @@
       </Directory>
     </StandardDirectory>
 
-    <!--
-      The full wizard searches for older versions only after the scope is chosen: the search
-      runs once, and looks only in the current scope. So it is left to the execute sequence.
-    -->
-    <InstallUISequence>
-      <FindRelatedProducts Suppress="yes" />
-    </InstallUISequence>
     <!-- "Only for me" chosen in the wizard overrides an ALLUSERS=1 from the command line. -->
     <SetProperty Action="WizardChoseUser" Id="ALLUSERS" Value="{}" Before="FindRelatedProducts"
                  Sequence="execute" Condition='ADUA_WIZARD_SCOPE="user"' />
 
     <!-- The wizard preselects the scope of the copy there is, and keeps a folder given to msiexec. -->
     <SetProperty Action="PreselectMachine" Id="ADUASCOPE" Value="machine" After="AppSearch" Sequence="ui"
-                 Condition="NOT Installed AND (ALLUSERS OR ($(MachineCopy) AND NOT $(UserCopy)))" />
+                 Condition='NOT Installed AND (ALLUSERS="1" OR ($(MachineCopy) AND NOT $(UserCopy)))' />
     <SetProperty Action="NoteGivenFolder" Id="ADUA_GIVEN_DIR" Value="[INSTALLFOLDER]" After="PreselectMachine"
                  Sequence="ui" Condition="INSTALLFOLDER AND NOT Installed" />
+
+    <!--
+      The wizard searches for older versions itself: after a full wizard, Windows skips the
+      search in the execute sequence, even one the wizard didn't run (up to 0.19.0 it was left
+      to that, and the older version was never removed). The search looks in one scope only:
+      this user's, unless the copy there is was installed for everyone. (The wizard refuses the
+      other scope when there is a copy.)
+    -->
+    <SetProperty Action="SearchMachineCopies" Id="ALLUSERS" Value="1" After="PreselectMachine" Sequence="ui"
+                 Condition='NOT Installed AND ADUASCOPE="machine" AND $(MachineCopy)' />
+    <InstallUISequence>
+      <FindRelatedProducts After="SearchMachineCopies" />
+    </InstallUISequence>
 
     <!--
       The folder, unless one was given: where Adua already is in this scope, else the scope's
       default. Repair and uninstall need this too. An old GuitarCraft folder isn't reused.
     -->
     <SetProperty Action="KeepUserFolder" Id="INSTALLFOLDER" Value="[ADUA_USER_DIR]" After="AppSearch"
-                 Condition="NOT INSTALLFOLDER AND NOT ALLUSERS AND ADUA_USER_DIR" />
+                 Condition='NOT INSTALLFOLDER AND ALLUSERS&lt;&gt;"1" AND ADUA_USER_DIR' />
     <SetProperty Action="KeepMachineFolder" Id="INSTALLFOLDER" Value="[ADUA_MACHINE_DIR]" After="KeepUserFolder"
-                 Condition="NOT INSTALLFOLDER AND ALLUSERS AND ADUA_MACHINE_DIR" />
+                 Condition='NOT INSTALLFOLDER AND ALLUSERS="1" AND ADUA_MACHINE_DIR' />
     <SetProperty Action="DefaultUserFolder" Id="INSTALLFOLDER" Value="$(UserFolder)" After="KeepMachineFolder"
-                 Condition="NOT INSTALLFOLDER AND NOT ALLUSERS" />
+                 Condition='NOT INSTALLFOLDER AND ALLUSERS&lt;&gt;"1"' />
     <SetProperty Action="DefaultMachineFolder" Id="INSTALLFOLDER" Value="$(MachineFolder)" After="DefaultUserFolder"
-                 Condition="NOT INSTALLFOLDER AND ALLUSERS" />
+                 Condition='NOT INSTALLFOLDER AND ALLUSERS="1"' />
     <SetProperty Action="UserCodeGatorFolder" Id="CODEGATORDIR" Value="[LocalAppDataFolder]Programs\CodeGator\"
-                 After="DefaultMachineFolder" Sequence="execute" Condition="NOT ALLUSERS" />
+                 After="DefaultMachineFolder" Sequence="execute" Condition='ALLUSERS&lt;&gt;"1"' />
 
     <!-- Never a second copy in the other scope. Repair and uninstall (Installed) aren't checked. -->
     <CustomAction Id="RefuseUserInstall" Error="$(MachineCopyMessage)" />
     <CustomAction Id="RefuseMachineInstall" Error="$(UserCopyMessage)" />
     <InstallExecuteSequence>
       <Custom Action="RefuseUserInstall" After="LaunchConditions"
-              Condition="NOT Installed AND NOT ALLUSERS AND $(MachineCopy)" />
+              Condition='NOT Installed AND ALLUSERS&lt;&gt;"1" AND $(MachineCopy)' />
       <Custom Action="RefuseMachineInstall" After="RefuseUserInstall"
-              Condition="NOT Installed AND ALLUSERS AND $(UserCopy)" />
+              Condition='NOT Installed AND ALLUSERS="1" AND $(UserCopy)' />
     </InstallExecuteSequence>
 
     <Feature Id="Adua" Title="Adua">

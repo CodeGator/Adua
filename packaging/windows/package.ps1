@@ -44,25 +44,6 @@ function Assert-Exe([string]$Exe, [int]$Machine, [string]$Version) {
     if ($reported -ne $Version) { throw "$Exe reports version '$reported', not '$Version'. Build it again." }
 }
 
-# Clears "no elevation needed" (bit 3 of the summary's Word Count), which WiX sets along with
-# the per-user default. Without this, installing for everyone couldn't ask for an administrator.
-function Enable-Elevation([string]$Msi) {
-    function Invoke-Com($Object, [string]$Name, [string]$Kind, [object[]]$Arguments) {
-        $Object.GetType().InvokeMember($Name, $Kind, $null, $Object, $Arguments)
-    }
-    $installer = New-Object -ComObject WindowsInstaller.Installer
-    $database = Invoke-Com $installer OpenDatabase InvokeMethod @($Msi, 1)   # 1: transacted
-    $summary = Invoke-Com $database SummaryInformation GetProperty @(1)      # 1 property to change
-    $words = Invoke-Com $summary Property GetProperty @(15)
-    Invoke-Com $summary Property SetProperty @(15, ($words -band -bnot 8)) | Out-Null
-    Invoke-Com $summary Persist InvokeMethod @() | Out-Null
-    Invoke-Com $database Commit InvokeMethod @() | Out-Null
-    # Let go of the file, so that it can be signed.
-    foreach ($object in $summary, $database, $installer) {
-        [void][Runtime.InteropServices.Marshal]::FinalReleaseComObject($object)
-    }
-}
-
 $root = (Resolve-Path -LiteralPath "$PSScriptRoot\..\..").ProviderPath
 $sign = Join-Path $PSScriptRoot 'sign.ps1'
 
@@ -128,10 +109,8 @@ try {
     $msiVersion = $version -replace '[-+].*$'   # an MSI version is numbers only
     Invoke-Native {
         & $wix build "$PSScriptRoot\adua.wxs" -arch $Arch -d "Version=$msiVersion" -d "ExePath=$staged" `
-            -ext "$extension/$wixVersion" -pdbtype none -intermediatefolder "$work\obj" -out $msi `
-            -sw1008   # "FindRelatedProducts is being suppressed": adua.wxs means to
+            -ext "$extension/$wixVersion" -pdbtype none -intermediatefolder "$work\obj" -out $msi
     }
-    Enable-Elevation $msi
     & $sign $msi
 
     # Zip entries are added one by one to get "/" in their names under Windows PowerShell too.

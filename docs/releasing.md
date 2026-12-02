@@ -52,8 +52,7 @@ You need Windows, stable Rust (MSVC), the Windows SDK, the .NET SDK, and WiX 5.0
 
 The script adds WiX's UI extension if it is missing, and writes the MSI, the portable zip and
 `SHA256SUMS.txt` to `dist\release\` (leaving other versions' files there). It is written for
-Windows PowerShell and PowerShell 7, and honours `CARGO_TARGET_DIR`. Build the MSI only with this script: it finishes
-the file after WiX, so that installing for everyone can ask for an administrator.
+Windows PowerShell and PowerShell 7, and honours `CARGO_TARGET_DIR`.
 
 `wix msi validate <file.msi> -sice ICE57 -sice ICE61 -sice ICE69` checks the MSI. The three
 rules left out object to things done on purpose: one package for both scopes (57), a version
@@ -103,6 +102,12 @@ installer isn't signed: change that once it is.
 - Uninstalling leaves the settings in `%APPDATA%\Adua`.
 
 Never change the UpgradeCode or the exe's component GUID in `adua.wxs`.
+
+Up to 0.19.0, installing **Only for me** through the wizard ran elevated, so the files belonged
+to SYSTEM, and the next update could fail with *Error writing file* (log: error 1310, system
+error 1307). The comments in `adua.wxs` say what prevents it. A silent test (`/qn`) doesn't
+show this: after changing the installer, click through it, update over an older version, and
+check that the installed files belong to the user.
 
 ## Icons
 

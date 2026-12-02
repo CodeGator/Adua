@@ -14,7 +14,18 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   Before it, v0.18.0 (2026-12-01, PR #29): the audit fixes, four crates, typed errors, App grouped,
   long functions split.
 - **Working branch:** `version-0.20.0`, made from `main` after 0.19.0 was published; version bumped
-  to 0.20.0. No features chosen for it yet.
+  to 0.20.0. No features chosen for it yet. It holds the installer fix below, not yet released.
+- **Installer fix** (2026-12-02): the owner's updates failed with "Error writing file". Cause: up
+  to 0.19.0, **Only for me** in the wizard ran elevated and gave the files to SYSTEM. Now the
+  package says it is for either scope (`Scope="perUserOrMachine"`), and the wizard runs the
+  search for older versions itself (without that, an update left two copies). The step of
+  `package.ps1` that changed the MSI after WiX is gone. See "What the installer does" in
+  `docs/releasing.md`. Tested with renamed copies of the installer ("Adua Test"), clicked through
+  by script: fresh installs, updates, and an update over a SYSTEM-owned copy with an emptied exe
+  on D: (as the owner's was) all left one copy owned by the user. **Not tested:** Everyone on
+  this computer (needs an administrator; `shots/installer-test/everyone-test.msi` is for that),
+  and the real installer by hand. The owner's installed 0.18.0 was left as found, with an empty
+  `adua.exe`.
 - **Branches on GitHub:** `main`, `release` and `version-0.20.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-12-02, before releasing 0.19.0): `cargo test --workspace` passes in debug and

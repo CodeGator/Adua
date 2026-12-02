@@ -790,6 +790,25 @@ other ideas that need chord playback (read as chart playback and the progression
 for now, then asked for the progression builder in the Circle of Fifths. Chart playback is still
 set aside.
 
+## Idea: a chord chart from a song (discussed 2026-12-02)
+
+**An idea only; don't start it unless asked.** The owner asked whether a score with chords, lyrics
+and a vocal track could generate a chord chart, then chose to keep it here as an idea. Nothing was
+built.
+
+- **Proposed:** **File > New Chord Chart from Song**, asking for the vocal track only if there are
+  several. It opens a new, unsaved chart: a one-off copy, not kept in step with the score.
+- **What the score gives:** chord names on beats (they may be on another track than the words;
+  match by place in the bar); the track's lyrics with syllables joined into words and the typed
+  line breaks; section markers; the playing order from repeats, endings and jumps
+  (`Song::play_order`); bar lines (`| G /// |`) for parts without words; title, artist, tempo,
+  time, key and capo.
+- **Limits:** one lyric line per track, so different words on a repeat are lost (Guitar Pro
+  imports keep only the first line); without markers there is one long section; chord names
+  wouldn't be guessed from notes at first.
+- **Effort (an estimate):** medium: a converter with tests and a menu entry, no file format
+  changes. The fiddly parts are a chord changing inside a word and complicated repeats.
+
 ## How we work here
 
 - **Never commit or push to `main`.** Work on the version branch (`version-0.18.0` now).

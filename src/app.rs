@@ -35,6 +35,7 @@ mod chordlib;
 mod clipmenu;
 mod cursor;
 mod drumview;
+mod kitview;
 mod earui;
 mod pitchui;
 mod home;
@@ -149,6 +150,8 @@ pub struct App {
     chord_ed: chordedit::ChordEd,
     /// The Chords & Scales tool.
     cs: chordscales::ChordScales,
+    /// What the drum kit view is flashing.
+    kit: kitview::Flashes,
     circle: circle::Circle,
     keyfit: keyfitui::KeyFit,
     recovery: recover::Recovery,
@@ -296,6 +299,7 @@ impl App {
             chord_open: false,
             chord_ed: Default::default(),
             cs: Default::default(),
+            kit: Default::default(),
             circle: Default::default(),
             keyfit: Default::default(),
             recovery: Default::default(),
@@ -509,13 +513,13 @@ impl App {
                 "banjo" => app.show_panel(dock::Pane::Banjo),
                 // The Audio Note Settings window.
                 "audionotes" => app.open_audio_notes(),
-                // The drumkit view, on the song's first drum track.
-                "drums" => {
+                // The drum staff view, or the drum kit view, on the song's first drum track.
+                "drums" | "kit" => {
                     if let Some(t) = app.song.tracks.iter().position(|t| t.kind() == InstrumentType::Drums) {
                         app.track = t;
                         app.clamp_cursor();
                     }
-                    app.show_panel(dock::Pane::Drums);
+                    app.show_panel(if part == "kit" { dock::Pane::Kit } else { dock::Pane::Drums });
                 }
                 // A panel in a window of its own, for checking pop-out: --show popout.
                 "popout" => app.pop_out(dock::Pane::Palette),

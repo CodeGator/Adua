@@ -1,7 +1,7 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-11-29, after releasing 0.17.0 and starting
-`version-0.18.0`.
+Written 2026-11-27; last updated 2026-12-02, after the instrument views and the playing
+note highlight on `version-0.19.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
@@ -9,11 +9,14 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
 
 - **Released:** v0.18.0, published 2026-12-01 (https://github.com/CodeGator/Adua/releases/tag/v0.18.0), from PR #29: the audit fixes, four crates, typed errors, App grouped, long functions split. MSI and portable zip.
 - **Working branch:** `version-0.19.0`, made from `main` after 0.18.0 was published; version bumped to 0.19.0.
+  Its work so far is under "The instrument views" and "Playing note highlight" below; none of it is
+  pushed. The owner means these to be the last changes before releasing 0.19.0.
 - **Branches on GitHub:** `main`, `release` and `version-0.19.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
-- **Tests** (2026-12-01, after the audit fixes and the split into crates below): `cargo test
-  --workspace` passes in debug and release: 435 in the four crates (278 in the app), 7 more ignored live tests that need a model, a key or a Claude Code
-  sign-in, and the 9 of `xtask`. `cargo clippy --workspace --all-targets -- -D warnings` is clean.
+- **Tests** (2026-12-02, with the instrument views): `cargo test --workspace` passes in debug:
+  447 in the four crates (285 in the app), 7 more ignored live tests that need a model, a key or a
+  Claude Code sign-in, and the 9 of `xtask`. `cargo clippy --workspace --all-targets` is clean.
+  Release tests were last run 2026-12-01.
   The three debug `dock` tests that failed since 2026-11-27 are fixed.
 
 ### New in 0.17.0 (released)
@@ -789,6 +792,44 @@ aren't planned), drafts and spare lines, and a song catalog. The owner at first 
 other ideas that need chord playback (read as chart playback and the progression builder) too big
 for now, then asked for the progression builder in the Circle of Fifths. Chart playback is still
 set aside.
+
+## The instrument views (2026-12-02, on `version-0.19.0`)
+
+All asked for by the owner.
+
+- **New instruments:** Mandolin and Banjo (open G, five strings, the short fifth string's fret
+  numbers counting from its own open note; offered to change that, no answer yet).
+- **New views:** Bass, Mandolin and Banjo necks (`src/fretboard.rs`, `instrument_neck_panel` in
+  `src/app/bottom.rs`), each for tracks of that instrument.
+- **Drum Kit** (`src/app/kitview.rs`): a picture of the kit from the player's seat (both choices
+  agreed by the owner). Pieces flash as struck; a click adds or removes one. The old "Drumkit"
+  view is now **Drum Staff**; in the code it is still `Pane::Drums` (saved layouts use the name)
+  and the new one `Pane::Kit`. Flashes come from the written notes at the playback position, not
+  from the audio voices, which can't show a repeated hit; so it must read `Track::played_bar`
+  (it first went dead on bar repeat signs: found by the owner, fixed). A click can't add an open
+  or pedal hi-hat, a choke or a side stick.
+- **Toolbar:** a **Views** list replaced the view icons. **Menus:** Pop Out Panel is gone from
+  View > Panels (right-click a panel's tab instead), and items in menus with ticks line up.
+- **Mandolin in files:** no Guitar Pro file has shown us its name for a mandolin, so `.gp` writes a
+  steel guitar with the mandolin icon and the sound "Midi/Mandolin", and reading turns that back
+  (`gpif.rs`, `gpifwrite.rs`). **Not tried in Guitar Pro.**
+- **Documentation:** the user guide and README cover the new views (`docs/readme/necks.png`,
+  `kit.png`; `drums.png` and `editing.png` retaken). `necks.png` is three screenshots' bottom
+  panels stacked, taken with a temporary `--show` hook that was removed. `--show` takes
+  `mandolin`, `bass`, `banjo`, `drums` (the staff) and `kit`; `band,kit` gives a drum track.
+- **Decided against:** a violin view (the owner, after hearing the effort).
+- **Not checked:** by ear, or the Drum Kit's timing against the sound; clicking on the bass and
+  banjo necks; the new guide pictures inside the guide window.
+
+## Playing note highlight (2026-12-02, on `version-0.19.0`)
+
+The owner didn't want the orange column round the playback line, but a glow on what is playing, and
+a choice. **Preferences > Interface > Playing note highlight**: Glow (the new default, also for
+existing users), Box, Arrows, Column (the old look), None (`PlayNote` in `src/score.rs`, drawing in
+`src/score/playing.rs`). The line ("Playing cursor style") and the played bar's shading are separate
+settings, unchanged. **Playback colour** (also asked for) colours all three in the score only; the
+neck and drum views keep their own orange. The user guide's "Playing back" covers all of it. Pictured part way through playback (`--show
+playing`); the owner said it looks good (2026-12-02). The colour picker wasn't tried by us.
 
 ## Idea: a chord chart from a song (discussed 2026-12-02)
 

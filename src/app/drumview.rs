@@ -1,4 +1,4 @@
-//! The drumkit view: the kit written on a percussion staff, and below it every drum sound by
+//! The drum staff view: the kit written on a percussion staff, and below it every drum sound by
 //! number. A click puts the sound on the cursor's beat, or takes it off again. The boxed
 //! numbers are the number keys that choose among the sounds on the notation cursor's line.
 
@@ -130,21 +130,26 @@ impl App {
         ui.vertical_centered(|ui| ui.label(egui::RichText::new(text).size(14.0).color(Color32::from_gray(180))));
     }
 
-    pub(super) fn drum_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {
+    /// What a drum view shows when the cursor is not on a drum track.
+    pub(super) fn drum_track_message(&mut self, ui: &mut Ui) {
         if !self.has_drum_track() {
             Self::drum_message(ui, "This song has no drum track. Add one with Track \u{25B8} Add Track.".into());
             return;
         }
+        Self::drum_message(ui, format!("{} is not a drum track.", self.tr().name));
+        let first = self.song.tracks.iter().position(|t| t.kind() == InstrumentType::Drums);
+        ui.add_space(6.0);
+        let go = ui.vertical_centered(|ui| ui.button("Go to the drum track").clicked()).inner;
+        if let (true, Some(t)) = (go, first) {
+            self.track = t;
+            self.clamp_cursor();
+            self.view.scroll_to_cursor = true;
+        }
+    }
+
+    pub(super) fn drum_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {
         if !self.on_drum_track() {
-            Self::drum_message(ui, format!("{} is not a drum track.", self.tr().name));
-            let first = self.song.tracks.iter().position(|t| t.kind() == InstrumentType::Drums);
-            ui.add_space(6.0);
-            let go = ui.vertical_centered(|ui| ui.button("Go to the drum track").clicked()).inner;
-            if let (true, Some(t)) = (go, first) {
-                self.track = t;
-                self.clamp_cursor();
-                self.view.scroll_to_cursor = true;
-            }
+            self.drum_track_message(ui);
             return;
         }
         let full = ui.max_rect();
@@ -194,7 +199,7 @@ impl App {
             self.clamp_cursor();
         }
         let gear = Rect::from_min_size(side.min + Vec2::new(17.0, 40.0), size);
-        let resp = button(ui, gear, "\u{2699}", "Drumkit view settings");
+        let resp = button(ui, gear, "\u{2699}", "Drum staff settings");
         let mut v = self.prefs.drum_view.clone();
         egui::Popup::menu(&resp).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             let staff = ui.checkbox(&mut v.staff, "Staff").changed();

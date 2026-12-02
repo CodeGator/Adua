@@ -14,7 +14,7 @@ use super::shortcuts::{ACTIONS, Act, Binding, Group, Keymap, action, keymap, set
 use crate::audio::Audio;
 use crate::midi::{Control, ControlKind, Heard};
 use crate::model::Song;
-use crate::score::PlayCursor;
+use crate::score::{PlayCursor, PlayNote};
 use egui::{Align2, Color32, FontId, RichText, Ui, Vec2};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
@@ -66,10 +66,18 @@ pub struct PageSwitch {
 }
 
 const CURSORS: [(PlayCursor, &str, &str); 4] = [
-    (PlayCursor::None, "None", "No line: only the notes being heard are highlighted"),
+    (PlayCursor::None, "None", "No line: only the playing note highlight shows"),
     (PlayCursor::Smooth, "Smooth", "The line glides from note to note"),
     (PlayCursor::EachNote, "Each Note", "The line jumps to each note as it is played"),
     (PlayCursor::Metronome, "Metronome", "The line jumps on each beat of the bar"),
+];
+
+const HIGHLIGHTS: [(PlayNote, &str, &str); 5] = [
+    (PlayNote::Glow, "Glow", "A glow on each note, rest or sign being played"),
+    (PlayNote::Box, "Box", "A box round the notes being played, on each staff"),
+    (PlayNote::Arrows, "Arrows", "An arrow above and below the line of music"),
+    (PlayNote::Column, "Column", "A shaded column through every track"),
+    (PlayNote::None, "None", "The notes aren't marked"),
 ];
 
 /// Buffer sizes offered, in samples (None: the sound device chooses).
@@ -136,6 +144,9 @@ pub struct Prefs {
     pub last_update_check: u64,
     // ----- Interface -----
     pub play_cursor: PlayCursor,
+    pub play_note: PlayNote,
+    /// The colour of the playback line, note highlight and bar shading in the score.
+    pub play_color: [u8; 3],
     pub highlight_played_bar: bool,
     /// An option of earlier versions: + and − the other way round. It is read once and
     /// turned into Shortcuts (Shorter note on −, Longer note on +), then never saved.
@@ -221,6 +232,8 @@ impl Default for Prefs {
             update_check: UpdateCheck::Never,
             last_update_check: 0,
             play_cursor: PlayCursor::Smooth,
+            play_note: PlayNote::Glow,
+            play_color: [crate::score::PLAY.r(), crate::score::PLAY.g(), crate::score::PLAY.b()],
             highlight_played_bar: true,
             legacy_swap: false,
             err_bar_duration: true,
@@ -727,6 +740,8 @@ impl App {
             }
             1 => {
                 p.play_cursor = d.play_cursor;
+                p.play_note = d.play_note;
+                p.play_color = d.play_color;
                 p.highlight_played_bar = d.highlight_played_bar;
                 p.copy_diagrams = d.copy_diagrams;
             }
@@ -865,6 +880,18 @@ impl App {
                     ui.selectable_value(&mut p.play_cursor, v, l).on_hover_text(tip);
                 }
             });
+        });
+        row_w(ui, LABEL_W, "Playing note highlight:", |ui| {
+            let cur = HIGHLIGHTS.iter().find(|c| c.0 == p.play_note).map(|c| c.1).unwrap_or("");
+            egui::ComboBox::from_id_salt("pref-note").width(160.0).selected_text(cur).show_ui(ui, |ui| {
+                for (v, l, tip) in HIGHLIGHTS {
+                    ui.selectable_value(&mut p.play_note, v, l).on_hover_text(tip);
+                }
+            });
+        });
+        row_w(ui, LABEL_W, "Playback colour:", |ui| {
+            ui.color_edit_button_srgb(&mut p.play_color).on_hover_text("Choose the colour");
+            note(ui, "The cursor line, the note highlight and the bar being played");
         });
         row_w(ui, LABEL_W, "Highlight the bar being played:", |ui| {
             switch(ui, &mut p.highlight_played_bar);

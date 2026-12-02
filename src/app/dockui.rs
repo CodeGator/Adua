@@ -164,7 +164,7 @@ impl App {
             return None;
         }
         match pane {
-            Pane::Drums if !self.has_drum_track() => Some("Add a drum track to use this view"),
+            Pane::Kit | Pane::Drums if !self.has_drum_track() => Some("Add a drum track to use this view"),
             Pane::Bass if !self.has_track_of(Instrument::Bass) => Some("Add a bass track to use this view"),
             Pane::Mandolin if !self.has_track_of(Instrument::Mandolin) => Some("Add a mandolin track to use this view"),
             Pane::Banjo if !self.has_track_of(Instrument::Banjo) => Some("Add a banjo track to use this view"),
@@ -224,6 +224,7 @@ impl App {
                 filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| self.keyboard_panel(ui, &sounding));
                 self.play.sounding = sounding;
             }
+            Pane::Kit => filled(ui, Color32::from_rgb(28, 30, 34), 4, |ui| self.kit_panel(ui)),
             Pane::Drums => {
                 let sounding = std::mem::take(&mut self.play.sounding);
                 filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| self.drum_panel(ui, &sounding));

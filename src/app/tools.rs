@@ -198,12 +198,18 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         ("keyboard: Show or hide the keyboard", |a| {
             a.toggle_panel(super::dock::Pane::Keyboard)
         }),
-        ("drumkit: Show or hide the drumkit view", |a| {
+        ("drumkit: Show or hide the drum kit view", |a| {
+            let pane = super::dock::Pane::Kit;
+            match a.view_unusable(pane) {
+                None => a.toggle_panel(pane),
+                Some(why) => a.refuse(why),
+            }
+        }),
+        ("drumstaff: Show or hide the drum staff view", |a| {
             let pane = super::dock::Pane::Drums;
-            if a.has_drum_track() || a.panel_shown(pane) {
-                a.toggle_panel(pane);
-            } else {
-                a.refuse("Add a drum track to use the drumkit view.");
+            match a.view_unusable(pane) {
+                None => a.toggle_panel(pane),
+                Some(why) => a.refuse(why),
             }
         }),
         ("loop: Loop playback", |a| a.play.looping = !a.play.looping),
@@ -238,10 +244,10 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 38] = [
+const GUIDE: [(&str, &str); 39] = [
     (
         "The main screen",
-        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the buttons for the drumkit, fretboard and keyboard views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
+        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the Views list, which shows and hides the instrument views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
     ),
     (
         "Moving around",
@@ -249,11 +255,15 @@ const GUIDE: [(&str, &str); 38] = [
     ),
     (
         "Writing notes",
-        "Put the cursor on a string in the tablature and type the fret number (type two digits quickly for frets above 9). In standard notation, 1 to 9 picks the string and 0 the best one. Shorter ({Shorter}) and longer ({Longer}) change the note's length; Rest ({Rest}) makes a rest, Dotted ({Dotted}) dots it, Triplet ({Triplet}) makes a triplet and Tie ({TieNote}) ties it. Insert a beat ({InsertBeat}) and delete the beats ({DeleteBeats}) are also in the Note menu, and {DeleteNote} deletes the note. Undo ({Undo}) and Redo ({Redo}) take changes back and forth. Moving right past the last beat adds a new beat with the same length, and a new bar when the bar is full. The fretboard, keyboard and drumkit views (View \u{25B8} Panels) also add notes when clicked.",
+        "Put the cursor on a string in the tablature and type the fret number (type two digits quickly for frets above 9). In standard notation, 1 to 9 picks the string and 0 the best one. Shorter ({Shorter}) and longer ({Longer}) change the note's length; Rest ({Rest}) makes a rest, Dotted ({Dotted}) dots it, Triplet ({Triplet}) makes a triplet and Tie ({TieNote}) ties it. Insert a beat ({InsertBeat}) and delete the beats ({DeleteBeats}) are also in the Note menu, and {DeleteNote} deletes the note. Undo ({Undo}) and Redo ({Redo}) take changes back and forth. Moving right past the last beat adds a new beat with the same length, and a new bar when the bar is full. The instrument views (the toolbar's Views list, or View \u{25B8} Panels: fretboard, bass, mandolin, banjo, keyboard, drum kit and drum staff) also add notes when clicked.",
+    ),
+    (
+        "Fretboard, bass, mandolin and banjo",
+        "Each of these views shows the neck of an instrument. Open them from the toolbar's Views list or View \u{25B8} Panels. Fretboard follows whichever stringed track you are on; Bass, Mandolin and Banjo are for tracks of those instruments, and are greyed out until the song has one (Track \u{25B8} Add Track). With the cursor on another kind of track, the view offers to go to the right one. The notes of the cursor's beat are shown on the strings, and during playback the notes that are sounding. Click a string at a fret to put that note on the beat, and click it again to take it off. A mandolin's strings are drawn in their pairs, and a banjo's short fifth string starts part way up the neck: its fret numbers count from its own open note.",
     ),
     (
         "Drums",
-        "View \u{25B8} Panels \u{25B8} Show Drumkit View, or the drum button in the toolbar, is there when the song has a drum track; with the cursor on that track {KeyboardView} opens it too. The staff at the top shows the kit and the list below it every percussion sound by its MIDI number. Click a sound to put it on the cursor's beat, click it again to take it off, and use < and > to move to the previous or next beat. In the score, move the cursor up and down to a line and press 1 to 9 to choose among the sounds written there; the view shows those numbers in boxes. The gear button chooses what the view shows, which names are written, which notes are marked and the text size.",
+        "A song with a drum track has two drum views, in the toolbar's Views list and View \u{25B8} Panels. Drum Kit is a picture of the kit from the player's seat: pieces flash as they are played, and a click puts a piece on the cursor's beat or takes it off (the snare's rim is a rim shot, the ride's middle its bell). A piece struck some other way says so (open, pedal, choke and so on), and percussion that isn't part of a kit is named in the top left corner. With the song stopped, the pieces of the cursor's beat stay lit. With the cursor on the drum track {KeyboardView} opens the other, Drum Staff. The staff at the top shows the kit and the list below it every percussion sound by its MIDI number. Click a sound to put it on the cursor's beat, click it again to take it off, and use < and > to move to the previous or next beat. In the score, move the cursor up and down to a line and press 1 to 9 to choose among the sounds written there; the view shows those numbers in boxes. The gear button chooses what the view shows, which names are written, which notes are marked and the text size.",
     ),
     (
         "Effects and symbols",
@@ -305,7 +315,7 @@ const GUIDE: [(&str, &str); 38] = [
     ),
     (
         "Playing back",
-        "Play ({PlayPause}) plays from the cursor and pauses, Play from the Beginning ({PlayFromStart}) starts at the top, and Stop ({Stop}) stops. Click the score while playing to jump there. Loop ({Loop}) repeats the selection or the whole song. The percentage button in the toolbar sets a slower or faster speed and turns on the speed trainer, which raises the speed on each loop. The metronome and a one-bar count-in are in the toolbar and the Sound menu, which also has the overall volume and Play While Editing. View \u{25B8} Follow Playback scrolls the score with the music.",
+        "Play ({PlayPause}) plays from the cursor and pauses, Play from the Beginning ({PlayFromStart}) starts at the top, and Stop ({Stop}) stops. Click the score while playing to jump there. Loop ({Loop}) repeats the selection or the whole song. The percentage button in the toolbar sets a slower or faster speed and turns on the speed trainer, which raises the speed on each loop. The metronome and a one-bar count-in are in the toolbar and the Sound menu, which also has the overall volume and Play While Editing. View \u{25B8} Follow Playback scrolls the score with the music. Preferences (File \u{25B8} Preferences) \u{25B8} Interface chooses how playback shows: the playing cursor style (the line: none, smooth, note by note or on each beat), the playing note highlight (a glow on each note or rest, a box, arrows above and below, a shaded column, or none) whether the bar being played is shaded, and the playback colour used for all of these.",
     ),
     (
         "MIDI",
@@ -329,7 +339,7 @@ const GUIDE: [(&str, &str); 38] = [
     ),
     (
         "Panels",
-        "View \u{25B8} Panels shows or hides the editing palette ({ShowPalette}), the inspector with the song ({SongInspector}) and track ({TrackInspector}) settings, the tracks list ({ShowGlobalView}), the fretboard, keyboard or drumkit ({KeyboardView}) and the AI Assistant. Drag a panel by its tab to another edge of the window, stack it with others or float it. Pop Out Panel gives a panel a window of its own, Dock All Panels brings them back, and Reset Panel Layout restores the original arrangement. The arrangement is remembered.",
+        "View \u{25B8} Panels shows or hides the editing palette ({ShowPalette}), the inspector with the song ({SongInspector}) and track ({TrackInspector}) settings, the tracks list ({ShowGlobalView}), the instrument views (fretboard, bass, mandolin, banjo, keyboard, drum kit and drum staff; {KeyboardView} opens the keyboard or drum staff) and the AI Assistant. The Views list in the toolbar shows and hides the instrument views too. Drag a panel by its tab to another edge of the window, stack it with others or float it. Right-click a panel's tab to pop it out into a window of its own, Dock All Panels brings them back, and Reset Panel Layout restores the original arrangement. The arrangement is remembered.",
     ),
     (
         "Command palette",
@@ -784,6 +794,8 @@ macro_rules! picture {
 const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("The main screen", "readme/editing.png"),
     picture!("Writing notes", "guide/palette.png"),
+    picture!("Fretboard, bass, mandolin and banjo", "readme/necks.png"),
+    picture!("Drums", "readme/kit.png"),
     picture!("Drums", "readme/drums.png"),
     picture!("Effects and symbols", "guide/bend.png"),
     picture!("Audio note settings", "guide/audio-note-settings.png"),

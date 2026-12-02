@@ -61,6 +61,8 @@ pub fn render_pages(spec: &PrintSpec, pages: &[usize], dpi: f32, transparent: bo
             transparent,
             play_cursor: crate::score::PlayCursor::Smooth,
             play_bar: true,
+            play_note: Default::default(),
+            play_color: crate::score::PLAY,
             bar_errors: 0,
  unreached: &[],
         };
@@ -402,6 +404,8 @@ pub fn svg_pages(spec: &PrintSpec, pages: &[usize]) -> Vec<String> {
             transparent: false,
             play_cursor: crate::score::PlayCursor::Smooth,
             play_bar: true,
+            play_note: Default::default(),
+            play_color: crate::score::PLAY,
             bar_errors: 0,
  unreached: &[],
         };

@@ -707,7 +707,7 @@ Right brings the selected track ({name}) forward by                          tur
     pub(super) fn fretboard_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {
         let tr = self.song.tracks[self.track].clone();
         if !tr.has_strings() {
-            let view = if self.on_drum_track() { "Drumkit" } else { "Keyboard" };
+            let view = if self.on_drum_track() { "Drum Staff" } else { "Keyboard" };
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
                 ui.label(
@@ -883,6 +883,11 @@ Right brings the selected track ({name}) forward by                          tur
                     transparent: false,
                     play_cursor: self.prefs.play_cursor,
                     play_bar: self.prefs.highlight_played_bar,
+                    play_note: self.prefs.play_note,
+                    play_color: {
+                        let [r, g, b] = self.prefs.play_color;
+                        Color32::from_rgb(r, g, b)
+                    },
                     bar_errors: self.prefs.error_bits(),
                     unreached: &unreached,
                 };

@@ -989,7 +989,8 @@ impl App {
                 (Pane::Mandolin, "Show Mandolin View", String::new()),
                 (Pane::Banjo, "Show Banjo View", String::new()),
                 (Pane::Keyboard, "Show Keyboard View", if self.on_drum_track() { String::new() } else { sc(Act::KeyboardView) }),
-                (Pane::Drums, "Show Drumkit View", if self.on_drum_track() { sc(Act::KeyboardView) } else { String::new() }),
+                (Pane::Kit, "Show Drum Kit View", String::new()),
+                (Pane::Drums, "Show Drum Staff View", if self.on_drum_track() { sc(Act::KeyboardView) } else { String::new() }),
             ] {
                 if pane == Pane::Fretboard {
                     ui.separator();

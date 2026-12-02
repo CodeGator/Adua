@@ -1,22 +1,20 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-02, after releasing 0.19.0 and starting
-`version-0.20.0`.
+Written 2026-11-27; last updated 2026-12-02, after releasing 0.20.0 and starting
+`version-0.21.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.19.0, published 2026-12-02
-  (https://github.com/CodeGator/Adua/releases/tag/v0.19.0), from PR #30: what "The instrument
-  views" and "Playing note highlight" below describe. MSI and portable zip, unsigned, with GitHub's
-  generated notes. The public downloads matched their checksums; the MSI wasn't installed by hand.
-  Before it, v0.18.0 (2026-12-01, PR #29): the audit fixes, four crates, typed errors, App grouped,
-  long functions split.
-- **Working branch:** `version-0.20.0`, made from `main` after 0.19.0 was published; version bumped
-  to 0.20.0. No features chosen for it yet. It holds the installer fix below, not yet released.
-- **Installer fix** (2026-12-02): the owner's updates failed with "Error writing file". Cause: up
-  to 0.19.0, **Only for me** in the wizard ran elevated and gave the files to SYSTEM. Now the
+- **Released:** v0.20.0, published 2026-12-02
+  (https://github.com/CodeGator/Adua/releases/tag/v0.20.0), from PR #31: the installer fix below.
+  MSI and portable zip, unsigned, with GitHub's generated notes under one added line about the
+  fix. The downloads matched their checksums and the MSI's tables show the fix; the released MSI
+  wasn't installed by hand. Before it, the same day, v0.19.0 (PR #30: what "The instrument views"
+  and "Playing note highlight" below describe).
+- **Installer fix** (0.20.0): the owner's updates failed with "Error writing file". Cause: up to
+  0.19.0, **Only for me** in the wizard ran elevated and gave the files to SYSTEM. Now the
   package says it is for either scope (`Scope="perUserOrMachine"`), and the wizard runs the
   search for older versions itself (without that, an update left two copies). The step of
   `package.ps1` that changed the MSI after WiX is gone. See "What the installer does" in
@@ -25,8 +23,12 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   on D: (as the owner's was) all left one copy owned by the user. **Not tested:** Everyone on
   this computer (needs an administrator; `shots/installer-test/everyone-test.msi` is for that),
   and the real installer by hand. The owner's installed 0.18.0 was left as found, with an empty
-  `adua.exe`.
-- **Branches on GitHub:** `main`, `release` and `version-0.20.0`.
+  `adua.exe`; we haven't heard whether they have updated it.
+- **A write-up of the installer problem** for the owner's other repositories is a Claude Doc:
+  https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
+- **Working branch:** `version-0.21.0`, made from `main` after 0.20.0 was published; version bumped
+  to 0.21.0. No features chosen for it yet.
+- **Branches on GitHub:** `main`, `release` and `version-0.21.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-12-02, before releasing 0.19.0): `cargo test --workspace` passes in debug and
   release:

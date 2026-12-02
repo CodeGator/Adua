@@ -505,6 +505,7 @@ impl App {
                 "ai" => app.show_panel(dock::Pane::Ai),
                 "fretboard" => app.show_panel(dock::Pane::Fretboard),
                 "mandolin" => app.show_panel(dock::Pane::Mandolin),
+                "bass" => app.show_panel(dock::Pane::Bass),
                 "banjo" => app.show_panel(dock::Pane::Banjo),
                 // The Audio Note Settings window.
                 "audionotes" => app.open_audio_notes(),

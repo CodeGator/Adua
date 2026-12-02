@@ -28,7 +28,7 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 
 ## Features
 
-- **Write songs** for guitar, bass, mandolin, banjo, drums, keyboard and other instruments, in tablature, standard or numbered notation, with guitar fretboard, mandolin, banjo, keyboard and drumkit views to click notes in.
+- **Write songs** for guitar, bass, mandolin, banjo, drums, keyboard and other instruments, in tablature, standard or numbered notation, with guitar fretboard, bass, mandolin, banjo, keyboard and drumkit views to click notes in.
 - **Play them back** with the built-in sound or a MIDI device, with a mixer, looping and a speed trainer.
 - **Add harmony:** a third, sixth or octave above or below a part, into a new track or one you have, following the key and the chords.
 - **Change instruments during a song:** give a track more sounds and choose the bars where it switches.

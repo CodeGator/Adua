@@ -676,13 +676,16 @@ Right brings the selected track ({name}) forward by                          tur
         self.song.tracks.iter().any(|t| t.instrument == instrument)
     }
 
-    /// The mandolin and banjo views: the neck of the `instrument` track being edited.
+    /// The bass, mandolin and banjo views: the neck of the `instrument` track being edited.
     pub(super) fn instrument_neck_panel(&mut self, ui: &mut Ui, instrument: Instrument, sounding: &[(usize, u8, u8)]) {
         if self.tr().instrument == instrument {
             self.fretboard_panel(ui, sounding);
             return;
         }
-        let kind = instrument.name().to_lowercase();
+        let kind = match instrument {
+            Instrument::Bass => "bass".to_string(),
+            _ => instrument.name().to_lowercase(),
+        };
         let first = self.song.tracks.iter().position(|t| t.instrument == instrument);
         let text = match first {
             Some(_) => format!("{} is not a {kind} track.", self.tr().name),

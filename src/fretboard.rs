@@ -1,4 +1,5 @@
-//! The fretboard, mandolin and banjo views at the bottom of the window. A mandolin track's neck
+//! The fretboard, bass, mandolin and banjo views at the bottom of the window. A bass's neck is
+//! dark with heavy strings. A mandolin track's neck
 //! has its strings in pairs; a banjo's fifth string is short and starts at the fifth fret.
 
 use crate::model::*;
@@ -53,6 +54,7 @@ pub fn fretboard_sized(
     let neck = Rect::from_min_max(Pos2::new(left, top - 6.0 * k), Pos2::new(right, bottom + 6.0 * k));
     // Wood.
     p.rect_filled(neck, 3.0, match track.instrument {
+        Instrument::Bass => Color32::from_rgb(46, 36, 32),
         Instrument::Mandolin => Color32::from_rgb(58, 40, 32),
         Instrument::Banjo => Color32::from_rgb(74, 48, 30),
         _ => Color32::from_rgb(92, 58, 36),
@@ -115,7 +117,8 @@ pub fn fretboard_sized(
     for s in 0..n {
         let y = sy(s);
         let gauge = if start(s) > 0 { 0 } else { s };
-        let w = (1.0 + gauge as f32 * 0.35 * (6.0 / n as f32)) * k;
+        let heavy = if track.instrument == Instrument::Bass { 1.6 } else { 1.0 };
+        let w = (1.0 + gauge as f32 * 0.35 * (6.0 / n as f32)) * heavy * k;
         let col = if s == cursor_string {
             Color32::from_rgb(255, 230, 150)
         } else {

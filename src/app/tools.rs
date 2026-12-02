@@ -174,6 +174,13 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         ("fretboard: Show or hide the fretboard", |a| {
             a.toggle_panel(super::dock::Pane::Fretboard)
         }),
+        ("bass: Show or hide the bass view", |a| {
+            let pane = super::dock::Pane::Bass;
+            match a.view_unusable(pane) {
+                None => a.toggle_panel(pane),
+                Some(why) => a.refuse(why),
+            }
+        }),
         ("mandolin: Show or hide the mandolin view", |a| {
             let pane = super::dock::Pane::Mandolin;
             match a.view_unusable(pane) {

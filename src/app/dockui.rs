@@ -3,6 +3,7 @@
 //! View menu and the shortcuts use. The arrangement itself (`Pane`, where panels start, saving)
 //! is in `dock.rs`.
 
+use crate::model::Instrument;
 use super::dock::{self, Pane};
 use super::float;
 use super::panels::PANEL_BG;
@@ -164,7 +165,8 @@ impl App {
         }
         match pane {
             Pane::Drums if !self.has_drum_track() => Some("Add a drum track to use this view"),
-            Pane::Mandolin if !self.has_mandolin_track() => Some("Add a mandolin track to use this view"),
+            Pane::Mandolin if !self.has_track_of(Instrument::Mandolin) => Some("Add a mandolin track to use this view"),
+            Pane::Banjo if !self.has_track_of(Instrument::Banjo) => Some("Add a banjo track to use this view"),
             _ => None,
         }
     }
@@ -206,9 +208,10 @@ impl App {
                 filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.fretboard_panel(ui, &sounding));
                 self.play.sounding = sounding;
             }
-            Pane::Mandolin => {
+            Pane::Mandolin | Pane::Banjo => {
+                let instrument = if pane == Pane::Banjo { Instrument::Banjo } else { Instrument::Mandolin };
                 let sounding = std::mem::take(&mut self.play.sounding);
-                filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.mandolin_panel(ui, &sounding));
+                filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.instrument_neck_panel(ui, instrument, &sounding));
                 self.play.sounding = sounding;
             }
             Pane::Keyboard => {

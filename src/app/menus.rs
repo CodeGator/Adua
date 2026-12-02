@@ -948,6 +948,7 @@ impl App {
                 (Pane::Tracks, "Show Global View", sc(Act::ShowGlobalView)),
                 (Pane::Fretboard, "Show Fretboard View", String::new()),
                 (Pane::Mandolin, "Show Mandolin View", String::new()),
+                (Pane::Banjo, "Show Banjo View", String::new()),
                 (Pane::Keyboard, "Show Keyboard View", if self.on_drum_track() { String::new() } else { sc(Act::KeyboardView) }),
                 (Pane::Drums, "Show Drumkit View", if self.on_drum_track() { sc(Act::KeyboardView) } else { String::new() }),
             ] {

@@ -1020,7 +1020,7 @@ impl Instrument {
         match self {
             Instrument::Bass => tuning_presets(4)[0].1.clone(),
             Instrument::Ukulele => tuning_presets(4)[2].1.clone(),
-            Instrument::Banjo => vec![62, 59, 55, 50, 67],
+            Instrument::Banjo => BANJO.to_vec(),
             // Four courses of two strings, tuned as a violin.
             Instrument::Mandolin => MANDOLIN.to_vec(),
             _ if self.kind() != InstrumentType::Stringed => vec![0; self.virtual_strings()],
@@ -1031,6 +1031,8 @@ impl Instrument {
     pub fn default_frets(self) -> u8 {
         if self == Instrument::Mandolin {
             20
+        } else if self == Instrument::Banjo {
+            22
         } else if self.kind() == InstrumentType::Stringed {
             24
         } else {
@@ -1056,6 +1058,8 @@ pub const STANDARD_GUITAR: [u8; 6] = [64, 59, 55, 50, 45, 40];
 pub const STANDARD_BASS: [u8; 4] = [43, 38, 33, 28];
 /// Standard mandolin tuning, one note a course, highest first: E5 A4 D4 G3.
 pub const MANDOLIN: [u8; 4] = [76, 69, 62, 55];
+/// Five-string banjo in open G, from the first string: D4 B3 G3 D3, then the short fifth, G4.
+pub const BANJO: [u8; 5] = [62, 59, 55, 50, 67];
 
 /// Common tunings: (name, notes from highest string to lowest).
 pub fn tuning_presets(strings: usize) -> Vec<(&'static str, Vec<u8>)> {
@@ -1066,7 +1070,10 @@ pub fn tuning_presets(strings: usize) -> Vec<(&'static str, Vec<u8>)> {
             ("Ukulele (G C E A)", vec![69, 64, 60, 67]),
             ("Mandolin (G D A E)", MANDOLIN.to_vec()),
         ],
-        5 => vec![("5-string bass (B E A D G)", vec![43, 38, 33, 28, 23])],
+        5 => vec![
+            ("5-string bass (B E A D G)", vec![43, 38, 33, 28, 23]),
+            ("Banjo open G (G D G B D)", BANJO.to_vec()),
+        ],
         7 => vec![("7-string standard", vec![64, 59, 55, 50, 45, 40, 35])],
         _ => vec![
             ("Standard (E A D G B E)", STANDARD_GUITAR.to_vec()),

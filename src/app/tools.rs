@@ -181,6 +181,13 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
                 Some(why) => a.refuse(why),
             }
         }),
+        ("banjo: Show or hide the banjo view", |a| {
+            let pane = super::dock::Pane::Banjo;
+            match a.view_unusable(pane) {
+                None => a.toggle_panel(pane),
+                Some(why) => a.refuse(why),
+            }
+        }),
         ("keyboard: Show or hide the keyboard", |a| {
             a.toggle_panel(super::dock::Pane::Keyboard)
         }),

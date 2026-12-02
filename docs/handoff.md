@@ -10,8 +10,8 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
 - **Released:** v0.20.0, published 2026-12-02
   (https://github.com/CodeGator/Adua/releases/tag/v0.20.0), from PR #31: the installer fix below.
   MSI and portable zip, unsigned, with GitHub's generated notes under one added line about the
-  fix. The downloads matched their checksums and the MSI's tables show the fix; the released MSI
-  wasn't installed by hand. Before it, the same day, v0.19.0 (PR #30: what "The instrument views"
+  fix. The downloads matched their checksums; **tested:** the owner installed the released MSI and it
+  worked. Before it, the same day, v0.19.0 (PR #30: what "The instrument views"
   and "Playing note highlight" below describe).
 - **Installer fix** (0.20.0): the owner's updates failed with "Error writing file". Cause: up to
   0.19.0, **Only for me** in the wizard ran elevated and gave the files to SYSTEM. Now the
@@ -20,10 +20,12 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   `package.ps1` that changed the MSI after WiX is gone. See "What the installer does" in
   `docs/releasing.md`. Tested with renamed copies of the installer ("Adua Test"), clicked through
   by script: fresh installs, updates, and an update over a SYSTEM-owned copy with an emptied exe
-  on D: (as the owner's was) all left one copy owned by the user. **Not tested:** Everyone on
-  this computer (needs an administrator; `shots/installer-test/everyone-test.msi` is for that),
-  and the real installer by hand. The owner's installed 0.18.0 was left as found, with an empty
-  `adua.exe`; we haven't heard whether they have updated it.
+  on D: (as the owner's was) all left one copy owned by the user. **Tested for real**
+  (2026-12-02): the owner's broken 0.18.0 took the local 0.20.0 build, then the released MSI over
+  it; both succeeded and `adua.exe` belongs to the user. The owner said to mark it all as tested.
+  Everyone on this computer was never run (it needs an administrator), should it ever misbehave.
+  Left over in the owner's install folder from the failed updates: three SYSTEM-owned `*.rbf`
+  files.
 - **A write-up of the installer problem** for the owner's other repositories is a Claude Doc:
   https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
 - **Working branch:** `version-0.21.0`, made from `main` after 0.20.0 was published; version bumped

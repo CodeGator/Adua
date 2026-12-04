@@ -206,7 +206,7 @@ The owner tested 1 and 2: "it all looks good".
    once (unnamed: in the settings folder); all songs are read before playing starts. Pictured
    with `--show stage` and `--show setlist`; **the owner has not reported on it**, and no foot
    pedal has been tried. Since 2026-12-04 the screen stays on while on stage (`src/awake.rs`,
-   Windows only; a screen saver still starts); not yet tried by the owner.
+   Windows only; a screen saver still starts); the owner tried it: the screen stayed on (2026-12-04).
 
 4. **Ear training** (`src/ear.rs`, `src/app/earui.rs`; the guide's "Ear training"). From our
    proposal, which the owner answered with "proceed": intervals and chords, answered with buttons

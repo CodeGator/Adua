@@ -85,38 +85,38 @@ impl App {
     /// Moves the open tab's data out of the App's fields.
     fn take_doc(&mut self) -> Doc {
         Doc {
-            song: std::mem::take(&mut self.song),
-            path: self.path.take(),
-            dirty: std::mem::replace(&mut self.dirty, false),
-            track: self.track,
-            bar: self.bar,
-            beat: self.beat,
-            string: self.string,
-            voice: self.voice,
-            sel_anchor: self.sel_anchor.take(),
-            std_cursor: self.std_cursor.take(),
+            song: std::mem::take(&mut self.file.song),
+            path: self.file.path.take(),
+            dirty: std::mem::replace(&mut self.file.dirty, false),
+            track: self.cursor.track,
+            bar: self.cursor.bar,
+            beat: self.cursor.beat,
+            string: self.cursor.string,
+            voice: self.cursor.voice,
+            sel_anchor: self.cursor.sel_anchor.take(),
+            std_cursor: self.cursor.std.take(),
             undo: std::mem::take(&mut self.history.undo),
             redo: std::mem::take(&mut self.history.redo),
-            save_hint: self.save_hint.take(),
+            save_hint: self.file.save_hint.take(),
             chart: self.chart.take(),
         }
     }
 
     /// Makes a tab's data the open one.
     fn put_doc(&mut self, d: Doc) {
-        self.song = d.song;
-        self.path = d.path;
-        self.dirty = d.dirty;
-        self.track = d.track;
-        self.bar = d.bar;
-        self.beat = d.beat;
-        self.string = d.string;
-        self.voice = d.voice;
-        self.sel_anchor = d.sel_anchor;
-        self.std_cursor = d.std_cursor;
+        self.file.song = d.song;
+        self.file.path = d.path;
+        self.file.dirty = d.dirty;
+        self.cursor.track = d.track;
+        self.cursor.bar = d.bar;
+        self.cursor.beat = d.beat;
+        self.cursor.string = d.string;
+        self.cursor.voice = d.voice;
+        self.cursor.sel_anchor = d.sel_anchor;
+        self.cursor.std = d.std_cursor;
         self.history.undo = d.undo;
         self.history.redo = d.redo;
-        self.save_hint = d.save_hint;
+        self.file.save_hint = d.save_hint;
         self.chart = d.chart;
         self.last_digit = None;
         self.view.scroll_to_cursor = true;
@@ -126,21 +126,21 @@ impl App {
     /// Windows that belong to the file being edited close when another tab is chosen.
     fn close_doc_windows(&mut self) {
         self.pop.which = None;
-        self.style_dlg = None;
-        self.tuning_dlg = None;
-        self.chord_open = false;
-        self.chord_lib_open = false;
+        self.tools.style_dlg = None;
+        self.tools.tuning_dlg = None;
+        self.tools.chord_open = false;
+        self.tools.chord_lib_open = false;
         self.lyrics.open = false;
         self.voice_ui.open = false;
         self.harm.open = None;
         self.autom.open = false;
-        self.export_dlg = None;
-        self.print_preview = None;
-        self.special_paste = None;
+        self.tools.export_dlg = None;
+        self.tools.print_preview = None;
+        self.tools.special_paste = None;
         self.goto.open = false;
         self.xpose.open = false;
-        self.dir_open = false;
-        self.at.open = false;
+        self.tools.directions_open = false;
+        self.tools.add_track.open = false;
         self.pending = None;
     }
 
@@ -148,41 +148,41 @@ impl App {
     /// a new tab takes its place for the new file.
     pub(super) fn begin_new_doc(&mut self) {
         self.stop();
-        if self.tabs.is_empty() {
-            self.tabs.push(None);
-            self.active_tab = 0;
+        if self.open.tabs.is_empty() {
+            self.open.tabs.push(None);
+            self.open.active = 0;
         } else {
             self.ensure_tab();
             let d = self.take_doc();
-            self.tabs[self.active_tab] = Some(d);
-            self.tabs.push(None);
-            self.active_tab = self.tabs.len() - 1;
+            self.open.tabs[self.open.active] = Some(d);
+            self.open.tabs.push(None);
+            self.open.active = self.open.tabs.len() - 1;
         }
         self.close_doc_windows();
     }
 
     /// A song that is showing always has a tab (pictures for checks set one up directly).
     pub(super) fn ensure_tab(&mut self) {
-        if self.tabs.is_empty() && !self.browse.show {
-            self.tabs.push(None);
-            self.active_tab = 0;
+        if self.open.tabs.is_empty() && !self.browse.show {
+            self.open.tabs.push(None);
+            self.open.active = 0;
         }
     }
 
     /// Shows tab `i`, leaving the start screen if it was showing.
     pub(super) fn switch_to(&mut self, i: usize) {
         self.ensure_tab();
-        if i >= self.tabs.len() {
+        if i >= self.open.tabs.len() {
             return;
         }
-        if i != self.active_tab {
+        if i != self.open.active {
             self.stop();
             let d = self.take_doc();
-            self.tabs[self.active_tab] = Some(d);
-            if let Some(nd) = self.tabs[i].take() {
+            self.open.tabs[self.open.active] = Some(d);
+            if let Some(nd) = self.open.tabs[i].take() {
                 self.put_doc(nd);
             }
-            self.active_tab = i;
+            self.open.active = i;
             self.close_doc_windows();
         }
         self.browse.show = false;
@@ -191,18 +191,18 @@ impl App {
     /// Back from the start screen to the file that was showing. With no file open there is
     /// nowhere to go back to.
     pub(super) fn back_from_home(&mut self) {
-        if !self.tabs.is_empty() {
+        if !self.open.tabs.is_empty() {
             self.browse.show = false;
         }
     }
 
     /// Switches to the next (+1) or previous (-1) tab.
     pub(super) fn cycle_tab(&mut self, dir: i32) {
-        let n = self.tabs.len() as i32;
+        let n = self.open.tabs.len() as i32;
         if n < 2 {
             return;
         }
-        let at = if self.browse.show { if dir > 0 { -1 } else { 0 } } else { self.active_tab as i32 };
+        let at = if self.browse.show { if dir > 0 { -1 } else { 0 } } else { self.open.active as i32 };
         self.switch_to((at + dir).rem_euclid(n) as usize);
     }
 
@@ -212,26 +212,26 @@ impl App {
         self.stop();
         self.close_doc_windows();
         self.pending = None;
-        if self.tabs.is_empty() {
+        if self.open.tabs.is_empty() {
             self.browse.show = true;
             return;
         }
-        self.tabs.remove(self.active_tab);
+        self.open.tabs.remove(self.open.active);
         // The empty page that stands in while no tab is showing.
         let blank = self.take_doc();
         drop(blank);
-        self.song = Song::new_blank();
+        self.file.song = Song::new_blank();
         self.reset_after_load();
-        if self.tabs.is_empty() {
-            self.active_tab = 0;
+        if self.open.tabs.is_empty() {
+            self.open.active = 0;
             self.browse.show = true;
             return;
         }
-        let next = self.active_tab.min(self.tabs.len() - 1);
-        if let Some(d) = self.tabs[next].take() {
+        let next = self.open.active.min(self.open.tabs.len() - 1);
+        if let Some(d) = self.open.tabs[next].take() {
             self.put_doc(d);
         }
-        self.active_tab = next;
+        self.open.active = next;
         self.browse.show = false;
     }
 
@@ -240,53 +240,53 @@ impl App {
         self.stop();
         self.close_doc_windows();
         self.pending = None;
-        self.tabs.clear();
+        self.open.tabs.clear();
         let blank = self.take_doc();
         drop(blank);
-        self.song = Song::new_blank();
+        self.file.song = Song::new_blank();
         self.reset_after_load();
-        self.active_tab = 0;
+        self.open.active = 0;
         self.browse.show = true;
     }
 
     /// The tab that already holds this file, if it is open.
     pub(super) fn find_open(&self, p: &std::path::Path) -> Option<usize> {
-        if let Some(i) = self.tabs.iter().position(|d| d.as_ref().map(|d| d.path.as_deref() == Some(p)).unwrap_or(false)) {
+        if let Some(i) = self.open.tabs.iter().position(|d| d.as_ref().map(|d| d.path.as_deref() == Some(p)).unwrap_or(false)) {
             return Some(i);
         }
-        (self.path.as_deref() == Some(p) && !self.tabs.is_empty()).then_some(self.active_tab)
+        (self.file.path.as_deref() == Some(p) && !self.open.tabs.is_empty()).then_some(self.open.active)
     }
 
     /// Whether any open file has changes that haven't been saved.
     pub(super) fn any_dirty(&self) -> bool {
-        self.dirty || self.tabs.iter().flatten().any(|d| d.dirty)
+        self.file.dirty || self.open.tabs.iter().flatten().any(|d| d.dirty)
     }
 
     /// Another tab (not the showing one) with unsaved changes.
     pub(super) fn other_dirty_tab(&self) -> Option<usize> {
-        first_dirty(&self.tabs)
+        first_dirty(&self.open.tabs)
     }
 
     /// How many open files have unsaved changes.
     pub(super) fn dirty_count(&self) -> usize {
-        usize::from(self.dirty) + self.tabs.iter().flatten().filter(|d| d.dirty).count()
+        usize::from(self.file.dirty) + self.open.tabs.iter().flatten().filter(|d| d.dirty).count()
     }
 
     /// The names of the tabs, with whether each has unsaved changes.
     pub(super) fn tab_labels(&self) -> Vec<(String, bool)> {
-        let own = label_of(self.path.as_deref(), self.chart.as_ref().map(|c| c.doc.title.as_str()).unwrap_or(&self.song.title));
-        self.tabs
+        let own = label_of(self.file.path.as_deref(), self.chart.as_ref().map(|c| c.doc.title.as_str()).unwrap_or(&self.file.song.title));
+        self.open.tabs
             .iter()
             .map(|d| match d {
                 Some(d) => (d.label(), d.dirty),
-                None => (own.clone(), self.dirty),
+                None => (own.clone(), self.file.dirty),
             })
             .collect()
     }
 
     /// The showing file's name, for questions about it.
     pub(super) fn doc_label(&self) -> String {
-        label_of(self.path.as_deref(), self.chart.as_ref().map(|c| c.doc.title.as_str()).unwrap_or(&self.song.title))
+        label_of(self.file.path.as_deref(), self.chart.as_ref().map(|c| c.doc.title.as_str()).unwrap_or(&self.file.song.title))
     }
 
     /// Asks to close tab `i`: it is shown first, so the question about unsaved
@@ -295,7 +295,7 @@ impl App {
         let home = self.browse.show;
         self.switch_to(i);
         self.request(Pending::Close);
-        if home && self.pending.is_none() && !self.tabs.is_empty() {
+        if home && self.pending.is_none() && !self.open.tabs.is_empty() {
             self.browse.show = true;
         }
     }
@@ -306,7 +306,7 @@ impl App {
     /// lit, and clicking one goes back to that file.
     pub(super) fn tab_panel(&mut self, ui: &mut Ui) {
         let labels = self.tab_labels();
-        let lit = if self.browse.show { usize::MAX } else { self.active_tab };
+        let lit = if self.browse.show { usize::MAX } else { self.open.active };
         let mut act: Option<TabAct> = None;
         egui::Panel::top("tabs").exact_size(TAB_H).frame(egui::Frame::new().fill(STRIP_BG)).show(ui, |ui| {
             let full = ui.max_rect();

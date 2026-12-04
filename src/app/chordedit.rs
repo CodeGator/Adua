@@ -432,8 +432,8 @@ impl App {
     pub(super) fn open_chord_tool(&mut self) {
         let pitches: Vec<u8> = self.cur_beat().notes.iter().map(|n| self.tr().pitch(n)).collect();
         let detected = super::tools::detect_chord(&pitches);
-        self.chord_ed = ChordEd::open(self.cur_beat(), detected);
-        self.chord_open = true;
+        self.tools.chord_ed = ChordEd::open(self.cur_beat(), detected);
+        self.tools.chord_open = true;
     }
 
     /// Plays the chosen fingering as a quick strum.
@@ -470,13 +470,13 @@ impl App {
     }
 
     pub(super) fn chord_window(&mut self, ctx: &egui::Context) {
-        if !self.chord_open {
+        if !self.tools.chord_open {
             return;
         }
         let tuning = tuning_of(self.tr());
         let six = self.tr().has_strings() && self.tr().strings() == 6;
         let had = self.cur_beat().chord.is_some();
-        let mut ed = std::mem::take(&mut self.chord_ed);
+        let mut ed = std::mem::take(&mut self.tools.chord_ed);
         let mut open = true;
         let mut close = false;
         let mut apply = false;
@@ -553,8 +553,8 @@ impl App {
             self.apply_chord(&ed, delete);
             open = false;
         }
-        self.chord_ed = ed;
-        self.chord_open = open;
+        self.tools.chord_ed = ed;
+        self.tools.chord_open = open;
     }
 }
 

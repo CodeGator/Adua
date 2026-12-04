@@ -106,7 +106,7 @@ fn civil(z: i64) -> (i64, i64, i64) {
 
 impl App {
     fn print_spec(&self) -> PrintSpec<'_> {
-        PrintSpec { song: &self.song, shown: self.shown_tracks(), track: self.track, notation: self.notation }
+        PrintSpec { song: &self.file.song, shown: self.shown_tracks(), track: self.cursor.track, notation: self.notation }
     }
 
     /// The number of pages of what's open (a score or a chord chart).
@@ -128,7 +128,7 @@ impl App {
     fn doc_title(&self) -> String {
         match &self.chart {
             Some(st) => st.doc.title.clone(),
-            None => self.song.title.clone(),
+            None => self.file.song.title.clone(),
         }
     }
 
@@ -143,13 +143,13 @@ impl App {
     pub(super) fn open_export(&mut self, kind: ExportKind) {
         let pages = self.doc_pages();
         let folder = self
-            .path
+            .file.path
             .as_ref()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
             .or_else(|| self.recent.first().and_then(|p| p.parent().map(|d| d.to_path_buf())))
             .or_else(|| std::env::var_os("USERPROFILE").or_else(|| std::env::var_os("HOME")).map(|h| PathBuf::from(h).join("Documents")))
             .unwrap_or_default();
-        self.export_dlg = Some(ExportDlg {
+        self.tools.export_dlg = Some(ExportDlg {
             kind,
             name: "%T".into(),
             folder,
@@ -163,7 +163,7 @@ impl App {
     }
 
     pub(super) fn export_window(&mut self, ctx: &egui::Context) {
-        let Some(mut dlg) = self.export_dlg.take() else { return };
+        let Some(mut dlg) = self.tools.export_dlg.take() else { return };
         let pages = self.doc_pages();
         let charting = self.chart.is_some();
         let has_sel = !charting && self.selection().is_some();
@@ -172,7 +172,7 @@ impl App {
         } else {
             format!(
                 "{}.{}",
-                fill_name(&dlg.name, &self.song.title, &self.tr().name, self.track + 1, self.song.tracks.len()),
+                fill_name(&dlg.name, &self.file.song.title, &self.tr().name, self.cursor.track + 1, self.file.song.tracks.len()),
                 dlg.kind.ext()
             )
         };
@@ -285,7 +285,7 @@ impl App {
             return;
         }
         if open && !cancel {
-            self.export_dlg = Some(dlg);
+            self.tools.export_dlg = Some(dlg);
         }
     }
 
@@ -334,21 +334,21 @@ impl App {
 
     /// File > Print (Ctrl+P): opens the print preview, as Guitar Pro 8 does.
     pub(super) fn print_song(&mut self) {
-        self.print_preview = Some(PrintPreview { page: 0, fit_width: true, zoom: 1.0, fixed: false });
+        self.tools.print_preview = Some(PrintPreview { page: 0, fit_width: true, zoom: 1.0, fixed: false });
     }
 
     /// The print preview: the pages as they will print, with fit buttons, zoom,
     /// page navigation and a Print button (laid out like the person's picture
     /// of the original).
     pub(super) fn print_preview_window(&mut self, ctx: &egui::Context) {
-        let Some(mut pv) = self.print_preview.take() else { return };
+        let Some(mut pv) = self.tools.print_preview.take() else { return };
         let pages = self.doc_pages().max(1);
         pv.page = pv.page.min(pages - 1);
         let mut open = true;
         let mut print = false;
         let screen = ctx.content_rect();
         let name = self
-            .path
+            .file.path
             .as_ref()
             .and_then(|p| p.file_name().map(|f| f.to_string_lossy().to_string()))
             .unwrap_or_else(|| self.doc_title());
@@ -464,7 +464,7 @@ impl App {
                     let close = class != egui::ViewportClass::EmbeddedWindow && ui.ctx().input(|i| i.viewport().close_requested());
                     return esc || close;
                 }
-                let base = crate::score::layout_ex(&self.song, &self.shown_tracks(), self.track, 1.0, self.notation, None, false);
+                let base = crate::score::layout_ex(&self.file.song, &self.shown_tracks(), self.cursor.track, 1.0, self.notation, None, false);
                 if !pv.fixed {
                     pv.zoom = if pv.fit_width {
                         (avail.x - 60.0) / base.page_w()
@@ -473,7 +473,7 @@ impl App {
                     }
                     .clamp(0.2, 4.0);
                 }
-                let lay = crate::score::layout_ex(&self.song, &self.shown_tracks(), self.track, pv.zoom, self.notation, None, false);
+                let lay = crate::score::layout_ex(&self.file.song, &self.shown_tracks(), self.cursor.track, pv.zoom, self.notation, None, false);
                 egui::ScrollArea::both().id_salt(("pv", pv.page)).auto_shrink([false, false]).show(ui, |ui| {
                     let total = Vec2::new(lay.page_w().max(avail.x - 20.0) + 40.0, lay.page_h() + 50.0);
                     let (rect, _) = ui.allocate_exact_size(total, egui::Sense::hover());
@@ -482,8 +482,8 @@ impl App {
                     let p = ui.painter();
                     p.rect_filled(page_rect.translate(Vec2::new(3.0, 4.0)), 0.0, Color32::from_black_alpha(90));
                     let dc = crate::score::DrawCtx {
-                        song: &self.song,
-                        ti: self.track,
+                        song: &self.file.song,
+                        ti: self.cursor.track,
                         cursor: (usize::MAX, 0, 0),
                         selection: None,
                         play_tick: None,
@@ -515,7 +515,7 @@ impl App {
             open = false;
         }
         if open {
-            self.print_preview = Some(pv);
+            self.tools.print_preview = Some(pv);
         }
     }
 

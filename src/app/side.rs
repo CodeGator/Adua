@@ -49,8 +49,8 @@ impl App {
             self.refuse("Put a note on this beat first.");
             return;
         }
-        let on_string = self.cur_beat().note_on(self.string as u8).is_some()
-            && (self.std_cursor.is_none() || self.note_at_std().is_some());
+        let on_string = self.cur_beat().note_on(self.cursor.string as u8).is_some()
+            && (self.cursor.std.is_none() || self.note_at_std().is_some());
         self.edit(|s, t, b, j, st| {
             let beat = &mut s.tracks[t].bars[b].beats[j];
             if on_string {
@@ -137,7 +137,7 @@ impl App {
     }
 
     fn inspector_body(&mut self, ui: &mut Ui) {
-        let before = self.song.clone();
+        let before = self.file.song.clone();
         let mut changed = false;
         let fw = ui.available_width();
         match self.inspector {
@@ -151,8 +151,8 @@ impl App {
         if changed {
             self.history.undo.push(before);
             self.history.redo.clear();
-            self.dirty = true;
-            self.song.normalize();
+            self.file.dirty = true;
+            self.file.song.normalize();
             self.clamp_cursor();
             self.play.total_secs = self.song_seconds();
         }
@@ -161,9 +161,9 @@ impl App {
     /// The Track tab: information, sounds, interpretation and MIDI.
     fn inspector_track(&mut self, ui: &mut Ui, fw: f32) -> bool {
         let mut changed = false;
-        let ti = self.track;
+        let ti = self.cursor.track;
         let mut play_tune = false;
-        let t = &mut self.song.tracks[ti];
+        let t = &mut self.file.song.tracks[ti];
         let (old_tuning, old_capo) = (t.tuning.clone(), t.capo);
         changed |= Self::track_information(t, ui, fw, self.demo.icon_menu_open);
         ui.horizontal(|ui| {
@@ -333,7 +333,7 @@ impl App {
             super::actions::refit_track(t, &old_tuning, old_capo);
         }
         heading(ui, "SOUNDS");
-        changed |= sound_rows(ui, t, fw, &mut self.show_bank, &mut self.sound_changes_open);
+        changed |= sound_rows(ui, t, fw, &mut self.show_bank, &mut self.tools.sound_changes_open);
         heading(ui, "INTERPRETATION");
         egui::Grid::new("interp")
             .num_columns(2)
@@ -383,7 +383,7 @@ impl App {
                 ui.end_row();
             });
         heading(ui, "MIDI SETTINGS");
-        changed |= midi_rows(ui, &mut self.song.tracks, ti);
+        changed |= midi_rows(ui, &mut self.file.song.tracks, ti);
         if play_tune {
             self.play_tuning();
         }
@@ -505,7 +505,7 @@ impl App {
         heading(ui, "INFORMATION");
         // Title and artist; More shows the other fields, Less hides them again.
         let more = self.song_more;
-        let s = &mut self.song;
+        let s = &mut self.file.song;
         let mut fields: Vec<(&str, &mut String)> =
             vec![("Title:", &mut s.title), ("Artist:", &mut s.artist)];
         if more {

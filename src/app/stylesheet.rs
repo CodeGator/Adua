@@ -281,9 +281,9 @@ fn header_items(ui: &mut Ui, id: &str, items: &mut [HeaderItem]) {
 
 impl App {
     pub(super) fn open_stylesheet(&mut self) {
-        self.style_dlg = Some(StyleDlg {
+        self.tools.style_dlg = Some(StyleDlg {
             tab: 0,
-            draft: self.song.style.clone(),
+            draft: self.file.song.style.clone(),
             other_pages: false,
             symbol: 0,
             note: String::new(),
@@ -291,15 +291,15 @@ impl App {
     }
 
     fn apply_style(&mut self, st: Stylesheet) {
-        if st != self.song.style {
+        if st != self.file.song.style {
             self.snapshot();
-            self.song.style = st;
+            self.file.song.style = st;
             self.status = "Stylesheet applied.".into();
         }
     }
 
     pub(super) fn stylesheet_window(&mut self, ctx: &egui::Context) {
-        let Some(mut dlg) = self.style_dlg.take() else {
+        let Some(mut dlg) = self.tools.style_dlg.take() else {
             return;
         };
         let mut open = true;
@@ -448,7 +448,7 @@ impl App {
             None => {}
         }
         if open {
-            self.style_dlg = Some(dlg);
+            self.tools.style_dlg = Some(dlg);
         }
     }
 }

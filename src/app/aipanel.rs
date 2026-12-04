@@ -86,20 +86,20 @@ impl App {
     /// The bars that would go along: the selected ones, or the one at the cursor, and what they
     /// look like as text. None for a track without strings, which has no tablature.
     fn ai_bars(&self) -> Option<(usize, usize, String)> {
-        let track = self.song.tracks.get(self.track)?;
+        let track = self.file.song.tracks.get(self.cursor.track)?;
         if !track.has_strings() || track.bars.is_empty() {
             return None;
         }
         let (a, b) = match self.selection() {
             Some((sa, sb)) => (sa.0, sb.0),
-            None => (self.bar, self.bar),
+            None => (self.cursor.bar, self.cursor.bar),
         };
         let a = a.min(track.bars.len() - 1);
         let b = b.min(track.bars.len() - 1).min(a + MAX_BARS - 1);
         // A song of just these bars: no title, artist or file name goes with them.
         let mut s = Song::new_blank();
-        s.tempo = self.song.tempo;
-        s.master = self.song.master[a..=b].to_vec();
+        s.tempo = self.file.song.tempo;
+        s.master = self.file.song.master[a..=b].to_vec();
         s.tracks = vec![Track {
             name: track.name.clone(),
             instrument: track.instrument,
@@ -109,7 +109,7 @@ impl App {
             ..Track::default()
         }];
         let tab = crate::textmidi::export_ascii(&s, 0);
-        let mb = &self.song.master[a];
+        let mb = &self.file.song.master[a];
         let head = format!(
             "Bars {} to {} of the track \"{}\" (key {}, {}/{}):",
             a + 1,
@@ -128,7 +128,7 @@ impl App {
     /// current track, so a question about a few bars has the rest of the music for context. A
     /// few bars can use two notes, which fit dozens of scales. None for a track without strings.
     fn ai_track_summary(&self) -> Option<String> {
-        let track = self.song.tracks.get(self.track)?;
+        let track = self.file.song.tracks.get(self.cursor.track)?;
         if !track.has_strings() || track.bars.is_empty() {
             return None;
         }
@@ -137,7 +137,7 @@ impl App {
         if facts.is_empty() {
             return None;
         }
-        let key = self.song.master.first().map(|m| super::popups::key_label(m.key, m.key_minor)).unwrap_or_default();
+        let key = self.file.song.master.first().map(|m| super::popups::key_label(m.key, m.key_minor)).unwrap_or_default();
         Some(format!("{facts}\nThe key signature at the start is {key}."))
     }
 
@@ -149,7 +149,7 @@ impl App {
         if self.chart.is_some() {
             return None;
         }
-        let mut parts: Vec<String> = vec![aitext::outline(&self.song)];
+        let mut parts: Vec<String> = vec![aitext::outline(&self.file.song)];
         if let Some(summary) = self.ai_track_summary() {
             parts.push(summary);
         }

@@ -148,16 +148,16 @@ fn toggle(ui: &mut egui::Ui, on: bool, text: &str, tip: &str) -> bool {
 impl App {
     /// Opens the window. `new_doc`: the first thing a new empty document shows.
     pub(super) fn open_add_track(&mut self, new_doc: bool) {
-        self.at = AddTrack { open: true, new_doc, ..AddTrack::default() };
+        self.tools.add_track = AddTrack { open: true, new_doc, ..AddTrack::default() };
     }
 
     pub(super) fn add_track_window(&mut self, ctx: &egui::Context) {
-        if !self.at.open {
+        if !self.tools.add_track.open {
             return;
         }
         let mut open = true;
         let (mut create, mut skip, mut cancel, mut hear) = (false, false, false, false);
-        let mut at = std::mem::take(&mut self.at);
+        let mut at = std::mem::take(&mut self.tools.add_track);
         egui::Window::new("Add Track")
             .open(&mut open)
             .resizable(false)
@@ -332,27 +332,27 @@ impl App {
         }
         let new_doc = at.new_doc;
         let track = create.then(|| at.build());
-        self.at = at;
+        self.tools.add_track = at;
         if !open || cancel {
-            self.at.open = false;
+            self.tools.add_track.open = false;
             if new_doc {
                 // No document is made.
                 self.close_song();
             }
         } else if skip {
-            self.at.open = false;
+            self.tools.add_track.open = false;
         } else if let Some(t) = track {
-            self.at.open = false;
+            self.tools.add_track.open = false;
             if new_doc {
-                self.song.tracks = vec![t];
-                self.song.normalize();
-                self.track = 0;
+                self.file.song.tracks = vec![t];
+                self.file.song.normalize();
+                self.cursor.track = 0;
                 self.clamp_cursor();
                 self.play.total_secs = self.song_seconds();
                 self.status = "Track added. Click a string and type fret numbers.".into();
             } else {
                 self.edit(move |s, _, _, _, _| s.tracks.push(t));
-                self.track = self.song.tracks.len() - 1;
+                self.cursor.track = self.file.song.tracks.len() - 1;
                 self.clamp_cursor();
             }
         }
@@ -374,7 +374,7 @@ impl App {
             InstrumentType::Drums => [(0u8, 36u8), (1, 38), (2, 42), (3, 38)].iter().map(|&(s, p)| Note::new(s, p)).collect(),
             _ => [60u8, 64, 67, 72].iter().enumerate().map(|(s, &p)| Note::new(s as u8, p)).collect(),
         };
-        let ti = self.track;
+        let ti = self.cursor.track;
         if let Ok(mut st) = a.state.lock() {
             for (k, n) in notes.iter().enumerate() {
                 let mut ev = crate::audio::note_preview(t, ti, n, sr);

@@ -79,9 +79,9 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
     vec![
         ("ai: Show or hide the AI assistant", |a| a.toggle_panel(super::dock::Pane::Ai)),
         ("add-bar: Insert a bar after this one", |a| {
-            a.insert_bar(a.bar + 1)
+            a.insert_bar(a.cursor.bar + 1)
         }),
-        ("delete-bar: Delete this bar", |a| a.delete_bar(a.bar)),
+        ("delete-bar: Delete this bar", |a| a.delete_bar(a.cursor.bar)),
         ("palm-mute: Palm mute", |a| {
             a.toggle_note_flag("Palm mute", |n| &mut n.palm_mute)
         }),
@@ -141,7 +141,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.bar_edit(|m| m.triplet_feel = !m.triplet_feel)
         }),
         ("direction: Directions (Segno, Coda, D.C., D.S.)", |a| {
-            a.dir_open = true
+            a.tools.directions_open = true
         }),
         ("chord: Chord name and diagram", |a| a.open_chord_tool()),
         ("lyrics: Lyrics editor", |a| a.lyrics.open = true),
@@ -157,7 +157,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         }),
         ("add-track: Add a track", |a| a.open_add_track(false)),
         ("tempo: Edit the tempo (automations)", |a| {
-            a.open_automations(a.bar)
+            a.open_automations(a.cursor.bar)
         }),
         ("move-voice: Move the note(s) to voice 2", |a| {
             a.move_to_voice(1)
@@ -408,7 +408,7 @@ impl App {
         let Some(p) = self.export_path("WAV audio", "wav") else {
             return;
         };
-        let samples = crate::audio::render_song(&self.song, 44100.0, self.play.speed / 100.0);
+        let samples = crate::audio::render_song(&self.file.song, 44100.0, self.play.speed / 100.0);
         self.write_export(&p, crate::fileio::wav_bytes(&samples, 44100));
     }
 
@@ -447,7 +447,7 @@ impl App {
                     .file_stem()
                     .map(|s| s.to_string_lossy().to_string())
                     .unwrap_or(t.name);
-                t.color = TRACK_COLORS[self.song.tracks.len() % TRACK_COLORS.len()];
+                t.color = TRACK_COLORS[self.file.song.tracks.len() % TRACK_COLORS.len()];
                 let n = t.bars.len();
                 self.edit(move |s, _, _, _, _| {
                     while s.master.len() < n {
@@ -455,7 +455,7 @@ impl App {
                     }
                     s.tracks.push(t);
                 });
-                self.track = self.song.tracks.len() - 1;
+                self.cursor.track = self.file.song.tracks.len() - 1;
                 self.clamp_cursor();
                 self.status = "Imported the tab. Tools \u{25B8} Check Bar Duration finds bars whose rhythm needs fixing.".into();
             }
@@ -505,12 +505,12 @@ impl App {
     }
 
     fn directions_window(&mut self, ctx: &egui::Context) {
-        if !self.dir_open {
+        if !self.tools.directions_open {
             return;
         }
         let mut open = true;
-        let b = self.bar;
-        let mut mb = self.song.master[b].clone();
+        let b = self.cursor.bar;
+        let mut mb = self.file.song.master[b].clone();
         egui::Window::new(format!("Directions \u{2013} bar {}", b + 1)).open(&mut open).resizable(false).collapsible(false).show(ctx, |ui| {
             ui.set_min_width(super::widgets::DIALOG_W);
             ui.label(RichText::new("Target at the start of the bar").strong());
@@ -532,10 +532,10 @@ impl App {
             ui.add_space(4.0);
             ui.label(RichText::new("D.C. goes back to the start, D.S. to the Segno; \u{201C}al Fine\u{201D} stops at Fine, \u{201C}al Coda\u{201D} jumps from To Coda to the Coda.").small().weak());
         });
-        if mb != self.song.master[b] {
+        if mb != self.file.song.master[b] {
             self.bar_edit(move |m| *m = mb);
         }
-        self.dir_open = open;
+        self.tools.directions_open = open;
     }
 
     fn lyrics_window(&mut self, ctx: &egui::Context) {
@@ -543,27 +543,27 @@ impl App {
             return;
         }
         let mut open = true;
-        let ti = self.track;
-        let mut text = self.song.tracks[ti].lyrics.clone();
-        let mut start = self.song.tracks[ti].lyrics_bar + 1;
-        egui::Window::new(format!("Lyrics \u{2013} {}", self.song.tracks[ti].name)).open(&mut open).default_width(420.0).show(ctx, |ui| {
+        let ti = self.cursor.track;
+        let mut text = self.file.song.tracks[ti].lyrics.clone();
+        let mut start = self.file.song.tracks[ti].lyrics_bar + 1;
+        egui::Window::new(format!("Lyrics \u{2013} {}", self.file.song.tracks[ti].name)).open(&mut open).default_width(420.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Starts at bar");
-                ui.add(egui::DragValue::new(&mut start).range(1..=self.song.bar_count()));
+                ui.add(egui::DragValue::new(&mut start).range(1..=self.file.song.bar_count()));
             });
             ui.add(egui::TextEdit::multiline(&mut text).desired_rows(8).desired_width(f32::INFINITY).hint_text("Hel-lo ev-ery-bo-dy"));
             ui.label(RichText::new("Each syllable goes on the next beat with notes. Separate syllables with a space or a hyphen; two spaces leave a beat empty; + keeps words together; [text in brackets] isn't shown.").small().weak());
         });
-        let t = &self.song.tracks[ti];
+        let t = &self.file.song.tracks[ti];
         if text != t.lyrics || start - 1 != t.lyrics_bar {
             // One undo step for the whole time the editor is open.
             if !self.lyrics.snap {
                 self.snapshot();
                 self.lyrics.snap = true;
             }
-            self.song.tracks[ti].lyrics = text;
-            self.song.tracks[ti].lyrics_bar = start - 1;
-            self.dirty = true;
+            self.file.song.tracks[ti].lyrics = text;
+            self.file.song.tracks[ti].lyrics_bar = start - 1;
+            self.file.dirty = true;
         }
         if !open {
             self.lyrics.snap = false;

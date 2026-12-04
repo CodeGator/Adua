@@ -104,7 +104,7 @@ impl App {
                 self.goto_bar(0);
             }
             if icon_toggle(ui, false, "Previous bar", icon_prev).clicked() {
-                self.goto_bar(self.bar.saturating_sub(1));
+                self.goto_bar(self.cursor.bar.saturating_sub(1));
             }
             if play_button(ui, self.play.playing)
                 .on_hover_text("Play / pause (Space)")
@@ -113,11 +113,11 @@ impl App {
                 self.toggle_play();
             }
             if icon_toggle(ui, false, "Next bar", icon_next).clicked() {
-                self.goto_bar(self.bar + 1);
+                self.goto_bar(self.cursor.bar + 1);
             }
             if icon_toggle(ui, false, "Go to the last bar", icon_last).clicked() {
                 self.stop();
-                self.goto_bar(self.song.bar_count() - 1);
+                self.goto_bar(self.file.song.bar_count() - 1);
             }
             ui.add_space(4.0);
             self.lcd(ui);
@@ -132,9 +132,9 @@ impl App {
             {
                 self.play.looping = !self.play.looping;
             }
-            if icon_toggle(ui, self.tuner.open, "Tuner", icon_tuning_fork).clicked() {
-                if self.tuner.open {
-                    self.tuner.open = false;
+            if icon_toggle(ui, self.tools.tuner.open, "Tuner", icon_tuning_fork).clicked() {
+                if self.tools.tuner.open {
+                    self.tools.tuner.open = false;
                 } else {
                     self.open_tuner();
                 }
@@ -243,9 +243,9 @@ impl App {
         let r = Rect::from_min_size(all.min, Vec2::new(330.0, 40.0));
         let txt = Color32::from_gray(235);
         let dim = Color32::from_gray(150);
-        let (bar, _) = self.play.beat.unwrap_or((self.bar, self.beat));
-        let mb = &self.song.master[bar];
-        let tr = &self.song.tracks[self.track];
+        let (bar, _) = self.play.beat.unwrap_or((self.cursor.bar, self.cursor.beat));
+        let mb = &self.file.song.master[bar];
+        let tr = &self.file.song.tracks[self.cursor.track];
         super::trackicons::draw(
             p,
             Rect::from_min_size(r.min + Vec2::new(7.0, 4.0), Vec2::new(13.0, 16.0)),
@@ -255,7 +255,7 @@ impl App {
         p.text(
             r.min + Vec2::new(26.0, 3.0),
             Align2::LEFT_TOP,
-            format!("{}. {}", self.track + 1, tr.name),
+            format!("{}. {}", self.cursor.track + 1, tr.name),
             FontId::new(13.5, egui::FontFamily::Name("bold".into())),
             txt,
         );
@@ -270,19 +270,19 @@ impl App {
         p.text(
             Pos2::new(r.left() + 8.0, y2),
             Align2::LEFT_TOP,
-            format!("{}/{}", bar + 1, self.song.bar_count()),
+            format!("{}/{}", bar + 1, self.file.song.bar_count()),
             FontId::proportional(11.5),
             txt,
         );
         // Bar length: filled beats against the time signature, with a light that is
         // green when the bar is complete and orange otherwise (and flashes on each beat).
-        let cur_bar = &self.song.tracks[self.track].bars[bar];
+        let cur_bar = &self.file.song.tracks[self.cursor.track].bars[bar];
         let unit = (crate::model::QUARTER * 4 / mb.den.max(1) as u32) as f32;
-        let vb = cur_bar.voice(self.voice);
+        let vb = cur_bar.voice(self.cursor.voice);
         let fill = if vb.len() == 1 && vb[0].is_rest() && vb[0].dur == Dur::Whole {
             0
         } else {
-            cur_bar.voice_ticks(self.voice)
+            cur_bar.voice_ticks(self.cursor.voice)
         };
         let complete = fill == mb.ticks();
         let errors = cur_bar.length_errors(mb.ticks());
@@ -356,7 +356,7 @@ impl App {
             FontId::proportional(11.5),
             txt,
         );
-        let tempo = (self.song.tempo_at(bar) as f32 * self.play.speed / 100.0).round() as u32;
+        let tempo = (self.file.song.tempo_at(bar) as f32 * self.play.speed / 100.0).round() as u32;
         let tr_rect = p.text(
             Pos2::new(r.left() + 228.0, y2),
             Align2::LEFT_TOP,
@@ -447,7 +447,7 @@ impl App {
                 Some(0) => {
                     self.pending = None;
                     self.save(false);
-                    if !self.dirty {
+                    if !self.file.dirty {
                         // Quitting goes on to the next file with changes before closing.
                         if matches!(p, Pending::Quit | Pending::CloseAll)
                             && let Some(i) = self.other_dirty_tab()
@@ -464,7 +464,7 @@ impl App {
                 }
                 Some(1) => {
                     self.pending = None;
-                    self.dirty = false;
+                    self.file.dirty = false;
                     // Quitting asks about every file with changes, one after another.
                     if matches!(p, Pending::Quit | Pending::CloseAll)
                         && let Some(i) = self.other_dirty_tab()
@@ -505,11 +505,11 @@ impl App {
     fn update_title(&mut self, ctx: &egui::Context) {
         let name = match &self.chart {
             Some(st) => st.doc.title.clone(),
-            None => self.song.title.clone(),
+            None => self.file.song.title.clone(),
         };
         let t = format!(
             "{}{} - Adua",
-            if self.dirty { "* " } else { "" },
+            if self.file.dirty { "* " } else { "" },
             if name.is_empty() { "Untitled" } else { &name }
         );
         if t != self.title_cache {
@@ -575,7 +575,7 @@ impl App {
         // Next / Previous Tab (Ctrl+Tab, Ctrl+Shift+Tab) work on every screen, so they
         // are taken here before the other keys. Keys with more modifiers are tried
         // first: Ctrl would also match Ctrl+Shift.
-        let cycle = if self.prefs_dlg.is_some() || self.stage.is_some() {
+        let cycle = if self.tools.prefs_dlg.is_some() || self.stage.is_some() {
             0
         } else {
             use super::shortcuts::{Act, Trigger, keys_of};
@@ -606,7 +606,7 @@ impl App {
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             // The question is asked about a file that has changes.
-            if !self.dirty
+            if !self.file.dirty
                 && let Some(i) = self.other_dirty_tab()
             {
                 self.switch_to(i);
@@ -616,7 +616,7 @@ impl App {
             self.finish_recovery();
         }
         self.handle_midi_input(&ctx);
-        self.keyfit.new_frame();
+        self.tools.keyfit.new_frame();
         if self.stage.is_some() {
             // A question about unsaved changes needs the usual screen.
             if self.pending.is_some() {
@@ -658,7 +658,7 @@ impl App {
             });
         if self.browse.show {
             // The open files stay in their tabs while the start screen shows.
-            if !self.tabs.is_empty() {
+            if !self.open.tabs.is_empty() {
                 self.tab_panel(ui);
             }
             egui::CentralPanel::default()

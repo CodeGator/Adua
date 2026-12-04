@@ -31,7 +31,7 @@ impl App {
     }
 
     pub(super) fn chord_library_window(&mut self, ctx: &egui::Context) {
-        if !self.chord_lib_open {
+        if !self.tools.chord_lib_open {
             return;
         }
         let mut open = true;
@@ -81,7 +81,7 @@ impl App {
                             p.rect_filled(cell, 3.0, Color32::from_gray(235));
                         }
                         p.text(Pos2::new(cell.center().x, cell.top() + 4.0), Align2::CENTER_TOP, name, FontId::new(13.0, FontFamily::Name("serif-bold".into())), Color32::BLACK);
-                        crate::score::draw_diagram(p, &tr, beat, Pos2::new(cell.center().x, cell.top() + 22.0), 1.15, self.song.style.chord_style, Color32::BLACK);
+                        crate::score::draw_diagram(p, &tr, beat, Pos2::new(cell.center().x, cell.top() + 22.0), 1.15, self.file.song.style.chord_style, Color32::BLACK);
                         if resp.double_clicked() {
                             edit = true;
                         }
@@ -124,6 +124,6 @@ impl App {
             });
             self.status = "Chord removed from the track.".into();
         }
-        self.chord_lib_open = open;
+        self.tools.chord_lib_open = open;
     }
 }

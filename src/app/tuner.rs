@@ -75,26 +75,26 @@ fn cents_text(c: Option<f32>) -> RichText {
 
 impl App {
     pub(super) fn open_tuner(&mut self) {
-        self.tuner.open = true;
-        self.tuner.error = None;
+        self.tools.tuner.open = true;
+        self.tools.tuner.error = None;
     }
 
     pub(super) fn tuner_window(&mut self, ctx: &egui::Context) {
-        if !self.tuner.open {
+        if !self.tools.tuner.open {
             // Closing the window stops listening.
-            self.tuner.engine = None;
+            self.tools.tuner.engine = None;
             return;
         }
-        if self.tuner.engine.is_none() && self.tuner.error.is_none() && self.tuner.sample.is_none() {
-            match Tuner::start(self.tuner.device.as_deref()) {
-                Ok(t) => self.tuner.engine = Some(t),
-                Err(e) => self.tuner.error = Some(e),
+        if self.tools.tuner.engine.is_none() && self.tools.tuner.error.is_none() && self.tools.tuner.sample.is_none() {
+            match Tuner::start(self.tools.tuner.device.as_deref()) {
+                Ok(t) => self.tools.tuner.engine = Some(t),
+                Err(e) => self.tools.tuner.error = Some(e),
             }
         }
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
 
         // The current track's open strings (with the capo), string 1 first.
-        let track = self.song.tracks.get(self.track);
+        let track = self.file.song.tracks.get(self.cursor.track);
         let strings: Vec<u8> = track
             .filter(|t| t.has_strings())
             .map(|t| {
@@ -105,13 +105,13 @@ impl App {
             .unwrap_or_default();
         let flat = track.map(|t| t.tuning_flat).unwrap_or(false);
         let track_name = track.map(|t| t.name.clone()).unwrap_or_default();
-        let readout = self.tuner.engine.as_ref().map(|e| {
+        let readout = self.tools.tuner.engine.as_ref().map(|e| {
             if let Ok(mut tg) = e.targets.lock() {
                 *tg = strings.iter().map(|&m| note_hz(m as f32)).collect();
             }
             e.readout.lock().map(|r| r.clone()).unwrap_or_default()
         });
-        let readout = readout.or_else(|| self.tuner.sample.clone());
+        let readout = readout.or_else(|| self.tools.tuner.sample.clone());
 
         let mut open = true;
         let mut restart = false;
@@ -124,8 +124,8 @@ impl App {
                 // Input device and level.
                 ui.horizontal(|ui| {
                     ui.label("Input:");
-                    let current = self.tuner.device.clone().unwrap_or_else(|| {
-                        match &self.tuner.engine {
+                    let current = self.tools.tuner.device.clone().unwrap_or_else(|| {
+                        match &self.tools.tuner.engine {
                             Some(e) => format!("Default input ({})", e.device),
                             None => "Default input".into(),
                         }
@@ -134,14 +134,14 @@ impl App {
                         .selected_text(current)
                         .width(240.0)
                         .show_ui(ui, |ui| {
-                            if ui.selectable_label(self.tuner.device.is_none(), "Default input").clicked() {
-                                self.tuner.device = None;
+                            if ui.selectable_label(self.tools.tuner.device.is_none(), "Default input").clicked() {
+                                self.tools.tuner.device = None;
                                 restart = true;
                             }
                             for name in tuner::input_device_names() {
-                                let on = self.tuner.device.as_deref() == Some(name.as_str());
+                                let on = self.tools.tuner.device.as_deref() == Some(name.as_str());
                                 if ui.selectable_label(on, &name).clicked() {
-                                    self.tuner.device = Some(name);
+                                    self.tools.tuner.device = Some(name);
                                     restart = true;
                                 }
                             }
@@ -156,7 +156,7 @@ impl App {
                         if level > 0.5 { Color32::from_rgb(220, 80, 70) } else { BLUE },
                     );
                 });
-                if let Some(e) = &self.tuner.error {
+                if let Some(e) = &self.tools.tuner.error {
                     ui.colored_label(Color32::from_rgb(230, 120, 100), format!("Can't listen: {e}"));
                     if ui.button("Try again").clicked() {
                         restart = true;
@@ -250,12 +250,12 @@ impl App {
                 });
             });
         if restart {
-            self.tuner.engine = None;
-            self.tuner.error = None;
+            self.tools.tuner.engine = None;
+            self.tools.tuner.error = None;
         }
         if !open {
-            self.tuner.open = false;
-            self.tuner.engine = None;
+            self.tools.tuner.open = false;
+            self.tools.tuner.engine = None;
         }
     }
 }

@@ -532,15 +532,15 @@ fn test_row(ui: &mut Ui, probe: &super::ai::Probe) -> bool {
 impl App {
     /// File > Preferences... (Ctrl+,).
     pub(super) fn open_prefs(&mut self) {
-        if self.prefs_dlg.is_none() {
-            self.prefs_dlg = Some(PrefsDlg { tab: 0, key_saved: super::ai::key::exists(), devices: Audio::output_device_names(), midi_ports: (crate::midi::output_port_names(), crate::midi::input_port_names()), ..PrefsDlg::default() });
+        if self.tools.prefs_dlg.is_none() {
+            self.tools.prefs_dlg = Some(PrefsDlg { tab: 0, key_saved: super::ai::key::exists(), devices: Audio::output_device_names(), midi_ports: (crate::midi::output_port_names(), crate::midi::input_port_names()), ..PrefsDlg::default() });
         }
     }
 
     /// Opens Preferences on the AI tab.
     pub(super) fn open_prefs_ai(&mut self) {
         self.open_prefs();
-        if let Some(d) = &mut self.prefs_dlg {
+        if let Some(d) = &mut self.tools.prefs_dlg {
             d.tab = 5;
         }
     }
@@ -563,7 +563,7 @@ impl App {
             _ => None,
         };
         if let Some(s) = style {
-            self.song.style = s;
+            self.file.song.style = s;
         }
         let (std, tab) = match self.prefs.force_notation {
             1 => (true, true),
@@ -571,7 +571,7 @@ impl App {
             3 => (false, true),
             _ => return,
         };
-        for t in self.song.tracks.iter_mut().filter(|t| t.has_strings()) {
+        for t in self.file.song.tracks.iter_mut().filter(|t| t.has_strings()) {
             t.show_std = std;
             t.show_tab = tab;
         }
@@ -589,10 +589,10 @@ impl App {
     /// The files open in every tab, to reopen next time.
     pub(super) fn open_paths(&self) -> Vec<PathBuf> {
         let mut v = vec![];
-        for (i, d) in self.tabs.iter().enumerate() {
+        for (i, d) in self.open.tabs.iter().enumerate() {
             let p = match d {
                 Some(d) => d.path.clone(),
-                None if i == self.active_tab => self.path.clone(),
+                None if i == self.open.active => self.file.path.clone(),
                 None => None,
             };
             if let Some(p) = p
@@ -627,7 +627,7 @@ impl App {
     }
 
     pub(super) fn prefs_window(&mut self, ctx: &egui::Context) {
-        let Some(mut dlg) = self.prefs_dlg.take() else {
+        let Some(mut dlg) = self.tools.prefs_dlg.take() else {
             return;
         };
         let before = self.prefs.clone();
@@ -719,7 +719,7 @@ impl App {
             dlg.learning = None;
         }
         if open && !close && !esc {
-            self.prefs_dlg = Some(dlg);
+            self.tools.prefs_dlg = Some(dlg);
         }
     }
 
@@ -1145,7 +1145,7 @@ impl App {
             *other = None;
         }
         *this = Some(PageSwitch { control, every: false });
-        if let Some(d) = &mut self.prefs_dlg {
+        if let Some(d) = &mut self.tools.prefs_dlg {
             d.learning = None;
         }
         if self.demo.screenshot.is_none() {
@@ -1158,7 +1158,7 @@ impl App {
     fn midi_message(&mut self, heard: Heard) {
         let Heard { control, value, at } = heard;
         let last = self.midi_in.last.insert(control, value);
-        if let Some(next) = self.prefs_dlg.as_ref().and_then(|d| d.learning) {
+        if let Some(next) = self.tools.prefs_dlg.as_ref().and_then(|d| d.learning) {
             if control.can_be_learned() {
                 self.learn_switch(next, control);
             }
@@ -1166,7 +1166,7 @@ impl App {
         }
         for (forward, switch) in [(false, self.prefs.midi_previous), (true, self.prefs.midi_next)] {
             if let Some(s) = switch.filter(|s| s.control == control) {
-                if self.prefs_dlg.is_none() && control.is_press(value, last, s.every) {
+                if self.tools.prefs_dlg.is_none() && control.is_press(value, last, s.every) {
                     self.midi_in.turns.push(forward);
                 }
                 return;
@@ -1191,7 +1191,7 @@ impl App {
         for heard in self.midi.take_heard() {
             self.midi_message(heard);
         }
-        if self.play.playing || self.browse.show || self.chart.is_some() || self.stage.is_some() || self.prefs_dlg.is_some() {
+        if self.play.playing || self.browse.show || self.chart.is_some() || self.stage.is_some() || self.tools.prefs_dlg.is_some() {
             self.midi_in.pending.clear();
         }
         let now = std::time::Instant::now();
@@ -1210,7 +1210,7 @@ impl App {
         let mut skipped = 0;
         for &pitch in pitches {
             // A single note starts from the cursor's string; a chord takes the lowest frets.
-            let prefer = if pitches.len() == 1 { self.string } else { usize::MAX };
+            let prefer = if pitches.len() == 1 { self.cursor.string } else { usize::MAX };
             match crate::midi::string_and_fret(self.tr(), pitch, prefer, &used) {
                 Some((string, fret)) => {
                     used.push(string as u8);

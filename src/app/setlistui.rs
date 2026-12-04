@@ -47,7 +47,7 @@ impl App {
         match list {
             Ok(list) => {
                 self.remember_set_list(&path);
-                self.set_list = Some(SetListWindow { list, path, selected: 0 });
+                self.tools.set_list = Some(SetListWindow { list, path, selected: 0 });
             }
             Err(e) => self.status = super::notice::failed(format!("Couldn't open the set list: {e}")),
         }
@@ -63,7 +63,7 @@ impl App {
     }
 
     fn save_set_list(&mut self) {
-        if let Some(w) = &self.set_list
+        if let Some(w) = &self.tools.set_list
             && self.demo.screenshot.is_none()
             && let Err(e) = w.list.save(&w.path)
         {
@@ -77,7 +77,7 @@ impl App {
         // Chosen by the person, so their servers are allowed.
         let hosts: Vec<String> = songs.iter().filter_map(|s| setlist::network_host(s)).collect();
         self.allow_hosts(hosts);
-        let Some(w) = &mut self.set_list else { return };
+        let Some(w) = &mut self.tools.set_list else { return };
         w.list.songs.extend(songs.into_iter().filter(|s| setlist::is_song_path(s)).map(|s| super::full_path(&s)));
         self.save_set_list();
     }
@@ -97,7 +97,7 @@ impl App {
 
     /// The servers the list names that haven't been allowed, each once.
     fn waiting_hosts(&self) -> Vec<String> {
-        let Some(w) = &self.set_list else { return vec![] };
+        let Some(w) = &self.tools.set_list else { return vec![] };
         let mut hosts: Vec<String> = w.list.songs.iter().filter_map(|s| setlist::waits_for_leave(s, &w.path, &self.prefs.network_hosts)).collect();
         hosts.sort();
         hosts.dedup();
@@ -112,7 +112,7 @@ impl App {
             self.refuse(format!("The list names songs on a network that you haven't allowed: {}. Press Allow in the Set List window if you trust it.", waiting.join(", ")));
             return;
         }
-        let Some(w) = &self.set_list else { return };
+        let Some(w) = &self.tools.set_list else { return };
         let mut songs = vec![];
         let mut bad = vec![];
         for p in w.list.songs.iter().skip(w.selected) {
@@ -136,18 +136,18 @@ impl App {
                 self.allow_hosts(hosts);
             }
             Do::AddOpen => {
-                if let Some(p) = self.path.clone() {
+                if let Some(p) = self.file.path.clone() {
                     self.add_to_set_list(vec![p]);
                 }
             }
             Do::Move(dir) => {
-                if let Some(w) = &mut self.set_list {
+                if let Some(w) = &mut self.tools.set_list {
                     w.selected = w.list.move_song(w.selected, dir);
                 }
                 self.save_set_list();
             }
             Do::Remove => {
-                if let Some(w) = &mut self.set_list
+                if let Some(w) = &mut self.tools.set_list
                     && w.selected < w.list.songs.len()
                 {
                     w.list.songs.remove(w.selected);
@@ -174,7 +174,7 @@ impl App {
                 let picked = self.file_dialog().set_title(title).add_filter("Set lists", &[setlist::EXT]).set_file_name(format!("Set list.{}", setlist::EXT)).save_file();
                 let Some(p) = picked else { return };
                 let p = if setlist::is_set_list_path(&p) { p } else { p.with_extension(setlist::EXT) };
-                if let Some(w) = &mut self.set_list {
+                if let Some(w) = &mut self.tools.set_list {
                     if what == Do::New {
                         w.list = SetList::default();
                         w.selected = 0;
@@ -188,13 +188,13 @@ impl App {
     }
 
     pub(super) fn set_list_window(&mut self, ctx: &Context) {
-        let open_chart = self.chart.is_some() && self.path.as_deref().is_some_and(setlist::is_song_path);
+        let open_chart = self.chart.is_some() && self.file.path.as_deref().is_some_and(setlist::is_song_path);
         let waiting = self.waiting_hosts();
         let allowed = self.prefs.network_hosts.clone();
         // MIDI switches move the selection, unless a question or Preferences is in front.
         let turns = std::mem::take(&mut self.midi_in.turns);
         let turns = if self.pending.is_some() { vec![] } else { turns };
-        let Some(w) = &mut self.set_list else { return };
+        let Some(w) = &mut self.tools.set_list else { return };
         let was = w.selected;
         for forward in turns {
             let last = w.list.songs.len().saturating_sub(1);
@@ -292,7 +292,7 @@ impl App {
                 }
             });
         if !open || super::widgets::escape_pressed(ctx) {
-            self.set_list = None;
+            self.tools.set_list = None;
         }
         if let Some(a) = action {
             self.set_list_action(ctx, a);

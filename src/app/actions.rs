@@ -12,26 +12,26 @@ impl App {
         self.goto.open
             || self.xpose.open
             || self.cmdbar.open
-            || self.at.open
-            || self.chord_open
+            || self.tools.add_track.open
+            || self.tools.chord_open
             || self.pop.which.is_some()
             || self.voice_ui.open
             || self.harm.open.is_some()
             || self.autom.open
-            || self.special_paste.is_some()
-            || self.export_dlg.is_some()
-            || self.print_preview.is_some()
-            || self.style_dlg.is_some()
-            || self.prefs_dlg.is_some()
+            || self.tools.special_paste.is_some()
+            || self.tools.export_dlg.is_some()
+            || self.tools.print_preview.is_some()
+            || self.tools.style_dlg.is_some()
+            || self.tools.prefs_dlg.is_some()
             || self.view.zoom_custom.is_some()
     }
 
     pub(super) fn check_bar_duration(&mut self) {
-        let tr = &self.song.tracks[self.track];
-        let n = self.song.bar_count();
-        let found = (1..=n).map(|k| (self.bar + k) % n).find(|&b| {
+        let tr = &self.file.song.tracks[self.cursor.track];
+        let n = self.file.song.bar_count();
+        let found = (1..=n).map(|k| (self.cursor.bar + k) % n).find(|&b| {
             let bar = &tr.bars[b];
-            bar.wrong_length(self.song.master[b].ticks())
+            bar.wrong_length(self.file.song.master[b].ticks())
         });
         match found {
             Some(b) => {
@@ -54,17 +54,17 @@ impl App {
     }
 
     pub(super) fn move_track(&mut self, dir: i32) {
-        let i = self.track as i32;
+        let i = self.cursor.track as i32;
         let j = i + dir;
-        if j < 0 || j >= self.song.tracks.len() as i32 {
+        if j < 0 || j >= self.file.song.tracks.len() as i32 {
             return;
         }
         self.edit(|s, _, _, _, _| s.tracks.swap(i as usize, j as usize));
-        self.track = j as usize;
+        self.cursor.track = j as usize;
     }
 
     pub(super) fn duplicate_track(&mut self) {
-        let ti = self.track;
+        let ti = self.cursor.track;
         self.edit(|s, _, _, _, _| {
             let mut t = s.tracks[ti].clone();
             t.name = format!("{} (copy)", t.name);
@@ -73,7 +73,7 @@ impl App {
             t.midi = None;
             s.tracks.insert(ti + 1, t);
         });
-        self.track = ti + 1;
+        self.cursor.track = ti + 1;
         self.clamp_cursor();
     }
 
@@ -81,11 +81,11 @@ impl App {
     /// space of the staff: the next note of the bar's key, on the same string.
     pub(super) fn move_on_staff(&mut self, dir: i32) {
         let beat = self.cur_beat();
-        let Some(n) = beat.note_on(self.string as u8).or_else(|| beat.notes.first()) else {
+        let Some(n) = beat.note_on(self.cursor.string as u8).or_else(|| beat.notes.first()) else {
             return;
         };
         let pitch = self.tr().pitch(n) as i32;
-        let tonic = (self.song.master[self.bar].key as i32 * 7).rem_euclid(12);
+        let tonic = (self.file.song.master[self.cursor.bar].key as i32 * 7).rem_euclid(12);
         let in_key = |q: i32| [0, 2, 4, 5, 7, 9, 11].contains(&(q - tonic).rem_euclid(12));
         let mut d = dir;
         while !in_key(pitch + d) && d.abs() < 3 {
@@ -96,7 +96,7 @@ impl App {
 
     pub(super) fn goto_section(&mut self, dir: i32) {
         let marks: Vec<usize> = self
-            .song
+            .file.song
             .master
             .iter()
             .enumerate()
@@ -104,9 +104,9 @@ impl App {
             .map(|(i, _)| i)
             .collect();
         let target = if dir > 0 {
-            marks.iter().find(|&&b| b > self.bar)
+            marks.iter().find(|&&b| b > self.cursor.bar)
         } else {
-            marks.iter().rev().find(|&&b| b < self.bar)
+            marks.iter().rev().find(|&&b| b < self.cursor.bar)
         };
         if let Some(&b) = target {
             self.goto_bar(b);
@@ -137,8 +137,8 @@ impl App {
             self.delete_at_cursor();
             return;
         }
-        if self.song.tracks[self.track].bars[self.bar]
-            .voice(self.voice)
+        if self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
+            .voice(self.cursor.voice)
             .len()
             > 1
         {
@@ -156,7 +156,7 @@ impl App {
     fn bar_range(&self) -> (usize, usize) {
         match self.selection() {
             Some((a, b)) => (a.0, b.0),
-            None => (self.bar, self.bar),
+            None => (self.cursor.bar, self.cursor.bar),
         }
     }
 
@@ -166,8 +166,8 @@ impl App {
         self.clip.bars = (a..=b)
             .map(|i| {
                 (
-                    self.song.master[i].clone(),
-                    self.song.tracks.iter().map(|t| t.bars[i].clone()).collect(),
+                    self.file.song.master[i].clone(),
+                    self.file.song.tracks.iter().map(|t| t.bars[i].clone()).collect(),
                 )
             })
             .collect();
@@ -186,7 +186,7 @@ impl App {
     pub(super) fn all_track_cut(&mut self) {
         self.all_track_copy();
         let (a, b) = self.bar_range();
-        if b - a + 1 >= self.song.bar_count() {
+        if b - a + 1 >= self.file.song.bar_count() {
             self.refuse("A song needs at least one bar.");
             return;
         }
@@ -196,8 +196,8 @@ impl App {
                 t.bars.drain(a..=b);
             }
         });
-        self.sel_anchor = None;
-        self.goto_bar(a.min(self.song.bar_count() - 1));
+        self.cursor.sel_anchor = None;
+        self.goto_bar(a.min(self.file.song.bar_count() - 1));
     }
 
     /// Inserts copied bars before the current bar.
@@ -206,7 +206,7 @@ impl App {
             return;
         }
         let clip = self.clip.bars.clone();
-        let at = self.bar;
+        let at = self.cursor.bar;
         let n = clip.len();
         self.edit(|s, _, _, _, _| {
             for (k, (mb, bars)) in clip.into_iter().enumerate() {
@@ -247,7 +247,7 @@ impl App {
     }
 
     pub(super) fn open_containing_folder(&mut self) {
-        let Some(p) = self.path.clone() else {
+        let Some(p) = self.file.path.clone() else {
             self.refuse("Save the song first.");
             return;
         };
@@ -277,10 +277,10 @@ impl App {
             return;
         }
         let sr = a.sample_rate();
-        let tr = self.song.tracks[self.track].clone();
+        let tr = self.file.song.tracks[self.cursor.track].clone();
         if let Ok(mut st) = a.state.lock() {
             for (k, s) in (0..tr.strings()).rev().enumerate() {
-                let mut ev = audio::note_preview(&tr, self.track, &Note::new(s as u8, 0), sr);
+                let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(s as u8, 0), sr);
                 ev.start = (k as f32 * sr * 0.35) as u64;
                 ev.len = (sr * 0.9) as u64;
                 st.preview.push(ev);
@@ -289,14 +289,14 @@ impl App {
     }
 
     pub(super) fn transpose_song(&mut self, semis: i32, all_tracks: bool) {
-        let cur = self.track;
+        let cur = self.cursor.track;
         let mut clipped = false;
         let range = if self.xpose.sel_only {
             self.selection()
                 .map(|(a, b)| (a.0, b.0))
-                .unwrap_or((self.bar, self.bar))
+                .unwrap_or((self.cursor.bar, self.cursor.bar))
         } else {
-            (0, self.song.bar_count() - 1)
+            (0, self.file.song.bar_count() - 1)
         };
         let diatonic = self.xpose.diatonic;
         let change_key = self.xpose.key && !diatonic;
@@ -378,7 +378,7 @@ impl App {
                 .show(ctx, |ui| {
                     ui.set_min_width(super::widgets::DIALOG_W);
                     ui.horizontal(|ui| {
-                        ui.label(format!("Bar (1\u{2013}{}):", self.song.bar_count()));
+                        ui.label(format!("Bar (1\u{2013}{}):", self.file.song.bar_count()));
                         let r = ui.add(
                             egui::TextEdit::singleline(&mut self.goto.text).desired_width(60.0),
                         );
@@ -388,7 +388,7 @@ impl App {
                         }
                     });
                     let marks: Vec<(usize, String)> = self
-                        .song
+                        .file.song
                         .master
                         .iter()
                         .enumerate()
@@ -467,11 +467,11 @@ impl App {
         let p = ui.painter().clone();
         let side = Rect::from_min_size(full.min, Vec2::new(56.0, full.height()));
         p.rect_filled(side, 0.0, Color32::from_rgb(40, 43, 50));
-        let tr = self.song.tracks[self.track].clone();
+        let tr = self.file.song.tracks[self.cursor.track].clone();
         let mut lit: Vec<(u8, Color32)> = vec![];
         if self.play.playing {
             for &(t, s, f) in sounding {
-                if t == self.track {
+                if t == self.cursor.track {
                     lit.push((tr.pitch(&Note::new(s, f)), Color32::from_rgb(240, 130, 20)));
                 }
             }
@@ -591,8 +591,8 @@ impl App {
         let tr = self.tr().clone();
         let fret_on = |s: usize| pitch - tr.tuning[s] as i32 - tr.capo_at(s) as i32;
         let fits = |s: usize| (0..=tr.frets as i32).contains(&fret_on(s));
-        let mut choice = if fits(self.string) {
-            Some(self.string)
+        let mut choice = if fits(self.cursor.string) {
+            Some(self.cursor.string)
         } else {
             None
         };
@@ -603,7 +603,7 @@ impl App {
         }
         match choice {
             Some(s) => {
-                self.string = s;
+                self.cursor.string = s;
                 self.set_fret(s, fret_on(s) as u8);
             }
             None => {
@@ -631,14 +631,14 @@ impl App {
         if dir < 0 {
             self.move_left(false);
         } else {
-            let nb = self.song.tracks[self.track].bars[self.bar]
-                .voice(self.voice)
+            let nb = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
+                .voice(self.cursor.voice)
                 .len();
-            if self.beat + 1 < nb {
-                self.beat += 1;
-            } else if self.bar + 1 < self.song.bar_count() {
-                self.bar += 1;
-                self.beat = 0;
+            if self.cursor.beat + 1 < nb {
+                self.cursor.beat += 1;
+            } else if self.cursor.bar + 1 < self.file.song.bar_count() {
+                self.cursor.bar += 1;
+                self.cursor.beat = 0;
             }
             self.view.scroll_to_cursor = true;
         }
@@ -651,7 +651,7 @@ impl App {
 
     /// Moves the note under the cursor to the neighbouring string, keeping its pitch.
     pub(super) fn move_note_string(&mut self, dir: i32) {
-        let s = self.string as i32;
+        let s = self.cursor.string as i32;
         let to = s + dir;
         let tr = self.tr().clone();
         if to < 0 || to >= tr.strings() as i32 {
@@ -678,7 +678,7 @@ impl App {
             }
             beat.notes.sort_by_key(|n| n.string);
         });
-        self.string = to as usize;
+        self.cursor.string = to as usize;
     }
 
     /// Next or previous visible track staff, same bar.
@@ -687,23 +687,23 @@ impl App {
         if shown.len() < 2 {
             return;
         }
-        let i = shown.iter().position(|&t| t == self.track).unwrap_or(0) as i32;
+        let i = shown.iter().position(|&t| t == self.cursor.track).unwrap_or(0) as i32;
         let j = (i + dir).rem_euclid(shown.len() as i32) as usize;
-        self.track = shown[j];
+        self.cursor.track = shown[j];
         self.clamp_cursor();
         self.view.scroll_to_cursor = true;
     }
 
     /// Copies the previous beat onto the cursor's beat and moves on.
     pub(super) fn copy_last_beat(&mut self) {
-        let prev = if self.beat > 0 {
+        let prev = if self.cursor.beat > 0 {
             Some(
-                self.song.tracks[self.track].bars[self.bar].voice(self.voice)[self.beat - 1]
+                self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].voice(self.cursor.voice)[self.cursor.beat - 1]
                     .clone(),
             )
-        } else if self.bar > 0 {
-            self.song.tracks[self.track].bars[self.bar - 1]
-                .voice(self.voice)
+        } else if self.cursor.bar > 0 {
+            self.file.song.tracks[self.cursor.track].bars[self.cursor.bar - 1]
+                .voice(self.cursor.voice)
                 .last()
                 .cloned()
         } else {
@@ -717,14 +717,14 @@ impl App {
 
     /// Ties every note of the beat to the same note in the previous beat.
     pub(super) fn tie_beat(&mut self) {
-        let prev = if self.beat > 0 {
+        let prev = if self.cursor.beat > 0 {
             Some(
-                self.song.tracks[self.track].bars[self.bar].voice(self.voice)[self.beat - 1]
+                self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].voice(self.cursor.voice)[self.cursor.beat - 1]
                     .clone(),
             )
-        } else if self.bar > 0 {
-            self.song.tracks[self.track].bars[self.bar - 1]
-                .voice(self.voice)
+        } else if self.cursor.bar > 0 {
+            self.file.song.tracks[self.cursor.track].bars[self.cursor.bar - 1]
+                .voice(self.cursor.voice)
                 .last()
                 .cloned()
         } else {
@@ -837,7 +837,7 @@ impl App {
             return 0;
         }
         let sel = self.selection();
-        let cursor_string = self.string as u8;
+        let cursor_string = self.cursor.string as u8;
         let on_string = self.cur_beat().note_on(cursor_string).is_some();
         let stuck = std::cell::Cell::new(0u32);
         let stuck_ref = &stuck;

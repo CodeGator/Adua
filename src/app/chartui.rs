@@ -238,8 +238,8 @@ impl App {
         }
         self.begin_new_doc();
         self.chart = Some(ChartState::new(doc));
-        self.path = None;
-        self.dirty = false;
+        self.file.path = None;
+        self.file.dirty = false;
         self.browse.show = false;
         self.status = "New chord chart. Write chords in [brackets] in the section text on the right.".into();
     }
@@ -249,8 +249,8 @@ impl App {
             Ok(doc) => {
                 self.begin_new_doc();
                 self.chart = Some(ChartState::new(doc));
-                self.path = Some(p.clone());
-                self.dirty = false;
+                self.file.path = Some(p.clone());
+                self.file.dirty = false;
                 self.browse.show = false;
                 self.add_recent(&p);
                 self.status = format!("Opened {}.", p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default());
@@ -266,8 +266,8 @@ impl App {
             Ok(doc) => {
                 self.begin_new_doc();
                 self.chart = Some(ChartState::new(doc));
-                self.path = None;
-                self.dirty = false;
+                self.file.path = None;
+                self.file.dirty = false;
                 self.browse.show = false;
                 self.add_recent(&p);
                 let name = p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
@@ -309,7 +309,7 @@ impl App {
         }
         let Some(st) = &self.chart else { return };
         let is_chart = |p: &PathBuf| p.extension().map(|e| e.eq_ignore_ascii_case(chart::EXT)).unwrap_or(false);
-        let path = match &self.path {
+        let path = match &self.file.path {
             Some(p) if !save_as && is_chart(p) => Some(p.clone()),
             _ => self
                 .file_dialog()
@@ -321,9 +321,9 @@ impl App {
         let Some(p) = path else { return };
         match st.doc.save(&p) {
             Ok(()) => {
-                self.dirty = false;
+                self.file.dirty = false;
                 self.add_recent(&p);
-                self.path = Some(p.clone());
+                self.file.path = Some(p.clone());
                 self.status = format!("Saved {}.", p.display());
             }
             Err(e) => self.status = super::notice::failed(format!("Couldn't save: {e}")),
@@ -336,7 +336,7 @@ impl App {
         {
             st.redo.push(std::mem::replace(&mut st.doc, prev));
             st.sel = st.sel.min(st.doc.sections.len().saturating_sub(1));
-            self.dirty = true;
+            self.file.dirty = true;
         }
     }
 
@@ -346,14 +346,14 @@ impl App {
         {
             st.undo.push(std::mem::replace(&mut st.doc, next));
             st.sel = st.sel.min(st.doc.sections.len().saturating_sub(1));
-            self.dirty = true;
+            self.file.dirty = true;
         }
     }
 
     /// Shortcuts while a chord chart is open.
     pub(super) fn handle_chart_keys(&mut self, ctx: &egui::Context) {
         // A question, or Preferences (where keys may be being recorded), has the keys.
-        if self.pending.is_some() || self.prefs_dlg.is_some() {
+        if self.pending.is_some() || self.tools.prefs_dlg.is_some() {
             return;
         }
         let typing = ctx.egui_wants_keyboard_input();
@@ -728,7 +728,7 @@ impl App {
                 }
                 st.redo.clear();
                 st.last_field = focused;
-                self.dirty = true;
+                self.file.dirty = true;
             } else if focused != st.last_field && focused.is_none() {
                 st.last_field = None;
             }

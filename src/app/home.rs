@@ -496,7 +496,7 @@ impl App {
         let left = full.center().x - w * 0.5;
         let mut y = full.top() + 28.0;
         // With a score or chord chart open, the way back to it, as in Guitar Pro 8.
-        if !self.tabs.is_empty() && back_link(ui, full.left_top() + Vec2::new(14.0, 14.0)) {
+        if !self.open.tabs.is_empty() && back_link(ui, full.left_top() + Vec2::new(14.0, 14.0)) {
             self.back_from_home();
         }
         // App icon and name, centred together.

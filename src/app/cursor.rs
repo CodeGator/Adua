@@ -7,24 +7,24 @@ use crate::score;
 
 impl App {
     fn key_here(&self) -> i8 {
-        self.song.master[self.bar].key
+        self.file.song.master[self.cursor.bar].key
     }
 
     /// Staff position of a note of the current beat.
     pub(super) fn staff_pos_of(&self, n: &Note) -> i32 {
         score::note_staff_pos(
             self.tr(),
-            self.tr().clef_at(self.bar),
+            self.tr().clef_at(self.cursor.bar),
             self.cur_beat(),
             self.key_here(),
             n,
-            self.song.style.capo_affects_std,
+            self.file.song.style.capo_affects_std,
         )
     }
 
     /// The note of the current beat sitting on the notation cursor's line or space.
     pub(super) fn note_at_std(&self) -> Option<Note> {
-        let pos = self.std_cursor?;
+        let pos = self.cursor.std?;
         self.cur_beat()
             .notes
             .iter()
@@ -36,20 +36,20 @@ impl App {
     pub(super) fn fix_cursor_mode(&mut self) {
         if self.numbers_only() {
             // The cursor is on the beat's number: the note on the lowest string.
-            self.std_cursor = None;
+            self.cursor.std = None;
             if let Some(n) = self.cur_beat().notes.iter().max_by_key(|n| n.string) {
-                self.string = n.string as usize;
+                self.cursor.string = n.string as usize;
             }
             return;
         }
         let (std, tab) = score::staves(self.tr(), self.notation);
         if !std {
-            self.std_cursor = None;
-        } else if !tab && self.std_cursor.is_none() {
+            self.cursor.std = None;
+        } else if !tab && self.cursor.std.is_none() {
             self.enter_std();
         }
         if let Some(n) = self.note_at_std() {
-            self.string = n.string as usize;
+            self.cursor.string = n.string as usize;
         }
     }
 
@@ -57,19 +57,19 @@ impl App {
     pub(super) fn enter_std(&mut self) {
         let pos = self
             .cur_beat()
-            .note_on(self.string as u8)
+            .note_on(self.cursor.string as u8)
             .cloned()
             .map(|n| self.staff_pos_of(&n))
             .unwrap_or(4);
-        self.std_cursor = Some(pos);
+        self.cursor.std = Some(pos);
     }
 
     /// Up/down in the notation: one line or space at a time.
     pub(super) fn std_step(&mut self, dir: i32) {
-        if let Some(p) = self.std_cursor {
+        if let Some(p) = self.cursor.std {
             let drums = self.tr().clef() == Clef::Percussion;
             let (low, high) = if drums { (-32, 34) } else { (-20, 22) };
-            self.std_cursor = Some((p + dir).clamp(low, high));
+            self.cursor.std = Some((p + dir).clamp(low, high));
             self.last_digit = None;
         }
     }
@@ -78,15 +78,15 @@ impl App {
     pub(super) fn tab_key(&mut self, dir: i32) {
         let (std, tab) = score::staves(self.tr(), self.notation);
         let both = std && tab;
-        match (self.std_cursor.is_some(), dir > 0, both) {
-            (true, true, true) => self.std_cursor = None,
+        match (self.cursor.std.is_some(), dir > 0, both) {
+            (true, true, true) => self.cursor.std = None,
             (false, false, true) => self.enter_std(),
             (true, false, true) => {
                 self.next_staff(-1);
-                self.std_cursor = None;
+                self.cursor.std = None;
             }
             _ => {
-                let in_std = self.std_cursor.is_some();
+                let in_std = self.cursor.std.is_some();
                 self.next_staff(dir);
                 if in_std || (both && dir > 0) {
                     self.enter_std();
@@ -115,20 +115,20 @@ impl App {
             return;
         }
         let mut after = self.tr().clone();
-        after.set_clef(self.bar, clef);
+        after.set_clef(self.cursor.bar, clef);
         if after.bars.iter().zip(&self.tr().bars).all(|(a, b)| a.clef == b.clef) {
             return;
         }
         let mut stuck = 0;
         if !transpose {
             let before = self.tr();
-            let capo_std = self.song.style.capo_affects_std;
-            for bi in self.bar..after.bars.len() {
+            let capo_std = self.file.song.style.capo_affects_std;
+            for bi in self.cursor.bar..after.bars.len() {
                 let (old, new) = (before.clef_at(bi), after.clef_at(bi));
                 if old == new {
                     continue;
                 }
-                let key = self.song.master[bi].key;
+                let key = self.file.song.master[bi].key;
                 for v in 0..VOICES {
                     if v > 0 && !after.bars[bi].voice_used(v) {
                         continue;
@@ -166,10 +166,10 @@ impl App {
             }
         }
         self.snapshot();
-        self.song.tracks[self.track] = after;
-        self.song.normalize();
+        self.file.song.tracks[self.cursor.track] = after;
+        self.file.song.normalize();
         self.clamp_cursor();
-        self.std_cursor = None;
+        self.cursor.std = None;
         if stuck > 0 {
             self.refuse(format!("{stuck} note(s) couldn't be played in the new clef and were left as they were."));
         }
@@ -186,7 +186,7 @@ impl App {
     /// can't be played, the octave written without dots (for a guitar, from the G on the
     /// second line of its staff up). 0 makes a rest.
     pub(super) fn num_digit(&mut self, d: u8) {
-        if self.voice != 0 {
+        if self.cursor.voice != 0 {
             // Another voice's notes wouldn't show.
             self.refuse("Numbered notation shows voice 1 only.".to_string());
             return;
@@ -206,17 +206,17 @@ impl App {
         let shown = |beat: &Beat| beat.notes.iter().max_by_key(|n| n.string).cloned();
         let old = shown(self.cur_beat());
         let before = || {
-            (0..=self.bar).rev().find_map(|bi| {
-                let beats = track.bars[bi].voice(self.voice);
-                let end = if bi == self.bar { self.beat.min(beats.len()) } else { beats.len() };
+            (0..=self.cursor.bar).rev().find_map(|bi| {
+                let beats = track.bars[bi].voice(self.cursor.voice);
+                let end = if bi == self.cursor.bar { self.cursor.beat.min(beats.len()) } else { beats.len() };
                 beats[..end].iter().rev().find_map(|b| shown(b).map(|n| (n, bi)))
             })
         };
         // Numbers and their octaves are of the written note, in the written key.
         let shift = track.written_shift();
-        let octave_of = |n: &Note, bi: usize| score::jianpu_degree(track.pitch(n) as i32 + shift, n.spell, written_key(self.song.master[bi].key, shift)).2;
+        let octave_of = |n: &Note, bi: usize| score::jianpu_degree(track.pitch(n) as i32 + shift, n.spell, written_key(self.file.song.master[bi].key, shift)).2;
         let kept = match &old {
-            Some(n) => Some(octave_of(n, self.bar)),
+            Some(n) => Some(octave_of(n, self.cursor.bar)),
             None => before().map(|(n, bi)| octave_of(&n, bi)),
         };
         // Then the octave written without dots, then the octaves further from it.
@@ -238,12 +238,12 @@ impl App {
         note.tie = false;
         note.spell = 0;
         self.edit(move |s, t, b, j, _| s.tracks[t].bars[b].beats[j].notes = vec![note]);
-        self.string = string;
+        self.cursor.string = string;
     }
 
     /// A digit in the notation: put the note at the cursor's pitch on string 1-9 (0 = best string).
     pub(super) fn std_digit(&mut self, d: u8) {
-        let Some(pos) = self.std_cursor else { return };
+        let Some(pos) = self.cursor.std else { return };
         let track = self.tr().clone();
         // On drums, keys 1 to 9 choose among the sounds written on the line.
         if track.clef() == Clef::Percussion && d > 0 {
@@ -257,7 +257,7 @@ impl App {
             .as_ref()
             .map(|n| track.pitch(n) as i32)
             .unwrap_or_else(|| {
-                score::staff_pos_pitch(track.clef_at(self.bar), self.key_here(), self.cur_beat().ottava, pos)
+                score::staff_pos_pitch(track.clef_at(self.cursor.bar), self.key_here(), self.cur_beat().ottava, pos)
             });
         let fret_on = |s: usize| pitch - track.tuning[s] as i32 - track.capo_at(s) as i32;
         let fits = |s: usize| (0..=track.frets as i32).contains(&fret_on(s));
@@ -314,8 +314,8 @@ impl App {
         if moved {
             self.history.undo.pop();
         }
-        self.string = string;
-        self.std_cursor = Some(pos);
+        self.cursor.string = string;
+        self.cursor.std = Some(pos);
     }
 
     fn drum_digit(&mut self, pos: i32, d: u8) {
@@ -332,7 +332,7 @@ impl App {
             let replace = self.note_at_std().map(|n| n.string);
             self.put_drum(sound, replace);
         }
-        self.std_cursor = Some(pos);
+        self.cursor.std = Some(pos);
     }
 
     /// Delete in the notation removes only the note under the cursor.
@@ -349,8 +349,8 @@ impl App {
                     .retain(|x| x.string != s)
             });
         } else if self.cur_beat().is_rest()
-            && self.song.tracks[self.track].bars[self.bar]
-                .voice(self.voice)
+            && self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
+                .voice(self.cursor.voice)
                 .len()
                 > 1
         {
@@ -365,14 +365,14 @@ impl App {
         let track = self.tr();
         let beat = self.cur_beat();
         let key = self.key_here();
-        match self.std_cursor {
+        match self.cursor.std {
             Some(pos) => Some(match self.note_at_std() {
-                Some(n) => score::written_name(track, track.clef_at(self.bar), beat, key, &n),
-                None => score::staff_pos_name(track.clef_at(self.bar), key, pos),
+                Some(n) => score::written_name(track, track.clef_at(self.cursor.bar), beat, key, &n),
+                None => score::staff_pos_name(track.clef_at(self.cursor.bar), key, pos),
             }),
             None => beat
-                .note_on(self.string as u8)
-                .map(|n| score::written_name(track, track.clef_at(self.bar), beat, key, n)),
+                .note_on(self.cursor.string as u8)
+                .map(|n| score::written_name(track, track.clef_at(self.cursor.bar), beat, key, n)),
         }
     }
 }

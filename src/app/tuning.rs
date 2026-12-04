@@ -65,9 +65,9 @@ struct TuningEvents {
 
 impl App {
     pub(super) fn open_tuning(&mut self) {
-        let t = &self.song.tracks[self.track];
-        self.tuning_dlg = Some(TuningDlg {
-            track: self.track,
+        let t = &self.file.song.tracks[self.cursor.track];
+        self.tools.tuning_dlg = Some(TuningDlg {
+            track: self.cursor.track,
             tuning: t.tuning.clone(),
             capo: t.capo,
             partial: t.partial_capo,
@@ -90,7 +90,7 @@ impl App {
             return;
         }
         let sr = a.sample_rate();
-        let mut tr = self.song.tracks[self.track].clone();
+        let mut tr = self.file.song.tracks[self.cursor.track].clone();
         tr.tuning = tuning.to_vec();
         tr.capo = capo.0;
         tr.partial_capo = capo.1;
@@ -101,7 +101,7 @@ impl App {
                 None => (0..tr.strings()).rev().collect(),
             };
             for (k, s) in strings.into_iter().enumerate() {
-                let mut ev = audio::note_preview(&tr, self.track, &Note::new(s as u8, 0), sr);
+                let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(s as u8, 0), sr);
                 ev.start = (k as f32 * sr * 0.35) as u64;
                 ev.len = (sr * 0.9) as u64;
                 st.preview.push(ev);
@@ -110,11 +110,11 @@ impl App {
     }
 
     pub(super) fn tuning_window(&mut self, ctx: &egui::Context) {
-        let Some(mut d) = self.tuning_dlg.clone() else {
+        let Some(mut d) = self.tools.tuning_dlg.clone() else {
             return;
         };
-        if d.track >= self.song.tracks.len() {
-            self.tuning_dlg = None;
+        if d.track >= self.file.song.tracks.len() {
+            self.tools.tuning_dlg = None;
             return;
         }
         let mut open = true;
@@ -162,7 +162,7 @@ impl App {
                     }
                 }
             });
-            self.song.normalize();
+            self.file.song.normalize();
             self.clamp_cursor();
             self.play.total_secs = self.song_seconds();
             self.status = if adjust {
@@ -170,10 +170,10 @@ impl App {
             } else {
                 "Tuning changed; the notes keep their frets.".into()
             };
-            self.tuning_dlg = None;
+            self.tools.tuning_dlg = None;
             return;
         }
-        self.tuning_dlg = if open && !ev.cancel { Some(d) } else { None };
+        self.tools.tuning_dlg = if open && !ev.cancel { Some(d) } else { None };
     }
 
     /// How the tuning is shown, and the buttons.

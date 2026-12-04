@@ -279,7 +279,7 @@ impl App {
     /// Opens the editor with the tempo point that applies at a bar selected.
     pub(super) fn open_automations(&mut self, bar: usize) {
         self.autom.open = true;
-        self.autom.sel = bar.min(self.song.bar_count() - 1);
+        self.autom.sel = bar.min(self.file.song.bar_count() - 1);
         self.autom.snap = false;
     }
 
@@ -300,11 +300,11 @@ impl App {
             self.autom.snap = false;
         }
         let mut open = true;
-        let n = self.song.bar_count();
-        let pts = self.song.tempo_points();
+        let n = self.file.song.bar_count();
+        let pts = self.file.song.tempo_points();
         let mut ed = TempoEdit { sel: self.autom.sel, drag: self.autom.drag };
         let label = |b: usize| (b + 1).to_string();
-        let axis = TempoAxis { unit: "Bar", n, label: &label, cursor: Some(self.bar) };
+        let axis = TempoAxis { unit: "Bar", n, label: &label, cursor: Some(self.cursor.bar) };
         let mut result = None;
         egui::Window::new("Automations")
             .open(&mut open)
@@ -319,18 +319,18 @@ impl App {
         self.autom.drag = ed.drag;
         if let Some(new) = result {
             self.auto_begin();
-            let first = new.first().copied().unwrap_or((0, self.song.tempo, false));
-            self.song.tempo = first.1;
-            if let Some(m) = self.song.master.first_mut() {
+            let first = new.first().copied().unwrap_or((0, self.file.song.tempo, false));
+            self.file.song.tempo = first.1;
+            if let Some(m) = self.file.song.master.first_mut() {
                 m.tempo = None;
                 m.tempo_ramp = first.2;
             }
-            for (b, m) in self.song.master.iter_mut().enumerate().skip(1) {
+            for (b, m) in self.file.song.master.iter_mut().enumerate().skip(1) {
                 let p = new.iter().find(|p| p.0 == b);
                 m.tempo = p.map(|p| p.1);
                 m.tempo_ramp = p.map(|p| p.2).unwrap_or(false);
             }
-            self.dirty = true;
+            self.file.dirty = true;
             self.play.total_secs = self.song_seconds();
         }
         if ctx.input(|i| i.key_pressed(egui::Key::Escape)) {

@@ -697,7 +697,11 @@ tackle the issues that were found, now."
 over 300 lines now but `run_act` (left whole). Converted files in every format, exported pages and
 window pictures (367 files) were byte for byte the same before and after, as were the playback
 events of every sample. Not covered: GP3 and GP4 importing (no sample files) and most `--show`
-setups. **Still asked for and not started:** the rest of `App`'s groups, L2/L3 (enums), opening,
+setups. Then the rest of `App` was grouped: `self.file` (song, path, dirty), `self.cursor` (`std_cursor`
+is now `self.cursor.std`), `self.open` (the tabs) and `self.tools` (tool windows; `at`, `cs` and
+`dir_open` are now `add_track`, `chord_scales`, `directions_open`). Renames only; tests, lint and
+the same output comparison pass.
+**Still asked for and not started:** L2/L3 (enums), opening,
 exporting and printing off the window's thread, and `cargo audit` / `cargo deny` (installing them
 was blocked by Claude Code's permission check; the owner has to allow or run it:
 `cargo install --locked cargo-audit cargo-deny`).

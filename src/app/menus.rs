@@ -149,7 +149,7 @@ impl App {
             ui.close();
         }
         ui.separator();
-        if item_if(ui, !self.tabs.is_empty() && song, "Close All", &sc(Act::CloseAll)) {
+        if item_if(ui, !self.open.tabs.is_empty() && song, "Close All", &sc(Act::CloseAll)) {
             self.request(Pending::CloseAll);
             ui.close();
         }
@@ -169,7 +169,7 @@ impl App {
             self.save_as_template();
             ui.close();
         }
-        if item_if(ui, song && self.path.is_some(), "Open Containing Folder", "") {
+        if item_if(ui, song && self.file.path.is_some(), "Open Containing Folder", "") {
             self.open_containing_folder();
             ui.close();
         }
@@ -300,7 +300,7 @@ impl App {
             for v in 0..VOICES {
                 if check(
                     ui,
-                    self.voice == v,
+                    self.cursor.voice == v,
                     &format!("Voice {}", v + 1),
                     &sc([Act::Voice1, Act::Voice2, Act::Voice3, Act::Voice4][v]),
                 )
@@ -314,7 +314,7 @@ impl App {
             for v in 0..VOICES {
                 if item_if(
                     ui,
-                    v != self.voice,
+                    v != self.cursor.voice,
                     &format!("Move Note to Voice {}", v + 1),
                     &sc([Act::MoveToVoice1, Act::MoveToVoice2, Act::MoveToVoice3, Act::MoveToVoice4][v]),
                 )
@@ -331,12 +331,12 @@ impl App {
         ui.separator();
         ui.menu_button("Automations", |ui| {
             if item(ui, "Edit Automations", &sc(Act::Automations)).clicked() {
-                self.open_automations(self.bar);
+                self.open_automations(self.cursor.bar);
                 ui.close();
             }
         });
         if item(ui, "Go to...", &sc(Act::GoTo)).clicked() {
-            self.goto.text = format!("{}", self.bar + 1);
+            self.goto.text = format!("{}", self.cursor.bar + 1);
             self.goto.open = true;
             ui.close();
         }
@@ -348,7 +348,7 @@ impl App {
             self.open_add_track(false);
             ui.close();
         }
-        if item_if(ui, self.song.tracks.len() > 1, "Delete", &sc(Act::DeleteTrack)) {
+        if item_if(ui, self.file.song.tracks.len() > 1, "Delete", &sc(Act::DeleteTrack)) {
             self.remove_track();
             ui.close();
         }
@@ -357,13 +357,13 @@ impl App {
             ui.close();
         }
         ui.separator();
-        if item_if(ui, self.track > 0, "Move Up", "") {
+        if item_if(ui, self.cursor.track > 0, "Move Up", "") {
             self.move_track(-1);
             ui.close();
         }
         if item_if(
             ui,
-            self.track + 1 < self.song.tracks.len(),
+            self.cursor.track + 1 < self.file.song.tracks.len(),
             "Move Down",
             "",
         )
@@ -382,10 +382,10 @@ impl App {
             ui.close();
         }
         ui.separator();
-        for i in 0..self.song.tracks.len() {
-            let name = format!("{} {}", i + 1, self.song.tracks[i].name);
-            if check(ui, self.track == i, &name, "").clicked() {
-                self.track = i;
+        for i in 0..self.file.song.tracks.len() {
+            let name = format!("{} {}", i + 1, self.file.song.tracks[i].name);
+            if check(ui, self.cursor.track == i, &name, "").clicked() {
+                self.cursor.track = i;
                 self.clamp_cursor();
                 ui.close();
             }
@@ -393,17 +393,17 @@ impl App {
         ui.separator();
         if item_if(
             ui,
-            self.track + 1 < self.song.tracks.len(),
+            self.cursor.track + 1 < self.file.song.tracks.len(),
             "Next Track",
             &sc(Act::NextTrack),
         )
         {
-            self.track += 1;
+            self.cursor.track += 1;
             self.clamp_cursor();
             ui.close();
         }
-        if item_if(ui, self.track > 0, "Previous Track", &sc(Act::PrevTrack)) {
-            self.track -= 1;
+        if item_if(ui, self.cursor.track > 0, "Previous Track", &sc(Act::PrevTrack)) {
+            self.cursor.track -= 1;
             self.clamp_cursor();
             ui.close();
         }
@@ -413,13 +413,13 @@ impl App {
         tick_column(ui);
         #[cfg(test)]
         super::flows::MENU_ENABLED.with(|c| c.set(ui.is_enabled()));
-        let mb = self.song.master[self.bar].clone();
+        let mb = self.file.song.master[self.cursor.bar].clone();
         if item(ui, "Insert Bar", &sc(Act::InsertBar)).clicked() {
-            self.insert_bar(self.bar);
+            self.insert_bar(self.cursor.bar);
             ui.close();
         }
-        if item_if(ui, self.song.bar_count() > 1, "Delete Bar", &sc(Act::DeleteBar)) {
-            self.delete_bar(self.bar);
+        if item_if(ui, self.file.song.bar_count() > 1, "Delete Bar", &sc(Act::DeleteBar)) {
+            self.delete_bar(self.cursor.bar);
             ui.close();
         }
         if item(ui, "Multirest", &sc(Act::Multirest)).clicked() {
@@ -436,7 +436,7 @@ impl App {
             ui.close();
         }
         if item(ui, "Tempo...", &sc(Act::Automations)).clicked() {
-            self.open_automations(self.bar);
+            self.open_automations(self.cursor.bar);
             ui.close();
         }
         if check(ui, mb.triplet_feel, "Triplet Feel", &sc(Act::TripletFeel)).clicked() {
@@ -468,7 +468,7 @@ impl App {
         )
         .clicked()
         {
-            self.dir_open = true;
+            self.tools.directions_open = true;
             ui.close();
         }
         ui.separator();
@@ -483,7 +483,7 @@ impl App {
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
-            .note_on(self.string as u8)
+            .note_on(self.cursor.string as u8)
             .or(cur.notes.first())
             .cloned()
             .unwrap_or_default();
@@ -642,7 +642,7 @@ impl App {
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
-            .note_on(self.string as u8)
+            .note_on(self.cursor.string as u8)
             .or(cur.notes.first())
             .cloned()
             .unwrap_or_default();
@@ -779,7 +779,7 @@ impl App {
 
     fn section_menu(&mut self, ui: &mut Ui) {
         tick_column(ui);
-        let has = self.song.master[self.bar].marker.is_some();
+        let has = self.file.song.master[self.cursor.bar].marker.is_some();
         if check(ui, has, "Edit...", &sc(Act::Section)).clicked() {
             self.edit_section();
             ui.close();
@@ -799,7 +799,7 @@ impl App {
         }
         ui.separator();
         let marks: Vec<(usize, String)> = self
-            .song
+            .file.song
             .master
             .iter()
             .enumerate()
@@ -852,8 +852,8 @@ impl App {
         }
         ui.separator();
         if item_if(ui, song, "Move/Swap Voices...", &sc(Act::MoveVoices)) {
-            self.voice_ui.from = self.voice;
-            self.voice_ui.to = if self.voice == 0 { 1 } else { 0 };
+            self.voice_ui.from = self.cursor.voice;
+            self.voice_ui.to = if self.cursor.voice == 0 { 1 } else { 0 };
             self.voice_ui.range = if self.selection().is_some() {
                 super::voices::VoiceRange::Selection
             } else {
@@ -907,16 +907,16 @@ impl App {
             ui.close();
         }
         if item(ui, "Rewind", &sc(Act::PrevBar)).clicked() {
-            self.goto_bar(self.bar.saturating_sub(1));
+            self.goto_bar(self.cursor.bar.saturating_sub(1));
             ui.close();
         }
         if item(ui, "Fast Forward", &sc(Act::NextBar)).clicked() {
-            self.goto_bar(self.bar + 1);
+            self.goto_bar(self.cursor.bar + 1);
             ui.close();
         }
         if item(ui, "Last Bar", &sc(Act::LastBar)).clicked() {
             self.stop();
-            self.goto_bar(self.song.bar_count() - 1);
+            self.goto_bar(self.file.song.bar_count() - 1);
             ui.close();
         }
         ui.separator();
@@ -1078,13 +1078,13 @@ impl App {
         tick_column(ui);
         // The open files, one to a tab.
         for (i, (name, _)) in self.tab_labels().into_iter().enumerate() {
-            let on = !self.browse.show && i == self.active_tab;
+            let on = !self.browse.show && i == self.open.active;
             if check(ui, on, &format!("{} {name}", i + 1), "").clicked() {
                 self.switch_to(i);
                 ui.close();
             }
         }
-        if !self.tabs.is_empty() {
+        if !self.open.tabs.is_empty() {
             ui.separator();
             if item(ui, "Next Tab", &sc(Act::NextTab)).clicked() {
                 self.cycle_tab(1);

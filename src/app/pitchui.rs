@@ -46,14 +46,14 @@ pub(super) enum Act {
 impl App {
     pub(super) fn pitch_next(&mut self) {
         let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
-        let last = self.pitch.question;
-        self.pitch.question = pitch::ask(self.prefs.pitch_notes, last, self.pitch.dice.get_or_insert_with(|| Dice::new(seed)));
-        self.pitch.given = None;
+        let last = self.tools.pitch.question;
+        self.tools.pitch.question = pitch::ask(self.prefs.pitch_notes, last, self.tools.pitch.dice.get_or_insert_with(|| Dice::new(seed)));
+        self.tools.pitch.given = None;
         self.pitch_play();
     }
 
     fn pitch_play(&mut self) {
-        let Some(q) = self.pitch.question else { return };
+        let Some(q) = self.tools.pitch.question else { return };
         self.play_training_notes(&[(0.0, 1.8, q)]);
     }
 
@@ -62,8 +62,8 @@ impl App {
     pub(super) fn pitch_after(&mut self, notes_before: u16, act: Option<Act>) {
         // Changing what is practised starts a new question.
         if self.prefs.pitch_notes != notes_before {
-            self.pitch.question = None;
-            self.pitch.given = None;
+            self.tools.pitch.question = None;
+            self.tools.pitch.given = None;
             if self.demo.screenshot.is_none() {
                 self.prefs.save();
             }
@@ -71,7 +71,7 @@ impl App {
         match act {
             Some(Act::Next) => self.pitch_next(),
             Some(Act::Play) => self.pitch_play(),
-            Some(Act::Answer(note)) => self.pitch.answer(note),
+            Some(Act::Answer(note)) => self.tools.pitch.answer(note),
             None => {}
         }
     }
@@ -88,7 +88,7 @@ impl App {
         });
         ui.separator();
 
-        let (question, given) = (self.pitch.question, self.pitch.given);
+        let (question, given) = (self.tools.pitch.question, self.tools.pitch.given);
         let enough = self.prefs.pitch_notes.count_ones() >= ear::FEWEST;
         ui.horizontal(|ui| {
             let size = Vec2::new(190.0, 40.0);

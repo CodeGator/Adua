@@ -227,3 +227,72 @@ pub(super) struct History {
     pub(super) undo: Vec<Song>,
     pub(super) redo: Vec<Song>,
 }
+
+/// The song showing, and the file it belongs to.
+pub(super) struct OpenFile {
+    pub(super) song: Song,
+    pub(super) path: Option<PathBuf>,
+    pub(super) dirty: bool,
+    /// Where to suggest saving a Guitar Pro file opened in another format.
+    pub(super) save_hint: Option<PathBuf>,
+}
+
+/// Where editing happens.
+pub(super) struct Cursor {
+    pub(super) track: usize,
+    pub(super) bar: usize,
+    pub(super) beat: usize,
+    pub(super) string: usize,
+    /// The voice being edited (0 = voice 1).
+    pub(super) voice: usize,
+    pub(super) sel_anchor: Option<(usize, usize)>,
+    /// Staff position of the cursor when it is in the notation staff (None = in the tab).
+    pub(super) std: Option<i32>,
+}
+
+/// The open files.
+pub(super) struct Tabs {
+    /// The open files, one per tab. The showing tab's data is in the fields above
+    /// (its entry here is None); the others are kept here.
+    pub(super) tabs: Vec<Option<tabs::Doc>>,
+    pub(super) active: usize,
+}
+
+/// The tools and the windows that open over the score.
+pub(super) struct ToolWindows {
+    pub(super) tuner: tuner::TunerDlg,
+    /// The Batch Converter window, when open.
+    pub(super) batch: Option<batch::BatchDlg>,
+    pub(super) directions_open: bool,
+    /// The Audio Note Settings window, while it is open.
+    pub(super) audio_notes: Option<audionotes::AudioNotes>,
+    /// The Add Track window.
+    pub(super) add_track: addtrack::AddTrack,
+    pub(super) tuning_dlg: Option<tuning::TuningDlg>,
+    pub(super) chord_open: bool,
+    pub(super) chord_ed: chordedit::ChordEd,
+    /// The chord diagram library window (Chords button of the palette).
+    pub(super) chord_lib_open: bool,
+    /// The Chords & Scales tool.
+    pub(super) chord_scales: chordscales::ChordScales,
+    pub(super) circle: circle::Circle,
+    pub(super) keyfit: keyfitui::KeyFit,
+    /// The Stylesheet window, while open.
+    pub(super) style_dlg: Option<stylesheet::StyleDlg>,
+    /// The PDF / PNG export window, while open.
+    pub(super) export_dlg: Option<printing::ExportDlg>,
+    /// The print preview window, while open.
+    pub(super) print_preview: Option<printing::PrintPreview>,
+    /// The Special Paste window, while open.
+    pub(super) special_paste: Option<clipmenu::SpecialPaste>,
+    /// The Preferences window, while open.
+    pub(super) prefs_dlg: Option<prefs::PrefsDlg>,
+    /// The Sound Changes window is open.
+    pub(super) sound_changes_open: bool,
+    /// The Ear Training tool.
+    pub(super) ear: earui::Ear,
+    /// The pitch trainer, on Ear Training's Pitch tab.
+    pub(super) pitch: pitchui::PitchTrainer,
+    /// The Set List window, while open.
+    pub(super) set_list: Option<setlistui::SetListWindow>,
+}

@@ -4,6 +4,7 @@
 //! alternative fingerings to pick from. The name field at the top is the chord's name as it will
 //! appear on the score; typing in it moves the controls and using the controls rewrites it.
 
+use crate::num;
 use super::App;
 use super::stylesheet::{heading, switch};
 use crate::chart::split_chord;
@@ -154,7 +155,7 @@ pub fn parse(name: &str) -> Option<Sel> {
         _ => 0,
     };
     let root = Sel { letter, acc, ..Sel::default() };
-    let flats = theory::flats_for(root.root_pc() as u8) || acc < 0;
+    let flats = theory::flats_for(num::fit::<u8>(root.root_pc())) || acc < 0;
     for ty in 0..TYPES.len() {
         for ext in 0..EXTS.len() {
             for a5 in [0, -1, 1] {
@@ -270,7 +271,7 @@ impl ChordEd {
     pub fn open(beat: &Beat, detected: Option<String>) -> ChordEd {
         let name = beat.chord.clone().or(detected).unwrap_or_else(|| "C".into());
         let mut ed = ChordEd {
-            name: name.clone(),
+            name,
             show_name: !beat.chord_name_hidden,
             show_diagram: beat.chord_diagram,
             highlight_root: true,
@@ -421,7 +422,7 @@ pub(super) fn paint_fingering(
         if let Some((t, _, _)) = big
             && fr >= 0
         {
-            let pc = (t[s] + fr as i32).rem_euclid(12) as u8;
+            let pc = num::fit::<u8>((t[s] + fr as i32).rem_euclid(12));
             let name = spelled.iter().find(|n| n.0 == pc).map_or_else(|| theory::note_name(pc, false), |n| n.1.clone());
             p.text(Pos2::new(x, top + 5.0 * fh + 10.0), Align2::CENTER_TOP, name, FontId::new(14.0, FontFamily::Name("serif".into())), ink);
         }
@@ -441,7 +442,7 @@ impl App {
         let notes: Vec<(f32, u8, u8)> = (0..6)
             .filter(|&i| f[i] >= 0)
             .enumerate()
-            .map(|(k, i)| (k as f32 * 0.045, (5 - i) as u8, f[i] as u8))
+            .map(|(k, i)| (k as f32 * 0.045, num::fit::<u8>(5 - i), f[i] as u8))
             .collect();
         self.play_cs(&notes, &tuning);
     }
@@ -634,7 +635,7 @@ fn chord_controls(ui: &mut egui::Ui, ed: &mut ChordEd) {
     heading(ui, "INVERSIONS");
     let tones = ed.tones();
     let order = stacked(&tones);
-    let flats = theory::flats_for(ed.sel.root_pc() as u8) || ed.sel.acc < 0;
+    let flats = theory::flats_for(num::fit::<u8>(ed.sel.root_pc())) || ed.sel.acc < 0;
     egui::Grid::new("inversions").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
         ui.label("Bass:");
         ui.horizontal(|ui| {
@@ -680,7 +681,7 @@ fn chord_controls(ui: &mut egui::Ui, ed: &mut ChordEd) {
         let shown: Vec<i32> = order.iter().copied().take(6).collect();
         ui.horizontal(|ui| {
             for &iv in &shown {
-                let pc = (ed.sel.root_pc() + iv).rem_euclid(12) as u8;
+                let pc = num::fit::<u8>((ed.sel.root_pc() + iv).rem_euclid(12));
                 ui.vertical(|ui| {
                     ui.set_width(34.0);
                     ui.label(RichText::new(theory::note_name(pc, flats)).size(12.0).weak());

@@ -3,6 +3,8 @@
 //! (in an egui context of their own), turned into triangles by egui, and
 //! filled in here with a small software rasterizer.
 
+use adua_formats::FormatError;
+use crate::num;
 use crate::model::Song;
 use crate::score::{self, Notation};
 use egui::epaint::{ClippedPrimitive, Primitive};
@@ -130,8 +132,8 @@ pub fn render_with(size: Vec2, w_mm: f32, pages: &[usize], dpi: f32, draw: &mut 
         apply_textures(&mut textures, out.textures_delta);
         let ppp = out.pixels_per_point;
         let prims = ctx.tessellate(out.shapes, ppp);
-        let w = (size.x * ppp).round() as usize;
-        let h = (size.y * ppp).round() as usize;
+        let w = num::whole::<usize>((size.x * ppp).round());
+        let h = num::whole::<usize>((size.y * ppp).round());
         images.push(rasterize(&prims, ppp, w, h, &textures));
     }
     images
@@ -170,7 +172,7 @@ fn sample(t: &ColorImage, u: f32, v: f32) -> [f32; 4] {
     let (w, h) = (t.size[0] as f32, t.size[1] as f32);
     let x = (u * w - 0.5).clamp(0.0, w - 1.0);
     let y = (v * h - 0.5).clamp(0.0, h - 1.0);
-    let (x0, y0) = (x.floor() as usize, y.floor() as usize);
+    let (x0, y0) = (num::whole::<usize>(x.floor()), num::whole::<usize>(y.floor()));
     let (x1, y1) = ((x0 + 1).min(t.size[0] - 1), (y0 + 1).min(t.size[1] - 1));
     let (fx, fy) = (x - x0 as f32, y - y0 as f32);
     let px = |x: usize, y: usize| {
@@ -193,10 +195,10 @@ fn rasterize(prims: &[ClippedPrimitive], ppp: f32, w: usize, h: usize, textures:
     for cp in prims {
         let Primitive::Mesh(mesh) = &cp.primitive else { continue };
         let tex = textures.get(&mesh.texture_id);
-        let cx0 = (cp.clip_rect.min.x * ppp).floor().max(0.0) as i64;
-        let cy0 = (cp.clip_rect.min.y * ppp).floor().max(0.0) as i64;
-        let cx1 = ((cp.clip_rect.max.x * ppp).ceil() as i64).min(w as i64);
-        let cy1 = ((cp.clip_rect.max.y * ppp).ceil() as i64).min(h as i64);
+        let cx0 = num::whole::<i64>((cp.clip_rect.min.x * ppp).floor().max(0.0));
+        let cy0 = num::whole::<i64>((cp.clip_rect.min.y * ppp).floor().max(0.0));
+        let cx1 = num::whole::<i64>((cp.clip_rect.max.x * ppp).ceil()).min(w as i64);
+        let cy1 = num::whole::<i64>((cp.clip_rect.max.y * ppp).ceil()).min(h as i64);
         for tri in mesh.indices.as_chunks::<3>().0 {
             let v = [&mesh.vertices[tri[0] as usize], &mesh.vertices[tri[1] as usize], &mesh.vertices[tri[2] as usize]];
             let p = [v[0].pos * ppp, v[1].pos * ppp, v[2].pos * ppp];
@@ -205,10 +207,10 @@ fn rasterize(prims: &[ClippedPrimitive], ppp: f32, w: usize, h: usize, textures:
             if area.abs() < 1e-9 {
                 continue;
             }
-            let minx = (p[0].x.min(p[1].x).min(p[2].x).floor() as i64).max(cx0);
-            let maxx = (p[0].x.max(p[1].x).max(p[2].x).ceil() as i64).min(cx1);
-            let miny = (p[0].y.min(p[1].y).min(p[2].y).floor() as i64).max(cy0);
-            let maxy = (p[0].y.max(p[1].y).max(p[2].y).ceil() as i64).min(cy1);
+            let minx = num::whole::<i64>(p[0].x.min(p[1].x).min(p[2].x).floor()).max(cx0);
+            let maxx = num::whole::<i64>(p[0].x.max(p[1].x).max(p[2].x).ceil()).min(cx1);
+            let miny = num::whole::<i64>(p[0].y.min(p[1].y).min(p[2].y).floor()).max(cy0);
+            let maxy = num::whole::<i64>(p[0].y.max(p[1].y).max(p[2].y).ceil()).min(cy1);
             if minx >= maxx || miny >= maxy {
                 continue;
             }
@@ -239,7 +241,7 @@ fn rasterize(prims: &[ClippedPrimitive], ppp: f32, w: usize, h: usize, textures:
                     if s[3] <= 0.0 && s[0] <= 0.0 && s[1] <= 0.0 && s[2] <= 0.0 {
                         continue;
                     }
-                    let d = &mut buf[y as usize * w + x as usize];
+                    let d = &mut buf[num::fit::<usize>(y) * w + num::fit::<usize>(x)];
                     let inv = 1.0 - s[3].clamp(0.0, 1.0);
                     for k in 0..4 {
                         d[k] = (s[k] + d[k] * inv).min(1.0);
@@ -248,11 +250,11 @@ fn rasterize(prims: &[ClippedPrimitive], ppp: f32, w: usize, h: usize, textures:
             }
         }
     }
-    let mut img = image::RgbaImage::new(w as u32, h as u32);
+    let mut img = image::RgbaImage::new(num::fit::<u32>(w), num::fit::<u32>(h));
     for (i, px) in img.pixels_mut().enumerate() {
         let [r, g, b, a] = buf[i];
         let un = |c: f32| if a > 0.0 { (c / a).clamp(0.0, 1.0) } else { 0.0 };
-        *px = image::Rgba([(un(r) * 255.0).round() as u8, (un(g) * 255.0).round() as u8, (un(b) * 255.0).round() as u8, (a * 255.0).round() as u8]);
+        *px = image::Rgba([num::whole::<u8>((un(r) * 255.0).round()), num::whole::<u8>((un(g) * 255.0).round()), num::whole::<u8>((un(b) * 255.0).round()), num::whole::<u8>((a * 255.0).round())]);
     }
     img
 }
@@ -299,7 +301,7 @@ pub fn pdf(pages: &[PageImage], w_mm: f32, h_mm: f32, title: &str) -> Vec<u8> {
         for p in img.pixels() {
             let a = p[3] as u32;
             for c in 0..3 {
-                rgb.push(((p[c] as u32 * a + 255 * (255 - a)) / 255) as u8);
+                rgb.push(num::fit::<u8>((p[c] as u32 * a + 255 * (255 - a)) / 255));
             }
         }
         let mut z = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
@@ -324,13 +326,13 @@ pub fn pdf(pages: &[PageImage], w_mm: f32, h_mm: f32, title: &str) -> Vec<u8> {
 }
 
 /// Pages stacked one under another in a single image (for PNG export).
-pub fn stack(pages: &[PageImage]) -> Result<PageImage, String> {
+pub fn stack(pages: &[PageImage]) -> Result<PageImage, FormatError> {
     let w = pages.iter().map(|p| p.width()).max().unwrap_or(1);
     let h: u64 = pages.iter().map(|p| p.height() as u64).sum::<u64>().max(1);
     if w as u64 * h > MAX_STACK_PIXELS {
-        return Err("The pages are too large for one picture: export fewer pages or a lower resolution.".into());
+        return Err(FormatError::TooLarge("The pages are too large for one picture: export fewer pages or a lower resolution.".into()));
     }
-    let h = h as u32;
+    let h = num::fit::<u32>(h);
     let mut out = image::RgbaImage::new(w, h);
     let mut y = 0;
     for p in pages {
@@ -341,10 +343,10 @@ pub fn stack(pages: &[PageImage]) -> Result<PageImage, String> {
 }
 
 /// Writes a picture as a PNG file, whole or not at all.
-pub fn save_png(image: &PageImage, path: &std::path::Path) -> Result<(), String> {
+pub fn save_png(image: &PageImage, path: &std::path::Path) -> Result<(), FormatError> {
     let mut data = std::io::Cursor::new(vec![]);
-    image.write_to(&mut data, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    crate::safefile::write(path, data.into_inner()).map_err(|e| e.to_string())
+    image.write_to(&mut data, image::ImageFormat::Png).map_err(|e| FormatError::Unsupported(e.to_string()))?;
+    Ok(crate::safefile::write(path, data.into_inner())?)
 }
 
 #[cfg(test)]

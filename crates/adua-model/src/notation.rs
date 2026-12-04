@@ -5,8 +5,11 @@ use crate::model::{Clef, Track};
 /// Which staves a score shows.
 #[derive(Clone, Copy, PartialEq)]
 pub enum Notation {
+    /// Standard notation and tablature.
     Both,
+    /// Tablature only.
     TabOnly,
+    /// Standard notation only.
     StandardOnly,
 }
 

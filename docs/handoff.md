@@ -1,13 +1,18 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-02, after releasing 0.20.0 and starting
-`version-0.21.0`.
+Written 2026-11-27; last updated 2026-12-04, after releasing 0.21.0 and starting
+`version-0.22.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.20.0, published 2026-12-02
+- **Released:** v0.21.0, published 2026-12-04
+  (https://github.com/CodeGator/Adua/releases/tag/v0.21.0), from PR #32: chord names in Guitar
+  Pro 8, the audit's remaining fixes, dependency updates, the sound callback and the live mixer
+  controls. MSI and portable zip, unsigned, with GitHub's generated notes. The downloads matched
+  their checksums; the MSI wasn't installed by hand.
+- **Before it:** v0.20.0, published 2026-12-02
   (https://github.com/CodeGator/Adua/releases/tag/v0.20.0), from PR #31: the installer fix below.
   MSI and portable zip, unsigned, with GitHub's generated notes under one added line about the
   fix. The downloads matched their checksums; **tested:** the owner installed the released MSI and it
@@ -28,9 +33,27 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   files.
 - **A write-up of the installer problem** for the owner's other repositories is a Claude Doc:
   https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
-- **Working branch:** `version-0.21.0`, made from `main` after 0.20.0 was published; version bumped
-  to 0.21.0. No features chosen for it yet.
-- **Branches on GitHub:** `main`, `release` and `version-0.21.0`.
+- **Working branch:** `version-0.22.0`, made from `main` after 0.21.0 was published; version bumped
+  to 0.22.0. No features chosen for it yet.
+- **Branches on GitHub:** `main`, `release` and `version-0.22.0`.
+- **Moving tracks during playback, fixed** (2026-12-04, on `version-0.22.0`): the mixer,
+  equalizers, Focus, MIDI pan and fretboard views follow each track (`TrackId` in `model.rs`, kept
+  by clones and not saved; `Slot` in `state.rs`). A copy of a track made by new code needs a new
+  `id`. A track added during playback is heard from the next Play; a removed one plays on until
+  then. The owner said it sounds good (2026-12-04).
+- **Master volume with a MIDI output, fixed** (2026-12-04, on `version-0.22.0`): both sliders send
+  channel volume (controller 7) to all 16 channels, at once (`set_master` in `midi.rs`); the
+  default still sends 100. The controller tops out at 127, so the slider's last bit adds nothing.
+  Left over: a device keeps a lowered volume if Adua is closed with it. The owner tried it: "sounds
+  good" (2026-12-04).
+- **Claude Code terms, rechecked before 0.21.0** (2026-12-04): the page now allows an end user to
+  sign in to the unmodified program with their own subscription, but still doesn't say whether an
+  app starting the user's own copy counts as routing requests. Still unclear for us.
+  **The owner's decision (2026-12-04): they are satisfied it's fine** (other apps they know of use
+  Claude Code). Don't recheck or raise it before releases unless Adua's use of Claude changes.
+  This replaces "Check again before a release" under "The AI features".
+  Later the same day the owner said they had checked: the integration complies with the terms,
+  usage policies and applicable laws.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-12-02, before releasing 0.19.0): `cargo test --workspace` passes in debug and
   release:
@@ -182,7 +205,8 @@ The owner tested 1 and 2: "it all looks good".
    a section that fits a column isn't split; clicking turns too; a list saves every change at
    once (unnamed: in the settings folder); all songs are read before playing starts. Pictured
    with `--show stage` and `--show setlist`; **the owner has not reported on it**, and no foot
-   pedal has been tried. The screen may still blank or sleep during a long page (nothing prevents it).
+   pedal has been tried. Since 2026-12-04 the screen stays on while on stage (`src/awake.rs`,
+   Windows only; a screen saver still starts); the owner tried it: the screen stayed on (2026-12-04).
 
 4. **Ear training** (`src/ear.rs`, `src/app/earui.rs`; the guide's "Ear training"). From our
    proposal, which the owner answered with "proceed": intervals and chords, answered with buttons
@@ -230,8 +254,9 @@ All five suggested features are built. How the files for the last one were got:
 ## Circle of Fifths (2026-11-28, for 0.14.0; the owner's idea)
 
 `src/app/circle.rs`, with the key spelling in `theory.rs` ("keys, for the circle of fifths"). Built
-from a mock-up the owner approved. Keys are spelled by their signature (E♯, C♭); **Chords &
-Scales still spells by pitch**, so a G♭ major scale opened there shows as F♯. Choices of ours:
+from a mock-up the owner approved. Keys are spelled by their signature (E♯, C♭). Chords & Scales keeps that spelling for a scale
+or chord opened from the wheel (since 2026-12-04; `written` in `chordscales.rs`), and clicking
+its chosen root again takes the other spelling; otherwise it still spells by pitch. Choices of ours:
 **Set bar** changes the key up to the next key change and leaves the notes; vii° is not marked on
 the wheel; the song buttons are greyed on the start screen and in chord charts. Resting the pointer
 on a chord shows its diagram (the chord window's, `paint_fingering`). `--show circle` pictures it.
@@ -288,8 +313,11 @@ a repeat sign if a file has them (ours does; its own files have none there).
 voice 1's, greyed). Ours by choice, not seen in GP8: numbers typed in numbers-only view while
 another voice is chosen are refused.
 
-Open: GP8 shows no "rit." over bar 12 where its numbers-only file was pictured (it does in the
-check file).
+**No chord names or text in numbers alone** (2026-12-04, the owner's GP8 pictures): with no
+staff or tab showing, GP8 draws no chord names and no beat text (the "rit." over bar 12), and
+does draw section names, dynamics, hairpins, accents and fermatas; with a staff the names are
+there. We match. Hiding the diagrams over beats too is our assumption (none was pictured), and
+the diagrams at the top of the score are left as they were.
 
 ## Zoom (2026-11-28, for 0.13.0)
 
@@ -321,7 +349,9 @@ bar can have its own clef (`Bar::clef`, `Track::clef_at` and `set_clef` in `mode
 bass, alto or tenor, with 8va, 15ma, 8vb or 15mb. GP8 keeps `<Clef>` (G2, F4, C3, C4) and
 `<Ottavia>` on every bar of a track, a change running until the next one; read and written so.
 A clef is drawn where it changes, with the key signature again; new bars carry on in the last
-clef. Drums and grand staves keep their own (a grand staff's clef changes are still lost), and
+clef. Drums keep their own. A grand staff's clef changes from a `.gp` file are kept and written back,
+though not shown or editable (2026-12-04, `read_grand_clef` in `gpkeep.rs`; the owner's GP8 shows
+the change in a copy saved here of their `Piano clef.gp`). And
 MusicXML export writes only the instrument's clef. **Stage 2, built:** a clef window like
 GP8's (`popups.rs`; clef, octave sign, Transpose, on as it opens) from the palette and a click on
 a clef, and clefs in Expression text; `change_clef` in `cursor.rs` (with Transpose off, a note
@@ -343,13 +373,13 @@ GP8 saved from ours kept the wrong values. Found when a new guitar file made in 
 open high E in the top space. Fixed in `gpifwrite.rs`; files saved by older versions are put
 right by opening and saving them here. Both sample `.gp` files were remade. **This undermines
 earlier staff comparisons with GP8**, and explains what had been put down to GP8 showing sounding
-pitch, and probably the triplet stems below. 
+pitch, and the triplet stems (checked 2026-12-04).
 **Likely also wrong: numbered notation's octave dots.** They were matched to GP8 reading our low
 files; on a correct file GP8 probably shows one dot fewer under guitar notes than we do (GP8
 showed one dot on notes it wrote itself, where ours showed two). **Confirmed and fixed the same
 day:** the owner's GP8 drew the corrected sample in the right place with one dot under its first
 number, so numbers and dots now come from the written pitch. GP8 also shows **mf** at the start
-of that file now that dynamics aren't hidden; we show no default mf (not yet changed).
+of that file now that dynamics aren't hidden; we show it too since 2026-12-04.
 
 ## Drumkit view (2026-11-27, in 0.11.0)
 
@@ -413,7 +443,10 @@ and drums opened before the fix. GP8 maps our `Midi/<name>` guitar sounds correc
 (**Left hand, fixed 2026-11-27:** a lower staff with a rhythm of its own opened correctly but its
 notes were lost after one save and reopen here, as only the lower staff's first voice was read.
 All its voices are read now, and each staff is written with its own voices from the first place.
-Hands are still divided at middle C, and a bar needing more than four voices loses the extra.
+Hands are still divided at middle C. A bar can store eight voices since 2026-12-04
+(`STORED_VOICES`; the owner chose this over a warning): only 1 to 4 can be picked and edited, the
+rest are drawn, played and saved. The owner's GP8 opened an eight-voice bar saved here. Anything reading a bar's content goes through
+`STORED_VOICES`, anything offering a choice of voice through `VOICES`.
 Checked: GP8 kept a two-hand file of ours unchanged on saving it, and that copy opens and plays in
 GuitarCraft);
 GP8's icons for these instruments differ from ours; GP8
@@ -574,11 +607,11 @@ still doesn't say whether starting the user's own program counts. Still unclear 
   16th notes or two-digit frets; if it looks cramped, raise the `11.0` in `col_width`.
 - **Comparison with GP8 (2026-11-23, owner opened `samples/Morning Walk.gp` in both):** layout,
   notation pitches, tab and marks agree. Fixed: the numbered lane now sits between the staff and
-  the tab with "1=G"; the default dynamic (mf) is no longer shown at the start of a track (GP8
-  stores MF on every beat and shows none). Open: GP8 shows **no chord names** (G, D, ...) though
+  the tab with "1=G"; the default dynamic (mf) was hidden at the start of a track, as GP8 showed
+  none then (undone later: our files didn't say that dynamics aren't hidden). Open: GP8 shows **no chord names** (G, D, ...) though
   the file defines them with ShowName on; no file saved by GP8 has chord names, so we have never
   checked our encoding (see "What to do next"). Same for the numbered lane (a GP8 file with it on shows
-  where GP8 stores it). Also open: the owner's running window showed a `*` (file modified) right
+  where GP8 stores it). Dropped (owner, 2026-12-04): their running window showed a `*` (file modified) right
   after opening; a fresh command-line open didn't; the mixer (volume/pan/mute/solo, EQ, track
   visibility) sets `dirty` directly (`bottom.rs`), so a touch there is the likely cause, not
   reproduced. GP8 shows the selected track only (our window shows the whole score), as the file
@@ -591,14 +624,14 @@ still doesn't say whether starting the user's own program counts. Still unclear 
   score, dynamics under the staff touching the lane, repeat bars. Still open: drums (GP8 has none
   either), and `.gpx`/`.gp5` files don't carry the setting (`.gp` does since 2026-11-28, see
   "Numbered notation, finishing it"). No drawing tests yet.
-- **Stem direction on a triplet (open, 2026-11-23):** in measure 2 of the numbered check file the
-  triplet group (staff positions 6, 3, 6; middle line is 4) has stems DOWN in ours (average above
-  the middle, `stem_up_of` in `score/draw.rs`) and UP in GP8. A "farthest note" rule also says
-  down, so GP8 uses something else. Everything else in bars 1-6 agrees. Needs a larger GP8 crop
-  of the staff, or a second example (other pitches), before changing the rule.
+- **Stem direction on a triplet (closed 2026-12-04, no change needed):** the owner pictured
+  bar 2 of a freshly made numbered check file in GP8: the triplet's stems are DOWN, as ours.
+  The earlier "up" was GP8 drawing our file with every note an octave low (see "Guitar Pro
+  files had every pitch an octave low").
 - **MIDI:** input has never been tried with a real keyboard; real-time recording isn't built.
-  (The sample's slide that couldn't be heard now plays on its track's second channel; not yet
-  heard by the owner.) The owner has no MIDI device; GP8 plays through Windows' own synthesizer.
+  (The sample's slide that couldn't be heard now plays on its track's second channel; the
+  owner heard it through the Microsoft GS synth, 2026-12-04.) The owner has no MIDI device; GP8
+  plays through Windows' own synthesizer.
 - The GP8 guide doesn't state the Windows shortcuts for the Action list and Expression text; we
   use Ctrl+Alt+E and Ctrl+Shift+E by analogy with its Mac ones.
 
@@ -615,17 +648,25 @@ First see "Open after 0.17.0" near the top.
    7b5, with or without a bass note, from the kinds the owner saved from GP8 8.1.5 (files not kept).
    **Checked by the owner** (2026-12-04): GP8's Transpose renamed G, D, Em and C in a file of
    ours (the other kinds listed weren't tried there). Other kinds (sus, aug,
-   5, 6, 9, add9, dim7 and more) have none, as GP8's wording for them hasn't been seen. By reading
-   the code, not tried: a `.gp` file from GP8 loses its chords' descriptions and fingerings when
-   saved here (a description is made again from the name, for the kinds above).
+   5, 6, 9, add9, dim7 and more) have none, as GP8's wording for them hasn't been seen. **Kept since
+   2026-12-04:** a file's own fingering and description are written back (`chord_item` in
+   `gpifwrite.rs`), from the owner's G5 with fingering (`Morning Walk - chord fingering.gp`).
+   **Checked by the owner:** GP8 still shows the fingers in a copy of that file saved here.
+   In GP8 the "Display fingering" switch is greyed until "Display diagram" is on. Also fixed then:
+   the diagram settings and frets were never read back from `.gp` files, so diagrams switched
+   on here were off after reopening. Adua shows no fingerings on its diagrams. Two different diagrams under one chord name are
+   both written, one collection entry each (2026-12-04, `track_chords`; the owner's GP8 showed both). On other than six strings a
+   beat can't hold frets of its own, so there only differing notes give differing diagrams.
 2. **Still missing from Guitar Pro 8** (see the gap list): Design mode, and importing TablEdit and
    Power Tab; of instrument changes, those within a bar and drum kits. File password protection
    was decided against.
 3. **Dropped by the owner** (2026-12-04; don't raise them again): the drum stick/brush stroke
-   types, own sounds for the percussion that shares one noise, and asking them to try Suggest
-   Chords.
-4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
-   "rit." over bar 12 in GP8's numbers-only picture.
+   types, own sounds for the percussion that shares one noise, asking them to try Suggest
+   Chords, the `*` once seen right after opening a file, and signing the installer (it won't be
+   signed anytime soon).
+4. **Smaller things seen:** none open. (The "mf" GP8
+   shows at the start of a track is shown here too since 2026-12-04: `dynamic_before` in
+   `score/draw.rs`, which also stops the mark repeating after a bar of rests.)
 
 ## The audit of 2026-11-30, and the fixes (2026-12-01)
 
@@ -674,8 +715,8 @@ tackle the issues that were found, now."
   there), hand-written, no new dependency. `adua-model`'s `limits` has a `TooLarge` error and
   its readers return `io::Result`. The AI code has `AskError` (`Stopped`, `Setup`, `Unreachable`,
   `Refused`, `Unusable`) instead of comparing for the string "Stopped.". Every message is worded
-  as before; the app still shows them with `to_string()`, so nothing looks different. Not yet
-  typed: the chart, set list, recovery and render code, which still use `String`.
+  as before; the app still shows them with `to_string()`, so nothing looks different. The chart,
+  set list and render code followed (below); recovery already returned `io::Error`.
 
 - **M9, `App` broken up (half done):** the 190-odd fields of `App` are now 78 plus 20 groups in
   `src/app/state.rs` (`self.play.looping`, `self.view.zoom`, `self.layout.dock`, `self.clip.beats`,
@@ -726,7 +767,7 @@ asks the allocator for nothing (`crates/adua-audio/tests/no_allocation.rs`): str
 from a `Pool`, MIDI pitch curves are worked out before playing, and old songs and mixes go back to
 the window's thread to be freed. Past 512 sounding notes or 64 ringing strings it allocates again.
 Renders of the demo song with every instrument are bit for bit as before. The microphone callback
-(`tuner.rs`) still locks. **Heard by the owner** (2026-12-04) with the MIDI output off: a Chords
+(`tuner.rs`) was done the same day (below). **Heard by the owner** (2026-12-04) with the MIDI output off: a Chords
 & Scales chord sounds and the master volume works during playback. With **Microsoft GS Wavetable
 Synth** chosen as the MIDI output, changing it to none left no sound at all, and changing it back
 didn't help. Likely cause, found by reading the code and older than this change: the player kept
@@ -741,20 +782,36 @@ playing.
 pan, mute, solo and both master volume sliders now reach a song that is playing. Playback schedules
 every track (`for_live_play`), and the player applies each one's `Level` against the volume it was
 scheduled at, gliding over about 5 ms; muted tracks cost as much to play as the others. With a MIDI
-output, volume, mute and solo apply from the next note (a long note rings to its end), pan at once,
-and the master volume does nothing. Tracks added or removed during playback are only heard from the
+output, volume, mute and solo apply from the next note (a long note rings to its end) and pan at
+once (the master volume was fixed later, see "Where things stand"). Tracks added or removed during playback are only heard from the
 next Play; moving a track during playback would mix up the levels until then (not handled). Audio
 export is bit for bit as before. The owner tried it: "sounds good" (2026-12-04).
 
-The list below is as it stood before that.
+**Audit leftovers, done 2026-12-04** (the owner: "Do the rest of the audit leftovers"):
 
-**Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer
-codes and flags): large refactors.
-Also left: opening, exporting and printing still run on the window's thread (rest of M5); the
-audio callback still locks and allocates (rest of M4); `cfg!(test)` branches (L9); doc comments
-and cast lints (rest of L10); `cargo audit` / `cargo deny` (dependencies still unchecked).
+- Microphone (rest of M4): the tuner's ring is atomics (`Ring` in `tuner.rs`), so the input
+  callback never waits. Untried on a real microphone.
+- Rest of M10: chart, ChordPro, set list and render functions answer with `FormatError`, worded as
+  before.
+- L9: what tests are held back from is in `src/surroundings.rs` (settings folder, other programs);
+  it is still `cfg!(test)` there, on purpose, so no test can forget to ask for it. The audit
+  suggested passing devices in; sound already refuses under test in `adua-audio`.
+- L10: `redundant_clone` warns.
+- L10, doc comments (finished after the casts): everything public has one, fields and enum variants
+  included, with `# Errors` and `# Panics` on functions, and `missing_docs` warns across the
+  workspace. L10 is done. `cargo doc` runs without warnings (put `<Tags>` and
+  `[brackets]` in backticks).
+- L10, narrowing casts (done after the above was committed): `cast_possible_truncation` warns
+  across the workspace. **Narrow with `adua_model::num`, not `as`:** `num::fit::<u8>(n)` for an
+  integer (stops at the type's limit where `as` would wrap), `num::whole::<usize>(x)` for a float
+  (same as `as`), `num::single(x)` for `f64` to `f32`. Where the low bits are wanted, use
+  `to_le_bytes` or a mask. Pages (PDF, PNG) and the demo song's audio are bit for bit as before.
 
-**Not tried by hand:** printing, a real crash and recovery, a network set list, a MIDI input.
+Converting 31 songs to every format gives the same files as before.
+
+**Not tried by hand:** a MIDI input. Printing and crash recovery have been tried by the owner and
+work (said 2026-12-04). A network set list was tried the same day with `\\localhost\D$` paths:
+stage mode refused until **Allow**, then both songs played.
 
 ## Add Harmony (2026-12-01, on `version-0.18.0`)
 
@@ -787,8 +844,9 @@ or the selected beats.
   lyrics are merged only for voice 1; from an instrument without strings onto one with them, the
   lowest fret is used. A new track still gets every voice.
 - **Not built or asked for:** warnings outside a singing range (the rest of step 3).
-- Checked: tests (414 pass, 7 ignored) and pictures (`--show harmony`). **Not heard or tried by
-  the owner yet.** Not tried: opening a harmony track in Guitar Pro.
+- Checked: tests (414 pass, 7 ignored) and pictures (`--show harmony`). Tried by the owner 2026-12-04: a
+  harmony track (`make`, a third above the demo's guitar) opens in GP8 without a warning and sounds
+  in harmony with it.
 - Seen while reading and then fixed (the owner: "yes fix that bug"): **Tools > Transpose**
   worked out pitches without the capo (`transpose_song` in `src/app/actions.rs`), so **Steps of
   the key's scale** gave wrong notes on a track with a capo, and a partial capo could change a
@@ -895,14 +953,17 @@ All asked for by the owner.
   View > Panels (right-click a panel's tab instead), and items in menus with ticks line up.
 - **Mandolin in files:** no Guitar Pro file has shown us its name for a mandolin, so `.gp` writes a
   steel guitar with the mandolin icon and the sound "Midi/Mandolin", and reading turns that back
-  (`gpif.rs`, `gpifwrite.rs`). **Not tried in Guitar Pro.**
+  (`gpif.rs`, `gpifwrite.rs`). Tried by the owner 2026-12-04:
+  such a file opens in GP8 without a warning and sounds like a mandolin.
 - **Documentation:** the user guide and README cover the new views (`docs/readme/necks.png`,
   `kit.png`; `drums.png` and `editing.png` retaken). `necks.png` is three screenshots' bottom
   panels stacked, taken with a temporary `--show` hook that was removed. `--show` takes
   `mandolin`, `bass`, `banjo`, `drums` (the staff) and `kit`; `band,kit` gives a drum track.
+- **Tried by the owner** (said 2026-12-04): the Drum Kit's timing and clicking the bass and banjo
+  necks; don't ask again.
 - **Decided against:** a violin view (the owner, after hearing the effort).
-- **Not checked:** by ear, or the Drum Kit's timing against the sound; clicking on the bass and
-  banjo necks; the new guide pictures inside the guide window.
+- The guide's pictures of the necks, kit, drum staff and main screen show and read well in the
+  guide window (the owner, 2026-12-04).
 
 ## Playing note highlight (2026-12-02, released in 0.19.0)
 

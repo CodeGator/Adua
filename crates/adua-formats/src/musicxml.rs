@@ -6,6 +6,7 @@
 //! fret, so programs that show tablature put the notes where they were.
 //! Read from .musicxml/.xml files and compressed .mxl files.
 
+use crate::num;
 use crate::error::FormatError;
 use crate::model::*;
 use roxmltree::Node;
@@ -117,7 +118,7 @@ const KINDS: [(&str, &str); 20] = [
 fn harmony_xml(name: &str) -> Option<String> {
     let (root, rest, bass) = crate::chordname::split_chord(name)?;
     let flats = name.chars().nth(1) == Some('b');
-    let (step, alter, _) = spell(root as u8 + 60, flats);
+    let (step, alter, _) = spell(num::fit::<u8>(root) + 60, flats);
     let kind = if rest == "5" {
         "power"
     } else {
@@ -130,7 +131,7 @@ fn harmony_xml(name: &str) -> Option<String> {
     let _ = write!(x, "</root><kind text=\"{}\">{kind}</kind>", esc(&rest));
     if let Some(b) = bass {
         let bflats = name.rsplit('/').next().map(|s| s.chars().nth(1) == Some('b')).unwrap_or(false);
-        let (bs, ba, _) = spell(b as u8 + 60, bflats);
+        let (bs, ba, _) = spell(num::fit::<u8>(b) + 60, bflats);
         let _ = write!(x, "<bass><bass-step>{bs}</bass-step>");
         if ba != 0 {
             let _ = write!(x, "<bass-alter>{ba}</bass-alter>");
@@ -199,7 +200,7 @@ pub fn export_musicxml(song: &Song) -> String {
         }
         if drums {
             // One instrument per drum sound, so each note keeps its sound.
-            let mut keys: Vec<u8> = tr.bars.iter().flat_map(|b| (0..VOICES).flat_map(move |v| b.voice(v).iter())).flat_map(|b| b.notes.iter().map(|n| tr.pitch(n))).collect();
+            let mut keys: Vec<u8> = tr.bars.iter().flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v).iter())).flat_map(|b| b.notes.iter().map(|n| tr.pitch(n))).collect();
             keys.sort();
             keys.dedup();
             for p in &keys {
@@ -305,7 +306,7 @@ fn part_xml(x: &mut String, song: &Song, k: usize, tr: &Track) {
         // A repeat sign for a previous bar is written out as the notes it repeats.
         let bar = tr.played_bar(bi);
         let mut written = 0u32;
-        for v in 0..VOICES {
+        for v in 0..STORED_VOICES {
             if v > 0 && !bar.voice_used(v) {
                 continue;
             }
@@ -492,9 +493,9 @@ fn step_pc(s: &str) -> Option<i32> {
 }
 
 fn midi_of(step: &str, alter: f64, octave: i32) -> Option<u8> {
-    let alter = alter.round().clamp(-24.0, 24.0) as i32;
+    let alter = num::whole::<i32>(alter.round().clamp(-24.0, 24.0));
     let p = (octave.clamp(-2, 11) + 1) * 12 + step_pc(step)? + alter;
-    (0..=127).contains(&p).then_some(p as u8)
+    (0..=127).contains(&p).then_some(num::fit::<u8>(p))
 }
 
 /// A note being read.
@@ -583,6 +584,15 @@ fn xml_text(data: &[u8]) -> Result<String, FormatError> {
 type PartInfo = (String, Option<u8>, Option<u8>, BTreeMap<String, u8>);
 
 /// Reads a MusicXML file (or compressed .mxl) into a song.
+///
+/// # Errors
+///
+/// The data isn't a score-partwise MusicXML file, has no parts, defines entities of its own or
+/// is too large.
+///
+/// # Panics
+///
+/// Not in practice: the one list that is read back has just been pushed to.
 pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, FormatError> {
     let xml = xml_text(data)?;
     // MusicXML files name their DTD, so DOCTYPE is allowed, but none needs entities
@@ -678,7 +688,7 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, Format
                         }
                         if let Some(k) = child(c, "key") {
                             if let Some(f) = num::<i32>(child(k, "fifths")) {
-                                key = f.clamp(-7, 7) as i8;
+                                key = num::fit::<i8>(f.clamp(-7, 7));
                             }
                             minor = text_of(child(k, "mode")) == "minor";
                         }
@@ -733,12 +743,12 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, Format
                             }
                         }
                         if let Some(t) = child(c, "sound").and_then(|s| s.attribute("tempo")).and_then(|t| t.parse::<f64>().ok()) {
-                            set_tempo(&mut song, mi, cursor, t.round() as u32, &mut tempo_set);
+                            set_tempo(&mut song, mi, cursor, num::whole::<u32>(t.round()), &mut tempo_set);
                         }
                     }
                     "sound" => {
                         if let Some(t) = c.attribute("tempo").and_then(|t| t.parse::<f64>().ok()) {
-                            set_tempo(&mut song, mi, cursor, t.round() as u32, &mut tempo_set);
+                            set_tempo(&mut song, mi, cursor, num::whole::<u32>(t.round()), &mut tempo_set);
                         }
                     }
                     "harmony" => pending.chord = chord_name(c),
@@ -788,7 +798,7 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, Format
                         let rest = child(c, "rest").is_some();
                         let mut value = None;
                         if let Some(d) = type_from_name(&text_of(child(c, "type"))) {
-                            let dots = children(c, "dot").count().min(2) as u8;
+                            let dots = num::fit::<u8>(children(c, "dot").count().min(2));
                             let tuplet = child(c, "time-modification")
                                 .and_then(|tm| {
                                     let a: u8 = num(child(tm, "actual-notes"))?;
@@ -847,7 +857,7 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, Format
                                 n.harmonic = child(t, "harmonic").is_some();
                                 if let Some(b) = child(t, "bend") {
                                     let alter: f64 = text_of(child(b, "bend-alter")).parse().unwrap_or(0.0);
-                                    n.bend = (alter * 2.0).round().clamp(0.0, 12.0) as u8;
+                                    n.bend = num::whole::<u8>((alter * 2.0).round().clamp(0.0, 12.0));
                                 }
                             }
                         }
@@ -966,7 +976,7 @@ fn build_bar(tr: &Track, voices: &BTreeMap<(u32, u32), Vec<Ev>>, bar_ticks: u32)
     bar.voices.clear();
     let mut slot = 0;
     for evs in voices.values() {
-        if slot >= VOICES {
+        if slot >= if tr.grand() { STORED_VOICES } else { VOICES } {
             break;
         }
         let mut evs: Vec<&Ev> = evs.iter().collect();

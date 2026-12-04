@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 /// Data a file format keeps. Anything that can be compared and copied will do.
 pub trait KeptData: Any + Send + Sync + Debug {
+    /// The data as `Any`, to get its type back.
     fn as_any(&self) -> &dyn Any;
+    /// The data as `Any`, to change it.
     fn as_any_mut(&mut self) -> &mut dyn Any;
     /// Whether the other is the same kind of data, and equal.
     fn same(&self, other: &dyn KeptData) -> bool;
@@ -33,6 +35,7 @@ impl<T: Any + Send + Sync + Debug + PartialEq> KeptData for T {
 pub struct Kept(Arc<dyn KeptData>);
 
 impl Kept {
+    /// Keeps `data`.
     pub fn new<T: KeptData>(data: T) -> Kept {
         Kept(Arc::new(data))
     }

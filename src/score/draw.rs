@@ -1,5 +1,6 @@
 //! Drawing the contents of one bar of one track: notes, rests, stems, beams, effects.
 
+use crate::num;
 use super::*;
 use egui::{Shape, epaint::QuadraticBezierShape};
 
@@ -144,6 +145,13 @@ fn run_flags(bar: &Bar, n: usize, extend: bool, has: impl Fn(&Beat) -> bool) -> 
     f
 }
 
+/// The dynamic of the last note voice `voice` played before bar `bi`, however many bars of rests
+/// lie between. None before the first note.
+fn dynamic_before(track: &Track, bi: usize, voice: usize) -> Option<Dynamic> {
+    // A repeat sign plays the bar it repeats.
+    (0..bi).rev().find_map(|b| track.played_bar(b).voice(voice).iter().rev().find(|b| !b.is_rest()).map(|b| b.dynamic))
+}
+
 pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
     let track = &c.song.tracks[c.ti];
     let bar = c.vbar;
@@ -160,62 +168,54 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         st.font_chord.id(fz)
     };
     let dk = st.chords_in_score_size / 9.0;
-    let mut prev_dyn: Option<Dynamic> = if c.bi > 0 {
-        // After a repeat sign, what was last played is in the bar it repeats.
-        track
-            .played_bar(c.bi - 1)
-            .voice(c.voice)
-            .iter()
-            .rev()
-            .find(|b| !b.is_rest())
-            .map(|b| b.dynamic)
-    } else {
-        // Guitar Pro 8 doesn't mark the default dynamic (mf) at the start of a track, only a change.
-        Some(Dynamic::default())
-    };
+    // The first note of a track is always marked, as in Guitar Pro 8, and later ones on a change.
+    let mut prev_dyn = dynamic_before(track, c.bi, c.voice);
     for (bj, beat) in bar.beats.iter().enumerate() {
         let Some(&bx) = c.xs.get(bj) else { continue };
         let x = c.o.x + bx;
-        let mut above = y0 + g.chord_y;
-        if beat.has_diagram() && st.chords_in_score {
-            let top = above - 46.0 * z * dk;
-            draw_diagram(
-                p,
-                &c.song.tracks[c.ti],
-                beat,
-                Pos2::new(x, top),
-                z * dk,
-                st.chord_style,
-                c.ink,
-            );
-            if let Some(ch) = beat.chord.as_ref().filter(|_| !beat.chord_name_hidden) {
+        // Numbered notation shown alone has no chord names, diagrams or text, as in Guitar Pro 8.
+        if !g.num_only() {
+            let mut above = y0 + g.chord_y;
+            if beat.has_diagram() && st.chords_in_score {
+                let top = above - 46.0 * z * dk;
+                draw_diagram(
+                    p,
+                    &c.song.tracks[c.ti],
+                    beat,
+                    Pos2::new(x, top),
+                    z * dk,
+                    st.chord_style,
+                    c.ink,
+                );
+                if let Some(ch) = beat.chord.as_ref().filter(|_| !beat.chord_name_hidden) {
+                    p.text(
+                        Pos2::new(x, top - 2.0 * z),
+                        Align2::CENTER_BOTTOM,
+                        ch,
+                        chord_font.clone(),
+                        c.ink,
+                    );
+                }
+                above = top - 16.0 * z;
+            } else if let Some(ch) = beat.chord.as_ref().filter(|_| !beat.chord_name_hidden) {
                 p.text(
-                    Pos2::new(x, top - 2.0 * z),
+                    Pos2::new(x, above),
                     Align2::CENTER_BOTTOM,
                     ch,
                     chord_font.clone(),
                     c.ink,
                 );
+                above -= 14.0 * z;
             }
-            above = top - 16.0 * z;
-        } else if let Some(ch) = beat.chord.as_ref().filter(|_| !beat.chord_name_hidden) {
-            p.text(
-                Pos2::new(x, above),
-                Align2::CENTER_BOTTOM,
-                ch,
-                chord_font.clone(),
-                c.ink,
-            );
-            above -= 14.0 * z;
-        }
-        if let Some(t) = &beat.text {
-            p.text(
-                Pos2::new(x - 4.0 * z, above),
-                Align2::LEFT_BOTTOM,
-                t,
-                st.font_text.id(fz),
-                c.ink,
-            );
+            if let Some(t) = &beat.text {
+                p.text(
+                    Pos2::new(x - 4.0 * z, above),
+                    Align2::LEFT_BOTTOM,
+                    t,
+                    st.font_text.id(fz),
+                    c.ink,
+                );
+            }
         }
         // Small markings just above the top staff.
         let mut my = y0
@@ -521,7 +521,7 @@ pub fn jianpu_degree(pitch: i32, spell: u8, key: i8) -> (u8, i8, i32) {
     let tonic_letter = (key as i32 * 4).rem_euclid(7);
     let (written, alter) = note_spelling(pitch, spell, key);
     let letter = written.rem_euclid(7);
-    let degree = (letter - tonic_letter).rem_euclid(7) as u8 + 1;
+    let degree = num::fit::<u8>((letter - tonic_letter).rem_euclid(7)) + 1;
     let accidental = alter - key_alter(key, letter);
     // The octave is that of the number without its sharp or flat.
     let octave = (pitch - accidental as i32 - (60 + tonic)).div_euclid(12);
@@ -593,7 +593,7 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
                     Pos2::new(x - 6.5 * z, base - 2.0 * z),
                     Align2::CENTER_CENTER,
                     sign(acc),
-                    small.clone(),
+                    small,
                     c.ink,
                 );
             }
@@ -2293,7 +2293,7 @@ pub fn draw_diagram(
     }
     // Low string on the left.
     for s in 0..n {
-        let string = (n - 1 - s) as u8;
+        let string = num::fit::<u8>(n - 1 - s);
         let x = left + s as f32 * gap;
         match shown[string as usize] {
             Some(0) => {
@@ -2574,7 +2574,7 @@ fn draw_arpeggio(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
     let down = beat.fx.arpeggio == 1;
     let line = |top: f32, bot: f32| {
         let ax = x - 11.0 * z;
-        let pts: Vec<Pos2> = (0..=((bot - top) / (1.5 * z)) as usize)
+        let pts: Vec<Pos2> = (0..=num::whole::<usize>((bot - top) / (1.5 * z)))
             .map(|i| {
                 let y = top + i as f32 * 1.5 * z;
                 Pos2::new(ax + ((y - top) / (3.0 * z) * std::f32::consts::PI).sin() * 1.6 * z, y)
@@ -2610,5 +2610,22 @@ fn draw_arpeggio(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
             .collect();
         let (t, b) = span(&ys, g.ls * 2.0);
         line(t, b);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dynamics_carry_over_bars_of_rests() {
+        let mut loud = Beat::rest(crate::model::Dur::Quarter);
+        loud.notes = vec![Note::new(0, 0)];
+        loud.dynamic = Dynamic::F;
+        let bars = vec![Bar::new(vec![loud]), Bar::empty(), Bar::empty()];
+        let track = Track { bars, ..Track::default() };
+        assert_eq!(dynamic_before(&track, 0, 0), None); // so the first note is marked
+        assert_eq!(dynamic_before(&track, 2, 0), Some(Dynamic::F));
+        assert_eq!(dynamic_before(&track, 2, 1), None);
     }
 }

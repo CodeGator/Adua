@@ -70,9 +70,9 @@ fn spots(v: &SystemView<'_>, bl: &BarLay, k: usize, tick: f32) -> Vec<Spot> {
         return out;
     }
 
-    let multi = (1..VOICES).any(|n| bar.voice_used(n));
-    let any = (0..VOICES).any(|n| bar.voice_used(n));
-    for voice in 0..VOICES {
+    let multi = (1..STORED_VOICES).any(|n| bar.voice_used(n));
+    let any = (0..STORED_VOICES).any(|n| bar.voice_used(n));
+    for voice in 0..STORED_VOICES {
         // An empty bar shows voice 1's rest.
         if !bar.voice_used(voice) && (any || voice > 0) {
             continue;

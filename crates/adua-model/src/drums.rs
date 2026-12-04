@@ -10,14 +10,23 @@
 /// The shape of a drum note's head.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DrumHead {
+    /// The ordinary head.
     Normal,
+    /// A cross.
     Cross,
+    /// A diamond.
     Diamond,
+    /// A slash in a circle.
     CircleSlash,
+    /// A cross in a circle.
     CircleCross,
+    /// A heavy cross.
     HeavyCross,
+    /// The head of a china cymbal.
     China,
+    /// A triangle.
     Triangle,
+    /// A slashed head.
     Slashed,
     /// No head: only a sign (golpe).
     Null,
@@ -43,11 +52,14 @@ pub enum DrumSign {
 /// One percussion sound.
 #[derive(Clone, Copy, Debug)]
 pub struct DrumSound {
+    /// The sound's number: its MIDI note, with a few of Adua's own.
     pub midi: u8,
+    /// Its name.
     pub name: &'static str,
     /// Where Guitar Pro writes it, in half-spaces above the bottom line (-1 is just below it,
     /// 8 the top line). Many hand percussion sounds are far off the staff.
     pub pos: i8,
+    /// The notehead it is written with.
     pub head: DrumHead,
     /// The MIDI sound Guitar Pro plays it as.
     pub gm: u8,
@@ -174,6 +186,7 @@ pub const STAFF_KIT: [u8; 24] = [38, 37, 91, 42, 92, 46, 44, 35, 36, 50, 48, 47,
 /// The numbers General MIDI itself gives to drum sounds.
 pub const GENERAL_MIDI: std::ops::RangeInclusive<u8> = 35..=81;
 
+/// The drum sound with this MIDI number, if there is one.
 pub fn drum(p: u8) -> Option<&'static DrumSound> {
     SOUNDS.binary_search_by_key(&p, |d| d.midi).ok().map(|i| &SOUNDS[i])
 }

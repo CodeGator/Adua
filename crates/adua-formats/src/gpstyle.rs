@@ -6,17 +6,23 @@
 //! and a .gp file the person saved; only the settings this app's stylesheet
 //! has are written and read back, and Guitar Pro fills in the rest.
 
+use crate::num;
 use crate::style::{FontSpec, HeaderItem, Stylesheet};
 use std::collections::HashMap;
 
 /// Guitar Pro's usual staff space in millimetres.
 const GP_SPACE: f32 = 1.5;
 
+/// A value of one of the entries in a Guitar Pro stylesheet.
 #[derive(Clone, Debug, PartialEq)]
 pub enum V {
+    /// Yes or no.
     B(bool),
+    /// A whole number.
     I(i32),
+    /// A number with a fraction.
     F(f32),
+    /// Text.
     S(String),
 }
 
@@ -64,7 +70,7 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
     put("System/drawChordInScore", V::B(st.chords_in_score));
     put("System/inScoreChordSize", V::F(st.chords_in_score_size));
     put("System/SpacingBetweenSystems", V::F(st.system_gap));
-    put("Global/firstSystemMarginMillimeter", V::I(if st.indent_on { st.indent.round() as i32 } else { 0 }));
+    put("Global/firstSystemMarginMillimeter", V::I(if st.indent_on { num::whole::<i32>(st.indent.round()) } else { 0 }));
     put("System/ExtendedBarLines", V::B(st.extended_barlines));
     put("Global/showClefAtEachSystemStart", V::B(st.clef_each_system));
     put("Global/ShowTimeSignatureAtEachSystemStart", V::B(st.time_each_system));
@@ -144,8 +150,11 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
 /// includes its length), so that settings this app doesn't know can be written back.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Raw {
+    /// The setting's name.
     pub key: String,
+    /// The type byte its value is stored with.
     pub kind: u8,
+    /// The value's bytes.
     pub value: Vec<u8>,
 }
 
@@ -157,7 +166,7 @@ fn encode(key: &str, v: &V) -> Raw {
         V::S(s) => {
             let sb = s.as_bytes();
             let n = sb.len().min(i16::MAX as usize);
-            let mut value = (n as i16).to_be_bytes().to_vec();
+            let mut value = num::fit::<i16>(n).to_be_bytes().to_vec();
             value.extend_from_slice(&sb[..n]);
             (3, value)
         }
@@ -166,10 +175,10 @@ fn encode(key: &str, v: &V) -> Raw {
 }
 
 fn pack(settings: &[Raw]) -> Vec<u8> {
-    let mut out = (settings.len() as i32).to_be_bytes().to_vec();
+    let mut out = num::fit::<i32>(settings.len()).to_be_bytes().to_vec();
     for r in settings {
         let kb = r.key.as_bytes();
-        out.push(kb.len().min(255) as u8);
+        out.push(num::fit::<u8>(kb.len().min(255)));
         out.extend_from_slice(&kb[..kb.len().min(255)]);
         out.push(r.kind);
         out.extend_from_slice(&r.value);
@@ -295,7 +304,7 @@ pub fn apply(map: &HashMap<String, V>, st: &mut Stylesheet) {
         Some(V::S(x)) => Some(x.clone()),
         _ => None,
     };
-    let u8v = |k: &str, max: u8| i(k).map(|x| x.clamp(0, max as i32) as u8);
+    let u8v = |k: &str, max: u8| i(k).map(|x| num::fit::<u8>(x.clamp(0, max as i32)));
     if let (Some(w), Some(h)) = (f("PageSetup/pagePortraitWidth"), f("PageSetup/pagePortraitHeight")) {
         st.page_w = w.clamp(50.0, 600.0);
         st.page_h = h.clamp(50.0, 800.0);

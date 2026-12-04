@@ -5,6 +5,7 @@
 #![cfg_attr(target_os = "windows", windows_subsystem = "windows")]
 
 mod app;
+mod awake;
 mod chart;
 mod chartnum;
 mod chordpro;
@@ -21,12 +22,13 @@ mod recovery;
 mod render;
 mod score;
 mod setlist;
+mod surroundings;
 mod theory;
 
 // What the app is built on, under the names its modules use (see `crates/`).
 use adua_audio::{audio, midi, tuner};
 use adua_formats::{fileio, gp5write, gpif, gpifwrite, gpx, musicxml, textmidi};
-use adua_model::{chordname, drums, gm, model, notation, safefile, sounds, style, trackicon};
+use adua_model::{chordname, drums, gm, model, notation, num, safefile, sounds, style, trackicon};
 
 /// The name the app had up to version 0.14.0. What was made under it is still read: the
 /// settings folder, the saved Claude API key and the hidden notes in `.gp` files.
@@ -68,7 +70,7 @@ fn main() -> eframe::Result {
                 } else {
                     chart::ChordChart::load(std::path::Path::new(&from))
                 };
-                let r = doc.and_then(|doc| {
+                let r = doc.map_err(|e| e.to_string()).and_then(|doc| {
                     let pages: Vec<usize> = (0..render::chart_page_count(&doc)).collect();
                     if to
                         .extension()
@@ -76,7 +78,7 @@ fn main() -> eframe::Result {
                         .unwrap_or(false)
                     {
                         // Saves the chart itself (for making sample files).
-                        return doc.save(&to);
+                        return doc.save(&to).map_err(|e| e.to_string());
                     }
                     if chordpro::is_chordpro_path(&to) {
                         return safefile::write(&to, chordpro::export(&doc)).map_err(|e| e.to_string());
@@ -87,7 +89,7 @@ fn main() -> eframe::Result {
                         .map(|e| e.eq_ignore_ascii_case("png"))
                         .unwrap_or(false)
                     {
-                        render::stack(&imgs).and_then(|i| render::save_png(&i, &to))
+                        render::stack(&imgs).and_then(|i| render::save_png(&i, &to)).map_err(|e| e.to_string())
                     } else {
                         safefile::write(
                             &to,
@@ -120,7 +122,7 @@ fn main() -> eframe::Result {
                     .unwrap_or(false);
                 let imgs = render::render_pages(&spec, &pages, dpi, false);
                 if png {
-                    render::stack(&imgs).and_then(|i| render::save_png(&i, &to))
+                    render::stack(&imgs).and_then(|i| render::save_png(&i, &to)).map_err(|e| e.to_string())
                 } else {
                     let (w, h) = spec.page_mm();
                     safefile::write(&to, render::pdf(&imgs, w, h, &song.title))
@@ -145,7 +147,7 @@ fn main() -> eframe::Result {
                     // For checking changes of instrument in Guitar Pro 8.
                     ":sounds" => {
                         let t = &mut s.tracks[0];
-                        let trombone = t.add_sound(57) as u8;
+                        let trombone = num::fit::<u8>(t.add_sound(57));
                         t.bars[4].sound = Some(trombone);
                         t.bars[8].sound = Some(0);
                     }
@@ -330,7 +332,7 @@ pub fn setup_fonts(ctx: &egui::Context) -> bool {
     let serif_b = add(&mut fonts, "serif-bold", "timesbd.ttf");
     let serif_bi = add(&mut fonts, "serif-bi", "timesbi.ttf");
 
-    let mut prop = base_prop.clone();
+    let mut prop = base_prop;
     if ui_font {
         prop.insert(0, "ui".into());
     }
@@ -376,6 +378,7 @@ pub fn setup_fonts(ctx: &egui::Context) -> bool {
     music
 }
 
+/// The app's look: its colors, spacing and scroll speed.
 pub fn setup_style(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
     // egui's default (40 points per wheel notch) feels sluggish; this applies to every scroll area.

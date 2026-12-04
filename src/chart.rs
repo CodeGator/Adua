@@ -6,6 +6,8 @@
 //! A section's text uses inline chords: `[E]Let my heart be a [B]temple`.
 //! A line starting with `|` is a line of bars: `| E /// | B //// |`.
 
+use adua_formats::FormatError;
+use crate::num;
 use crate::chartnum::ChordsAs;
 use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 use serde::{Deserialize, Serialize};
@@ -439,7 +441,7 @@ impl ChordChart {
         if !self.can_move_section(i, dir) {
             return i;
         }
-        let j = (i as i64 + dir as i64) as usize;
+        let j = num::fit::<usize>(i as i64 + dir as i64);
         let (a, b) = (self.sections[i].id, self.sections[j].id);
         let pa = self.map.iter().position(|e| e.section == a);
         let pb = self.map.iter().position(|e| e.section == b);
@@ -575,20 +577,21 @@ impl ChordChart {
         ChordChart { look: ChartLook::on_stage(), ..self.clone() }
     }
 
-    pub fn load(path: &std::path::Path) -> Result<ChordChart, String> {
-        let data = std::fs::read(path).map_err(|e| e.to_string())?;
-        let mut c: ChordChart = serde_json::from_slice(&data).map_err(|e| format!("Not a chord chart: {e}"))?;
+    pub fn load(path: &std::path::Path) -> Result<ChordChart, FormatError> {
+        let data = std::fs::read(path)?;
+        let mut c: ChordChart =
+            serde_json::from_slice(&data).map_err(|e| FormatError::Damaged(format!("Not a chord chart: {e}")))?;
         c.look.fix_kind_colors();
         Ok(c)
     }
 
     /// The chart as its file holds it.
-    pub fn to_json(&self) -> Result<String, String> {
-        serde_json::to_string_pretty(self).map_err(|e| e.to_string())
+    pub fn to_json(&self) -> Result<String, FormatError> {
+        serde_json::to_string_pretty(self).map_err(|e| FormatError::Unsupported(e.to_string()))
     }
 
-    pub fn save(&self, path: &std::path::Path) -> Result<(), String> {
-        crate::safefile::write(path, self.to_json()?).map_err(|e| e.to_string())
+    pub fn save(&self, path: &std::path::Path) -> Result<(), FormatError> {
+        Ok(crate::safefile::write(path, self.to_json()?)?)
     }
 }
 
@@ -662,7 +665,7 @@ pub enum Spelling {
 pub use crate::chordname::{note_at, split_chord};
 
 fn note_name(pc: i32, flats: bool) -> &'static str {
-    crate::model::pitch_name(pc.rem_euclid(12) as u8, flats)
+    crate::model::pitch_name(num::fit::<u8>(pc.rem_euclid(12)), flats)
 }
 
 /// Whether a key is written with flats (F, Bb, Eb ... and their relative minors).
@@ -724,7 +727,7 @@ fn map_bar_chords(line: &str, change: impl Fn(&str) -> String) -> String {
     out
 }
 
-/// A section's text with every chord moved: the [chords] above words and the
+/// A section's text with every chord moved: the `[chords]` above words and the
 /// chords in lines of bars. Words are left alone.
 pub fn transpose_text(text: &str, semis: i32, flats: bool) -> String {
     let mut out = String::new();
@@ -1088,7 +1091,7 @@ fn units(chart: &ChordChart, width: f32, in_full: bool, m: Measure) -> Vec<Unit>
         }
     }
     if chart.look.show_diagrams && !chart.diagrams.is_empty() {
-        let per_row = (((width - 10.0) / DIAGRAM_CELL) as usize).max(1);
+        let per_row = num::whole::<usize>((width - 10.0) / DIAGRAM_CELL).max(1);
         for (k, names) in chart.diagrams.chunks(per_row).enumerate() {
             let mut u = unit(vec![(Item::Diagrams { names: names.to_vec() }, DIAGRAM_H)]);
             u.gap_before = if k == 0 { GAP_H } else { 0.0 };

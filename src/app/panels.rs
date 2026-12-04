@@ -1,5 +1,6 @@
 //! Window layout: menus, toolbar, title strip, dialogs and panel arrangement.
 
+use crate::num;
 use super::dock::Pane;
 use super::widgets::*;
 use super::{App, Pending};
@@ -72,7 +73,7 @@ impl App {
                     super::icons::LAYOUT_ICONS[v](p, Rect::from_center_size(Pos2::new(r.left() + 18.0, r.center().y), Vec2::splat(16.0)), Color32::from_gray(235));
                     p.text(Pos2::new(r.left() + 38.0, r.center().y), Align2::LEFT_CENTER, *label, FontId::proportional(13.5), Color32::from_gray(235));
                     if resp.clicked() {
-                        self.view.mode = v as u8;
+                        self.view.mode = num::fit::<u8>(v);
                         ui.close();
                     }
                 }
@@ -156,7 +157,7 @@ impl App {
                 .add(
                     egui::Button::selectable(
                         (self.play.speed - 100.0).abs() > 0.5 || self.trainer.on,
-                        format!("{}%", self.play.speed.round() as i32),
+                        format!("{}%", num::whole::<i32>(self.play.speed.round())),
                     )
                     .frame_when_inactive(true)
                     .min_size(Vec2::new(52.0, 28.0)),
@@ -166,7 +167,7 @@ impl App {
                 ui.label(egui::RichText::new("Relative speed").strong());
                 for v in [25.0f32, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0] {
                     if ui
-                        .selectable_label((self.play.speed - v).abs() < 0.5, format!("{}%", v as i32))
+                        .selectable_label((self.play.speed - v).abs() < 0.5, format!("{}%", num::whole::<i32>(v)))
                         .clicked()
                     {
                         self.play.speed = v;
@@ -356,7 +357,7 @@ impl App {
             FontId::proportional(11.5),
             txt,
         );
-        let tempo = (self.file.song.tempo_at(bar) as f32 * self.play.speed / 100.0).round() as u32;
+        let tempo = num::whole::<u32>((self.file.song.tempo_at(bar) as f32 * self.play.speed / 100.0).round());
         let tr_rect = p.text(
             Pos2::new(r.left() + 228.0, y2),
             Align2::LEFT_TOP,
@@ -385,7 +386,7 @@ impl App {
         p.text(
             Pos2::new(r.right() - 8.0, y2),
             Align2::RIGHT_TOP,
-            format!("{}%", self.play.speed.round() as i32),
+            format!("{}%", num::whole::<i32>(self.play.speed.round())),
             FontId::proportional(11.5),
             dim,
         );
@@ -527,7 +528,7 @@ impl App {
         if self.toast.0.is_empty() || age > 5.0 {
             return;
         }
-        let alpha = if age > 4.0 { (5.0 - age) as f32 } else { 1.0 };
+        let alpha = if age > 4.0 { num::single(5.0 - age) } else { 1.0 };
         let p = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
             egui::Id::new("toast"),
@@ -544,7 +545,7 @@ impl App {
         p.rect_filled(
             r,
             6.0,
-            Color32::from_rgba_unmultiplied(30, 32, 38, (220.0 * alpha) as u8),
+            Color32::from_rgba_unmultiplied(30, 32, 38, num::whole::<u8>(220.0 * alpha)),
         );
         p.galley(r.min + Vec2::new(10.0, 6.0), gal, Color32::WHITE);
         ctx.request_repaint();
@@ -607,7 +608,7 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             closing = false;
         }
-        if closing && self.demo.screenshot.is_none() && !cfg!(test) {
+        if closing && self.demo.screenshot.is_none() && crate::surroundings::is_the_persons_app() {
             super::prefs::save_session(&self.open_paths());
         }
         if closing && !self.win.quitting && self.any_dirty() && self.demo.screenshot.is_none()

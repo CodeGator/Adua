@@ -19,6 +19,10 @@ fn beside(path: &Path) -> PathBuf {
 
 /// Writes `data` as the whole of the file at `path`. On an error the file that
 /// was there is as it was.
+///
+/// # Errors
+///
+/// The file can't be written or put in place.
 pub fn write(path: &Path, data: impl AsRef<[u8]>) -> io::Result<()> {
     // A link stays a link: the file it leads to is the one written.
     let target = match fs::symlink_metadata(path) {

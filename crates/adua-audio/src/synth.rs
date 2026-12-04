@@ -13,6 +13,7 @@
 //!   or pulse tones through filters that open and close like a bow, lips, reed or throat.
 //! * Drums: tuned and swept tones, filtered noise and the metallic ring of cymbals.
 
+use crate::num;
 use crate::audio::{NoteEvent, Timbre};
 use crate::model::{
     EQ_HIGH_SHELF_HZ, EQ_LOW_SHELF_HZ, EQ_SIDE_Q, Equalizer, eq_knob_value,
@@ -28,9 +29,11 @@ use std::f32::consts::{PI, TAU};
 pub struct Rng(u32);
 
 impl Rng {
+    /// A generator seeded with `seed` (zero is replaced, as it would only give zeros).
     pub fn new(seed: u32) -> Rng {
         Rng(seed | 1)
     }
+    /// The next random number, between -1 and 1.
     #[inline]
     pub fn noise(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
@@ -134,7 +137,7 @@ const SPARE_STRINGS: usize = 64;
 
 /// The length of the delay line of a string at pitch `f`.
 fn string_size(sr: f32, f: f32) -> usize {
-    (((sr / f) * 1.6) as usize + 16).next_power_of_two()
+    (num::whole::<usize>((sr / f) * 1.6) + 16).next_power_of_two()
 }
 
 /// Buffers made ahead of time for the plucked strings and taken back when a note ends, so that
@@ -148,6 +151,7 @@ pub struct Pool {
 }
 
 impl Pool {
+    /// Buffers for the strings of new voices, made ahead so that none is made while playing.
     pub fn new(sr: f32) -> Pool {
         let size = string_size(sr, LOWEST_HZ);
         let mut spare = Vec::with_capacity(SPARE_STRINGS);
@@ -378,7 +382,7 @@ impl Str {
         let size = string_size(sr, f);
         let mut buf = pool.take(size);
         let d = (sr / f - pd).max(2.0);
-        let n = (d.round() as usize).clamp(2, size - 4);
+        let n = num::whole::<usize>(d.round()).clamp(2, size - 4);
         // The starting shape of the string: a plucked triangle, its sharper "velocity" twin,
         // and a little pick noise.
         let nf = n as f32;
@@ -478,7 +482,7 @@ impl Str {
         let size = self.buf.len();
         let d = (sr / f - self.pd).clamp(2.0, (size - 4) as f32);
         let rp = (self.w + size) as f32 - d;
-        let i = rp as usize;
+        let i = num::whole::<usize>(rp);
         let fr = rp - i as f32;
         let y = self.buf[i & self.mask] * (1.0 - fr) + self.buf[(i + 1) & self.mask] * fr;
         let filt = self.a * y + (1.0 - self.a) * self.state;
@@ -1195,13 +1199,21 @@ enum Engine {
     Click { ph: f32, e: f32, dec: f32 },
 }
 
+/// One sounding note: its synthesis and how far through it is.
 pub struct Voice {
+    /// Samples still to wait before it starts.
     pub delay: u64,
+    /// Samples played since it started.
     pub t: u64,
+    /// Samples until it is let go.
     pub len: u64,
+    /// The track it belongs to, by place in the song.
     pub track: usize,
+    /// Its string, 0 being the highest.
     pub string: u8,
+    /// Its fret.
     pub fret: u8,
+    /// Whether it is the metronome's click.
     pub click: bool,
     /// Played by itself, not part of the song: heard even while a MIDI device plays the song.
     pub preview: bool,
@@ -1258,10 +1270,11 @@ impl Voice {
         self.start_pitch
     }
 
+    /// A voice for the note `e` at `sr` samples a second, with its string taken from `pool`.
     pub fn new(e: &NoteEvent, sr: f32, pool: &mut Pool) -> Voice {
         let mut rng = Rng::new(
             0x1234_5678
-                ^ (e.start as u32).wrapping_mul(2_654_435_761)
+                ^ ((e.start & 0xFFFF_FFFF) as u32).wrapping_mul(2_654_435_761)
                 ^ ((e.string as u32) << 8)
                 ^ ((e.fret as u32) << 16),
         );
@@ -1290,15 +1303,15 @@ impl Voice {
             }
         };
         let attack = if e.fade_in {
-            (e.len as f32 * 0.6).max(0.05 * sr) as u64
+            num::whole::<u64>((e.len as f32 * 0.6).max(0.05 * sr))
         } else {
-            (attack_s * sr) as u64
+            num::whole::<u64>(attack_s * sr)
         };
         let eng = match t {
             Timbre::Drum => {
-                let id = (69.0 + 12.0 * (e.freq.max(1.0) / 440.0).log2())
+                let id = num::whole::<u8>((69.0 + 12.0 * (e.freq.max(1.0) / 440.0).log2())
                     .round()
-                    .clamp(1.0, 127.0) as u8;
+                    .clamp(1.0, 127.0));
                 Engine::Drum(Drum::new(id, sr))
             }
             Timbre::ClickHigh | Timbre::ClickLow => Engine::Click {
@@ -1545,6 +1558,7 @@ impl TrackEq {
         self.on
     }
 
+    /// The next stereo sample through the equalizer (unchanged while it is flat).
     pub fn run(&mut self, l: f32, r: f32) -> (f32, f32) {
         if !self.on {
             return (l, r);
@@ -1569,10 +1583,10 @@ mod tests {
             let mut eq = TrackEq::default();
             eq.set(&e, sr);
             let mut peak = 0.0f32;
-            for i in 0..(sr as usize) {
+            for i in 0..num::whole::<usize>(sr) {
                 let x = (TAU * f * i as f32 / sr).sin();
                 let (y, _) = eq.run(x, x);
-                if i > sr as usize / 2 {
+                if i > num::whole::<usize>(sr) / 2 {
                     peak = peak.max(y.abs());
                 }
             }
@@ -1624,7 +1638,7 @@ mod tests {
     fn render(e: &NoteEvent, secs: f32, sr: f32) -> Vec<f32> {
         let mut v = Voice::new(e, sr, &mut Pool::default());
         let mut out = vec![];
-        for _ in 0..(secs * sr) as usize {
+        for _ in 0..num::whole::<usize>(secs * sr) {
             let (l, r, alive) = v.next(sr);
             out.push((l + r) * 0.5);
             if !alive {
@@ -1646,7 +1660,7 @@ mod tests {
             c += *v as f64 * a.cos();
             s += *v as f64 * a.sin();
         }
-        ((c * c + s * s).sqrt() / x.len() as f64) as f32
+        num::single((c * c + s * s).sqrt() / x.len() as f64)
     }
 
     const ALL: [Timbre; 18] = [
@@ -1708,7 +1722,7 @@ mod tests {
         ] {
             for f in [110.0f32, 220.0, 329.6, 659.3] {
                 let x = render(&event(t, f), 0.6, sr);
-                let seg = &x[2000..(sr * 0.5) as usize];
+                let seg = &x[2000..num::whole::<usize>(sr * 0.5)];
                 // Slightly off either side should be clearly weaker than the note itself.
                 let here = (0..9)
                     .map(|i| tone_at(seg, f * (1.0 + (i as f32 - 4.0) * 0.0007), sr))
@@ -1740,7 +1754,7 @@ mod tests {
         let mut e = event(Timbre::Organ, 220.0);
         e.len = 4410;
         let x = render(&e, 3.0, sr);
-        assert!(x.len() < (sr * 0.6) as usize, "organ kept sounding: {} samples", x.len());
+        assert!(x.len() < num::whole::<usize>(sr * 0.6), "organ kept sounding: {} samples", x.len());
         // A kick from a very short event still thumps.
         let mut k = event(Timbre::Drum, 440.0 * 2f32.powf((36.0 - 69.0) / 12.0));
         k.len = 10;
@@ -1757,7 +1771,7 @@ mod tests {
             e.len = 100;
             let x = render(&e, 5.0, sr);
             assert!(x.iter().all(|v| v.is_finite()), "drum {id}");
-            assert!(x.len() < (sr * 4.0) as usize, "drum {id} never ends");
+            assert!(x.len() < num::whole::<usize>(sr * 4.0), "drum {id} never ends");
             let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
             println!("drum {id}: peak {peak:.3}, {} samples", x.len());
             assert!(peak < 1.5, "drum {id} too loud: {peak}");

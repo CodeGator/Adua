@@ -4,6 +4,7 @@
 //! The output belongs to a thread of its own. The audio thread (which must never wait) and the
 //! screen only drop `MidiCmd`s into a bounded channel; the MIDI thread sends them when due.
 
+use crate::num;
 use crate::model::{Patch, Track};
 use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::sync::Arc;
@@ -14,6 +15,10 @@ use std::sync::mpsc::{Sender, channel};
 use std::time::{Duration, Instant};
 
 const CLIENT: &str = "Adua";
+/// The master volume Adua starts with, and the channel volume sent for it. The velocities
+/// already carry each track's volume, so the channels sit at this comfortable level.
+const USUAL_MASTER: f32 = 0.9;
+const USUAL_VOLUME: u8 = 100;
 
 // What a device is sent and sends, which needs no device to work out.
 pub use adua_model::midimap::*;
@@ -96,7 +101,7 @@ fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
                     let mut t = 0.0f32;
                     loop {
                         let v = bend_value(curve_at(&bend, t));
-                        due.push(Due { at: on + Duration::from_secs_f32(t), bytes: [0xE0 | ch, (v & 127) as u8, (v >> 7) as u8], rank: Rank::Bend });
+                        due.push(Due { at: on + Duration::from_secs_f32(t), bytes: [0xE0 | ch, (v & 127) as u8, ((v >> 7) & 127) as u8], rank: Rank::Bend });
                         if t >= end {
                             break;
                         }
@@ -145,6 +150,8 @@ fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
 #[derive(Default)]
 pub struct Midi {
     output: Option<SyncSender<MidiCmd>>,
+    /// The channel volume for the master volume, once it has been set.
+    volume: Option<u8>,
     input: Option<MidiInputConnection<()>>,
     /// Counts the messages arriving from the input, so the screen can show activity.
     activity: Arc<AtomicU32>,
@@ -157,8 +164,16 @@ pub struct Midi {
 
 impl Midi {
     /// Opens the named output port (None closes it). Errors say why it could not open.
+    ///
+    /// # Errors
+    ///
+    /// The port can't be found or opened.
     pub fn set_output(&mut self, name: Option<&str>) -> Result<(), String> {
         if let Some(old) = self.output.take() {
+            // A device that is left gets its usual volume back.
+            if self.channel_volume() != USUAL_VOLUME {
+                send_volume(&old, USUAL_VOLUME);
+            }
             let _ = old.try_send(MidiCmd::Quit);
         }
         let Some(name) = name else {
@@ -176,11 +191,18 @@ impl Midi {
             .name("midi-out".into())
             .spawn(move || run(rx, conn))
             .map_err(|e| e.to_string())?;
+        if self.channel_volume() != USUAL_VOLUME {
+            send_volume(&tx, self.channel_volume());
+        }
         self.output = Some(tx);
         Ok(())
     }
 
     /// Opens the named input port (None closes it).
+    ///
+    /// # Errors
+    ///
+    /// The port can't be found or opened.
     pub fn set_input(&mut self, name: Option<&str>) -> Result<(), String> {
         self.input = None;
         self.heard = None;
@@ -217,10 +239,12 @@ impl Midi {
         Ok(())
     }
 
+    /// Whether an output port is open.
     pub fn output_open(&self) -> bool {
         self.output.is_some()
     }
 
+    /// Whether an input port is open.
     pub fn input_open(&self) -> bool {
         self.input.is_some()
     }
@@ -280,15 +304,30 @@ impl Midi {
         });
     }
 
-    /// Each track's pan, on its channels, for when it is moved during playback.
-    pub fn set_pans(&self, tracks: &[Track]) {
+    /// A track's pan, on its channels, for when it is moved during playback.
+    pub fn set_pan(&self, channels: &[u8], pan: f32) {
         let Some(tx) = &self.output else {
             return;
         };
-        for (t, p) in tracks.iter().zip(&playing(tracks)) {
-            for ch in p.all(t.tuning.len()) {
-                let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, t.pan)));
-            }
+        for &ch in channels {
+            let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, pan)));
+        }
+    }
+
+    fn channel_volume(&self) -> u8 {
+        self.volume.unwrap_or(USUAL_VOLUME)
+    }
+
+    /// The master volume, for every channel; sent when it has changed, and heard at once, by
+    /// notes already sounding too.
+    pub fn set_master(&mut self, master: f32) {
+        let volume = volume_for(master);
+        if volume == self.channel_volume() {
+            return;
+        }
+        self.volume = Some(volume);
+        if let Some(tx) = &self.output {
+            send_volume(tx, volume);
         }
     }
 
@@ -305,13 +344,12 @@ impl Midi {
                     let _ = tx.try_send(MidiCmd::Raw(message));
                 }
             }
-            // The note velocities already carry each track's volume, so the channel volume
-            // stays at a fixed, comfortable level.
-            let _ = tx.try_send(MidiCmd::Raw(vec![0xB0 | ch, 7, 100]));
+            // Each track's volume is in its note velocities; this is the master volume.
+            let _ = tx.try_send(MidiCmd::Raw(volume_message(ch, self.channel_volume())));
             let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, t.pan)));
             // The pitch wheel reaches BEND_RANGE semitones each way (RPN 0), so a bend of any
             // size fits.
-            for b in [[101u8, 0], [100, 0], [6, BEND_RANGE as u8], [38, 0], [101, 127], [100, 127]] {
+            for b in [[101u8, 0], [100, 0], [6, num::whole::<u8>(BEND_RANGE)], [38, 0], [101, 127], [100, 127]] {
                 let _ = tx.try_send(MidiCmd::Raw(vec![0xB0 | ch, b[0], b[1]]));
             }
           }
@@ -319,9 +357,28 @@ impl Midi {
     }
 }
 
+/// The channel volume (0 to 127) for a master volume. A device's loudness goes by the square
+/// of this controller, so the root makes the slider act as it does on the built-in sound. The
+/// controller stops at 127, a little short of the slider's top.
+fn volume_for(master: f32) -> u8 {
+    let v = f32::from(USUAL_VOLUME) * (master.max(0.0) / USUAL_MASTER).sqrt();
+    num::whole::<u8>(v.round().min(127.0))
+}
+
+fn volume_message(channel: u8, volume: u8) -> Vec<u8> {
+    vec![0xB0 | channel, 7, volume]
+}
+
+/// Every channel, as notes played by themselves can use any of them.
+fn send_volume(tx: &SyncSender<MidiCmd>, volume: u8) {
+    for ch in 0..16u8 {
+        let _ = tx.try_send(MidiCmd::Raw(volume_message(ch, volume)));
+    }
+}
+
 /// The controller that places a channel between left and right (`pan` -1 to 1).
 fn pan_message(channel: u8, pan: f32) -> Vec<u8> {
-    vec![0xB0 | channel, 10, ((pan.clamp(-1.0, 1.0) + 1.0) * 63.5).round() as u8]
+    vec![0xB0 | channel, 10, num::whole::<u8>(((pan.clamp(-1.0, 1.0) + 1.0) * 63.5).round())]
 }
 
 #[cfg(test)]
@@ -341,5 +398,33 @@ mod tests {
         assert_eq!(m.activity(), 0);
         m.preview_note(0, &Patch::default(), 60, 90, 100); // no output open: nothing happens
         assert!(m.sender().is_none());
+    }
+
+    #[test]
+    fn master_volume_reaches_every_channel() {
+        let (tx, rx) = sync_channel(64);
+        let mut m = Midi { output: Some(tx), ..Midi::default() };
+        let sent = || -> Vec<Vec<u8>> {
+            rx.try_iter()
+                .filter_map(|c| match c {
+                    MidiCmd::Raw(b) => Some(b),
+                    _ => None,
+                })
+                .collect()
+        };
+        m.set_master(USUAL_MASTER); // as Adua starts: nothing to say
+        assert!(sent().is_empty());
+        m.set_master(0.0);
+        let off = sent();
+        assert_eq!(off.len(), 16);
+        assert_eq!((&off[0], &off[15]), (&vec![0xB0, 7, 0], &vec![0xBF, 7, 0]));
+        m.set_master(0.0);
+        assert!(sent().is_empty());
+        // Playing doesn't put the volume back.
+        m.setup_tracks(&[Track::default()]);
+        let setup = sent();
+        assert!(setup.iter().any(|b| b[0] & 0xF0 == 0xB0 && b[1] == 7));
+        assert!(setup.iter().filter(|b| b[0] & 0xF0 == 0xB0 && b[1] == 7).all(|b| b[2] == 0));
+        assert_eq!([volume_for(0.225), volume_for(USUAL_MASTER), volume_for(1.5)], [50, 100, 127]);
     }
 }

@@ -1,6 +1,7 @@
 //! The pitch trainer, the Pitch tab of Tools > Ear Training: Adua plays one note and the
 //! person names it, with large buttons or by clicking it on the fretboard.
 
+use crate::num;
 use super::App;
 use super::earui::{RIGHT, WRONG, big};
 use crate::ear::{self, Dice};
@@ -45,7 +46,7 @@ pub(super) enum Act {
 
 impl App {
     pub(super) fn pitch_next(&mut self) {
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| num::fit::<u64>(d.as_nanos())).unwrap_or(1);
         let last = self.tools.pitch.question;
         self.tools.pitch.question = pitch::ask(self.prefs.pitch_notes, last, self.tools.pitch.dice.get_or_insert_with(|| Dice::new(seed)));
         self.tools.pitch.given = None;
@@ -125,7 +126,7 @@ impl App {
         let choices = ear::chosen(self.prefs.pitch_notes, pitch::NOTES.len());
         egui::Grid::new("pitch-answers").spacing(Vec2::splat(8.0 * k)).show(ui, |ui| {
             for (n, &i) in choices.iter().enumerate() {
-                let note = i as u8;
+                let note = num::fit::<u8>(i);
                 let mut button = big(pitch::NOTES[i], Vec2::new(180.0, 38.0), k);
                 if let (Some(q), Some(g)) = (question, given) {
                     if note == q % 12 {
@@ -150,7 +151,7 @@ impl App {
         let mut marks = vec![];
         if let (Some(q), Some(_)) = (question, given) {
             // Every place the note can be played, in the octave heard.
-            marks.extend(STANDARD_GUITAR.iter().enumerate().filter_map(|(s, &open)| q.checked_sub(open).filter(|&f| f <= guitar.frets).map(|f| (s as u8, f, RIGHT))));
+            marks.extend(STANDARD_GUITAR.iter().enumerate().filter_map(|(s, &open)| q.checked_sub(open).filter(|&f| f <= guitar.frets).map(|f| (num::fit::<u8>(s), f, RIGHT))));
         }
         // No string is the cursor's.
         if let FretAction::Toggle(s, f) = fretboard_sized(ui, &guitar, &marks, usize::MAX, 190.0 * k, k)

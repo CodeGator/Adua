@@ -7,7 +7,7 @@ members = [".", "xtask", "crates/*"]
 name = "adua"
 # The one place the version lives. Change it with `cargo xtask version set X.Y.Z`; the app,
 # the .exe's version info and the installer all read it from here.
-version = "0.21.0"
+version = "0.22.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -38,9 +38,13 @@ adua-audio = { path = "crates/adua-audio" }
 
 [workspace.lints.rust]
 unsafe_op_in_unsafe_fn = "deny"
+missing_docs = "warn"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
+redundant_clone = "warn"
+# Narrow numbers with `adua_model::num`, which says which way and never wraps round.
+cast_possible_truncation = "warn"
 
 [dependencies]
 adua-model.workspace = true
@@ -79,4 +83,4 @@ keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console","Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_Power", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse"] }

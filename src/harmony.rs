@@ -11,7 +11,8 @@
 //! in the chord, longer than a quarter, or on a strong beat. Short notes
 //! passing between keep to the key.
 
-use crate::model::{split_ticks, Bar, Beat, Note, Simile, Song, Track, QUARTER, TRACK_COLORS, VOICES};
+use crate::num;
+use crate::model::{split_ticks, Bar, Beat, Note, Simile, Song, Track, QUARTER, TRACK_COLORS, STORED_VOICES};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -79,7 +80,7 @@ pub fn harmony_pitch(pitch: i32, key: i8, spell: u8, interval: Interval) -> i32 
         base + to.div_euclid(7) * 12 + SCALE[to.rem_euclid(7) as usize]
     };
     if let Some(degree) = SCALE.iter().position(|&s| s == rel) {
-        return along(degree as i32);
+        return along(num::fit::<i32>(degree));
     }
     // Outside the key: a flat third or seventh is usually the note above,
     // lowered; the others the note below, raised.
@@ -88,7 +89,7 @@ pub fn harmony_pitch(pitch: i32, key: i8, spell: u8, interval: Interval) -> i32 
         1 | 4 => false,
         _ => rel == 3 || rel == 10,
     };
-    let below = SCALE.iter().rposition(|&s| s < rel).unwrap_or(0) as i32;
+    let below = num::fit::<i32>(SCALE.iter().rposition(|&s| s < rel).unwrap_or(0));
     let natural = along(below + lowered as i32);
     let sizes = if steps.abs() == 2 { [3, 4] } else { [8, 9] };
     let choices = sizes.map(|s| pitch + s * steps.signum());
@@ -130,7 +131,7 @@ fn chords(song: &Song, first: usize) -> Chords {
     for ti in std::iter::once(first).chain(others) {
         let t = &song.tracks[ti];
         for (bi, bar) in t.bars.iter().enumerate() {
-            for v in 0..VOICES {
+            for v in 0..STORED_VOICES {
                 let mut at = 0;
                 for beat in bar.voice(v) {
                     if let Some(name) = beat.chord.as_deref().filter(|n| !n.trim().is_empty()) {
@@ -219,13 +220,13 @@ struct Count {
 fn place(t: &Track, pitch: i32, wanted: Option<u8>, taken: &[Note]) -> Option<(u8, u8)> {
     let mut strings: Vec<usize> = (0..t.strings()).collect();
     match wanted {
-        Some(w) => strings.sort_by_key(|&s| (s as i32 - w as i32).abs()),
+        Some(w) => strings.sort_by_key(|&s| (num::fit::<i32>(s) - w as i32).abs()),
         None => strings.sort_by_key(|&s| (pitch - t.tuning[s] as i32 - t.capo_at(s) as i32).max(-1)),
     }
     strings.into_iter().find_map(|s| {
         let fret = pitch - t.tuning[s] as i32 - t.capo_at(s) as i32;
         let free = !taken.iter().any(|n| n.string as usize == s);
-        (free && (0..=t.frets as i32).contains(&fret)).then_some((s as u8, fret as u8))
+        (free && (0..=t.frets as i32).contains(&fret)).then_some((num::fit::<u8>(s), num::fit::<u8>(fret)))
     })
 }
 
@@ -280,7 +281,7 @@ fn harmonize(from: &Track, t: &Track, beat: &mut Beat, moment: Moment, interval:
         let other = |f: u8| {
             let played = from.pitch(&Note::new(source, f)) as i32;
             let to = harmony_pitch(played, key, 0, interval) - t.tuning[string as usize] as i32 - t.capo_at(string as usize) as i32;
-            (0..=t.frets as i32).contains(&to).then_some(to as u8)
+            (0..=t.frets as i32).contains(&to).then_some(num::fit::<u8>(to))
         };
         let grace = n.grace.and_then(other);
         let trill = if n.trill > 0 { other(n.trill).unwrap_or(0) } else { 0 };
@@ -370,12 +371,12 @@ fn build(song: &Song, ti: usize, on: &Track, only: Option<usize>, interval: Inte
     let mut t = source.clone();
     let chords = if follow_chords { chords(song, ti) } else { Chords::new() };
     let mut count = Count::default();
-    let mut held: [Held; VOICES] = Default::default();
+    let mut held: [Held; STORED_VOICES] = Default::default();
     for (bi, master) in song.master.iter().enumerate().take(t.bars.len()) {
         let from = played(source, bi);
         // Whether any beat starting in this bar is wanted.
         let wanted = |at: u32| span.is_none_or(|s| s.holds((bi, at)));
-        let touched = (0..VOICES).any(|v| {
+        let touched = (0..STORED_VOICES).any(|v| {
             let mut at = 0;
             source.bars[from].voice(v).iter().any(|b| {
                 let hit = wanted(at);
@@ -444,6 +445,7 @@ fn note_count(beats: &[Beat]) -> usize {
 pub fn make(song: &Song, ti: usize, interval: Interval, span: Option<Span>, follow_chords: bool) -> Harmony {
     let source = &song.tracks[ti];
     let (mut t, count) = build(song, ti, source, None, interval, span, follow_chords);
+    t.id = Default::default();
     t.name = format!("{} harmony", source.name);
     t.short_name = String::new();
     t.color = TRACK_COLORS[song.tracks.len() % TRACK_COLORS.len()];
@@ -453,7 +455,7 @@ pub fn make(song: &Song, ti: usize, interval: Interval, span: Option<Span>, foll
     // It gets channels of its own.
     t.midi = None;
     set_lyrics(song, ti, &mut t);
-    let notes = t.bars.iter().map(|b| (0..VOICES).map(|v| note_count(b.voice(v))).sum::<usize>()).sum();
+    let notes = t.bars.iter().map(|b| (0..STORED_VOICES).map(|v| note_count(b.voice(v))).sum::<usize>()).sum();
     Harmony { track: t, notes, left_out: count.left_out, moved: count.moved, replaced: 0 }
 }
 

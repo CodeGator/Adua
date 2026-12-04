@@ -72,15 +72,20 @@ pub const FONTS: [(&str, [&str; 4]); 9] = [
 /// The handwritten font standing in for Guitar Pro's own jazz font.
 pub const JAZZ_FONT: &str = "Ink Free";
 
+/// The names of the four font styles, in the order of `FontSpec::style_index`.
 pub const STYLE_NAMES: [&str; 4] = ["Regular", "Bold", "Italic", "Bold Italic"];
 
+/// A font as the stylesheet gives it.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct FontSpec {
+    /// The font family's name.
     pub family: String,
     /// Size in points.
     pub size: f32,
+    /// Bold.
     pub bold: bool,
+    /// Italic.
     pub italic: bool,
 }
 
@@ -91,6 +96,7 @@ impl Default for FontSpec {
 }
 
 impl FontSpec {
+    /// A font of a family, size and style.
     pub fn new(family: &str, size: f32, bold: bool, italic: bool) -> FontSpec {
         FontSpec {
             family: family.into(),
@@ -99,9 +105,11 @@ impl FontSpec {
             italic,
         }
     }
+    /// The style's place in `STYLE_NAMES`.
     pub fn style_index(&self) -> usize {
         self.bold as usize + 2 * self.italic as usize
     }
+    /// Sets bold and italic from a place in `STYLE_NAMES`.
     pub fn set_style_index(&mut self, k: usize) {
         self.bold = k & 1 != 0;
         self.italic = k & 2 != 0;
@@ -113,11 +121,15 @@ impl FontSpec {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct HeaderItem {
+    /// What the line is called in the stylesheet window.
     pub name: String,
+    /// Whether it is shown.
     pub on: bool,
+    /// Its text, which may hold tokens.
     pub text: String,
     /// 0 left, 1 centre, 2 right.
     pub align: u8,
+    /// Its font.
     pub font: FontSpec,
 }
 
@@ -148,21 +160,33 @@ fn hi(name: &str, on: bool, text: &str, align: u8, font: FontSpec) -> HeaderItem
 #[serde(default)]
 #[derive(Default)]
 pub struct SymbolLabel {
+    /// The technique.
     pub name: String,
+    /// The words written on the score.
     pub text: String,
+    /// Their font.
     pub font: FontSpec,
 }
 
 /// Symbol labels, in the order of `Stylesheet::symbols`.
 pub const SYM_LET_RING: usize = 0;
+/// The place of the palm mute label.
 pub const SYM_PALM_MUTE: usize = 1;
+/// The place of the slide label.
 pub const SYM_SLIDE: usize = 2;
+/// The place of the hammer-on label.
 pub const SYM_HAMMER: usize = 3;
+/// The place of the pull-off label.
 pub const SYM_PULL: usize = 4;
+/// The place of the slap label.
 pub const SYM_SLAP: usize = 5;
+/// The place of the pop label.
 pub const SYM_POP: usize = 6;
+/// The place of the pick scrape label.
 pub const SYM_SCRAPE: usize = 7;
+/// The place of the rasgueado label.
 pub const SYM_RASG: usize = 8;
+/// The place of the whammy bar label.
 pub const SYM_WHAMMY: usize = 9;
 
 /// Page formats: name and size in millimetres (portrait).
@@ -181,18 +205,26 @@ pub const PAGE_FORMATS: [(&str, f32, f32); 12] = [
     ("Quarto", 215.0, 275.0),
 ];
 
+/// How the score looks on the page: its format, spacing, fonts and what is shown.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Stylesheet {
     // ---- Page & score format
     /// Index into PAGE_FORMATS, or PAGE_FORMATS.len() for a custom size.
     pub page_format: usize,
+    /// A custom page's width in millimetres.
     pub page_w: f32,
+    /// A custom page's height in millimetres.
     pub page_h: f32,
+    /// The page is turned on its side.
     pub landscape: bool,
+    /// Top margin in millimetres.
     pub margin_top: f32,
+    /// Bottom margin in millimetres.
     pub margin_bottom: f32,
+    /// Left margin in millimetres.
     pub margin_left: f32,
+    /// Right margin in millimetres.
     pub margin_right: f32,
     /// Staff space in millimetres: the size of the music on the page.
     pub proportion: f32,
@@ -200,6 +232,7 @@ pub struct Stylesheet {
     pub scale_fonts: bool,
     /// Extra room given to longer notes (0 = all notes equally spaced, 1 = very proportional).
     pub rhythm_spacing: f32,
+    /// The tuning is shown.
     pub tuning_show: bool,
     /// 0 on top of the score, 1 before each track.
     pub tuning_pos: u8,
@@ -207,13 +240,19 @@ pub struct Stylesheet {
     pub tuning_mode: u8,
     /// On top of the score: 0 two columns, 1 on one line.
     pub tuning_cols: u8,
+    /// The tuning has a frame round it.
     pub tuning_framed: bool,
     /// 0 Classic, 1 Jazz, 2 Rock.
     pub chord_style: u8,
+    /// Chord diagrams are shown at the top of the score.
     pub chords_top: bool,
+    /// The size of those diagrams.
     pub chords_top_size: f32,
+    /// The space between them, in millimetres.
     pub chords_top_spacing: f32,
+    /// Chord diagrams are shown above the staff.
     pub chords_in_score: bool,
+    /// The size of those diagrams.
     pub chords_in_score_size: f32,
 
     // ---- Systems & staves
@@ -221,99 +260,167 @@ pub struct Stylesheet {
     pub staff_line: f32,
     /// Extra space between systems, in millimetres.
     pub system_gap: f32,
+    /// The first system is indented.
     pub indent_on: bool,
+    /// How far, in millimetres.
     pub indent: f32,
+    /// Stave lines are shown in slash notation.
     pub slash_lines: bool,
+    /// Bar lines are shown in slash notation.
     pub slash_barlines: bool,
+    /// Bar lines run through the whole system.
     pub extended_barlines: bool,
+    /// The clef is repeated on every system.
     pub clef_each_system: bool,
+    /// The time signature is repeated on every system.
     pub time_each_system: bool,
+    /// The time signature is shown where a section starts.
     pub time_each_section: bool,
+    /// The capo and shifted tunings change the standard notation.
     pub capo_affects_std: bool,
     /// 0 no brackets, 1 join each track's notation and tablature, 2 group similar instruments.
     pub brackets: u8,
+    /// Systems are separated by a // sign.
     pub separator: bool,
+    /// A single track's name is shown.
     pub name_single: bool,
     /// 0 first system, 1 first system of each page, 2 every system.
     pub name_single_policy: u8,
+    /// Track names are shown when there are several.
     pub name_multi: bool,
+    /// On which systems, as `name_single_policy`.
     pub name_multi_policy: u8,
     /// 0 full name, 1 short name.
     pub name_first_mode: u8,
     /// 0 vertical, 1 horizontal.
     pub name_first_orient: u8,
+    /// On later systems: 0 full name, 1 short name.
     pub name_other_mode: u8,
 
     // ---- Header & footer
+    /// The first page's header.
     pub first_header: Vec<HeaderItem>,
+    /// The first page's footer.
     pub first_footer: Vec<HeaderItem>,
+    /// The other pages' header.
     pub other_header: Vec<HeaderItem>,
+    /// The other pages' footer.
     pub other_footer: Vec<HeaderItem>,
 
     // ---- Texts & styles
+    /// The font of fret numbers.
     pub font_fret: FontSpec,
+    /// The font of grace notes.
     pub font_grace: FontSpec,
+    /// The font of text.
     pub font_text: FontSpec,
+    /// The font of chord names.
     pub font_chord: FontSpec,
+    /// The font of the tuning.
     pub font_tuning: FontSpec,
+    /// The font of section names.
     pub font_section: FontSpec,
+    /// The font of tempo marks.
     pub font_tempo: FontSpec,
+    /// The tempo is shown with its decimals.
     pub tempo_decimal: bool,
+    /// The font of the timer.
     pub font_timer: FontSpec,
+    /// The font of the capo.
     pub font_capo: FontSpec,
+    /// The font of barre marks.
     pub font_barre: FontSpec,
+    /// The font of a track name written across.
     pub font_track_h: FontSpec,
+    /// The font of a track name written upwards.
     pub font_track_v: FontSpec,
+    /// The font of lyrics.
     pub font_lyrics: FontSpec,
     /// 0 below the staff, 1 above, 2 hidden.
     pub lyrics_pos: u8,
+    /// The font of bar numbers.
     pub font_bar_number: FontSpec,
     /// 0 every bar, 1 first bar of each system, 2 hidden.
     pub bar_numbers: u8,
     /// 0 Classic, 1 Jazz (handwritten look).
     pub symbol_style: u8,
+    /// The labels of playing techniques, in the order of the `SYM_*` places.
     pub symbols: Vec<SymbolLabel>,
+    /// Technique lines carry on over rests.
     pub lines_over_rests: bool,
 
     // ---- Notation
+    /// Rhythm is left off the tablature when standard notation is shown.
     pub rhythm_hide_with_std: bool,
+    /// Rhythm stems run inside the tablature.
     pub rhythm_extend: bool,
+    /// Beams cross rests in the tablature.
     pub beams_on_rests: bool,
+    /// Half and whole notes are circled in the tablature.
     pub circle_half_whole: bool,
+    /// Beams are level in standard notation.
     pub horizontal_beams: bool,
+    /// Beams are level in drum notation.
     pub horizontal_beams_drums: bool,
     /// Rhythm in the tablature for voices 1-4: 0 above, 1 below, 2 hidden.
     pub rhythm_voice: [u8; 4],
+    /// The tablature shows where an artificial harmonic is touched.
     pub harmonic_string: bool,
+    /// An artificial octave harmonic is shown as "." in the tablature.
     pub harmonic_dot: bool,
+    /// 4/4 and 2/2 are shown as "C".
     pub common_time_c: bool,
+    /// Standard notation shows the pitch a bend reaches.
     pub bend_real_pitch: bool,
+    /// Arpeggios have an arrow.
     pub arpeggio_arrow: bool,
+    /// A trill's second note is shown.
     pub trill_second: bool,
+    /// Tied notes are always shown on the tablature.
     pub tied_in_tab: bool,
+    /// Extra space is added for a coda.
     pub coda_space_on: bool,
+    /// How much, in millimetres.
     pub coda_space: f32,
+    /// Hammer-ons and pull-offs are marked H and P.
     pub hopo_letters: bool,
+    /// Their slurs in the tablature avoid the notes.
     pub hopo_avoid: bool,
+    /// Their slurs are drawn only on the outer notes of a chord.
     pub hopo_outer: bool,
+    /// One slur covers a run of them.
     pub hopo_single: bool,
+    /// Slides are marked "sl.".
     pub slide_sl: bool,
+    /// Fret numbers of voices 2 to 4 are colored.
     pub color_voices: bool,
+    /// Needless rests are left off the standard notation.
     pub hide_useless_rests: bool,
+    /// Quarter rests are shown as "-".
     pub dash_quarter_rest: bool,
+    /// Dynamics are not shown.
     pub hide_dynamics: bool,
+    /// Single notes in slash notation show their fret and string.
     pub slash_fret_string: bool,
+    /// Tuplets have brackets.
     pub tuplet_brackets: bool,
+    /// The grid spacing of scale diagrams.
     pub scale_grid: f32,
     /// Fingering marks: 0 "T1234", 1 "P1234" (left hand); 0 pimac, 1 pimax, 2 pimae, 3 timao (right hand).
     pub lh_type: u8,
+    /// The size of left hand fingering.
     pub lh_scale: f32,
     /// In the staff: 0 above, 1 before the note, 2 below. In the tablature: 0 above, 1 below.
     pub lh_staff: u8,
+    /// Left hand fingering in the tablature: 0 above, 1 below.
     pub lh_tab: u8,
+    /// Right hand letters: 0 pimac, 1 pimax, 2 pimae, 3 timao.
     pub rh_type: u8,
+    /// The size of right hand fingering.
     pub rh_scale: f32,
+    /// Right hand fingering in the staff: 0 above, 1 before the note, 2 below.
     pub rh_staff: u8,
+    /// Right hand fingering in the tablature: 0 above, 1 below.
     pub rh_tab: u8,
 }
 
@@ -760,18 +867,29 @@ impl Stylesheet {
 
 /// Song details the header and footer tokens stand for.
 pub struct Tokens<'a> {
+    /// The title.
     pub title: &'a str,
+    /// The subtitle.
     pub subtitle: &'a str,
+    /// The artist.
     pub artist: &'a str,
+    /// The album.
     pub album: &'a str,
+    /// Who wrote the words.
     pub words: &'a str,
+    /// Who wrote the music.
     pub music: &'a str,
+    /// Who made the tablature.
     pub tabber: &'a str,
+    /// The copyright notice.
     pub copyright: &'a str,
+    /// The page's number, from 1.
     pub page: usize,
+    /// How many pages there are.
     pub pages: usize,
 }
 
+/// The placeholders a header or footer may hold.
 pub const TOKENS: [&str; 10] = [
     "%TITLE%",
     "%SUBTITLE%",

@@ -2,6 +2,7 @@
 //! number. A click puts the sound on the cursor's beat, or takes it off again. The boxed
 //! numbers are the number keys that choose among the sounds on the notation cursor's line.
 
+use crate::num;
 use super::side::VOICE_COLORS;
 use super::App;
 use crate::drums::{self, drum_name, drum_staff_pos, drums_on_line, DrumSound};
@@ -60,7 +61,7 @@ struct Marked {
 
 /// `c` mixed with `into`: `t` = 0 gives `c`, 1 gives `into`.
 fn mix(c: Color32, into: Color32, t: f32) -> Color32 {
-    let m = |a: u8, b: u8| (a as f32 + (b as f32 - a as f32) * t) as u8;
+    let m = |a: u8, b: u8| num::whole::<u8>(a as f32 + (b as f32 - a as f32) * t);
     Color32::from_rgb(m(c.r(), into.r()), m(c.g(), into.g()), m(c.b(), into.b()))
 }
 
@@ -90,18 +91,18 @@ impl App {
     /// Puts a drum sound on the cursor's beat, in place of the note on `replace` if given.
     pub(super) fn put_drum(&mut self, sound: u8, replace: Option<u8>) {
         let strings = self.tr().strings();
-        let free = replace.map(|s| s as usize).or_else(|| (0..strings).find(|&s| self.cur_beat().note_on(s as u8).is_none()));
+        let free = replace.map(|s| s as usize).or_else(|| (0..strings).find(|&s| self.cur_beat().note_on(num::fit::<u8>(s)).is_none()));
         let Some(s) = free else {
             self.refuse(format!("A beat holds at most {strings} drum sounds."));
             return;
         };
-        let fret = sound as i32 - self.tr().pitch(&Note::new(s as u8, 0)) as i32;
+        let fret = sound as i32 - self.tr().pitch(&Note::new(num::fit::<u8>(s), 0)) as i32;
         if !(0..=self.tr().frets as i32).contains(&fret) {
             self.refuse(format!("{} can't be played on this track.", drum_name(sound)));
             return;
         }
         self.cursor.string = s;
-        self.set_fret(s, fret as u8);
+        self.set_fret(s, num::fit::<u8>(fret));
     }
 
     fn drum_marks(&self, sounding: &[(usize, u8, u8)]) -> Marked {
@@ -251,7 +252,7 @@ impl App {
         let ypos = |pos: i32| bottom - pos as f32 * ls * 0.5;
         let hovered = resp.hover_pos().and_then(|at| {
             let i = ((at.x - x0) / col).floor();
-            (i >= 0.0 && (i as usize) < kit.len()).then_some(i as usize)
+            (i >= 0.0 && num::whole::<usize>(i) < kit.len()).then_some(num::whole::<usize>(i))
         });
         // Column tints go under the staff lines.
         for (i, sound) in kit.iter().enumerate() {
@@ -330,7 +331,7 @@ fn drum_list(ui: &mut Ui, view: &DrumViewPrefs, marked: &Marked, width: f32) -> 
     let mut sounds: Vec<&DrumSound> = drums::SOUNDS.iter().filter(|d| !view.general_midi_only || drums::GENERAL_MIDI.contains(&d.midi)).collect();
     sounds.sort_by_key(|d| drums::file_number(d.midi));
     let (cw, rh) = (182.0 * s, 20.0 * s);
-    let cols = ((width / cw).floor() as usize).max(1);
+    let cols = num::whole::<usize>((width / cw).floor()).max(1);
     let rows = sounds.len().div_ceil(cols);
     let size = Vec2::new((cols as f32 * cw).max(width), rows as f32 * rh + 2.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());

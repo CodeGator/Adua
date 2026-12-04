@@ -5,7 +5,7 @@
 //! No test opens a sound device, the microphone or a MIDI port: with the `testing` feature
 //! (which the app's tests ask for) or in this crate's own tests, every device is refused.
 
-use adua_model::model;
+use adua_model::{model, num};
 
 pub mod audio;
 pub mod midi;

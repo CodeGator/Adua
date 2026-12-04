@@ -4,6 +4,7 @@
 //! saving and loading styles. Changes are made on a copy and reach the song
 //! with Apply or OK.
 
+use crate::num;
 use super::App;
 use super::home::{app_dir, files_with_ext};
 use crate::style::{FONTS, FontSpec, HeaderItem, PAGE_FORMATS, STYLE_NAMES, Stylesheet, TOKENS};
@@ -143,7 +144,7 @@ pub(super) fn choice(ui: &mut Ui, id: &str, v: &mut u8, names: &[&str], width: f
         .width(width)
         .show_ui(ui, |ui| {
             for (k, n) in names.iter().enumerate() {
-                ui.selectable_value(v, k as u8, *n);
+                ui.selectable_value(v, num::fit::<u8>(k), *n);
             }
         });
 }
@@ -211,7 +212,7 @@ fn font_picker(ui: &mut Ui, id: &str, f: &mut FontSpec) {
             .fixed_decimals(1)
             .suffix(" pt"),
     );
-    let mut k = f.style_index() as u8;
+    let mut k = num::fit::<u8>(f.style_index());
     choice(ui, &format!("{id}-style"), &mut k, &STYLE_NAMES, 90.0);
     f.set_style_index(k as usize);
 }
@@ -441,7 +442,7 @@ impl App {
                 dlg.note = "Applied.".into();
             }
             Some(2) => {
-                self.apply_style(dlg.draft.clone());
+                self.apply_style(dlg.draft);
                 return;
             }
             Some(_) => return,

@@ -1,5 +1,6 @@
 //! Plain-text (ASCII) tablature export and import, and MIDI file import.
 
+use crate::num;
 use crate::error::FormatError;
 use crate::model::*;
 
@@ -89,7 +90,7 @@ pub fn export_ascii(song: &Song, ti: usize) -> String {
         for bi in chunk_start..(chunk_start + per_line).min(song.bar_count()) {
             for beat in &tr.played_bar(bi).beats {
                 let cells: Vec<String> = (0..n)
-                    .map(|s| match beat.note_on(s as u8) {
+                    .map(|s| match beat.note_on(num::fit::<u8>(s)) {
                         Some(nn) if nn.tie => "L".to_string(),
                         Some(nn) if nn.dead => format!("x{}", note_suffix(nn)),
                         Some(nn) if nn.ghost => format!("g{}{}", nn.fret, note_suffix(nn)),
@@ -195,7 +196,7 @@ pub(crate) fn place_pitches(track: &Track, pitches: &[u8]) -> Vec<Note> {
         }
         if let Some((s, f)) = best {
             used[s] = true;
-            out.push(Note::new(s as u8, f as u8));
+            out.push(Note::new(num::fit::<u8>(s), num::fit::<u8>(f)));
         }
     }
     out.sort_by_key(|n| n.string);
@@ -352,6 +353,14 @@ fn tab_blocks(text: &str) -> Vec<Vec<String>> {
 }
 
 /// Reads plain-text tablature. Returns a track and the bars it fills.
+///
+/// # Errors
+///
+/// No tablature or no bars are found in the text.
+///
+/// # Panics
+///
+/// Not in practice: only characters already seen to be digits are read as digits.
 pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
     let blocks = tab_blocks(text);
     if blocks.is_empty() {
@@ -444,7 +453,7 @@ pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
                             f = f * 10 + r[k].to_digit(10).unwrap();
                             k += 1;
                         }
-                        let mut n = Note::new(s as u8, f as u8);
+                        let mut n = Note::new(num::fit::<u8>(s), num::fit::<u8>(f));
                         while k < b && !r[k].is_ascii_digit() && r[k] != '-' && r[k] != '|' {
                             match r[k] {
                                 'h' | 'p' => n.hammer = true,
@@ -461,7 +470,7 @@ pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
                         }
                         notes.push(n);
                     } else if (ch == 'x' || ch == 'X') && prev != 'x' {
-                        let mut n = Note::new(s as u8, 0);
+                        let mut n = Note::new(num::fit::<u8>(s), 0);
                         n.dead = true;
                         notes.push(n);
                     }
@@ -478,7 +487,7 @@ pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
                 continue;
             }
             // Leading rest.
-            let lead = ((events[0].0 - a) as f32 / span_w * bar_ticks as f32) as u32;
+            let lead = num::whole::<u32>((events[0].0 - a) as f32 / span_w * bar_ticks as f32);
             if lead >= 480 {
                 for (d, dot) in split_ticks(lead) {
                     let mut r = Beat::rest(d);
@@ -488,7 +497,7 @@ pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
             }
             for (k, (c, notes)) in events.iter().enumerate() {
                 let next = events.get(k + 1).map(|e| e.0).unwrap_or(b);
-                let ticks = ((next - c) as f32 / span_w * bar_ticks as f32) as u32;
+                let ticks = num::whole::<u32>((next - c) as f32 / span_w * bar_ticks as f32);
                 let (d, dot) = nearest_value(ticks);
                 let mut beat = Beat::rest(d);
                 beat.dotted = dot;
@@ -545,6 +554,10 @@ fn read_vlq(d: &[u8], p: &mut usize) -> Option<u32> {
 }
 
 /// Reads a standard MIDI file (format 0 or 1) into a song of guitar and bass tracks.
+///
+/// # Errors
+///
+/// The data isn't a MIDI file Adua reads, has no notes or is too large.
 pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
     let bad = || FormatError::Damaged("This doesn't look like a MIDI file.".into());
     if data.len() < 14 || &data[0..4] != b"MThd" {
@@ -557,7 +570,7 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
     }
     let div = division as u32;
     // Held well inside u32, so that sums of times stay in range.
-    let to_ticks = |t: u32| (t as u64 * QUARTER as u64 / div as u64).min(u32::MAX as u64 / 2) as u32;
+    let to_ticks = |t: u32| num::fit::<u32>((t as u64 * QUARTER as u64 / div as u64).min(u32::MAX as u64 / 2));
     let mut p = 8 + u32::from_be_bytes([data[4], data[5], data[6], data[7]]) as usize;
     let mut tempos: Vec<(u32, u32)> = vec![];
     let mut sigs: Vec<(u32, u8, u8)> = vec![];
@@ -600,7 +613,7 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
                         let us =
                             ((body[0] as u32) << 16) | ((body[1] as u32) << 8) | body[2] as u32;
                         if us > 0 {
-                            tempos.push((to_ticks(t), (60_000_000.0 / us as f32).round() as u32));
+                            tempos.push((to_ticks(t), num::whole::<u32>((60_000_000.0 / us as f32).round())));
                         }
                     }
                     0x58 if body.len() >= 2 => {
@@ -756,7 +769,7 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
 
 fn midi_track(song: &Song, bar_starts: &[u32], k: usize, ch: u8, notes: Vec<MidiNote>, prog: u8, name: String) -> Track {
     const GRID: u32 = QUARTER / 4;
-    let avg = notes.iter().map(|n| n.pitch as u32).sum::<u32>() / notes.len() as u32;
+    let avg = notes.iter().map(|n| n.pitch as u32).sum::<u32>() / num::fit::<u32>(notes.len());
     let drum = ch == 9;
     let other = !drum
         && !Instrument::from_midi_program(prog).has_strings_kind()
@@ -879,7 +892,7 @@ mod tests {
         }
         t.extend([0, 0xff, 0x2f, 0]);
         let mut f = b"MThd\0\0\0\x06\0\0\0\x01\x03\xc0MTrk".to_vec();
-        f.extend((t.len() as u32).to_be_bytes());
+        f.extend(num::fit::<u32>(t.len()).to_be_bytes());
         f.extend(t);
         f
     }

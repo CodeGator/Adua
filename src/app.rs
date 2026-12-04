@@ -66,6 +66,7 @@ mod voices;
 mod widgets;
 mod zoom;
 
+use crate::num;
 pub use home::bring_old_settings;
 
 use crate::audio::{self, Audio, ScheduleOptions, TimelineBar};
@@ -223,7 +224,7 @@ impl App {
             show,
         } = launch;
         // Pictures and tests always start from the standard settings, not the person's.
-        let own_settings = screenshot.is_none() && !cfg!(test);
+        let own_settings = screenshot.is_none() && crate::surroundings::is_the_persons_app();
         let no_file_asked = open.is_none();
         let music_font = crate::setup_fonts(ctx);
         crate::setup_style(ctx);
@@ -278,6 +279,7 @@ impl App {
                 metro_flash: false,
                 follow_sys: None,
                 while_editing: true,
+                slots: vec![],
             },
             mixer: state::Mixer {
                 eq_track: None,
@@ -868,7 +870,7 @@ impl App {
             // The guitar with a second sound, changed to and back.
             "soundchanges" => {
                 let t = &mut app.file.song.tracks[0];
-                let trombone = t.add_sound(57) as u8;
+                let trombone = num::fit::<u8>(t.add_sound(57));
                 t.bars[4].sound = Some(trombone);
                 t.bars[8].sound = Some(0);
                 app.tools.sound_changes_open = true;
@@ -1107,7 +1109,7 @@ impl App {
                 channels.of(n.string, false),
                 &t.patch(),
                 t.sound(n),
-                (0.8 * t.volume.max(0.3) * 127.0) as u8,
+                num::whole::<u8>(0.8 * t.volume.max(0.3) * 127.0),
                 600,
             );
         }
@@ -1240,18 +1242,18 @@ impl App {
             if placeholder {
                 beat.dur = cur_dur;
             }
-            if let Some(n) = beat.note_on_mut(string as u8) {
+            if let Some(n) = beat.note_on_mut(num::fit::<u8>(string)) {
                 n.fret = fret;
                 n.tie = false;
                 n.dead = false;
             } else {
-                beat.notes.push(Note::new(string as u8, fret));
+                beat.notes.push(Note::new(num::fit::<u8>(string), fret));
                 beat.notes.sort_by_key(|n| n.string);
             }
         });
-        let n = Note::new(string as u8, fret);
+        let n = Note::new(num::fit::<u8>(string), fret);
         if self.cursor.std.is_some()
-            && let Some(placed) = self.cur_beat().note_on(string as u8).cloned()
+            && let Some(placed) = self.cur_beat().note_on(num::fit::<u8>(string)).cloned()
         {
             self.cursor.std = Some(self.staff_pos_of(&placed));
         }
@@ -1274,7 +1276,7 @@ impl App {
         {
             let combined = prev as u32 * 10 + d as u32;
             if combined <= max as u32 {
-                fret = combined as u8;
+                fret = num::fit::<u8>(combined);
                 // Replace the one-digit entry instead of adding an undo step.
                 self.history.undo.pop();
             }
@@ -1304,12 +1306,12 @@ impl App {
             self.clamp_cursor();
             return;
         }
-        let has_note = self.cur_beat().note_on(self.cursor.string as u8).is_some();
+        let has_note = self.cur_beat().note_on(num::fit::<u8>(self.cursor.string)).is_some();
         if has_note {
             self.edit(|s, t, b, j, st| {
                 s.tracks[t].bars[b].beats[j]
                     .notes
-                    .retain(|n| n.string != st as u8)
+                    .retain(|n| n.string != num::fit::<u8>(st))
             });
         } else if self.cur_beat().is_rest()
             && self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
@@ -1388,12 +1390,12 @@ impl App {
             self.refuse("Put a note on this beat first.");
             return;
         }
-        let on_string = self.cur_beat().note_on(self.cursor.string as u8).is_some()
+        let on_string = self.cur_beat().note_on(num::fit::<u8>(self.cursor.string)).is_some()
             && (self.cursor.std.is_none() || self.note_at_std().is_some());
         self.edit(|s, t, b, j, st| {
             let beat = &mut s.tracks[t].bars[b].beats[j];
             if on_string {
-                if let Some(n) = beat.note_on_mut(st as u8) {
+                if let Some(n) = beat.note_on_mut(num::fit::<u8>(st)) {
                     let v = f(n);
                     *v = !*v;
                 }
@@ -1406,7 +1408,7 @@ impl App {
         });
         let on = self
             .cur_beat()
-            .note_on(self.cursor.string as u8)
+            .note_on(num::fit::<u8>(self.cursor.string))
             .or(self.cur_beat().notes.first())
             .map(|n| {
                 let mut c = n.clone();
@@ -1426,7 +1428,7 @@ impl App {
             let idx = beat
                 .notes
                 .iter()
-                .position(|n| n.string == st as u8)
+                .position(|n| n.string == num::fit::<u8>(st))
                 .unwrap_or(0);
             let n = &mut beat.notes[idx];
             n.bend = match n.bend {
@@ -1537,7 +1539,7 @@ impl App {
                 let to = to.min(beats.len() - 1);
                 for beat in &mut beats[from..=to] {
                     for n in &mut beat.notes {
-                        n.fret = (n.fret as i32 + delta).clamp(0, maxf) as u8;
+                        n.fret = num::fit::<u8>((n.fret as i32 + delta).clamp(0, maxf));
                     }
                 }
             }
@@ -1955,7 +1957,7 @@ impl App {
         let (live, scheduled_at) = audio::for_live_play(&self.file.song);
         let mut sch = audio::build_schedule(&live, sr, &opt);
         let at_tick =
-            |t: &audio::TimelineBar, tick: u32| t.start + (tick as f64 * t.samples_per_tick) as u64;
+            |t: &audio::TimelineBar, tick: u32| t.start + num::whole::<u64>(tick as f64 * t.samples_per_tick);
         let song_end = sch
             .timeline
             .last()
@@ -2010,6 +2012,7 @@ impl App {
         let link = audio::MidiLink { tx: self.midi.sender(), mute_builtin: self.mute_builtin() };
         let levels = audio::levels(&self.file.song.tracks);
         self.mixer.sent_levels = (levels.clone(), self.play.master_volume);
+        self.play.slots = self.new_slots(&levels);
         a.play(audio::Playback {
             events: sch.events,
             pos: start_pos,
@@ -2041,32 +2044,64 @@ impl App {
             .collect()
     }
 
-    /// Sends the volumes, pans, mutes and solos to the player when they have changed.
-    fn sync_levels(&mut self) {
-        let levels = audio::levels(&self.file.song.tracks);
-        let master = self.play.master_volume;
-        let (sent, sent_master) = &self.mixer.sent_levels;
-        if *sent == levels && *sent_master == master {
-            return;
+    /// The slots for the song as it is now, which is about to be played.
+    fn new_slots(&self, levels: &[audio::Level]) -> Vec<state::Slot> {
+        let tracks = &self.file.song.tracks;
+        let channels = crate::midi::playing(tracks);
+        let gains = self.focus_gains();
+        tracks
+            .iter()
+            .enumerate()
+            .map(|(k, t)| state::Slot {
+                id: t.id,
+                channels: channels[k].all(t.tuning.len()).into_iter().collect(),
+                level: levels[k],
+                eq: t.equalizer,
+                gain: gains[k],
+            })
+            .collect()
+    }
+
+    /// Where each of the player's tracks is in the song now (None: it has been taken away).
+    /// While nothing plays, the player's tracks are simply the song's.
+    fn places(&self) -> Vec<Option<usize>> {
+        let tracks = &self.file.song.tracks;
+        if !self.play.playing {
+            return (0..tracks.len()).map(Some).collect();
         }
-        if let Some(a) = &self.play.audio {
-            if *sent_master != master {
+        self.play.slots.iter().map(|s| tracks.iter().position(|t| t.id.same(s.id))).collect()
+    }
+
+    /// Sends the master volume, and while a song plays its volumes, pans, mutes and solos,
+    /// to the player when they have changed. A track added is only heard from the next Play.
+    fn sync_levels(&mut self) {
+        let master = self.play.master_volume;
+        self.midi.set_master(master);
+        if self.mixer.sent_levels.1 != master {
+            if let Some(a) = &self.play.audio {
                 a.set_master(master);
             }
-            if *sent != levels {
-                // A track added or taken away is only heard from the next Play: until then
-                // the playing notes belong to the tracks as they were.
-                if sent.len() == levels.len() {
-                    if sent.iter().zip(&levels).any(|(a, b)| a.pan != b.pan) {
-                        self.midi.set_pans(&self.file.song.tracks);
-                    }
-                    a.set_levels(levels.clone());
-                } else if self.play.playing {
-                    return;
-                }
-            }
+            self.mixer.sent_levels.1 = master;
         }
-        self.mixer.sent_levels = (levels, master);
+        if !self.play.playing {
+            return;
+        }
+        let now = audio::levels(&self.file.song.tracks);
+        let places = self.places();
+        let levels: Vec<_> = self.play.slots.iter().zip(&places).map(|(s, p)| p.map_or(s.level, |k| now[k])).collect();
+        if self.mixer.sent_levels.0 == levels {
+            return;
+        }
+        for (slot, &level) in self.play.slots.iter_mut().zip(&levels) {
+            if slot.level.pan != level.pan {
+                self.midi.set_pan(&slot.channels, level.pan);
+            }
+            slot.level = level;
+        }
+        if let Some(a) = &self.play.audio {
+            a.set_levels(levels.clone());
+        }
+        self.mixer.sent_levels.0 = levels;
     }
 
     /// Sends the tracks' mixer settings, equalizers and Focus gains to the player when they
@@ -2074,8 +2109,19 @@ impl App {
     /// every frame.
     pub(super) fn sync_track_mix(&mut self) {
         self.sync_levels();
-        let eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
-        let gains = self.focus_gains();
+        let mut eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
+        let mut gains = self.focus_gains();
+        if self.play.playing {
+            // In the player's order, whatever has been moved since.
+            let places = self.places();
+            for (slot, place) in self.play.slots.iter_mut().zip(&places) {
+                if let &Some(k) = place {
+                    (slot.eq, slot.gain) = (eqs[k], gains[k]);
+                }
+            }
+            eqs = self.play.slots.iter().map(|s| s.eq).collect();
+            gains = self.play.slots.iter().map(|s| s.gain).collect();
+        }
         if self.mixer.sent.0 == eqs && self.mixer.sent.1 == gains {
             return;
         }
@@ -2125,7 +2171,12 @@ impl App {
         let Some(a) = &self.play.audio else {
             return sounding;
         };
-        sounding = a.sounding();
+        let places = self.places();
+        sounding = a
+            .sounding()
+            .into_iter()
+            .filter_map(|(t, string, fret)| Some(((*places.get(t)?)?, string, fret)))
+            .collect();
         let ((pos, still), sr) = (a.status(), a.sample_rate());
         if !still {
             self.play.playing = false;
@@ -2159,8 +2210,8 @@ impl App {
         if idx > 0 {
             let tb = &self.play.timeline[idx - 1];
             let exact = (pos - tb.start) as f64 / tb.samples_per_tick;
-            self.play.tick = Some((tb.bar, exact as f32));
-            let tick = exact as u32;
+            self.play.tick = Some((tb.bar, num::single(exact)));
+            let tick = num::whole::<u32>(exact);
             let beat_len = QUARTER * 4 / self.file.song.master[tb.bar].den.max(1) as u32;
             self.play.metro_flash = tick % beat_len < beat_len / 5;
             let beats = &self.file.song.tracks[self.cursor.track].bars[tb.bar].voice(self.cursor.voice);
@@ -2233,7 +2284,7 @@ impl App {
             if let Some(parent) = path.parent() {
                 let _ = std::fs::create_dir_all(parent);
             }
-            match image::RgbaImage::from_raw(w as u32, h as u32, img.as_raw().to_vec()) {
+            match image::RgbaImage::from_raw(num::fit::<u32>(w), num::fit::<u32>(h), img.as_raw().to_vec()) {
                 Some(buf) => {
                     if let Err(e) = buf.save(&path) {
                         eprintln!("Couldn't save the screenshot: {e}");

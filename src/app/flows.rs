@@ -2,6 +2,7 @@
 //! it: start on the start screen, make or open a song, then edit it with the
 //! keyboard and the menus. They run without a window.
 
+use crate::num;
 use super::*;
 use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, Vec2};
 use std::cell::Cell;
@@ -972,7 +973,7 @@ fn a_set_list_plays_its_songs_in_order() {
     crate::setlist::SetList::default().save(&list).unwrap();
     // Opening a set list file shows the window, and songs added are saved at once.
     r.app.open_path(list.clone());
-    r.app.add_to_set_list(vec![one.clone(), two.clone(), dir.join("not a chart.gp")]);
+    r.app.add_to_set_list(vec![one, two.clone(), dir.join("not a chart.gp")]);
     r.frames(2);
     assert_eq!(crate::setlist::SetList::load(&list).unwrap().songs.len(), 2);
     r.app.tools.set_list.as_mut().unwrap().selected = 0;
@@ -1086,7 +1087,7 @@ fn the_sound_changes_window_works_with_the_current_track() {
     // With one sound it says what to do first.
     r.frames(2);
     r.app.edit(|s, t, _, _, _| {
-        let k = s.tracks[t].add_sound(57) as u8;
+        let k = num::fit::<u8>(s.tracks[t].add_sound(57));
         s.tracks[t].bars[4].sound = Some(k);
     });
     r.frames(2);
@@ -1904,4 +1905,40 @@ fn the_user_guide_shows_over_a_chord_chart() {
     r.app.help.guide_open = true;
     r.frames(3);
     assert!(r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Adua user guide")))).is_some());
+}
+
+/// Moving, copying and removing tracks while the song plays leaves each one's mixer with it.
+#[test]
+fn the_mixer_follows_its_track_when_tracks_move_during_playback() {
+    let mut r = song_with_a_note();
+    r.app.file.song = Song::demo();
+    r.app.cursor.track = 0;
+    r.app.file.song.tracks[0].volume = 0.9;
+    r.app.file.song.tracks[1].volume = 0.4;
+    r.app.play.sound_allowed = false;
+    r.app.play();
+    // The player is silent, so mark it playing as a device would have it.
+    r.app.play.playing = true;
+    let tracks = r.app.file.song.tracks.len();
+    r.app.play.slots = r.app.new_slots(&crate::audio::levels(&r.app.file.song.tracks));
+    let volumes = |r: &Rig| r.app.mixer.sent_levels.0.iter().map(|l| l.volume).collect::<Vec<_>>();
+    r.app.move_track(1);
+    r.app.file.song.tracks[0].volume = 0.2; // The track that was second.
+    r.app.sync_track_mix();
+    assert_eq!(volumes(&r)[..2], [0.9, 0.2]);
+    assert_eq!(r.app.places()[..2], [Some(1), Some(0)]);
+    // A copy is a track of its own, not heard until the next Play.
+    r.app.duplicate_track();
+    r.app.file.song.tracks[2].volume = 0.1;
+    r.app.sync_track_mix();
+    assert_eq!(volumes(&r).len(), tracks);
+    assert_eq!(volumes(&r)[..2], [0.9, 0.2]);
+    // A removed track keeps what it had; undo brings it back to its slot.
+    r.app.cursor.track = 0;
+    r.app.remove_track();
+    r.app.sync_track_mix();
+    assert_eq!(volumes(&r)[..2], [0.9, 0.2]);
+    assert_eq!(r.app.places()[1], None);
+    r.app.do_undo();
+    assert_eq!(r.app.places()[1], Some(0));
 }

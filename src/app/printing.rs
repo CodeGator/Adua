@@ -4,6 +4,7 @@
 //! name (with naming keywords), folder, resolution, pages or selection, a
 //! transparent background for PNG, and opening the folder afterwards.
 
+use crate::num;
 use super::App;
 use super::jobs::Closing;
 use crate::chart::ChordChart;
@@ -83,7 +84,7 @@ fn write_export(doc: &PrintDoc, kind: ExportKind, path: &std::path::Path, pages:
     let (w, h) = doc.mm();
     match kind {
         ExportKind::Pdf => crate::safefile::write(path, render::pdf(&imgs, w, h, doc.title())).map_err(|e| e.to_string()),
-        _ => render::stack(&imgs).and_then(|i| render::save_png(&i, path)),
+        _ => render::stack(&imgs).and_then(|i| render::save_png(&i, path)).map_err(|e| e.to_string()),
     }
 }
 
@@ -709,11 +710,11 @@ struct PrintOrder {
 fn ask_printer(pages: usize) -> Result<Option<PrintOrder>, String> {
     use windows_sys::Win32::UI::Controls::Dialogs::*;
 
-    let max_page = pages.clamp(1, u16::MAX as usize) as u16;
+    let max_page = num::fit::<u16>(pages.clamp(1, u16::MAX as usize));
     // SAFETY: PRINTDLGW is plain data (numbers, handles, pointers and optional
     // functions), for which all zeroes means "not set".
     let mut pd: PRINTDLGW = unsafe { std::mem::zeroed() };
-    pd.lStructSize = std::mem::size_of::<PRINTDLGW>() as u32;
+    pd.lStructSize = num::fit::<u32>(std::mem::size_of::<PRINTDLGW>());
     pd.Flags = PD_RETURNDC | PD_USEDEVMODECOPIESANDCOLLATE | PD_NOSELECTION;
     pd.nMinPage = 1;
     pd.nMaxPage = max_page;
@@ -767,7 +768,7 @@ fn send_to_printer(order: PrintOrder, doc: &PrintDoc) -> Result<usize, String> {
     // Pictures at up to 300 dpi; the printer scales them to its own.
     let render_dpi = dpi_x.min(300.0);
     let title: Vec<u16> = doc.title().encode_utf16().chain(std::iter::once(0)).collect();
-    let di = DOCINFOW { cbSize: std::mem::size_of::<DOCINFOW>() as i32, lpszDocName: title.as_ptr(), lpszOutput: std::ptr::null(), lpszDatatype: std::ptr::null(), fwType: 0 };
+    let di = DOCINFOW { cbSize: num::fit::<i32>(std::mem::size_of::<DOCINFOW>()), lpszDocName: title.as_ptr(), lpszOutput: std::ptr::null(), lpszDatatype: std::ptr::null(), fwType: 0 };
     // SAFETY: `di` and the title it points to live until the call returns.
     if unsafe { StartDocW(hdc, &di) } <= 0 {
         return Err("the printer didn't start the document".into());
@@ -782,12 +783,12 @@ fn send_to_printer(order: PrintOrder, doc: &PrintDoc) -> Result<usize, String> {
             let mut bgra = Vec::with_capacity((iw * ih * 4) as usize);
             for p in img.pixels() {
                 let a = p[3] as u32;
-                let mix = |c: u8| ((c as u32 * a + 255 * (255 - a)) / 255) as u8;
+                let mix = |c: u8| num::fit::<u8>((c as u32 * a + 255 * (255 - a)) / 255);
                 bgra.extend_from_slice(&[mix(p[2]), mix(p[1]), mix(p[0]), 0]);
             }
             // SAFETY: BITMAPINFO is plain numbers, for which zero is a value.
             let mut bmi: BITMAPINFO = unsafe { std::mem::zeroed() };
-            bmi.bmiHeader.biSize = std::mem::size_of::<BITMAPINFOHEADER>() as u32;
+            bmi.bmiHeader.biSize = num::fit::<u32>(std::mem::size_of::<BITMAPINFOHEADER>());
             bmi.bmiHeader.biWidth = iw as i32;
             bmi.bmiHeader.biHeight = -(ih as i32);
             bmi.bmiHeader.biPlanes = 1;
@@ -800,7 +801,7 @@ fn send_to_printer(order: PrintOrder, doc: &PrintDoc) -> Result<usize, String> {
                     return Err("the printer refused a page".into());
                 }
                 SetStretchBltMode(hdc, HALFTONE);
-                let drawn = StretchDIBits(hdc, ox as i32, oy as i32, pw as i32, ph as i32, 0, 0, iw as i32, ih as i32, bgra.as_ptr() as *const _, &bmi, DIB_RGB_COLORS, SRCCOPY);
+                let drawn = StretchDIBits(hdc, num::whole::<i32>(ox), num::whole::<i32>(oy), num::whole::<i32>(pw), num::whole::<i32>(ph), 0, 0, iw as i32, ih as i32, bgra.as_ptr() as *const _, &bmi, DIB_RGB_COLORS, SRCCOPY);
                 if drawn <= 0 {
                     return Err(format!("page {} couldn't be drawn", page + 1));
                 }

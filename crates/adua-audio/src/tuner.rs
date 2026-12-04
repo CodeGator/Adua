@@ -12,8 +12,9 @@
 //! highest note a tuner needs is far below that); a background thread analyses it about
 //! eight times a second and leaves the result in `Tuner::readout`.
 
+use crate::num;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -35,27 +36,35 @@ pub struct Readout {
     pub mono: Option<f32>,
 }
 
+/// The last second of sound. The microphone callback writes it and the analysis thread reads
+/// it, neither waiting for the other.
 struct Ring {
-    data: Vec<f32>,
-    pos: usize,
-    filled: bool,
+    /// The samples, as the bits of an `f32`.
+    data: Vec<AtomicU32>,
+    /// How many samples have ever been written.
+    written: AtomicU64,
 }
 
 impl Ring {
-    fn push(&mut self, x: f32) {
-        self.data[self.pos] = x;
-        self.pos = (self.pos + 1) % self.data.len();
-        if self.pos == 0 {
-            self.filled = true;
-        }
+    fn new(len: usize) -> Ring {
+        Ring { data: (0..len.max(1)).map(|_| AtomicU32::new(0)).collect(), written: AtomicU64::new(0) }
     }
 
-    /// The last `n` samples, oldest first (fewer while the ring is filling).
+    /// Only one thread may write.
+    fn push(&self, x: f32) {
+        let at = self.written.load(Ordering::Relaxed);
+        self.data[num::fit::<usize>(at % self.data.len() as u64)].store(x.to_bits(), Ordering::Relaxed);
+        self.written.store(at + 1, Ordering::Release);
+    }
+
+    /// The last `n` samples, oldest first (fewer while the ring is filling). Ask for less than
+    /// the whole ring: what is written meanwhile then lands outside what is being read.
     fn last(&self, n: usize) -> Vec<f32> {
-        let len = if self.filled { self.data.len() } else { self.pos };
-        let n = n.min(len);
-        let start = (self.pos + self.data.len() - n) % self.data.len();
-        (0..n).map(|i| self.data[(start + i) % self.data.len()]).collect()
+        let end = self.written.load(Ordering::Acquire);
+        let n = (n.min(self.data.len()) as u64).min(end);
+        (end - n..end)
+            .map(|i| f32::from_bits(self.data[num::fit::<usize>(i % self.data.len() as u64)].load(Ordering::Relaxed)))
+            .collect()
     }
 }
 
@@ -65,6 +74,7 @@ pub struct Tuner {
     stop: Arc<AtomicBool>,
     /// The strings' notes (Hz) to tune to; the window keeps it in step with the track.
     pub targets: Arc<Mutex<Vec<f32>>>,
+    /// What it hears now.
     pub readout: Arc<Mutex<Readout>>,
     /// The input device's name.
     pub device: String,
@@ -76,6 +86,7 @@ impl Drop for Tuner {
     }
 }
 
+/// The names of the microphones and line inputs.
 pub fn input_device_names() -> Vec<String> {
     cpal::default_host()
         .input_devices()
@@ -85,6 +96,11 @@ pub fn input_device_names() -> Vec<String> {
 
 impl Tuner {
     /// Starts listening on the named input (None: the system's default input).
+    ///
+    /// # Errors
+    ///
+    /// There is no input device, its sample format isn't supported or it can't be started. Always
+    /// fails under test.
     pub fn start(name: Option<&str>) -> Result<Tuner, String> {
         if !crate::devices_allowed() {
             return Err("Tests don't use the microphone.".into());
@@ -100,23 +116,18 @@ impl Tuner {
         let cfg = device.default_input_config().map_err(|e| e.to_string())?;
         let channels = (cfg.channels() as usize).max(1);
         let sr = cfg.sample_rate().0 as f32;
-        let step = (sr / WORK_RATE).round().max(1.0) as usize;
+        let step = num::whole::<usize>((sr / WORK_RATE).round().max(1.0));
         let rate = sr / step as f32;
-        let ring = Arc::new(Mutex::new(Ring {
-            data: vec![0.0; rate as usize],
-            pos: 0,
-            filled: false,
-        }));
+        let ring = Arc::new(Ring::new(num::whole::<usize>(rate)));
         // Mix the channels to mono, then average `step` samples into one.
-        let make_sink = |ring: Arc<Mutex<Ring>>| {
+        let make_sink = |ring: Arc<Ring>| {
             let (mut acc, mut cnt) = (0.0f32, 0usize);
             move |frames: &mut dyn Iterator<Item = f32>| {
-                let Ok(mut r) = ring.lock() else { return };
                 for x in frames {
                     acc += x;
                     cnt += 1;
                     if cnt == step * channels {
-                        r.push(acc / cnt as f32);
+                        ring.push(acc / cnt as f32);
                         acc = 0.0;
                         cnt = 0;
                     }
@@ -173,10 +184,7 @@ impl Tuner {
                 let mut smooth: Vec<Option<f32>> = vec![];
                 while !stop.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(120));
-                    let x = match ring.lock() {
-                        Ok(r) => r.last((rate * 0.75) as usize),
-                        Err(_) => break,
-                    };
+                    let x = ring.last(num::whole::<usize>(rate * 0.75));
                     let tg = targets.lock().map(|t| t.clone()).unwrap_or_default();
                     let out = analyse(&x, rate, &tg);
                     // Smooth each string's reading a little so the bars don't jitter.
@@ -201,15 +209,15 @@ impl Tuner {
 
 /// Everything the tuner shows, from the last 0.75 s of sound at `sr`.
 pub fn analyse(x: &[f32], sr: f32, targets: &[f32]) -> Readout {
-    let tail = &x[x.len().saturating_sub((sr * 0.25) as usize)..];
+    let tail = &x[x.len().saturating_sub(num::whole::<usize>(sr * 0.25))..];
     let level = rms(tail);
-    if level < GATE || x.len() < (sr * 0.2) as usize {
+    if level < GATE || x.len() < num::whole::<usize>(sr * 0.2) {
         return Readout { level, strings: vec![None; targets.len()], mono: None };
     }
     Readout {
         level,
         strings: string_offsets(x, sr, targets),
-        mono: pitch(&x[x.len().saturating_sub((sr * 0.2) as usize)..], sr)
+        mono: pitch(&x[x.len().saturating_sub(num::whole::<usize>(sr * 0.2))..], sr)
             .map(|f| refine(x, sr, f)),
     }
 }
@@ -231,7 +239,7 @@ fn amplitude(w: &[f32], wsum: f32, f: f32, sr: f32) -> f32 {
         s1 = s;
     }
     let p = (s1 * s1 + s2 * s2 - coeff * s1 * s2).max(0.0);
-    (2.0 * p.sqrt() / wsum as f64) as f32
+    num::single(2.0 * p.sqrt() / wsum as f64)
 }
 
 /// The sound with a Hann window, and the window's sum (to turn Goertzel into amplitude).
@@ -255,7 +263,7 @@ fn scan(w: &[f32], wsum: f32, sr: f32, f0: f32, h: f32, span: f32) -> Option<(f3
         return None;
     }
     let step = 2.0;
-    let cs: Vec<f32> = (0..=((2.0 * span / step) as usize))
+    let cs: Vec<f32> = (0..=num::whole::<usize>(2.0 * span / step))
         .map(|i| -span + i as f32 * step)
         .collect();
     let sc: Vec<f32> = cs
@@ -314,8 +322,8 @@ fn refine(x: &[f32], sr: f32, f: f32) -> f32 {
 
 /// The pitch of a single note (YIN), 40..1500 Hz.
 pub fn pitch(x: &[f32], sr: f32) -> Option<f32> {
-    let max_tau = ((sr / 40.0) as usize).min(x.len() / 2);
-    let min_tau = ((sr / 1500.0) as usize).max(2);
+    let max_tau = num::whole::<usize>(sr / 40.0).min(x.len() / 2);
+    let min_tau = num::whole::<usize>(sr / 1500.0).max(2);
     if max_tau <= min_tau + 2 {
         return None;
     }
@@ -386,7 +394,7 @@ mod tests {
     #[test]
     fn a_strum_shows_each_strings_offset() {
         let sr = WORK_RATE;
-        let n = (sr * 0.75) as usize;
+        let n = num::whole::<usize>(sr * 0.75);
         let targets: Vec<f32> = STANDARD.iter().map(|&m| note_hz(m as f32)).collect();
         // Strings off by these cents; the G string isn't played.
         let off = [0.0, 12.0, f32::NAN, -20.0, 5.0, -8.0];
@@ -416,7 +424,7 @@ mod tests {
     #[test]
     fn a_weak_low_string_is_found_by_its_harmonic() {
         let sr = WORK_RATE;
-        let n = (sr * 0.75) as usize;
+        let n = num::whole::<usize>(sr * 0.75);
         let f = note_hz(40.0) * (-35.0f32 / 1200.0).exp2();
         let x: Vec<f32> = (0..n)
             .map(|i| {
@@ -431,6 +439,20 @@ mod tests {
     }
 
     #[test]
+    fn the_ring_keeps_the_latest_sound() {
+        let ring = Ring::new(4);
+        assert!(ring.last(3).is_empty());
+        ring.push(1.0);
+        ring.push(2.0);
+        assert_eq!(ring.last(3), [1.0, 2.0]);
+        for x in 3..=6 {
+            ring.push(x as f32);
+        }
+        assert_eq!(ring.last(3), [4.0, 5.0, 6.0]);
+        assert_eq!(ring.last(9), [3.0, 4.0, 5.0, 6.0]);
+    }
+
+    #[test]
     fn silence_shows_nothing() {
         let targets = [note_hz(40.0)];
         let r = analyse(&vec![0.0; 9000], WORK_RATE, &targets);
@@ -442,7 +464,7 @@ mod tests {
     fn one_string_gives_its_pitch() {
         let sr = WORK_RATE;
         for f in [82.41f32, 110.0, 196.0, 329.63, 660.0] {
-            let n = (sr * 0.75) as usize;
+            let n = num::whole::<usize>(sr * 0.75);
             let mut x = vec![0.0f32; n];
             pluck(f, sr, n, &mut x);
             let got = analyse(&x, sr, &[]).mono.expect("a pitch");

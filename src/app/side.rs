@@ -1,5 +1,6 @@
 //! The edition palette (left) and the settings panel (right).
 
+use crate::num;
 use super::panels::BLUE;
 use super::{App, InspectorTab};
 use crate::model::*;
@@ -49,12 +50,12 @@ impl App {
             self.refuse("Put a note on this beat first.");
             return;
         }
-        let on_string = self.cur_beat().note_on(self.cursor.string as u8).is_some()
+        let on_string = self.cur_beat().note_on(num::fit::<u8>(self.cursor.string)).is_some()
             && (self.cursor.std.is_none() || self.note_at_std().is_some());
         self.edit(|s, t, b, j, st| {
             let beat = &mut s.tracks[t].bars[b].beats[j];
             if on_string {
-                if let Some(n) = beat.note_on_mut(st as u8) {
+                if let Some(n) = beat.note_on_mut(num::fit::<u8>(st)) {
                     f(n);
                 }
             } else {
@@ -347,7 +348,7 @@ impl App {
                     .show_ui(ui, |ui| {
                         for (k, (name, _)) in PLAYING_STYLES.iter().enumerate() {
                             if ui.selectable_label(cur == k, *name).clicked() && cur != k {
-                                t.playing_style = k as u8;
+                                t.playing_style = num::fit::<u8>(k);
                                 changed = true;
                             }
                         }
@@ -582,7 +583,7 @@ fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
         field_label(ui, "C played as:");
         egui::ComboBox::from_id_salt("played-as").width(60.0).selected_text(PLAYED_AS[note as usize]).show_ui(ui, |ui| {
             for (i, name) in PLAYED_AS.iter().enumerate() {
-                ui.selectable_value(&mut note, i as i32, *name);
+                ui.selectable_value(&mut note, num::fit::<i32>(i), *name);
             }
         });
     });
@@ -597,7 +598,7 @@ fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
     });
     let new = note + 12 * octave;
     if new != now {
-        t.set_transposition(new as i8);
+        t.set_transposition(num::fit::<i8>(new));
     }
     new != now
 }
@@ -609,7 +610,7 @@ fn sound_menu(ui: &mut Ui, number: usize, now: u8) -> Option<u8> {
     let title = format!("{number}. [{now}] - {}  \u{25BE}", crate::gm::name(now));
     ui.menu_button(title, |ui| {
         for (f, family) in crate::gm::FAMILIES.iter().enumerate() {
-            let first = f as u8 * 8;
+            let first = num::fit::<u8>(f) * 8;
             ui.menu_button(format!("[{:03}-{:03}] {family}", first, first as u16 + 8), |ui| {
                 for program in first..=first + 7 {
                     if ui.selectable_label(now == program, format!("{program:03} - {}", crate::gm::name(program))).clicked() {
@@ -652,7 +653,7 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool, chan
             ui.horizontal(|ui| {
                 field_label(ui, label);
                 if let (Some(n), _, _) = super::audionotes::spin_box(ui, label, *number as i32, 0..=127, number.to_string()) {
-                    *number = n as u8;
+                    *number = num::fit::<u8>(n);
                 }
             });
         }
@@ -727,7 +728,7 @@ fn midi_rows(ui: &mut Ui, tracks: &mut [Track], ti: usize) -> bool {
             .width(90.0)
             .selected_text(format!("Port {}", new.port + 1))
             .show_ui(ui, |ui| {
-                for port in 0..crate::midi::PORTS as u8 {
+                for port in 0..num::fit::<u8>(crate::midi::PORTS) {
                     ui.selectable_value(&mut new.port, port, format!("Port {}", port + 1));
                 }
             })

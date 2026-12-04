@@ -4,6 +4,8 @@
 //! read from it and written to it. It holds no stylesheet, colours, tempo changes or
 //! sections left out of the playing order, so those stay in `.gcx` files only.
 
+use crate::num;
+use adua_formats::FormatError;
 use crate::chart::{ChartLook, ChordChart, Kind, MapEntry, Section};
 use std::path::Path;
 
@@ -17,8 +19,8 @@ pub fn is_chordpro_path(p: &Path) -> bool {
 
 /// Reads a ChordPro file as a chord chart with this stylesheet, titled after the file if it
 /// names no title.
-pub fn load(path: &Path, look: ChartLook) -> Result<ChordChart, String> {
-    let data = std::fs::read(path).map_err(|e| e.to_string())?;
+pub fn load(path: &Path, look: ChartLook) -> Result<ChordChart, FormatError> {
+    let data = std::fs::read(path)?;
     let stem = path.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Untitled".into());
     import(&decode(data), &stem, look)
 }
@@ -122,7 +124,7 @@ fn play(chart: &mut ChordChart, id: u32) {
 }
 
 /// A chord chart from ChordPro text. Of a file with several songs, the first is read.
-pub fn import(text: &str, fallback_title: &str, look: ChartLook) -> Result<ChordChart, String> {
+pub fn import(text: &str, fallback_title: &str, look: ChartLook) -> Result<ChordChart, FormatError> {
     let mut chart = ChordChart { look, ..ChordChart::new_blank() };
     chart.sections.clear();
     chart.map.clear();
@@ -160,7 +162,7 @@ pub fn import(text: &str, fallback_title: &str, look: ChartLook) -> Result<Chord
                 "time" if !value.is_empty() => chart.time = value.into(),
                 "tempo" => {
                     if let Some(t) = value.split_whitespace().next().and_then(|t| t.parse::<f32>().ok()).filter(|t| (10.0..=400.0).contains(t)) {
-                        chart.bpm = t.round() as u32;
+                        chart.bpm = num::whole::<u32>(t.round());
                     }
                 }
                 "copyright" => chart.copyright = value.into(),
@@ -242,7 +244,7 @@ pub fn import(text: &str, fallback_title: &str, look: ChartLook) -> Result<Chord
     }
     finish(&mut chart, open.take(), &mut new_column);
     if chart.sections.is_empty() {
-        return Err("The file has no words or chords.".into());
+        return Err(FormatError::Empty("The file has no words or chords.".into()));
     }
     if chart.title.is_empty() {
         chart.title = fallback_title.into();
@@ -320,7 +322,7 @@ pub fn export(chart: &ChordChart) -> String {
 mod tests {
     use super::*;
 
-    fn read(text: &str, title: &str) -> Result<ChordChart, String> {
+    fn read(text: &str, title: &str) -> Result<ChordChart, FormatError> {
         import(text, title, ChartLook::standard())
     }
 

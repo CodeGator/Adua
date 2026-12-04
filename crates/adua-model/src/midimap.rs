@@ -2,6 +2,7 @@
 //! on, the messages that choose a sound, pitch bends, and reading what a device sends
 //! (controls, notes, chords). Nothing here opens a device (see `adua-audio`).
 
+use crate::num;
 use crate::model::{InstrumentType, MidiSetup, Patch, Track};
 use std::time::{Duration, Instant};
 
@@ -52,13 +53,13 @@ pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
                     }
                     // Everything is taken: share.
                     None => {
-                        let c = (ti % 9) as u8;
+                        let c = num::fit::<u8>(ti % 9);
                         (0, c, c)
                     }
                 };
                 taken[port][channel as usize] = true;
                 taken[port][effects as usize] = true;
-                MidiSetup { port: port as u8, channel, effects, per_string: false }
+                MidiSetup { port: num::fit::<u8>(port), channel, effects, per_string: false }
             }
         })
         .collect()
@@ -67,8 +68,11 @@ pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
 /// The channels a track sounds on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Playing {
+    /// The channel its notes sound on, from 0.
     pub channel: u8,
+    /// The channel for notes whose pitch moves.
     pub effects: u8,
+    /// Whether each string has a channel of its own.
     pub per_string: bool,
 }
 
@@ -87,7 +91,7 @@ impl Playing {
     /// Every channel the track uses, each once.
     pub fn all(&self, strings: usize) -> Vec<u8> {
         if self.per_string {
-            return (0..strings.min(6) as u8).map(|s| self.of(s, false)).collect();
+            return (0..num::fit::<u8>(strings.min(6))).map(|s| self.of(s, false)).collect();
         }
         let mut all = vec![self.channel, self.effects];
         all.dedup();
@@ -157,10 +161,14 @@ pub fn note_on_pitch(bytes: &[u8]) -> Option<u8> {
     }
 }
 
+/// The kind of message a MIDI control sends.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
 pub enum ControlKind {
+    /// A controller change.
     Controller,
+    /// A program change.
     Program,
+    /// A note.
     Note,
 }
 
@@ -168,12 +176,16 @@ pub enum ControlKind {
 /// what it sends, on which channel (0 to 15), and its controller, program or note number.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Control {
+    /// The kind of message.
     pub kind: ControlKind,
+    /// Its channel, 0 to 15.
     pub channel: u8,
+    /// Its controller, program or note number.
     pub number: u8,
 }
 
 impl Control {
+    /// The control as the preferences name it.
     pub fn label(self) -> String {
         let kind = match self.kind {
             ControlKind::Controller => "Controller",
@@ -202,8 +214,11 @@ impl Control {
 /// A message from the input that a control sends: which one, its value and when it arrived.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Heard {
+    /// Which control sent it.
     pub control: Control,
+    /// The value sent; a note's is its velocity.
     pub value: u8,
+    /// When it arrived.
     pub at: Instant,
 }
 
@@ -231,23 +246,23 @@ pub fn string_and_fret(track: &Track, pitch: u8, prefer: usize, used: &[u8]) -> 
         return None;
     }
     if !track.has_strings() {
-        let free = (0..n).find(|s| !used.contains(&(*s as u8))).unwrap_or(0);
+        let free = (0..n).find(|s| !used.contains(&num::fit::<u8>(*s))).unwrap_or(0);
         return Some((free, pitch));
     }
     let fret_on = |s: usize| -> Option<u8> {
         let base = track.tuning[s] as i32 + track.capo_at(s) as i32;
         let f = pitch as i32 - base;
-        (0..=track.frets as i32).contains(&f).then_some(f as u8)
+        (0..=track.frets as i32).contains(&f).then_some(num::fit::<u8>(f))
     };
     // The cursor's string, unless another note of the beat already sits on it.
     if prefer < n
-        && !used.contains(&(prefer as u8))
+        && !used.contains(&num::fit::<u8>(prefer))
         && let Some(f) = fret_on(prefer)
     {
         return Some((prefer, f));
     }
     let best = (0..n)
-        .filter(|s| !used.contains(&(*s as u8)))
+        .filter(|s| !used.contains(&num::fit::<u8>(*s)))
         .filter_map(|s| fret_on(s).map(|f| (f, s)))
         .min();
     best.map(|(f, s)| (s, f))
@@ -280,7 +295,22 @@ pub enum MidiCmd {
     /// that the sound callback can send it without copying it.
     /// `sound` is the bank (MSB, LSB) and program the note needs on a track that changes
     /// sound, sent first if the channel has another.
-    Note { ch: u8, pitch: u8, vel: u8, delay: f32, dur: f32, bend: Option<std::sync::Arc<[(f32, f32)]>>, sound: Option<(u8, u8, u8)> },
+    Note {
+        /// The channel, from 0.
+        ch: u8,
+        /// The MIDI note number.
+        pitch: u8,
+        /// The velocity, 0 to 127.
+        vel: u8,
+        /// Seconds from now until it starts.
+        delay: f32,
+        /// Seconds it lasts.
+        dur: f32,
+        /// The pitch curve, if the note bends.
+        bend: Option<std::sync::Arc<[(f32, f32)]>>,
+        /// Bank MSB, bank LSB and program, on a track that changes sound.
+        sound: Option<(u8, u8, u8)>,
+    },
     /// Send these bytes at once (program, volume and pan setup).
     Raw(Vec<u8>),
     /// Silence everything (playback stopped, paused or looped back).
@@ -294,7 +324,7 @@ pub const BEND_RANGE: f32 = 12.0;
 
 /// The pitch bend message value for a bend in semitones (8192 is no bend).
 pub fn bend_value(semis: f32) -> u16 {
-    (8192.0 + semis / BEND_RANGE * 8192.0).round().clamp(0.0, 16383.0) as u16
+    num::whole::<u16>((8192.0 + semis / BEND_RANGE * 8192.0).round().clamp(0.0, 16383.0))
 }
 
 /// A bend as the built-in sound plays it: (seconds, semitones) points, for the shapes

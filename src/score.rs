@@ -3,6 +3,7 @@
 
 mod draw;
 mod playing;
+use crate::num;
 pub use draw::{
     draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
     written_alter, written_name, drum_note, key_alter, jianpu_degree, jianpu_pitch,
@@ -81,7 +82,7 @@ fn staff_room(track: &Track, bars: &[usize], st: &Stylesheet) -> (i32, i32) {
     let (mut high, mut low) = (12, -6);
     for &bi in bars {
         let Some(bar) = track.bars.get(bi) else { continue };
-        for beat in (0..VOICES).flat_map(|v| bar.voice(v)) {
+        for beat in (0..STORED_VOICES).flat_map(|v| bar.voice(v)) {
             for n in &beat.notes {
                 let pos = note_staff_pos(track, track.clef_at(bi), beat, 0, n, st.capo_affects_std);
                 // On a grand staff the notes below middle C are on the lower staff.
@@ -105,7 +106,7 @@ fn drum_room(track: &Track, bars: &[usize]) -> (i32, i32) {
     }
     // What fits without extra room.
     let (mut high, mut low) = (12, -8);
-    for beat in bars.iter().filter_map(|&b| track.bars.get(b)).flat_map(|b| (0..VOICES).flat_map(move |v| b.voice(v))) {
+    for beat in bars.iter().filter_map(|&b| track.bars.get(b)).flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v))) {
         for n in &beat.notes {
             let sound = track.pitch(n);
             let pos = drum_staff_pos(sound).0;
@@ -128,7 +129,7 @@ fn drum_room(track: &Track, bars: &[usize]) -> (i32, i32) {
 fn lowest_below_staff(track: &Track, st: &Stylesheet) -> i32 {
     let mut lowest = 0;
     for (bi, bar) in track.bars.iter().enumerate() {
-        for v in 0..VOICES {
+        for v in 0..STORED_VOICES {
             for beat in bar.voice(v) {
                 for n in &beat.notes {
                     let mut pos = note_staff_pos(track, track.clef_at(bi), beat, 0, n, st.capo_affects_std);
@@ -196,7 +197,10 @@ impl Geom {
             y + 16.0 * z
         } else {
             let low = if num && std { lowest_below_staff(track, st) } else { 0 };
-            y - 18.0 * z + (low as f32 * ls * 0.5 - 8.0 * z).clamp(0.0, 40.0 * z)
+            // A lane with tuplets starts its digits low enough to clear a dynamic; another is
+            // moved down for it.
+            let dynamic = if std && !st.hide_dynamics && !num_has_tuplets(track) { 8.0 * z } else { 0.0 };
+            y - 18.0 * z + (low as f32 * ls * 0.5 - 8.0 * z).clamp(0.0, 40.0 * z) + dynamic
         };
         let (mut num_lane, mut num_base) = (34.0 * z, 13.0 * z);
         if num {
@@ -218,7 +222,7 @@ impl Geom {
         }
         if tab {
             rhythm_top = tab_top + (strings as f32 - 1.0) * ts + 4.0 * z;
-            let below = (0..VOICES).any(|v| tab_rhythm_pos(st, v, std) == 1);
+            let below = (0..STORED_VOICES).any(|v| tab_rhythm_pos(st, v, std) == 1);
             y = rhythm_top + if below { 26.0 } else { 10.0 } * z;
         }
         Geom {
@@ -460,7 +464,7 @@ fn col_width(eff_ticks: u32, extra: f32, z: f32, spacing: f32) -> f32 {
 fn bar_columns(song: &Song, tis: &[usize], bi: usize, z: f32) -> (Vec<u32>, Vec<f32>) {
     let spacing = song.style.rhythm_spacing;
     let mut onsets: BTreeMap<u32, (u32, f32)> = BTreeMap::new();
-    for (&ti, v) in tis.iter().flat_map(|ti| (0..VOICES).map(move |v| (ti, v))) {
+    for (&ti, v) in tis.iter().flat_map(|ti| (0..STORED_VOICES).map(move |v| (ti, v))) {
         let bar = &song.tracks[ti].bars[bi];
         if v > 0 && !bar.voice_used(v) {
             continue;
@@ -659,7 +663,7 @@ pub fn tuning_lines(st: &Stylesheet, t: &Track) -> Vec<String> {
     if strings.is_empty() {
         return vec![name_line()];
     }
-    let circled = |s: usize| char::from_u32(0x2460 + s as u32).unwrap_or('?');
+    let circled = |s: usize| char::from_u32(0x2460 + num::fit::<u32>(s)).unwrap_or('?');
     let cell = |s: usize| format!("{}={}", circled(s), pitch_name(t.tuning[s], t.tuning_flat));
     let mut out = vec![];
     if st.tuning_mode == 1 {
@@ -703,7 +707,7 @@ fn top_chords(song: &Song, tis: &[usize]) -> Vec<(usize, usize, usize)> {
                 if !b.has_diagram() {
                     continue;
                 }
-                let mut shape: Vec<(u8, u8)> = b.diagram_frets(t.strings()).iter().enumerate().filter_map(|(s, f)| f.map(|f| (s as u8, f))).collect();
+                let mut shape: Vec<(u8, u8)> = b.diagram_frets(t.strings()).iter().enumerate().filter_map(|(s, f)| f.map(|f| (num::fit::<u8>(s), f))).collect();
                 shape.sort();
                 let key = (b.chord.clone(), shape);
                 if !seen.contains(&key) {
@@ -849,7 +853,10 @@ pub fn layout_ex(
                     || t.bars
                         .iter()
                         .any(|b| b.beats.iter().any(|x| x.lyric.is_some())));
+            let (std, tab) = staves(t, notation);
+            // Numbered notation shown alone has no diagrams over its beats.
             let diagrams = st.chords_in_score
+                && (std || tab)
                 && t.bars
                     .iter()
                     .any(|b| b.beats.iter().any(|x| x.has_diagram()));
@@ -1451,9 +1458,11 @@ fn section_anchor(song: &Song, lay: &Layout, bl: &BarLay, y0: f32, z: f32) -> (f
         .unwrap_or(bl.x + 10.0 * z);
     let x = first - 5.0 * z;
     let beats = &song.tracks[lay.blocks[0].ti].bars[bl.bar].beats;
-    let above = beats.iter().any(|b| b.chord.is_some() || b.text.is_some());
+    // Nothing is written above numbers shown alone, so the name needn't make way.
+    let words = !g0.num_only();
+    let above = words && beats.iter().any(|b| b.chord.is_some() || b.text.is_some());
     let diagram =
-        beats.iter().any(|b| b.has_diagram()) && song.style.chords_in_score;
+        words && beats.iter().any(|b| b.has_diagram()) && song.style.chords_in_score;
     let y = if diagram {
         y0 + g0.chord_y - 46.0 * z * song.style.chords_in_score_size / 9.0 - 18.0 * z
     } else if above {
@@ -1619,7 +1628,7 @@ fn draw_system_cursor(v: &SystemView<'_>) {
                 _ if cg.tab => {
                     yellow(tab_box(dc.cursor.2));
                     if cg.std
-                        && let Some(n) = beat.note_on(dc.cursor.2 as u8)
+                        && let Some(n) = beat.note_on(num::fit::<u8>(dc.cursor.2))
                     {
                         grey(std_box(draw::note_staff_pos(
                             track,
@@ -1773,10 +1782,10 @@ fn draw_track_voices(v: &TrackBar<'_>) {
     let track = v.track;
     let bar = v.bar;
     // Every voice with notes, on the same staff. Voices not being edited are grey.
-    let multi = (1..VOICES).any(|v| bar.voice_used(v));
-    let rhythm_voice = (0..VOICES).find(|&v| bar.voice_used(v)).unwrap_or(0);
+    let multi = (1..STORED_VOICES).any(|v| bar.voice_used(v));
+    let rhythm_voice = (0..STORED_VOICES).find(|&v| bar.voice_used(v)).unwrap_or(0);
     let rv_pos = tab_rhythm_pos(st, rhythm_voice, g.std);
-    for v in 0..VOICES {
+    for v in 0..STORED_VOICES {
         let editing = blk.ti == dc.ti && v == dc.voice;
         if v > 0 && !bar.voice_used(v) && !editing {
             continue;
@@ -2290,7 +2299,7 @@ fn draw_track_errors(v: &TrackBar<'_>) {
     }
     // How far off the bar is: "+1 beat" to add, "-1/2 beat" to remove (for the first wrong voice).
     if wrong && let Some(&(_, d)) = bar.length_errors(mb.ticks()).first() {
-        let words = crate::model::beats_words(d.unsigned_abs() as u32, mb.den);
+        let words = crate::model::beats_words(num::fit::<u32>(d.unsigned_abs()), mb.den);
         let label = if d < 0 {
             format!("+{words} needed")
         } else {
@@ -2929,7 +2938,7 @@ pub fn hit_test(
                 let ty = ry - g.tab_top;
                 if ty > -g.ts * 0.6 && ty < (g.strings as f32 - 0.4) * g.ts {
                     hit = Some(Hit::Tab(
-                        ((ty / g.ts).round().max(0.0) as usize).min(g.strings - 1),
+                        num::whole::<usize>((ty / g.ts).round().max(0.0)).min(g.strings - 1),
                     ));
                 }
             }
@@ -2937,12 +2946,12 @@ pub fn hit_test(
                 // Lines and spaces of the notation staff, with a few ledger lines either side.
                 let bottom = g.std_top + 4.0 * g.ls;
                 if g.grand && ry > (bottom + g.std2_top) * 0.5 {
-                    let pos = ((g.std2_top + 4.0 * g.ls - ry) / (g.ls * 0.5)).round() as i32 - 12;
+                    let pos = num::whole::<i32>(((g.std2_top + 4.0 * g.ls - ry) / (g.ls * 0.5)).round()) - 12;
                     if (-20..=-3).contains(&pos) && ry < g.lane_top {
                         hit = Some(Hit::Std(pos));
                     }
                 } else {
-                    let pos = ((bottom - ry) / (g.ls * 0.5)).round() as i32;
+                    let pos = num::whole::<i32>(((bottom - ry) / (g.ls * 0.5)).round());
                     let pos = if g.grand { pos.max(-2) } else { pos };
                     // Notes can be written far off the staff, drum sounds furthest.
                     let reach = if g.clef == Clef::Percussion { -32..=34 } else { -20..=22 };
@@ -3037,8 +3046,8 @@ mod hit_tests {
 /// Which voices a grand staff draws on its upper and lower staff, from the staves each voice has
 /// notes on: a voice shows only where its notes are, so the other staff gets no rests for it. The
 /// first voice stands for a staff that would otherwise be empty, with its rests.
-fn grand_voices(has_notes: impl Fn(usize) -> (bool, bool)) -> [(bool, bool); crate::model::VOICES] {
-    let mut on: [(bool, bool); crate::model::VOICES] = std::array::from_fn(has_notes);
+fn grand_voices(has_notes: impl Fn(usize) -> (bool, bool)) -> [(bool, bool); crate::model::STORED_VOICES] {
+    let mut on: [(bool, bool); crate::model::STORED_VOICES] = std::array::from_fn(has_notes);
     let any = (on.iter().any(|s| s.0), on.iter().any(|s| s.1));
     on[0].0 |= !any.0;
     on[0].1 |= !any.1;

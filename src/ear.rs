@@ -2,6 +2,7 @@
 //! on a note that keeps it within a guitar's reach, and an answer is checked against it.
 
 /// The intervals, from a half step to an octave: the one `i` places along is `i + 1` half steps.
+use crate::num;
 pub const INTERVALS: [&str; 12] = [
     "Minor 2nd", "Major 2nd", "Minor 3rd", "Major 3rd", "Perfect 4th", "Tritone", "Perfect 5th", "Minor 6th", "Major 6th", "Minor 7th", "Major 7th", "Octave",
 ];
@@ -105,7 +106,7 @@ pub fn ask(kind: Kind, bits: u16, direction: Direction, last: Option<Question>, 
     loop {
         let q = Question {
             kind,
-            root: *ROOTS.start() + dice.below(ROOTS.len()) as u8,
+            root: *ROOTS.start() + num::fit::<u8>(dice.below(ROOTS.len())),
             answer: choices[dice.below(choices.len())],
             direction,
         };
@@ -118,7 +119,7 @@ pub fn ask(kind: Kind, bits: u16, direction: Direction, last: Option<Question>, 
 impl Question {
     /// An interval's second note.
     pub fn second(&self) -> u8 {
-        let steps = self.answer as u8 + 1;
+        let steps = num::fit::<u8>(self.answer) + 1;
         match self.direction {
             Direction::Down => self.root - steps,
             _ => self.root + steps,

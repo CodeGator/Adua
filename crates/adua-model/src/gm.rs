@@ -40,6 +40,7 @@ pub const NAMES: [&str; 128] = [
     "Guitar Fret Noise", "Breath Noise", "Seashore", "Bird Tweet", "Telephone Ring", "Helicopter", "Applause", "Gunshot",
 ];
 
+/// General MIDI's name for a program.
 pub fn name(program: u8) -> &'static str {
     NAMES[(program & 127) as usize]
 }

@@ -4,6 +4,7 @@
 //! saving and loading styles, and a style for new charts. Changes are made on
 //! a copy and reach the chart with Apply or OK.
 
+use crate::num;
 use super::App;
 use super::home::{app_dir, files_with_ext};
 use super::stylesheet::{BLUE, BODY_BG, choice, heading, row, subheading, switch, tab_row};
@@ -72,7 +73,7 @@ fn text_row(ui: &mut Ui, label: &str, t: &mut TextLook) {
             }
         });
         ui.add(egui::DragValue::new(&mut t.size).range(4.0..=72.0).speed(0.1).fixed_decimals(1).suffix(" pt"));
-        let mut k = style as u8;
+        let mut k = num::fit::<u8>(style);
         choice(ui, &format!("{label}-style"), &mut k, &STYLE_NAMES, 90.0);
         t.bold = k & 1 != 0;
         t.italic = k & 2 != 0;

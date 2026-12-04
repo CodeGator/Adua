@@ -11,9 +11,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct TrackSound {
+    /// The MIDI sound.
     pub patch: Patch,
+    /// Guitar Pro's path to the sound.
     pub path: String,
+    /// Guitar Pro's name for it.
     pub name: String,
+    /// Guitar Pro's role for it.
     pub role: String,
 }
 
@@ -52,7 +56,7 @@ impl Track {
 
     /// Sets the sound from the start of the song.
     pub fn set_start_sound(&mut self, k: usize) {
-        self.start_sound = k.min(self.sound_count() - 1) as u8;
+        self.start_sound = u8::try_from(k.min(self.sound_count() - 1)).unwrap_or(u8::MAX);
         if let Some(first) = self.bars.first_mut() {
             first.sound = None;
         }
@@ -103,6 +107,7 @@ pub fn place(track: &mut Track, changes: &[(usize, u8)]) {
 
 #[cfg(test)]
 mod tests {
+    use crate::num;
     use super::*;
     use crate::model::Song;
 
@@ -111,7 +116,7 @@ mod tests {
         let mut song = Song::demo();
         let t = &mut song.tracks[0];
         let trombone = t.add_sound(57);
-        t.bars[4].sound = Some(trombone as u8);
+        t.bars[4].sound = Some(num::fit::<u8>(trombone));
         t.bars[8].sound = Some(0);
         song
     }
@@ -137,7 +142,7 @@ mod tests {
     fn removing_a_sound_removes_its_changes() {
         let mut song = changing();
         let t = &mut song.tracks[0];
-        let organ = t.add_sound(19) as u8;
+        let organ = num::fit::<u8>(t.add_sound(19));
         t.bars[10].sound = Some(organ);
         t.remove_sound(1);
         assert_eq!(t.sound_count(), 2);

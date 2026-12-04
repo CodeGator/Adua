@@ -9,6 +9,7 @@
 //! - `chordname`: reading a chord's name
 //! - `notation`, `trackicon`: which staves a track shows, and its icon
 //! - `drums`, `gm`: drum sounds, and General MIDI's names
+//! - `num`: narrowing numbers without wrapping round
 //! - `limits`, `safefile`: how much a file may ask of the program, and writing files whole
 
 pub mod chordname;
@@ -19,6 +20,7 @@ pub mod limits;
 pub mod midimap;
 pub mod model;
 pub mod notation;
+pub mod num;
 pub mod safefile;
 pub mod sounds;
 pub mod style;

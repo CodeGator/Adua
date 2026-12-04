@@ -4,6 +4,7 @@
 //! Chord types are written as the name after the root ("m7", "sus4", "add9")
 //! and read by `chordshape::formula`, so the tool and the chord charts agree.
 
+use crate::num;
 use crate::chordshape::{self, Formula};
 use std::sync::OnceLock;
 
@@ -114,15 +115,28 @@ const LETTERS: [(char, u8); 7] = [('C', 0), ('D', 2), ('E', 4), ('F', 5), ('G', 
 /// is spelled from: a minor third is a flattened 3rd, a fifth is a 5th ...
 const SEMITONE_DEGREE: [usize; 12] = [1, 2, 2, 3, 3, 4, 5, 5, 6, 6, 7, 7];
 
+/// The other name of a note that has two (F♯ for G♭); the sharp or natural name
+/// for one spelled any other way (B for C♭).
+pub fn other_name(pc: u8, name: &str) -> String {
+    let (s, f) = ROOTS[pc as usize % 12];
+    if name == s { f } else { s }.to_string()
+}
+
+/// The notes of a pattern from a root, spelled as `spell_from` does with the
+/// usual name of the root.
+#[cfg(test)]
+pub fn spell_pattern(root: u8, iv: &[u8]) -> Vec<String> {
+    spell_from(&note_name(root, flats_for(root)), root, iv)
+}
+
 /// The notes of a pattern (a scale or an arpeggio) from a root, spelled with one
 /// letter for each degree (D major: D E F♯ G A B C♯; C minor pentatonic:
 /// C E♭ F G B♭). Where that would need a double sharp or flat, the sharps or
 /// flats that suit the key are used instead.
-pub fn spell_pattern(root: u8, iv: &[u8]) -> Vec<String> {
-    let flats = flats_for(root);
-    let plain = || iv.iter().map(|i| note_name((root + i) % 12, flats)).collect::<Vec<_>>();
+pub fn spell_from(root_name: &str, root: u8, iv: &[u8]) -> Vec<String> {
+    let flats = root_name.contains('\u{266D}') || (!root_name.contains('\u{266F}') && flats_for(root));
+    let plain = || iv.iter().map(|&i| if i == 0 { root_name.to_string() } else { note_name((root + i) % 12, flats) }).collect::<Vec<_>>();
     let by_degree = iv.len() == 7 && iv.windows(2).all(|w| w[0] < w[1]);
-    let root_name = note_name(root, flats);
     let Some(li) = LETTERS.iter().position(|l| l.0 == root_name.chars().next().unwrap_or('C')) else { return plain() };
     let mut out = vec![];
     for (d, i) in iv.iter().enumerate() {
@@ -175,7 +189,7 @@ pub fn scale_intervals(iv: &[u8]) -> Vec<String> {
 
 /// A key signature kept within seven sharps or flats, by its other spelling.
 pub fn wrap_key(key: i32) -> i8 {
-    (if key > 7 { key - 12 } else if key < -7 { key + 12 } else { key }) as i8
+    num::fit::<i8>(if key > 7 { key - 12 } else if key < -7 { key + 12 } else { key })
 }
 
 /// Where a key sits on the circle of fifths: 0 is C, going clockwise.
@@ -195,7 +209,7 @@ pub fn keys_at(place: usize) -> &'static [i8] {
 pub fn key_scale(key: i8, minor: bool) -> [(u8, String); 7] {
     // A fifth up is four letters up; the relative minor starts on the sixth note.
     let first = ((key as i32 * 4).rem_euclid(7) as usize + if minor { 5 } else { 0 }) % 7;
-    let tonic = (key as i32 * 7 + if minor { 9 } else { 0 }).rem_euclid(12) as u8;
+    let tonic = num::fit::<u8>((key as i32 * 7 + if minor { 9 } else { 0 }).rem_euclid(12));
     let steps = SCALES[minor as usize].iv;
     std::array::from_fn(|d| {
         let (letter, natural) = LETTERS[(first + d) % 7];
@@ -219,6 +233,8 @@ pub fn signature_notes(key: i8) -> Vec<String> {
 pub struct KeyChord {
     /// Its root, as a pitch class, and its entry in CHORDS.
     pub root: u8,
+    /// The root's name as the key spells it ("C♭").
+    pub name: String,
     pub kind: usize,
     /// "IV", "ii", "vii°".
     pub numeral: &'static str,
@@ -251,7 +267,7 @@ pub fn key_chords(key: i8, minor: bool, sevenths: bool) -> [KeyChord; 7] {
             s => format!("{name}{s}"),
         };
         let numeral = if minor { MINOR } else { MAJOR }[sevenths as usize][d];
-        KeyChord { root: *root, kind, numeral, shown, written: format!("{}{suffix}", ascii(name)) }
+        KeyChord { root: *root, name: name.clone(), kind, numeral, shown, written: format!("{}{suffix}", ascii(name)) }
     })
 }
 
@@ -334,7 +350,7 @@ fn formulas() -> &'static Vec<Formula> {
 /// musician says them in that chord: R 3 5 ♭7 9 (9 rather than 2 when there's
 /// a third, ♭5 or ♯11, 13 rather than 6 over a seventh ...), lowest first.
 pub fn chord_notes(kind: usize) -> Vec<(u8, String)> {
-    let iv: Vec<u8> = formulas()[kind.min(CHORDS.len() - 1)].tones.iter().map(|t| t.0 as u8).collect();
+    let iv: Vec<u8> = formulas()[kind.min(CHORDS.len() - 1)].tones.iter().map(|t| num::fit::<u8>(t.0)).collect();
     let has = |x: u8| iv.contains(&x);
     let third = has(3) || has(4);
     let seventh = has(10) || has(11);
@@ -380,6 +396,16 @@ pub fn chord_flats(root: u8, kind: usize) -> bool {
         8 => !minorish,
         _ => false,
     }
+}
+
+/// A chord on a root spelled a given way, as written on a beat ("Gbm7") and as
+/// the lists show it ("G♭ m7").
+pub fn chord_name_as(root_name: &str, kind: usize) -> String {
+    format!("{}{}", ascii(root_name), CHORDS[kind].suffix)
+}
+
+pub fn chord_display_as(root_name: &str, kind: usize) -> String {
+    format!("{root_name} {}", if CHORDS[kind].suffix.is_empty() { "major" } else { CHORDS[kind].label })
 }
 
 /// A chord's name as written in a chart: "Bsus2", "F#m7", "D/F#".
@@ -471,7 +497,7 @@ pub fn scales_containing(pcs: &[u8], prefer: u8) -> Vec<(u8, usize)> {
 /// Scales that fit a chord (all its needed notes), those on the chord's root first.
 pub fn scales_for_chord(root: u8, kind: usize) -> Vec<(u8, usize)> {
     let f = &formulas()[kind];
-    let need: Vec<u8> = f.tones.iter().filter(|t| t.1).map(|t| ((root as i32 + t.0).rem_euclid(12)) as u8).collect();
+    let need: Vec<u8> = f.tones.iter().filter(|t| t.1).map(|t| num::fit::<u8>((root as i32 + t.0).rem_euclid(12))).collect();
     scales_containing(&need, root)
 }
 
@@ -576,6 +602,14 @@ mod tests {
         // Not seven notes: the sharps or flats that suit the key.
         assert_eq!(names(0, 5), "C E\u{266D} F G B\u{266D}");
         assert_eq!(names(2, 4), "D E F\u{266F} A B");
+        // The root's chosen spelling decides the rest.
+        let from = |name: &str, root: u8, k: usize| spell_from(name, root, SCALES[k].iv).join(" ");
+        assert_eq!(from("G\u{266D}", 6, 0), "G\u{266D} A\u{266D} B\u{266D} C\u{266D} D\u{266D} E\u{266D} F");
+        assert_eq!(from("F\u{266F}", 6, 0), "F\u{266F} G\u{266F} A\u{266F} B C\u{266F} D\u{266F} E\u{266F}");
+        assert_eq!(from("C\u{266D}", 11, 4), "C\u{266D} D\u{266D} E\u{266D} G\u{266D} A\u{266D}");
+        assert_eq!(other_name(6, "F\u{266F}"), "G\u{266D}");
+        assert_eq!(other_name(6, "G\u{266D}"), "F\u{266F}");
+        assert_eq!(other_name(11, "C\u{266D}"), "B");
     }
 
     #[test]

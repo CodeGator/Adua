@@ -195,7 +195,7 @@ fn cost(tuning: &[i32; 6], frets: &[i8; 6], f: &Formula, root: i32, bass: i32) -
             if b > a + 1 && frets[a] > 0 && frets[a] == frets[b] {
                 let between = a + 1..b;
                 let higher = between.clone().any(|s| frets[s] > frets[a]);
-                let gap = between.clone().any(|s| frets[s] <= 0);
+                let gap = between.into_iter().any(|s| frets[s] <= 0);
                 if higher && gap {
                     return None;
                 }

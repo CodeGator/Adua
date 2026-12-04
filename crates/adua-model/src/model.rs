@@ -1,22 +1,32 @@
 //! Song data: tracks, bars, beats and notes.
 
+use crate::num;
 use serde::{Deserialize, Serialize};
 
 /// Ticks in a quarter note.
 pub const QUARTER: u32 = 960;
 
+/// A note value, from a whole note to a sixty-fourth.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug)]
 pub enum Dur {
+    /// A whole note.
     Whole,
+    /// A half note.
     Half,
+    /// A quarter note.
     Quarter,
+    /// An eighth note.
     Eighth,
+    /// A sixteenth note.
     Sixteenth,
+    /// A thirty-second note.
     ThirtySecond,
+    /// A sixty-fourth note.
     SixtyFourth,
 }
 
 impl Dur {
+    /// Every note value, longest first.
     pub const ALL: [Dur; 7] = [
         Dur::Whole,
         Dur::Half,
@@ -26,21 +36,27 @@ impl Dur {
         Dur::ThirtySecond,
         Dur::SixtyFourth,
     ];
+    /// The value's place in `ALL`.
     pub fn index(self) -> usize {
         self as usize
     }
+    /// The value at that place in `ALL` (the shortest, past the end).
     pub fn from_index(i: usize) -> Dur {
         Dur::ALL[i.min(6)]
     }
+    /// Its length in ticks.
     pub fn ticks(self) -> u32 {
         (QUARTER * 4) >> self.index()
     }
+    /// The next value up (a whole note stays).
     pub fn longer(self) -> Dur {
         Dur::from_index(self.index().saturating_sub(1))
     }
+    /// The next value down (the shortest stays).
     pub fn shorter(self) -> Dur {
         Dur::from_index(self.index() + 1)
     }
+    /// Its name, such as "Quarter note".
     pub fn name(self) -> &'static str {
         match self {
             Dur::Whole => "Whole note",
@@ -58,20 +74,30 @@ impl Dur {
     }
 }
 
+/// How loud a beat is played, from ppp to fff.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
 pub enum Dynamic {
+    /// Pianississimo.
     Ppp,
+    /// Pianissimo.
     Pp,
+    /// Piano.
     P,
+    /// Mezzo-piano.
     Mp,
+    /// Mezzo-forte.
     #[default]
     Mf,
+    /// Forte.
     F,
+    /// Fortissimo.
     Ff,
+    /// Fortississimo.
     Fff,
 }
 
 impl Dynamic {
+    /// Every dynamic, softest first.
     pub const ALL: [Dynamic; 8] = [
         Dynamic::Ppp,
         Dynamic::Pp,
@@ -82,6 +108,7 @@ impl Dynamic {
         Dynamic::Ff,
         Dynamic::Fff,
     ];
+    /// The marking written on the score.
     pub fn label(self) -> &'static str {
         match self {
             Dynamic::Ppp => "ppp",
@@ -94,6 +121,7 @@ impl Dynamic {
             Dynamic::Fff => "fff",
         }
     }
+    /// The MIDI velocity it is played with.
     pub fn velocity(self) -> u8 {
         match self {
             Dynamic::Ppp => 20,
@@ -106,6 +134,7 @@ impl Dynamic {
             Dynamic::Fff => 125,
         }
     }
+    /// The dynamic closest to a MIDI velocity.
     pub fn from_velocity(v: u8) -> Dynamic {
         let mut best = Dynamic::Mf;
         let mut d = 255i32;
@@ -127,9 +156,13 @@ macro_rules! code_enum {
         #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
         #[serde(from = "u8", into = "u8")]
         pub enum $name {
+            /// No mark.
             #[default]
             None,
-            $($variant),+
+            $(
+                #[doc = concat!("`", stringify!($variant), "`.")]
+                $variant
+            ),+
         }
 
         impl $name {
@@ -155,7 +188,10 @@ code_enum!(
     /// A crescendo or diminuendo sign under a beat.
     Hairpin { Crescendo, Diminuendo }
 );
-code_enum!(PickStroke { Down, Up });
+code_enum!(
+    /// The direction of a pick stroke.
+    PickStroke { Down, Up }
+);
 code_enum!(
     /// A right hand technique on a beat.
     Technique { Tap, Slap, Pop }
@@ -169,46 +205,68 @@ code_enum!(
     DirTarget { Segno, SegnoSegno, Coda, DoubleCoda, Fine }
 );
 code_enum!(
+    /// A jump to another place in the song, such as D.C. al Fine.
     DirJump {
         DaCapo, DaCapoAlFine, DaCapoAlCoda, DaCapoAlDoubleCoda, DalSegno, DalSegnoAlFine,
         DalSegnoAlCoda, DalSegnoSegno, DaCoda, DaDoubleCoda
     }
 );
 
+/// The direction of a strum or pick stroke.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
 pub enum Stroke {
+    /// No stroke.
     #[default]
     None,
+    /// A down stroke.
     Down,
+    /// An up stroke.
     Up,
 }
 
+/// One note of a beat: where it is played and the marks on it.
 #[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Note {
     /// 0 = highest-pitched string.
     pub string: u8,
+    /// The fret, 0 being the open string. On drums it picks the sound with the string.
     pub fret: u8,
+    /// Tied to the note before.
     pub tie: bool,
+    /// A hammer-on or pull-off into the next note.
     pub hammer: bool,
+    /// Slides into the next note.
     pub slide: bool,
     /// Bend amount in quarter tones (4 = full).
     pub bend: u8,
+    /// Vibrato.
     pub vibrato: bool,
+    /// Palm muted.
     pub palm_mute: bool,
+    /// Left to ring.
     pub let_ring: bool,
+    /// A dead note.
     pub dead: bool,
+    /// A ghost note.
     pub ghost: bool,
+    /// A natural harmonic.
     pub harmonic: bool,
+    /// Accented.
     pub accent: bool,
+    /// Staccato.
     pub staccato: bool,
+    /// Heavily accented.
     pub heavy_accent: bool,
     /// Artificial (pinch) harmonic.
     pub pinch_harmonic: bool,
     /// 0 bend, 1 bend and release, 2 pre-bend, 3 pre-bend and release.
     pub bend_kind: u8,
+    /// Slides in from below or above.
     pub slide_in: bool,
+    /// Slides out at its end.
     pub slide_out: bool,
+    /// A wide vibrato.
     pub wide_vibrato: bool,
     /// Trill with this fret (0 = no trill).
     pub trill: u8,
@@ -287,7 +345,9 @@ pub struct NoteFx {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct BeatFx {
+    /// Fades out.
     pub fade_out: bool,
+    /// A volume swell.
     pub swell: bool,
     /// Sustain pedal: 0 none, 1 pressed (Ped.), 2 released (*).
     pub pedal: u8,
@@ -295,11 +355,13 @@ pub struct BeatFx {
     pub wah: u8,
     /// Arpeggio: 0 none, 1 downwards, 2 upwards.
     pub arpeggio: u8,
+    /// A rasgueado.
     pub rasgueado: bool,
     /// Golpe: 0 none, 1 finger, 2 thumb.
     pub golpe: u8,
     /// Pick scrape: 0 none, 1 upwards, 2 downwards.
     pub scrape: u8,
+    /// A dead slap.
     pub dead_slap: bool,
     /// Arpeggio duration, counted 480 to the quarter note as Guitar Pro does
     /// (0 = the usual quarter note).
@@ -307,6 +369,7 @@ pub struct BeatFx {
     /// How far the arpeggio falls on time instead of starting on it: 0 starts
     /// on the beat (the usual), 1 ends on the beat.
     pub arp_falls: f32,
+    /// A whammy bar effect.
     pub whammy: bool,
     /// Bridge vibrato: 0 none, 1 slight, 2 wide.
     pub bridge_vibrato: u8,
@@ -316,6 +379,7 @@ pub struct BeatFx {
     pub slash: bool,
     /// Barre on this fret (0 none); `half` for a half barre.
     pub barre: u8,
+    /// The barre is a half barre.
     pub barre_half: bool,
     /// Shows the time elapsed since the start of the song.
     pub timer: bool,
@@ -324,10 +388,12 @@ pub struct BeatFx {
     /// Beaming: 0 automatic, 1 force a beam to the previous beat, 2 break the
     /// beam before this beat, 3 break the secondary beams before it.
     pub beam: u8,
+    /// Groups of the same tuplets are forced together.
     pub force_group: bool,
 }
 
 impl Note {
+    /// A plain note on a string and fret.
     pub fn new(string: u8, fret: u8) -> Note {
         Note {
             string,
@@ -337,21 +403,33 @@ impl Note {
     }
 }
 
+/// The notes struck together (or a rest), how long they last and the marks over them.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Beat {
+    /// Its note value.
     pub dur: Dur,
+    /// Whether it is dotted.
     pub dotted: bool,
     /// 0 = none, otherwise e.g. 3 for triplets.
     pub tuplet: u8,
+    /// The notes struck together; none for a rest.
     pub notes: Vec<Note>,
+    /// Text written above it.
     pub text: Option<String>,
+    /// The chord's name.
     pub chord: Option<String>,
+    /// The strum or brush stroke.
     pub stroke: Stroke,
+    /// How loud it is.
     pub dynamic: Dynamic,
+    /// Whether it is double dotted.
     pub double_dot: bool,
+    /// Held with a fermata.
     pub fermata: bool,
+    /// A crescendo or diminuendo.
     pub hairpin: Hairpin,
+    /// The syllable sung on it.
     pub lyric: Option<String>,
     /// Show a chord diagram (made from this beat's notes) above the staff.
     pub chord_diagram: bool,
@@ -360,9 +438,13 @@ pub struct Beat {
     pub chord_frets: Option<[i8; 6]>,
     /// The chord's name is left off the score (its diagram still shows).
     pub chord_name_hidden: bool,
+    /// The pick stroke.
     pub pick: PickStroke,
+    /// Tremolo picking.
     pub tremolo: bool,
+    /// Tapping, slapping or popping.
     pub technique: Technique,
+    /// Fades in.
     pub fade_in: bool,
     /// Written an octave (or two) higher/lower: -2, -1, 0, 1, 2.
     pub ottava: i8,
@@ -377,6 +459,7 @@ impl Default for Beat {
 }
 
 impl Beat {
+    /// A rest of this length.
     pub fn rest(dur: Dur) -> Beat {
         Beat {
             dur,
@@ -432,9 +515,11 @@ impl Beat {
         out
     }
 
+    /// Whether the beat has no notes.
     pub fn is_rest(&self) -> bool {
         self.notes.is_empty()
     }
+    /// Its length in ticks, with dots and tuplet.
     pub fn ticks(&self) -> u32 {
         let mut t = self.dur.ticks();
         if self.double_dot {
@@ -451,16 +536,23 @@ impl Beat {
             _ => t,
         }
     }
+    /// The note on a string.
     pub fn note_on(&self, string: u8) -> Option<&Note> {
         self.notes.iter().find(|n| n.string == string)
     }
+    /// The note on a string, to change it.
     pub fn note_on_mut(&mut self, string: u8) -> Option<&mut Note> {
         self.notes.iter_mut().find(|n| n.string == string)
     }
 }
 
-/// Number of voices a bar can hold.
+/// Number of voices that can be chosen and edited.
 pub const VOICES: usize = 4;
+
+/// Number of voices a bar can hold. A grand staff from Guitar Pro can have four on each staff;
+/// those past the first `VOICES` are played, drawn and saved, but not chosen for editing.
+/// Whatever reads a bar's content goes through all of them.
+pub const STORED_VOICES: usize = 8;
 
 static NO_BEATS: Vec<Beat> = Vec::new();
 
@@ -468,17 +560,24 @@ fn voices_unused(v: &[Vec<Beat>]) -> bool {
     v.iter().all(|x| x.iter().all(|b| b.is_rest()))
 }
 
+/// A bar's error: its notes don't add up to its length.
 pub const ERR_LENGTH: u8 = 1;
+/// A bar's error: a note is outside the instrument's range.
 pub const ERR_RANGE: u8 = 2;
+/// A bar's error: a tuplet is incomplete.
 pub const ERR_TUPLET: u8 = 4;
+/// A bar's error: a hammer-on or pull-off with nowhere to go.
 pub const ERR_HOPO: u8 = 8;
+/// A bar's error: a note that can't be reached.
 pub const ERR_UNREACHABLE: u8 = 16;
 
+/// One track's part of a bar. (What all tracks share is in `MasterBar`.)
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Bar {
     /// Voice 1.
     pub beats: Vec<Beat>,
-    /// Voices 2, 3 and 4 (a single whole rest when unused).
+    /// Voices 2, 3 and 4 (a single whole rest when unused), and after them any further ones
+    /// of a grand staff (see `STORED_VOICES`).
     #[serde(default, skip_serializing_if = "voices_unused")]
     pub voices: Vec<Vec<Beat>>,
     /// A repeat sign standing for the previous bar or two bars.
@@ -497,6 +596,7 @@ pub struct Bar {
 }
 
 impl Bar {
+    /// A bar with these beats in its first voice.
     pub fn new(beats: Vec<Beat>) -> Bar {
         Bar {
             beats,
@@ -507,15 +607,17 @@ impl Bar {
             kept: None,
         }
     }
+    /// A bar holding a whole rest.
     pub fn empty() -> Bar {
         Bar::new(vec![Beat::rest(Dur::Whole)])
     }
+    /// The length of the first voice in ticks.
     pub fn ticks(&self) -> u32 {
         self.beats.iter().map(|b| b.ticks()).sum()
     }
     /// True when no voice has any notes.
     pub fn is_empty(&self) -> bool {
-        (0..VOICES).all(|v| self.voice(v).iter().all(|b| b.is_rest()))
+        (0..STORED_VOICES).all(|v| self.voice(v).iter().all(|b| b.is_rest()))
     }
     /// The beats of a voice (0 = voice 1).
     pub fn voice(&self, v: usize) -> &Vec<Beat> {
@@ -525,6 +627,7 @@ impl Bar {
             self.voices.get(v - 1).unwrap_or(&NO_BEATS)
         }
     }
+    /// The length of voice `v` in ticks.
     pub fn voice_ticks(&self, v: usize) -> u32 {
         self.voice(v).iter().map(|b| b.ticks()).sum()
     }
@@ -534,7 +637,7 @@ impl Bar {
     }
     /// A voice that is filled but doesn't add up to the bar's length.
     pub fn wrong_length(&self, need: u32) -> bool {
-        (0..VOICES).any(|v| {
+        (0..STORED_VOICES).any(|v| {
             let b = self.voice(v);
             let placeholder = b.len() == 1 && b[0].is_rest();
             !placeholder
@@ -545,7 +648,7 @@ impl Bar {
     }
     /// Voices whose length doesn't match the bar: (voice, ticks too many (+) or too few (-)).
     pub fn length_errors(&self, need: u32) -> Vec<(usize, i64)> {
-        (0..VOICES)
+        (0..STORED_VOICES)
             .filter(|&v| {
                 let b = self.voice(v);
                 let placeholder = b.len() == 1 && b[0].is_rest();
@@ -561,7 +664,7 @@ impl Bar {
     /// group that isn't complete, a hammer-on / pull-off with no note on the same string after it to slur to.
     pub fn note_errors(&self, frets: u8) -> u8 {
         let mut e = 0;
-        for v in 0..VOICES {
+        for v in 0..STORED_VOICES {
             let beats = self.voice(v);
             let mut run = 0usize;
             for (i, b) in beats.iter().enumerate() {
@@ -587,6 +690,7 @@ impl Bar {
         }
         e
     }
+    /// Fills the unused voices with a whole rest each.
     pub fn pad_voices(&mut self) {
         while self.voices.len() < VOICES - 1 {
             self.voices.push(vec![]);
@@ -597,12 +701,24 @@ impl Bar {
             }
         }
     }
+    /// Pads the voices, with places up to voice `v`.
+    fn make_room(&mut self, v: usize) {
+        while self.voices.len() < v {
+            self.voices.push(vec![]);
+        }
+        self.pad_voices();
+    }
+    /// Exchanges the first voice with voice `v`, which isn't the first.
+    fn swap_with_first(&mut self, v: usize) {
+        self.make_room(v);
+        std::mem::swap(&mut self.beats, &mut self.voices[v - 1]);
+    }
     /// The beats of a voice, for changing (voices are padded first).
     pub fn voice_mut(&mut self, v: usize) -> &mut Vec<Beat> {
         if v == 0 {
             &mut self.beats
         } else {
-            self.pad_voices();
+            self.make_room(v);
             &mut self.voices[v - 1]
         }
     }
@@ -689,15 +805,21 @@ impl Bar {
     }
 }
 
+/// What every track shares in a bar: time and key signatures, repeats, sections and the like.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct MasterBar {
+    /// The time signature's upper number.
     pub num: u8,
+    /// The time signature's lower number.
     pub den: u8,
+    /// A repeat starts here.
     pub repeat_open: bool,
     /// Number of times to play when closing a repeat (0 = no repeat sign).
     pub repeat_close: u8,
+    /// The name of the section starting here.
     pub marker: Option<String>,
+    /// A tempo set at this bar, in quarter notes a minute.
     pub tempo: Option<u32>,
     /// The tempo changes gradually from this bar's tempo point to the next one.
     pub tempo_ramp: bool,
@@ -705,7 +827,9 @@ pub struct MasterBar {
     pub key: i8,
     /// The key is minor (only changes its name).
     pub key_minor: bool,
+    /// Played with a triplet feel.
     pub triplet_feel: bool,
+    /// Ends with a double bar line.
     pub double_bar: bool,
     /// Alternate endings as bits: 1 = first time, 2 = second time, ...
     pub endings: u8,
@@ -752,6 +876,7 @@ impl Default for MasterBar {
 }
 
 impl MasterBar {
+    /// The bar's length in ticks by its time signature.
     pub fn ticks(&self) -> u32 {
         self.num as u32 * (QUARTER * 4 / self.den.max(1) as u32)
     }
@@ -762,14 +887,20 @@ impl MasterBar {
 /// staff, and drums use the percussion staff.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum InstrumentType {
+    /// Stringed instruments.
     Stringed,
+    /// Keyboards.
     Keyboard,
+    /// Voices.
     Vocal,
+    /// Orchestral instruments.
     Orchestra,
+    /// Drums.
     Drums,
 }
 
 impl InstrumentType {
+    /// Every type of instrument.
     pub const ALL: [InstrumentType; 5] = [
         InstrumentType::Stringed,
         InstrumentType::Keyboard,
@@ -777,6 +908,7 @@ impl InstrumentType {
         InstrumentType::Orchestra,
         InstrumentType::Drums,
     ];
+    /// The type's name.
     pub fn name(self) -> &'static str {
         match self {
             InstrumentType::Stringed => "Stringed",
@@ -786,6 +918,7 @@ impl InstrumentType {
             InstrumentType::Drums => "Drums",
         }
     }
+    /// The instruments of this type.
     pub fn instruments(self) -> Vec<Instrument> {
         Instrument::ALL
             .iter()
@@ -798,14 +931,26 @@ impl InstrumentType {
 /// The clef of a staff. Guitars and basses are written an octave above the sound.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Clef {
+    /// A treble clef sounding an octave lower, as guitars are written.
     Treble8,
+    /// A bass clef sounding an octave lower, as basses are written.
     Bass8,
+    /// A treble clef.
     Treble,
+    /// A bass clef.
     Bass,
+    /// The percussion clef.
     Percussion,
     /// A clef set on a bar: its sign, the instrument's transposition (semitones from sounding
     /// to written) and its octave sign.
-    Set { sign: ClefSign, shift: i8, ottava: i8 },
+    Set {
+        /// The clef's sign.
+        sign: ClefSign,
+        /// Semitones from a sounding note to the written one.
+        shift: i8,
+        /// The octave sign, as in `BarClef::ottava`.
+        ottava: i8,
+    },
 }
 
 /// The signs a clef can be, named as in a Guitar Pro file by letter and line.
@@ -822,8 +967,10 @@ pub enum ClefSign {
 }
 
 impl ClefSign {
+    /// Every clef sign.
     pub const ALL: [ClefSign; 4] = [ClefSign::G2, ClefSign::F4, ClefSign::C3, ClefSign::C4];
 
+    /// The sign and its line, such as "G2".
     pub fn name(self) -> &'static str {
         match self {
             ClefSign::G2 => "G2",
@@ -837,6 +984,7 @@ impl ClefSign {
 /// A bar's clef where it isn't the instrument's usual one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct BarClef {
+    /// The clef's sign.
     pub sign: ClefSign,
     /// The octave sign on the clef: 1 8va, 2 15ma, -1 8vb, -2 15mb, 0 none.
     pub ottava: i8,
@@ -850,7 +998,7 @@ pub fn written_key(key: i8, shift: i32) -> i8 {
     }
     let k = (key as i32 + 7 * shift).rem_euclid(12);
     // Whichever of the two spellings has fewer signs; six goes the way the song's key does.
-    (if k > 6 || (k == 6 && key < 0) { k - 12 } else { k }) as i8
+    num::fit::<i8>(if k > 6 || (k == 6 && key < 0) { k - 12 } else { k })
 }
 
 impl Clef {
@@ -880,38 +1028,63 @@ impl Clef {
             ClefSign::C4 => 3 * 7 + 1,
         }
     }
+    /// Whether this is a bass (F) clef.
     pub fn is_bass(self) -> bool {
         self.sign() == ClefSign::F4
     }
 }
 
+/// The kinds of instrument a track can be.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug)]
 pub enum Instrument {
+    /// Acoustic guitar with steel strings.
     SteelGuitar,
+    /// Classical guitar with nylon strings.
     NylonGuitar,
+    /// Clean electric guitar.
     CleanGuitar,
+    /// Overdriven electric guitar.
     OverdriveGuitar,
+    /// Distorted electric guitar.
     DistortionGuitar,
+    /// Bass guitar.
     Bass,
+    /// Ukulele.
     Ukulele,
+    /// Banjo.
     Banjo,
+    /// Mandolin.
     Mandolin,
+    /// Acoustic piano.
     Piano,
+    /// Electric piano.
     ElectricPiano,
+    /// Organ.
     Organ,
+    /// Synthesizer.
     Synth,
+    /// Lead voice.
     LeadVocals,
+    /// Choir.
     Choir,
+    /// Violin.
     Violin,
+    /// Cello.
     Cello,
+    /// String ensemble.
     Strings,
+    /// Trumpet.
     Trumpet,
+    /// Saxophone.
     Saxophone,
+    /// Flute.
     Flute,
+    /// Drum kit.
     Drums,
 }
 
 impl Instrument {
+    /// Every instrument.
     pub const ALL: [Instrument; 22] = [
         Instrument::SteelGuitar,
         Instrument::NylonGuitar,
@@ -936,6 +1109,7 @@ impl Instrument {
         Instrument::Flute,
         Instrument::Drums,
     ];
+    /// The instrument's name.
     pub fn name(self) -> &'static str {
         match self {
             Instrument::SteelGuitar => "Acoustic Steel Guitar",
@@ -962,6 +1136,7 @@ impl Instrument {
             Instrument::Drums => "Drum Kit",
         }
     }
+    /// The type it belongs to.
     pub fn kind(self) -> InstrumentType {
         use Instrument::*;
         match self {
@@ -973,6 +1148,7 @@ impl Instrument {
             Drums => InstrumentType::Drums,
         }
     }
+    /// Its usual General MIDI program, counted from 0.
     pub fn midi_program(self) -> u8 {
         use Instrument::*;
         match self {
@@ -1001,6 +1177,7 @@ impl Instrument {
             Drums => 0,
         }
     }
+    /// The instrument closest to a General MIDI program.
     pub fn from_midi_program(p: u8) -> Instrument {
         use Instrument::*;
         match p {
@@ -1026,9 +1203,11 @@ impl Instrument {
             _ => SteelGuitar,
         }
     }
+    /// Whether it is a bass.
     pub fn is_bass(self) -> bool {
         matches!(self, Instrument::Bass)
     }
+    /// Whether it is a stringed instrument.
     pub fn has_strings_kind(self) -> bool {
         self.kind() == InstrumentType::Stringed
     }
@@ -1138,6 +1317,7 @@ pub fn tuning_presets(strings: usize) -> Vec<(&'static str, Vec<u8>)> {
     }
 }
 
+/// The name of a tuning, or its notes when it has no name.
 pub fn tuning_name(t: &[u8]) -> String {
     for (name, notes) in tuning_presets(t.len()) {
         if notes == t {
@@ -1153,11 +1333,12 @@ pub fn tuning_name(t: &[u8]) -> String {
 
 /// Seconds as m:ss (rounded down).
 pub fn fmt_time(s: f32) -> String {
-    format!("{}:{:02}", (s / 60.0) as u32, (s % 60.0) as u32)
+    format!("{}:{:02}", num::whole::<u32>(s / 60.0), num::whole::<u32>(s % 60.0))
 }
 
-/// The twelve note names, spelled with sharps and with flats.
+/// The twelve note names, spelled with sharps.
 pub const SHARPS: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+/// The twelve note names, spelled with flats.
 pub const FLATS: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 
 /// A note's name without its octave, using flats or sharps.
@@ -1166,10 +1347,12 @@ pub fn pitch_name(midi: u8, flat: bool) -> &'static str {
     names[(midi % 12) as usize]
 }
 
+/// A note's name without its octave, spelled with sharps.
 pub fn note_name(midi: u8) -> String {
     SHARPS[(midi % 12) as usize].to_string()
 }
 
+/// A note's name with its octave, such as "E4".
 pub fn note_name_oct(midi: u8) -> String {
     format!("{}{}", note_name(midi), midi as i32 / 12 - 1)
 }
@@ -1182,6 +1365,7 @@ pub fn note_name_oct(midi: u8) -> String {
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Equalizer {
+    /// Whether the equalizer is in use.
     pub on: bool,
     /// Knob positions in panel order: see EQ_KNOBS.
     pub knobs: [f32; 9],
@@ -1196,8 +1380,11 @@ impl Default for Equalizer {
 /// What a knob sets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EqUnit {
+    /// Decibels.
     Db,
+    /// Hertz.
     Hz,
+    /// A band's width (Q).
     Q,
 }
 
@@ -1220,7 +1407,9 @@ pub const EQ_KNOBS: [(&str, EqUnit, f32, f32); 9] = [
 /// ESTIMATED, not confirmed: the corner frequencies of the Low and High shelves (Guitar Pro
 /// 8 has no Hz knob for them), and the width of the Low Medium and High Medium bands.
 pub const EQ_LOW_SHELF_HZ: f32 = 100.0;
+/// The corner frequency of the High shelf, in Hz (estimated).
 pub const EQ_HIGH_SHELF_HZ: f32 = 8000.0;
+/// The width (Q) of the two Medium bands (estimated).
 pub const EQ_SIDE_Q: f32 = 1.2;
 
 /// Where each knob sits in Guitar Pro's channel strip: the panel read right to left.
@@ -1284,7 +1473,9 @@ pub const EQ_PRESETS: [(&str, [f32; 5]); 10] = [
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct MidiSetup {
+    /// The MIDI port, from 0.
     pub port: u8,
+    /// The channel, from 0.
     pub channel: u8,
     /// The second channel, for notes whose pitch moves.
     pub effects: u8,
@@ -1297,26 +1488,71 @@ pub struct MidiSetup {
 #[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct Patch {
+    /// The MIDI program, from 0.
     pub program: u8,
+    /// The bank's most significant byte.
     pub msb: u8,
+    /// The bank's least significant byte.
     pub lsb: u8,
+    /// The label shown on the score.
     pub label: String,
 }
 
+/// Tells one track from another while the app runs, wherever it is moved: a copy of the song
+/// (for undo, or to play it) keeps it, a track made or read anew gets its own. It is not saved,
+/// and doesn't count when tracks are compared: ask `same`.
+#[derive(Clone, Copy, Debug)]
+pub struct TrackId(u64);
+
+impl TrackId {
+    /// Whether both are the same track.
+    pub fn same(self, other: TrackId) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Default for TrackId {
+    /// One no other track has.
+    fn default() -> TrackId {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        TrackId(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+impl PartialEq for TrackId {
+    fn eq(&self, _: &TrackId) -> bool {
+        true
+    }
+}
+
+/// One instrument's part: its sound, tuning, mixer settings and bars.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Track {
+    /// Which track it is while the app runs; not saved.
+    #[serde(skip)]
+    pub id: TrackId,
+    /// The track's name.
     pub name: String,
+    /// The kind of instrument.
     pub instrument: Instrument,
+    /// The open strings as MIDI note numbers, highest string first.
     pub tuning: Vec<u8>,
+    /// The capo's fret (0 = none).
     pub capo: u8,
+    /// How many frets the neck has.
     pub frets: u8,
+    /// The track's color: red, green and blue.
     pub color: [u8; 3],
+    /// Volume, 0 to 1.
     pub volume: f32,
+    /// Pan, from -1 (left) to 1 (right).
     pub pan: f32,
     /// The track's equalizer.
     pub equalizer: Equalizer,
+    /// Muted.
     pub mute: bool,
+    /// Soloed.
     pub solo: bool,
     /// Shown in the score.
     pub visible: bool,
@@ -1341,6 +1577,7 @@ pub struct Track {
     pub lyrics: String,
     /// Bar (0-based) where the lyrics start.
     pub lyrics_bar: usize,
+    /// Its bars, one for each of the song's.
     pub bars: Vec<Bar>,
     /// Show this track's standard notation staff.
     pub show_std: bool,
@@ -1367,10 +1604,12 @@ pub struct Track {
     /// (0: its first). See `sounds.rs`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sounds: Vec<crate::sounds::TrackSound>,
+    /// The sound the song starts with (0: the track's first).
     pub start_sound: u8,
     /// A capo over only some strings: its fret (0 = none) and the strings it
     /// covers (bit 0 = string 1, the highest).
     pub partial_capo: u8,
+    /// The strings the partial capo covers (bit 0 = string 1).
     pub partial_capo_strings: u8,
     /// Tuning notes are named with flats (otherwise sharps).
     pub tuning_flat: bool,
@@ -1390,6 +1629,7 @@ pub struct Track {
 impl Default for Track {
     fn default() -> Self {
         Track {
+            id: TrackId::default(),
             name: "Guitar".into(),
             instrument: Instrument::SteelGuitar,
             tuning: STANDARD_GUITAR.to_vec(),
@@ -1435,6 +1675,7 @@ impl Default for Track {
 }
 
 impl Track {
+    /// The MIDI note of a note's string and fret, with any capo.
     pub fn pitch(&self, n: &Note) -> u8 {
         let base = self.tuning.get(n.string as usize).copied().unwrap_or(40);
         (base as u32 + n.fret as u32 + self.capo_at(n.string as usize) as u32).min(127) as u8
@@ -1465,9 +1706,11 @@ impl Track {
             self.capo
         }
     }
+    /// The number of strings.
     pub fn strings(&self) -> usize {
         self.tuning.len()
     }
+    /// The type of its instrument.
     pub fn kind(&self) -> InstrumentType {
         self.instrument.kind()
     }
@@ -1483,6 +1726,7 @@ impl Track {
     pub fn grand(&self) -> bool {
         self.grand_staff && self.kind() == InstrumentType::Keyboard
     }
+    /// The instrument's own clef.
     pub fn clef(&self) -> Clef {
         self.instrument.clef()
     }
@@ -1498,7 +1742,7 @@ impl Track {
             return usual;
         }
         let c = own.unwrap_or_else(|| self.usual_bar_clef());
-        Clef::Set { sign: c.sign, shift: self.written_shift() as i8, ottava: c.ottava }
+        Clef::Set { sign: c.sign, shift: num::fit::<i8>(self.written_shift()), ottava: c.ottava }
     }
     /// Notes ring past others on their string: a stringed instrument with "Stringed" off.
     pub fn rings_over(&self) -> bool {
@@ -1511,6 +1755,7 @@ impl Track {
     pub fn patch(&self) -> Patch {
         self.patch.clone().unwrap_or_else(|| self.usual_patch())
     }
+    /// Sets the track's sound (nothing is kept for the instrument's usual one).
     pub fn set_patch(&mut self, patch: Patch) {
         self.patch = (patch != self.usual_patch()).then_some(patch);
     }
@@ -1521,13 +1766,14 @@ impl Track {
     /// The instrument's usual transposition: a guitar or bass sounds an octave under what is
     /// written.
     pub fn usual_transposition(&self) -> i8 {
-        -(self.clef().shift() as i8)
+        -num::fit::<i8>(self.clef().shift())
     }
     /// Semitones from a written note to the one that sounds, as Guitar Pro counts them
     /// ("C played as" B flat, one octave lower, is -2).
     pub fn transposition(&self) -> i8 {
         self.transpose.unwrap_or_else(|| self.usual_transposition())
     }
+    /// Sets the transposition (nothing is kept for the instrument's usual one).
     pub fn set_transposition(&mut self, semitones: i8) {
         self.transpose = (semitones != self.usual_transposition()).then_some(semitones);
     }
@@ -1608,13 +1854,13 @@ pub fn refit_notes(t: &mut Track, old_tuning: &[u8], old_capo: u8) {
                 };
                 let pitch = open as i32 + note.fret as i32 + old_capo as i32;
                 let mut order: Vec<usize> = (0..n).collect();
-                order.sort_by_key(|&s| (s as i32 - note.string as i32).abs());
+                order.sort_by_key(|&s| (num::fit::<i32>(s) - note.string as i32).abs());
                 for s in order {
                     let f = pitch - t.tuning[s] as i32 - capos[s] as i32;
                     if (0..=maxf).contains(&f) && !out.iter().any(|o| o.string as usize == s) {
-                        let mut m = note.clone();
-                        m.string = s as u8;
-                        m.fret = f as u8;
+                        let mut m = note;
+                        m.string = num::fit::<u8>(s);
+                        m.fret = num::fit::<u8>(f);
                         out.push(m);
                         break;
                     }
@@ -1626,6 +1872,7 @@ pub fn refit_notes(t: &mut Track, old_tuning: &[u8], old_capo: u8) {
     }
 }
 
+/// The colors new tracks are given in turn.
 pub const TRACK_COLORS: [[u8; 3]; 8] = [
     [236, 110, 110],
     [232, 196, 92],
@@ -1637,21 +1884,35 @@ pub const TRACK_COLORS: [[u8; 3]; 8] = [
     [222, 130, 190],
 ];
 
+/// A song: its information, the bars all tracks share, and the tracks.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Song {
+    /// The title.
     pub title: String,
+    /// The subtitle.
     pub subtitle: String,
+    /// The artist.
     pub artist: String,
+    /// The album.
     pub album: String,
+    /// Who wrote the music.
     pub music_by: String,
+    /// Who made the tablature.
     pub tabbed_by: String,
+    /// Who wrote the words.
     pub words: String,
+    /// The copyright notice.
     pub copyright: String,
+    /// A notice about the song.
     pub notice: String,
+    /// Instructions to the player.
     pub instructions: String,
+    /// The starting tempo, in quarter notes a minute.
     pub tempo: u32,
+    /// What all tracks share, one entry for each bar.
     pub master: Vec<MasterBar>,
+    /// The tracks, in the order shown.
     pub tracks: Vec<Track>,
     /// How the score looks: page, staves, header and footer, fonts, notation.
     pub style: crate::style::Stylesheet,
@@ -1672,7 +1933,7 @@ impl Tempos {
         let t = match self.0.get(k + 1) {
             Some(&(b1, t1, _)) if ramp && b1 > b0 => {
                 let f = (bar - b0) as f32 / (b1 - b0) as f32;
-                (t0 as f32 + (t1 as f32 - t0 as f32) * f).round() as u32
+                num::whole::<u32>((t0 as f32 + (t1 as f32 - t0 as f32) * f).round())
             }
             _ => t0,
         };
@@ -1687,6 +1948,7 @@ impl Default for Song {
 }
 
 impl Song {
+    /// The song File > New starts with.
     pub fn new_blank() -> Song {
         let bars = 4;
         let t = Track {
@@ -1713,6 +1975,7 @@ impl Song {
         }
     }
 
+    /// The number of bars.
     pub fn bar_count(&self) -> usize {
         self.master.len()
     }
@@ -1737,7 +2000,7 @@ impl Song {
         self.tracks.get(ti).and_then(|t| t.bars.get(i)).is_some_and(|b| {
             b.simile == Simile::None
                 && b.is_empty()
-                && (0..VOICES).all(|v| b.voice(v).iter().all(|x| x.chord.is_none() && x.text.is_none() && x.lyric.is_none()))
+                && (0..STORED_VOICES).all(|v| b.voice(v).iter().all(|x| x.chord.is_none() && x.text.is_none() && x.lyric.is_none()))
         })
     }
 
@@ -1798,8 +2061,9 @@ impl Song {
                 if b.beats.is_empty() {
                     b.beats.push(Beat::rest(Dur::Whole));
                 }
+                b.voices.truncate(STORED_VOICES - 1);
                 b.pad_voices();
-                let s = t.tuning.len() as u8;
+                let s = num::fit::<u8>(t.tuning.len());
                 for beat in b.all_beats_mut() {
                     beat.notes.retain(|nn| nn.string < s);
                 }
@@ -1814,8 +2078,7 @@ impl Song {
         }
         let t = &mut self.tracks[ti];
         for b in &mut t.bars {
-            b.pad_voices();
-            std::mem::swap(&mut b.beats, &mut b.voices[v - 1]);
+            b.swap_with_first(v);
         }
         t.swapped = v;
     }
@@ -1828,8 +2091,7 @@ impl Song {
                 continue;
             }
             for b in &mut t.bars {
-                b.pad_voices();
-                std::mem::swap(&mut b.beats, &mut b.voices[v - 1]);
+                b.swap_with_first(v);
             }
             t.swapped = 0;
         }
@@ -2060,7 +2322,7 @@ impl Song {
             }
         }
         let Some(t) = self.tracks.first_mut() else { return };
-        let strings = t.strings().max(1) as u8;
+        let strings = num::fit::<u8>(t.strings().max(1));
         let Some(bar) = t.bars.get_mut(1) else { return };
         let bs = &mut bar.beats;
         // Beat 2 repeats beat 1's note and is tied to it.
@@ -2445,7 +2707,7 @@ pub fn jump_label(jump: DirJump) -> &'static str {
 }
 
 /// Splits lyrics into syllables: a space or hyphen ends a syllable, extra
-/// spaces or hyphens leave a beat empty, "+" joins words, [text] is ignored.
+/// spaces or hyphens leave a beat empty, "+" joins words, `[text]` is ignored.
 pub fn split_lyrics(text: &str) -> Vec<String> {
     let mut clean = String::new();
     let mut depth = 0;
@@ -2659,7 +2921,7 @@ pub fn note_values_words(ticks: u32) -> String {
 
 /// What to do about a voice that is too short or too long, in words.
 pub fn length_advice(voice: usize, diff: i64, den: u8) -> String {
-    let t = diff.unsigned_abs() as u32;
+    let t = num::fit::<u32>(diff.unsigned_abs());
     let values = note_values_words(t);
     let values = if values.is_empty() {
         String::new()

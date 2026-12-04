@@ -6,6 +6,7 @@
 //! also has Skip (keep the default guitar track) and Cancel (don't create the
 //! document), laid out like Guitar Pro 8's.
 
+use crate::num;
 use super::App;
 use crate::model::*;
 use egui::{Align2, Color32, FontFamily, FontId, Pos2, RichText, Sense, Vec2};
@@ -370,15 +371,15 @@ impl App {
         }
         let sr = a.sample_rate();
         let notes: Vec<Note> = match t.kind() {
-            InstrumentType::Stringed => (0..t.strings()).rev().map(|s| Note::new(s as u8, 0)).collect(),
+            InstrumentType::Stringed => (0..t.strings()).rev().map(|s| Note::new(num::fit::<u8>(s), 0)).collect(),
             InstrumentType::Drums => [(0u8, 36u8), (1, 38), (2, 42), (3, 38)].iter().map(|&(s, p)| Note::new(s, p)).collect(),
-            _ => [60u8, 64, 67, 72].iter().enumerate().map(|(s, &p)| Note::new(s as u8, p)).collect(),
+            _ => [60u8, 64, 67, 72].iter().enumerate().map(|(s, &p)| Note::new(num::fit::<u8>(s), p)).collect(),
         };
         let ti = self.cursor.track;
         let notes = notes.iter().enumerate().map(|(k, n)| {
             let mut ev = crate::audio::note_preview(t, ti, n, sr);
-            ev.start = (k as f32 * sr * 0.3) as u64;
-            ev.len = (sr * 0.9) as u64;
+            ev.start = num::whole::<u64>(k as f32 * sr * 0.3);
+            ev.len = num::whole::<u64>(sr * 0.9);
             ev
         });
         a.preview(notes.collect());

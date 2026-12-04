@@ -2,6 +2,7 @@
 //! lyrics and chords, then five sections of tools (bars, notes, effects,
 //! notation, automations), eight to a row, in the user guide's order.
 
+use crate::num;
 use super::icons::{glyph_button, note_icon_button, paint_button};
 use super::popups::Popup;
 use super::App;
@@ -152,7 +153,7 @@ impl App {
         let cur = self.cur_beat().clone();
         let mb = self.file.song.master[self.cursor.bar].clone();
         let simile = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].simile;
-        let n = cur.note_on(self.cursor.string as u8).or(cur.notes.first()).cloned().unwrap_or_default();
+        let n = cur.note_on(num::fit::<u8>(self.cursor.string)).or(cur.notes.first()).cloned().unwrap_or_default();
         let has = !cur.is_rest();
         // The sign the note is written with (whatever the key signature says).
         let alter = if has { crate::score::written_alter(self.tr(), self.tr().clef_at(self.cursor.bar), &cur, mb.key, &n).unwrap_or(0) } else { 0 };
@@ -877,7 +878,7 @@ impl App {
                             self.note_edit(move |x| if left { x.fx.lh_finger = 0 } else { x.fx.rh_finger = 0 });
                         }
                         for (k, name) in names.iter().enumerate() {
-                            let v = k as u8 + 1;
+                            let v = num::fit::<u8>(k) + 1;
                             if ui.selectable_label(cur_f == v, *name).clicked() {
                                 self.note_edit(move |x| if left { x.fx.lh_finger = v } else { x.fx.rh_finger = v });
                             }

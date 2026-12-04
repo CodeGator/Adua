@@ -1,5 +1,6 @@
 //! The start screen: new/open, recent files, templates and examples with a preview.
 
+use crate::num;
 use super::{App, Pending};
 use crate::chart::{self, ChordChart};
 use crate::fileio;
@@ -8,16 +9,7 @@ use crate::score::{self, Notation};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke as PStroke, Ui, Vec2};
 use std::path::{Path, PathBuf};
 
-/// Adua's settings folder: in APPDATA, otherwise in HOME.
-pub(super) fn app_dir() -> Option<PathBuf> {
-    // The tests get a folder of their own. They save preferences, the recent files and the panel
-    // layout like the program does, and once did that over the person's real settings.
-    if cfg!(test) {
-        return Some(std::env::temp_dir().join(format!("Adua-tests-{}", std::process::id())));
-    }
-    let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
-    Some(PathBuf::from(base).join("Adua"))
-}
+pub(super) use crate::surroundings::settings_dir as app_dir;
 
 /// Run at start: brings the settings saved under the app's old name into our folder.
 pub fn bring_old_settings() {
@@ -166,7 +158,7 @@ pub fn band_song() -> Song {
             pitches
                 .iter()
                 .enumerate()
-                .map(|(k, &p)| Note::new(k as u8, p))
+                .map(|(k, &p)| Note::new(num::fit::<u8>(k), p))
                 .collect(),
         )
     };
@@ -400,7 +392,7 @@ fn preview_of(p: &Path) -> Preview {
     } else if crate::chordpro::is_chordpro_path(p) {
         crate::chordpro::load(p, chart::ChartLook::standard()).map(|c| Preview::Chart(Box::new(c)))
     } else {
-        fileio::load_song(p).map(|s| Preview::Song(Box::new(s))).map_err(|e| e.to_string())
+        fileio::load_song(p).map(|s| Preview::Song(Box::new(s)))
     };
     read.unwrap_or(Preview::Unreadable)
 }
@@ -503,7 +495,7 @@ impl App {
         let name = super::panels::name_galley(ui.painter());
         let (side, gap) = (48.0, 12.0);
         let scale = ui.ctx().pixels_per_point();
-        let icon = icon_texture(ui.ctx(), (side * scale).round() as u32);
+        let icon = icon_texture(ui.ctx(), num::whole::<u32>((side * scale).round()));
         let x0 = full.center().x - (side + gap + name.size().x) * 0.5;
         let ir = Rect::from_min_size(Pos2::new(x0, y + (name.size().y - side) * 0.5), Vec2::splat(side));
         // On whole pixels, so the picture isn't blurred.
@@ -880,7 +872,7 @@ mod tests {
         let there = dir.join("Here.gp");
         std::fs::write(&there, b"x").unwrap();
         let gone = dir.join("Gone.gp");
-        assert_eq!(only_existing(vec![gone.clone(), there.clone()]), vec![there.clone()]);
+        assert_eq!(only_existing(vec![gone.clone(), there.clone()]), vec![there]);
         assert!(only_existing(vec![gone]).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }

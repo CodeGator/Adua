@@ -2,6 +2,7 @@
 //! community-documented layout of the format (the same one the reader uses).
 //! Guitar Pro 5 keeps two voices per bar and up to seven strings per track.
 
+use crate::num;
 use crate::model::*;
 
 struct W {
@@ -28,11 +29,7 @@ impl W {
     fn latin(s: &str) -> Vec<u8> {
         s.chars()
             .map(|c| {
-                if (c as u32) < 256 {
-                    c as u32 as u8
-                } else {
-                    b'?'
-                }
+                u8::try_from(u32::from(c)).unwrap_or(b'?')
             })
             .collect()
     }
@@ -40,7 +37,7 @@ impl W {
     fn byte_str(&mut self, s: &str, size: usize) {
         let mut t = W::latin(s);
         t.truncate(size.min(255));
-        self.u8(t.len() as u8);
+        self.u8(num::fit::<u8>(t.len()));
         let n = t.len();
         self.b.extend_from_slice(&t);
         self.zeros(size - n);
@@ -49,14 +46,14 @@ impl W {
     fn int_byte_str(&mut self, s: &str) {
         let mut t = W::latin(s);
         t.truncate(255);
-        self.i32(t.len() as i32 + 1);
-        self.u8(t.len() as u8);
+        self.i32(num::fit::<i32>(t.len()) + 1);
+        self.u8(num::fit::<u8>(t.len()));
         self.b.extend_from_slice(&t);
     }
     /// Int length, text.
     fn int_str(&mut self, s: &str) {
         let t = W::latin(s);
-        self.i32(t.len() as i32);
+        self.i32(num::fit::<i32>(t.len()));
         self.b.extend_from_slice(&t);
     }
 }
@@ -79,6 +76,7 @@ fn channels(song: &Song) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// The song as a Guitar Pro 5 file.
 pub fn export_gp5(song: &Song) -> Vec<u8> {
     let mut w = W {
         b: Vec::with_capacity(64 * 1024),
@@ -89,8 +87,8 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
     write_settings(&mut w, song, &chans);
     w.i32(0);
     let nbars = song.bar_count();
-    w.i32(nbars as i32);
-    w.i32(song.tracks.len() as i32);
+    w.i32(num::fit::<i32>(nbars));
+    w.i32(num::fit::<i32>(song.tracks.len()));
 
     write_bar_headers(&mut w, song);
 
@@ -121,17 +119,17 @@ fn write_song_info(w: &mut W, song: &Song) {
     } else {
         song.notice.lines().collect()
     };
-    w.i32(notice.len() as i32);
+    w.i32(num::fit::<i32>(notice.len()));
     for l in notice {
         w.int_byte_str(l);
     }
     // Lyrics: the first track that has some.
     let lyr = song.tracks.iter().position(|t| !t.lyrics.trim().is_empty());
-    w.i32(lyr.map(|k| k as i32 + 1).unwrap_or(0));
+    w.i32(lyr.map(|k| num::fit::<i32>(k) + 1).unwrap_or(0));
     for line in 0..5 {
         match (line, lyr) {
             (0, Some(k)) => {
-                w.i32(song.tracks[k].lyrics_bar as i32 + 1);
+                w.i32(num::fit::<i32>(song.tracks[k].lyrics_bar) + 1);
                 w.int_str(&song.tracks[k].lyrics);
             }
             _ => {
@@ -173,10 +171,10 @@ fn write_settings(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
     w.i32(0);
     let mut table = vec![(25i32, 13u8, 8u8); 64];
     for (k, t) in song.tracks.iter().enumerate() {
-        let vol = (t.volume.clamp(0.0, 1.0) * 16.0).round() as u8;
-        let bal = ((t.pan.clamp(-1.0, 1.0) * 8.0) + 8.0)
+        let vol = num::whole::<u8>((t.volume.clamp(0.0, 1.0) * 16.0).round());
+        let bal = num::whole::<u8>(((t.pan.clamp(-1.0, 1.0) * 8.0) + 8.0)
             .round()
-            .clamp(0.0, 16.0) as u8;
+            .clamp(0.0, 16.0));
         let prog = if t.instrument == Instrument::Drums {
             0
         } else {
@@ -204,7 +202,7 @@ fn write_settings(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
         .flatten()
         {
             if dirs[slot] < 0 {
-                dirs[slot] = i as i16 + 1;
+                dirs[slot] = num::fit::<i16>(i) + 1;
             }
         }
     }
@@ -315,7 +313,7 @@ fn write_tracks(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
         w.u8(f1);
         w.byte_str(&t.name, 40);
         let n = t.strings().clamp(1, 7);
-        w.i32(n as i32);
+        w.i32(num::fit::<i32>(n));
         for s in 0..7 {
             w.i32(if s < n {
                 t.tuning.get(s).copied().unwrap_or(0) as i32
@@ -324,9 +322,9 @@ fn write_tracks(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
             });
         }
         let (a, b) = chans[k];
-        w.i32((a / 16) as i32 + 1);
-        w.i32((a % 16) as i32 + 1);
-        w.i32((b % 16) as i32 + 1);
+        w.i32(num::fit::<i32>(a / 16) + 1);
+        w.i32(num::fit::<i32>(a % 16) + 1);
+        w.i32(num::fit::<i32>(b % 16) + 1);
         w.i32(t.frets.max(12) as i32);
         w.i32(t.capo as i32);
         w.b.extend_from_slice(&[t.color[0], t.color[1], t.color[2], 0]);
@@ -341,7 +339,7 @@ fn write_tracks(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
             f2 |= 0x0200;
         }
         w.i16(f2);
-        w.u8((t.accentuation.clamp(0.0, 1.0) * 5.0).round() as u8);
+        w.u8(num::whole::<u8>((t.accentuation.clamp(0.0, 1.0) * 5.0).round()));
         w.u8(0); // bank
         // Sound engine settings: humanize, unused values, instrument, equalizer, effect.
         w.u8(0);
@@ -355,7 +353,7 @@ fn write_tracks(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
         let g = t.equalizer.gains_db();
         for x in [g[0], g[2], g[4]] {
             let x = if t.equalizer.on { x } else { 0.0 };
-            w.i8((-x * 10.0).round().clamp(-127.0, 127.0) as i8);
+            w.i8(num::whole::<i8>((-x * 10.0).round().clamp(-127.0, 127.0)));
         }
         w.i8(0);
         w.int_byte_str("");
@@ -383,7 +381,7 @@ fn write_bars(w: &mut W, song: &Song, nbars: usize) {
                     w.i16(0);
                     continue;
                 }
-                w.i32(beats.len() as i32);
+                w.i32(num::fit::<i32>(beats.len()));
                 for (j, beat) in beats.iter().enumerate() {
                     let tempo = if ti == 0 && v == 0 && j == 0 && bi > 0 {
                         song.master[bi].tempo
@@ -427,7 +425,7 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
     if beat.is_rest() {
         w.u8(0x02);
     }
-    w.i8(beat.dur.index() as i8 - 2);
+    w.i8(num::fit::<i8>(beat.dur.index()) - 2);
     if beat.tuplet > 0 {
         w.i32(beat.tuplet as i32);
     }
@@ -568,10 +566,10 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
     } else {
         1
     });
-    let dynv = Dynamic::ALL
+    let dynv = num::fit::<i8>(Dynamic::ALL
         .iter()
         .position(|d| *d == beat.dynamic)
-        .unwrap_or(4) as i8
+        .unwrap_or(4))
         + 1;
     w.i8(dynv);
     // Drum sounds above Guitar Pro 5's range are written as their General MIDI sound.
@@ -629,7 +627,7 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
         };
         w.u8(kind);
         w.i32(v);
-        w.i32(pts.len() as i32);
+        w.i32(num::fit::<i32>(pts.len()));
         for (pos, val) in pts {
             w.i32(pos);
             w.i32(val);
@@ -747,7 +745,7 @@ mod tests {
             notes: ps
                 .iter()
                 .enumerate()
-                .map(|(k, &p)| Note::new(k as u8, p))
+                .map(|(k, &p)| Note::new(num::fit::<u8>(k), p))
                 .collect(),
             ..Beat::rest(Dur::Whole)
         };

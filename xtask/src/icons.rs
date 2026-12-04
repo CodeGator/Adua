@@ -42,15 +42,15 @@ fn render(tree: &usvg::Tree, size: u32) -> Result<Vec<u8>, String> {
 /// An .ico file of PNG images: a header, a 16-byte entry for each image, then the images.
 fn ico_of(tree: &usvg::Tree) -> Result<Vec<u8>, String> {
     let mut entries = vec![0, 0, 1, 0]; // reserved; type 1 = icon
-    entries.extend((ICO_SIZES.len() as u16).to_le_bytes());
+    entries.extend(u16::try_from(ICO_SIZES.len()).expect("a handful of sizes").to_le_bytes());
     let mut images = vec![];
     let first = 6 + 16 * ICO_SIZES.len();
     for size in ICO_SIZES {
         let png = render(tree, size)?;
-        let side = size as u8; // 256 is written as 0
+        let side = size.to_le_bytes()[0]; // 256 is written as 0
         entries.extend([side, side, 0, 0, 1, 0, 32, 0]); // one plane, 32 bits a pixel
-        entries.extend((png.len() as u32).to_le_bytes());
-        entries.extend(((first + images.len()) as u32).to_le_bytes());
+        entries.extend(u32::try_from(png.len()).expect("an icon is small").to_le_bytes());
+        entries.extend(u32::try_from(first + images.len()).expect("an icon file is small").to_le_bytes());
         images.extend(png);
     }
     entries.extend(images);

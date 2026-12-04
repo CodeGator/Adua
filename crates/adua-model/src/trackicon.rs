@@ -70,6 +70,7 @@ pub fn default_icon(i: Instrument) -> u8 {
     }
 }
 
+/// Whether there is an icon with this number.
 pub fn known(id: u8) -> bool {
     GROUPS
         .iter()

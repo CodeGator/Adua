@@ -1,6 +1,7 @@
 //! The sequencer: turns a song into timed notes and plays them with the built-in
 //! instruments (see synth.rs), so songs can be heard without any sound bank.
 
+use crate::num;
 use crate::model::*;
 use crate::synth::{Pool, TrackEq, Voice};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -9,28 +10,50 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
+/// The voice a note is synthesized with: one for each kind of instrument, and the click.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Timbre {
+    /// A steel string acoustic guitar.
     Steel,
+    /// A nylon string guitar.
     Nylon,
+    /// A clean electric guitar.
     Clean,
+    /// An overdriven electric guitar.
     Overdrive,
+    /// A distorted electric guitar.
     Distortion,
+    /// A bass guitar.
     Bass,
+    /// A ukulele.
     Uke,
+    /// A banjo.
     Banjo,
+    /// A mandolin.
     Mandolin,
+    /// An acoustic piano.
     Piano,
+    /// An electric piano.
     EPiano,
+    /// An organ.
     Organ,
+    /// A synthesizer.
     Synth,
+    /// A singing voice.
     Voice,
+    /// Bowed strings.
     Bowed,
+    /// Brass.
     Brass,
+    /// Reed instruments.
     Reed,
+    /// A flute.
     Flute,
+    /// Drums and percussion.
     Drum,
+    /// The metronome's click on the first beat of a bar.
     ClickHigh,
+    /// The metronome's click on the other beats.
     ClickLow,
 }
 
@@ -50,6 +73,7 @@ impl Timbre {
         }
     }
 
+    /// The voice an instrument is played with.
     pub fn of(i: Instrument) -> Timbre {
         match i {
             Instrument::SteelGuitar => Timbre::Steel,
@@ -88,25 +112,40 @@ impl Timbre {
     }
 }
 
+/// One note as the player is given it: when it starts, how long it lasts and how it sounds.
 #[derive(Clone, Debug)]
 pub struct NoteEvent {
+    /// When it starts, in samples from the start of the song.
     pub start: u64,
+    /// How long it lasts, in samples.
     pub len: u64,
+    /// Its pitch in Hz.
     pub freq: f32,
     /// Pitch change in semitones reached at `bend_end` fraction of the note.
     pub bend: f32,
     /// Slide target in semitones, applied over the last part of the note.
     pub slide: f32,
+    /// Whether it has vibrato.
     pub vibrato: bool,
+    /// How hard it is played, 0 to 1.
     pub vel: f32,
+    /// Where it sits, from -1 (left) to 1 (right).
     pub pan: f32,
+    /// The voice that plays it.
     pub timbre: Timbre,
+    /// Palm muted.
     pub muted: bool,
+    /// A dead note.
     pub dead: bool,
+    /// A harmonic.
     pub harmonic: bool,
+    /// Entered softly, as after a hammer-on, rather than struck.
     pub soft_attack: bool,
+    /// The track it belongs to, by place in the song.
     pub track: usize,
+    /// Its string, 0 being the highest.
     pub string: u8,
+    /// Its fret.
     pub fret: u8,
     /// Its track has "Stringed" off: it ends an earlier note of its pitch, not of its string.
     pub rings_over: bool,
@@ -114,7 +153,9 @@ pub struct NoteEvent {
     pub bend_shape: u8,
     /// Starting pitch offset (semitones) that glides to the note.
     pub slide_in: f32,
+    /// Whether the vibrato is a wide one.
     pub wide_vibrato: bool,
+    /// Whether it swells in from silence.
     pub fade_in: bool,
     /// The note as MIDI: pitch (as sounding), channel and General MIDI program. None for the
     /// metronome click, which is never sent to a MIDI device.
@@ -131,8 +172,11 @@ impl NoteEvent {
 /// What a MIDI device needs to play a `NoteEvent`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MidiNote {
+    /// The MIDI note number.
     pub pitch: u8,
+    /// The MIDI channel, from 0.
     pub channel: u8,
+    /// The General MIDI program, from 0.
     pub program: u8,
     /// The bank, for a track that changes sound: the device is then told the sound again
     /// when it differs. None: the track's sound as set when playing starts.
@@ -144,7 +188,7 @@ impl MidiNote {
     /// `build_schedule` gives it its channel.
     pub fn of(track: &Track, pitch: f32) -> Option<MidiNote> {
         Some(MidiNote {
-            pitch: pitch.round().clamp(0.0, 127.0) as u8,
+            pitch: num::whole::<u8>(pitch.round().clamp(0.0, 127.0)),
             channel: 0,
             program: track.program(),
             bank: None,
@@ -155,9 +199,13 @@ impl MidiNote {
 /// Room made ahead of time for sounding notes; more than this allocates.
 const VOICE_ROOM: usize = 512;
 
+/// What is playing and where it has got to. The sound callback owns it and renders from it.
 pub struct PlayerState {
+    /// Whether a song is playing.
     pub playing: bool,
+    /// How far it has got, in samples.
     pub pos: u64,
+    /// Where it ends, in samples.
     pub end: u64,
     events: Vec<NoteEvent>,
     /// The pitch curve each event sends to a MIDI device, worked out ahead of time.
@@ -166,7 +214,9 @@ pub struct PlayerState {
     voices: Vec<Voice>,
     pool: Pool,
     sample_rate: f32,
+    /// The master volume.
     pub master: f32,
+    /// The samples played over and over, from the first up to the second.
     pub loop_range: Option<(u64, u64)>,
     /// Voices currently sounding (track, string, fret) for the fretboard.
     sounding: Vec<(usize, u8, u8)>,
@@ -184,6 +234,7 @@ pub struct PlayerState {
 pub struct Level {
     /// Zero for a track that is muted, or not soloed while another is.
     pub volume: f32,
+    /// Where it sits, from -1 (left) to 1 (right).
     pub pan: f32,
 }
 
@@ -218,13 +269,19 @@ pub fn for_live_play(song: &Song) -> (Song, Vec<f32>) {
 pub struct Playback {
     /// In order of start.
     pub events: Vec<NoteEvent>,
+    /// Where to start, in samples.
     pub pos: u64,
+    /// Where the song ends, in samples.
     pub end: u64,
+    /// The samples to play over and over, from the first up to the second.
     pub loop_range: Option<(u64, u64)>,
+    /// The master volume.
     pub master: f32,
+    /// Where notes go when a MIDI output is playing too.
     pub midi: MidiLink,
     /// The volume each track's events were scheduled at (see `for_live_play`).
     pub scheduled_at: Vec<f32>,
+    /// Each track's mixer settings, in the order of the tracks.
     pub levels: Vec<Level>,
 }
 
@@ -326,6 +383,7 @@ fn midi_bend(events: &[NoteEvent], idx: usize, sr: f32) -> Bend {
 /// A player's link to the MIDI output (empty when there is none).
 #[derive(Default)]
 pub struct MidiLink {
+    /// The queue of the MIDI thread; None when no output is open.
     pub tx: Option<std::sync::mpsc::SyncSender<crate::midi::MidiCmd>>,
     /// The built-in sound is silent for the song: the MIDI device does the playing.
     pub mute_builtin: bool,
@@ -442,7 +500,7 @@ impl PlayerState {
                             bend: self.bends.get(self.next_ev).cloned().flatten(),
                             ch: m.channel,
                             pitch: m.pitch,
-                            vel: ((e.vel * gain).clamp(0.05, 1.0) * 127.0) as u8,
+                            vel: num::whole::<u8>((e.vel * gain).clamp(0.05, 1.0) * 127.0),
                             // Where in this buffer the note falls, so a run keeps its rhythm.
                             delay: i as f32 / sr,
                             dur: e.len as f32 / sr,
@@ -533,6 +591,7 @@ impl PlayerState {
         std::mem::replace(&mut self.midi, midi)
     }
 
+    /// Stops playback, letting the notes that are sounding die away quickly.
     pub fn stop_all(&mut self) {
         self.playing = false;
         self.midi.send(crate::midi::MidiCmd::AllOff);
@@ -666,6 +725,7 @@ impl Feed {
     }
 }
 
+/// The window's side of the player: sends it commands and reads how far it has got.
 pub struct Audio {
     commands: SyncSender<Command>,
     used: Receiver<Used>,
@@ -675,6 +735,7 @@ pub struct Audio {
     /// Where the latest `play` began.
     from: Cell<u64>,
     _stream: Option<cpal::Stream>,
+    /// Why there is no sound, when the output couldn't be opened.
     pub error: Option<String>,
 }
 
@@ -760,10 +821,12 @@ impl Audio {
         self.send(Command::Levels(levels));
     }
 
+    /// Stops playback.
     pub fn stop(&self) {
         self.send(Command::Stop);
     }
 
+    /// Sets the master volume.
     pub fn set_master(&self, master: f32) {
         self.send(Command::Master(master));
     }
@@ -800,7 +863,8 @@ impl Audio {
             .iter()
             .map(|slot| {
                 let v = slot.load(Ordering::Relaxed);
-                ((v >> 16) as usize, (v >> 8) as u8, v as u8)
+                let [fret, string, ..] = v.to_le_bytes();
+                ((v >> 16) as usize, string, fret)
             })
             .collect()
     }
@@ -837,14 +901,14 @@ impl Audio {
             ),
             cpal::SampleFormat::I16 => {
                 // Room for a second of sound, far more than a device asks for at once.
-                let mut buf: Vec<f32> = Vec::with_capacity(sr as usize * channels);
+                let mut buf: Vec<f32> = Vec::with_capacity(num::whole::<usize>(sr) * channels);
                 device.build_output_stream(
                     &config,
                     move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
                         feed.fill(&mut buf, channels);
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
-                            *d = (x.clamp(-1.0, 1.0) * 32767.0) as i16;
+                            *d = num::whole::<i16>(x.clamp(-1.0, 1.0) * 32767.0);
                         }
                     },
                     err_fn,
@@ -852,14 +916,14 @@ impl Audio {
                 )
             }
             cpal::SampleFormat::U16 => {
-                let mut buf: Vec<f32> = Vec::with_capacity(sr as usize * channels);
+                let mut buf: Vec<f32> = Vec::with_capacity(num::whole::<usize>(sr) * channels);
                 device.build_output_stream(
                     &config,
                     move |data: &mut [u16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
                         feed.fill(&mut buf, channels);
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
-                            *d = ((x.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0) as u16;
+                            *d = num::whole::<u16>((x.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0);
                         }
                     },
                     err_fn,
@@ -881,6 +945,7 @@ impl Audio {
             .unwrap_or_default()
     }
 
+    /// The rate of the output device, in samples a second.
     pub fn sample_rate(&self) -> f32 {
         f32::from_bits(self.shared.sample_rate.load(Ordering::Relaxed))
     }
@@ -889,24 +954,39 @@ impl Audio {
 /// One played bar in the schedule, used to map the playing position back to the score.
 #[derive(Clone, Debug)]
 pub struct TimelineBar {
+    /// Where the bar starts, in samples.
     pub start: u64,
+    /// Which bar of the song it is, from 0.
     pub bar: usize,
+    /// Its length in ticks.
     pub ticks: u32,
+    /// How many samples a tick lasts in it.
     pub samples_per_tick: f64,
 }
 
+/// A song turned into notes to play, with where in them each bar falls.
 pub struct Schedule {
+    /// The notes, in order of start.
     pub events: Vec<NoteEvent>,
+    /// The bars in the order they are played, with repeats and jumps.
     pub timeline: Vec<TimelineBar>,
+    /// Where the last of them ends, in samples.
     pub end: u64,
+    /// Where the first bar starts, in samples: after the count-in, if there is one.
     pub start_offset: u64,
 }
 
+/// Where to start, how fast to play and which extras to add when a song is scheduled.
 pub struct ScheduleOptions {
+    /// The bar to start from, from 0.
     pub from_bar: usize,
+    /// Whether the metronome clicks.
     pub metronome: bool,
+    /// Whether a bar of clicks comes first.
     pub count_in: bool,
+    /// The playing speed, 1 being the song's own.
     pub speed: f32,
+    /// Play only these bars, first and last included, once through.
     pub only_bars: Option<(usize, usize)>,
 }
 
@@ -914,11 +994,12 @@ fn freq_of(midi: f32) -> f32 {
     440.0 * 2f32.powf((midi - 69.0) / 12.0)
 }
 
+/// A short note for hearing what has just been entered on track `ti`.
 pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
     let p = track.sound(n) as f32;
     NoteEvent {
         start: 0,
-        len: (sr * 0.6) as u64,
+        len: num::whole::<u64>(sr * 0.6),
         freq: freq_of(if n.harmonic { p + 12.0 } else { p }),
         bend: 0.0,
         slide: 0.0,
@@ -952,7 +1033,7 @@ pub fn build_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
         if tr.mute || (any_solo && !tr.solo) {
             continue;
         }
-        for v in 1..VOICES {
+        for v in 1..STORED_VOICES {
             if !tr.bars.iter().any(|b| b.voice_used(v)) {
                 continue;
             }
@@ -1052,12 +1133,12 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
         let beat_ticks = QUARTER * 4 / mb.den.max(1) as u32;
         for i in 0..mb.num as u32 {
             events.push(click(
-                t + (i as f64 * beat_ticks as f64 * spt) as u64,
+                t + num::whole::<u64>(i as f64 * beat_ticks as f64 * spt),
                 i == 0,
                 sr,
             ));
         }
-        t += (mb.ticks() as f64 * spt) as u64;
+        t += num::whole::<u64>(mb.ticks() as f64 * spt);
     }
     let start_offset = t;
     for &bi in &order {
@@ -1075,7 +1156,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             let beat_ticks = QUARTER * 4 / mb.den.max(1) as u32;
             for i in 0..mb.num as u32 {
                 events.push(click(
-                    t + (i as f64 * beat_ticks as f64 * spt) as u64,
+                    t + num::whole::<u64>(i as f64 * beat_ticks as f64 * spt),
                     i == 0,
                     sr,
                 ));
@@ -1111,13 +1192,13 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             }
         }
         crate::sound_changes::apply_to_events(song, bi, &mut events[first_of_bar..]);
-        t += (bar_ticks as f64 * spt) as u64;
+        t += num::whole::<u64>(bar_ticks as f64 * spt);
     }
     events.sort_by_key(|e| e.start);
     Schedule {
         events,
         timeline,
-        end: t + (sr * 0.5) as u64,
+        end: t + num::whole::<u64>(sr * 0.5),
         start_offset,
     }
 }
@@ -1252,7 +1333,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     if own.db != 0 {
         vel = (vel * own.gain()).min(2.0);
     }
-    let start = (t as f64 + (on_tick + own.offset_ticks() as f64) * spt + stroke_off).max(0.0) as u64;
+    let start = num::whole::<u64>((t as f64 + (on_tick + own.offset_ticks() as f64) * spt + stroke_off).max(0.0));
     let base = NoteEvent {
         start,
         len: 1,
@@ -1279,7 +1360,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     };
     // Grace note just before the beat.
     if let Some(g) = n.grace {
-        let gl = (QUARTER as f64 / 8.0 * spt) as u64;
+        let gl = num::whole::<u64>(QUARTER as f64 / 8.0 * spt);
         let gp = track.sound(&Note { fret: g, ..n.clone() }) as f32;
         events.push(NoteEvent {
             start: start.saturating_sub(gl),
@@ -1294,14 +1375,14 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
             fret: g,
             vel: vel * 0.8,
             midi: MidiNote::of(track, gp),
-            ..base.clone()
+            ..base
         });
     }
-    let mut total = (len_ticks * spt) as u64;
+    let mut total = num::whole::<u64>(len_ticks * spt);
     if n.staccato {
         total /= 2;
     }
-    total = (total as f64 * own.length()) as u64;
+    total = num::whole::<u64>(total as f64 * own.length());
     if beat.tremolo || n.trill > 0 {
         // Repeated notes (tremolo picking) or alternating notes (trill).
         let step_ticks = if n.trill > 0 {
@@ -1309,7 +1390,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         } else {
             QUARTER as f64 / 4.0
         };
-        let step = ((step_ticks * spt) as u64).max(1);
+        let step = num::whole::<u64>(step_ticks * spt).max(1);
         let trill_p = (track.tuning.get(n.string as usize).copied().unwrap_or(40)
             as i32
             + n.trill as i32
@@ -1348,7 +1429,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
 fn click(at: u64, strong: bool, sr: f32) -> NoteEvent {
     NoteEvent {
         start: at,
-        len: (sr * 0.03) as u64,
+        len: num::whole::<u64>(sr * 0.03),
         freq: if strong { 1760.0 } else { 1320.0 },
         bend: 0.0,
         slide: 0.0,
@@ -1418,21 +1499,21 @@ pub fn render_song(song: &Song, sr: f32, speed: f32) -> Vec<f32> {
         only_bars: None,
     };
     let sch = build_schedule(song, sr, &opt);
-    let end = sch.end + (sr * 2.0) as u64;
+    let end = sch.end + num::whole::<u64>(sr * 2.0);
     let mut st = PlayerState::new(sr);
     st.load(Program::new(sch.events, sr), 0);
     st.end = sch.end;
     st.playing = true;
     let eqs: Vec<_> = song.tracks.iter().map(|t| t.equalizer).collect();
     st.set_mix(Mix::new(&eqs, &[], sr));
-    let frames = end.min((sr * 60.0 * 30.0) as u64) as usize;
+    let frames = num::fit::<usize>(end.min(num::whole::<u64>(sr * 60.0 * 30.0)));
     let mut out = vec![0.0f32; frames * 2];
     for chunk in out.chunks_mut(2048) {
         st.render(chunk, 2);
     }
     // Trim the silent tail.
     let last = out.iter().rposition(|x| x.abs() > 1e-4).unwrap_or(0);
-    out.truncate(((last / 2) + 1 + (sr * 0.3) as usize) * 2);
+    out.truncate(((last / 2) + 1 + num::whole::<usize>(sr * 0.3)) * 2);
     out
 }
 
@@ -1481,7 +1562,7 @@ mod tests {
         // The metronome isn't a track: it plays on when every track is silenced.
         assert!(energy(&vec![0.0; n], &flat, true) > 0.01);
         // An equalizer that cuts every band makes its track quieter.
-        let mut cut = flat.clone();
+        let mut cut = flat;
         cut[0].on = true;
         cut[0].set_gains_db([-15.0; 5]);
         assert!(energy(&one, &cut, false) < first * 0.3);
@@ -1503,7 +1584,7 @@ mod tests {
         // 16 bars played (4 repeated twice + 8).
         assert_eq!(sch.timeline.len(), 16);
         // A second voice adds its notes.
-        let mut s2 = song.clone();
+        let mut s2 = song;
         s2.tracks[0].bars[0].pad_voices();
         s2.tracks[0].bars[0].voices[0] = vec![Beat {
             notes: vec![Note::new(0, 12)],
@@ -1558,14 +1639,14 @@ mod tests {
         );
         let t0 = &sch.timeline[0];
         // Loop the second half of bar 5 (ticks 1920..3840).
-        let a = t0.start + (1920.0 * t0.samples_per_tick) as u64;
-        let b = t0.start + (3840.0 * t0.samples_per_tick) as u64;
+        let a = t0.start + num::whole::<u64>(1920.0 * t0.samples_per_tick);
+        let b = t0.start + num::whole::<u64>(3840.0 * t0.samples_per_tick);
         let mut st = PlayerState::new(sr);
         st.load(Program::new(sch.events, sr), a);
         st.end = sch.end;
         st.playing = true;
         st.loop_range = Some((a, b));
-        let mut buf = vec![0.0f32; ((b - a) as usize * 3) * 2];
+        let mut buf = vec![0.0f32; (num::fit::<usize>(b - a) * 3) * 2];
         st.render(&mut buf, 2);
         assert!(st.playing);
         assert!(
@@ -1615,7 +1696,7 @@ mod midi_schedule_tests {
         let strings = guitar.tuning.clone();
         let drums = Track::of_instrument(Instrument::Drums, "Drums");
         let bass = Track::of_instrument(Instrument::Bass, "Bass");
-        let s = song_with(vec![guitar.clone(), drums, bass], 5);
+        let s = song_with(vec![guitar, drums, bass], 5);
         let ev = build_schedule(&s, 44100.0, &opts()).events;
         let of = |t: usize| ev.iter().find(|e| e.track == t).and_then(|e| e.midi).unwrap();
         // The guitar's first string at fret 5.
@@ -1690,7 +1771,7 @@ mod note_playback_tests {
         assert!((changed[1].vel / plain[1].vel - 0.501).abs() < 0.01);
         // MIDI export says the same.
         let midi = adua_formats::fileio::export_midi(&song);
-        let soft = (plain_velocity() as f32 * 0.501).round() as u8;
+        let soft = num::whole::<u8>((plain_velocity() as f32 * 0.501).round());
         assert!(midi.windows(3).any(|w| w[0] == 0x90 && w[2] == soft), "{soft}");
     }
 

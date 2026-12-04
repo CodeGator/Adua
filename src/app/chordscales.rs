@@ -10,6 +10,7 @@
 //! - Matching Chords for a scale, Matching Scales for a chord or arpeggio, play the
 //!   notes, or put a chord on the beat under the cursor.
 
+use crate::num;
 use super::App;
 use crate::chordshape;
 use crate::model::{Note, Track};
@@ -51,6 +52,9 @@ pub struct ChordScales {
     /// The magnifier: name chords from notes clicked on the fretboard.
     pub identify: bool,
     pub root: u8,
+    /// How the root is spelled, when chosen: the note and its name. Otherwise
+    /// the usual name for the scale or chord.
+    written: Option<(u8, String)>,
     pub scale: usize,
     /// The arpeggio's chord type.
     pub arp: usize,
@@ -111,7 +115,7 @@ struct Mark {
 }
 
 fn tuning_text(t: &[i32; 6]) -> String {
-    t.iter().map(|m| theory::note_name(m.rem_euclid(12) as u8, false)).collect::<Vec<_>>().join("")
+    t.iter().map(|m| theory::note_name(num::fit::<u8>(m.rem_euclid(12)), false)).collect::<Vec<_>>().join("")
 }
 
 impl ChordScales {
@@ -151,7 +155,7 @@ impl ChordScales {
         self.mode = Mode::Chords;
         self.identify = false;
         self.related = false;
-        self.root = root;
+        self.set_root(root);
         self.chord = kind;
         self.voicing = 0;
         self.scroll = true;
@@ -161,10 +165,54 @@ impl ChordScales {
         self.mode = Mode::Scales;
         self.identify = false;
         self.related = false;
-        self.root = root;
+        self.set_root(root);
         self.scale = scale;
         self.pos = None;
         self.scroll = true;
+    }
+
+    /// Changes the root, forgetting a spelling chosen for another note.
+    fn set_root(&mut self, root: u8) {
+        self.root = root;
+        self.written = self.written.take().filter(|w| w.0 == root);
+    }
+
+    /// Spells the chosen root this way.
+    pub(super) fn spell_root(&mut self, name: String) {
+        self.written = Some((self.root, name));
+    }
+
+    /// The root's name: as chosen, or the usual one for the scale or chord.
+    fn root_name(&self) -> String {
+        if let Some((pc, name)) = &self.written
+            && *pc == self.root
+        {
+            return name.clone();
+        }
+        let flats = match self.mode {
+            Mode::Scales => theory::flats_for(self.root),
+            Mode::Arpeggios => theory::chord_flats(self.root, self.arp),
+            Mode::Chords => theory::chord_flats(self.root, self.chord),
+        };
+        theory::note_name(self.root, flats)
+    }
+
+    /// A click in the list of roots. Clicking the chosen one again takes its
+    /// other spelling.
+    fn click_root(&mut self, pc: u8) {
+        if self.root == pc {
+            let other = theory::other_name(pc, &self.root_name());
+            self.spell_root(other);
+        } else {
+            self.root = pc;
+            self.written = None;
+        }
+        self.voicing = 0;
+    }
+
+    /// A scale on a root, as the lists name it: the chosen root keeps its spelling.
+    fn scale_name(&self, root: u8) -> String {
+        if root == self.root { self.root_name() } else { theory::note_name(root, theory::flats_for(root)) }
     }
 
     fn voicings(&self, tuning: &[i32; 6]) -> Vec<[i8; 6]> {
@@ -174,8 +222,8 @@ impl ChordScales {
     /// Where the identified notes lie: the lowest note's pitch class and all pitch classes.
     fn picked(&self, tuning: &[i32; 6]) -> (u8, Vec<u8>) {
         let notes: Vec<i32> = (0..6).filter_map(|s| self.picks[s].map(|f| tuning[s] + f as i32)).collect();
-        let bass = notes.iter().copied().min().map(|m| m.rem_euclid(12) as u8).unwrap_or(0);
-        let mut pcs: Vec<u8> = notes.iter().map(|m| m.rem_euclid(12) as u8).collect();
+        let bass = notes.iter().copied().min().map(|m| num::fit::<u8>(m.rem_euclid(12))).unwrap_or(0);
+        let mut pcs: Vec<u8> = notes.iter().map(|m| num::fit::<u8>(m.rem_euclid(12))).collect();
         pcs.sort();
         pcs.dedup();
         (bass, pcs)
@@ -189,17 +237,18 @@ impl ChordScales {
     /// The notes of the pattern on the neck, all of it or one position.
     fn pattern_marks(&self, tuning: &[i32; 6], window: Option<u8>) -> Vec<Mark> {
         let iv = self.pattern();
-        let (names, labels): (Vec<String>, Vec<String>) = match self.mode {
-            Mode::Scales => (theory::spell_pattern(self.root, &iv), theory::scale_intervals(&iv)),
+        let names = theory::spell_from(&self.root_name(), self.root, &iv);
+        let labels: Vec<String> = match self.mode {
+            Mode::Scales => theory::scale_intervals(&iv),
             _ => {
                 let kind = if self.mode == Mode::Arpeggios { self.arp } else { self.chord };
-                (theory::spell_pattern(self.root, &iv), theory::chord_notes(kind).into_iter().map(|n| n.1).collect())
+                theory::chord_notes(kind).into_iter().map(|n| n.1).collect()
             }
         };
         let mut out = vec![];
         for (s, open) in tuning.iter().enumerate() {
             for f in 0..=FRETS {
-                let rel = (open + f as i32 - self.root as i32).rem_euclid(12) as u8;
+                let rel = num::fit::<u8>((open + f as i32 - self.root as i32).rem_euclid(12));
                 let Some(k) = iv.iter().position(|&x| x == rel) else { continue };
                 if let Some(w) = window
                     && !(f >= w && f < w + theory::POSITION_SPAN)
@@ -246,12 +295,12 @@ fn voicing_marks(cs: &ChordScales, tuning: &[i32; 6], frets: &[i8; 6]) -> Vec<Ma
     }
     let notes = theory::chord_notes(cs.chord);
     let pattern: Vec<u8> = notes.iter().map(|n| n.0).collect();
-    let names = theory::spell_pattern(cs.root, &pattern);
+    let names = theory::spell_from(&cs.root_name(), cs.root, &pattern);
     for m in &mut marks {
         if m.kind != MarkKind::Finger {
             continue;
         }
-        let rel = (tuning[m.s] + m.fret as i32 - cs.root as i32).rem_euclid(12) as u8;
+        let rel = num::fit::<u8>((tuning[m.s] + m.fret as i32 - cs.root as i32).rem_euclid(12));
         if let Some(k) = pattern.iter().position(|&x| x == rel) {
             m.text = if cs.label == 1 { notes[k].1.clone() } else { names[k].clone() };
             m.kind = if rel == 0 { MarkKind::Root } else { MarkKind::Tone };
@@ -302,7 +351,7 @@ fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &
         let col = if s < 3 { Color32::from_rgb(196, 160, 100) } else { Color32::from_rgb(220, 220, 226) };
         let width = [2.8, 2.3, 1.9, 1.5, 1.2, 1.0][s];
         p.line_segment([Pos2::new(r.left() + 28.0, sy(s)), Pos2::new(right, sy(s))], Stroke::new(width, col));
-        p.text(Pos2::new(r.left() + 13.0, sy(s)), Align2::CENTER_CENTER, theory::note_name(tuning[s].rem_euclid(12) as u8, false), FontId::proportional(11.5), Color32::from_gray(140));
+        p.text(Pos2::new(r.left() + 13.0, sy(s)), Align2::CENTER_CENTER, theory::note_name(num::fit::<u8>(tuning[s].rem_euclid(12)), false), FontId::proportional(11.5), Color32::from_gray(140));
     }
     let cx = |f: u8| if f == 0 { nut - 22.0 } else { mid(f) };
     // What the pointer points at (to click in identify mode).
@@ -493,7 +542,7 @@ impl ChordScales {
             let marks: Vec<Mark> = (0..6)
                 .map(|s| match self.picks[s] {
                     Some(f) => {
-                        let pc = (tuning[s] + f as i32).rem_euclid(12) as u8;
+                        let pc = num::fit::<u8>((tuning[s] + f as i32).rem_euclid(12));
                         Mark { s, fret: f, text: theory::note_name(pc, false), kind: MarkKind::Pick }
                     }
                     None => Mark { s, fret: 0, text: "\u{00D7}".into(), kind: MarkKind::Muted },
@@ -506,12 +555,12 @@ impl ChordScales {
             let list = self.voicings(&tuning);
             let v = self.voicing.min(list.len().saturating_sub(1));
             let marks = list.get(v).map(|f| voicing_marks(self, &tuning, f)).unwrap_or_default();
-            (marks, theory::chord_display(self.root, self.chord, None), false)
+            (marks, theory::chord_display_as(&self.root_name(), self.chord), false)
         } else {
             let name = if self.mode == Mode::Scales {
-                format!("{} {}", theory::note_name(self.root, theory::flats_for(self.root)), SCALES[self.scale].name)
+                format!("{} {}", self.root_name(), SCALES[self.scale].name)
             } else {
-                format!("{} {} arpeggio", theory::note_name(self.root, theory::chord_flats(self.root, self.arp)), CHORDS[self.arp].label)
+                format!("{} {} arpeggio", self.root_name(), CHORDS[self.arp].label)
             };
             (self.pattern_marks(&tuning, self.pos), name, false)
         };
@@ -532,7 +581,7 @@ impl ChordScales {
     }
 
     fn pick_notes(&self) -> Vec<(f32, u8, u8)> {
-        (0..6).filter_map(|s| self.picks[s].map(|f| (s, f))).enumerate().map(|(i, (s, f))| (i as f32 * 0.045, (5 - s) as u8, f)).collect()
+        (0..6).filter_map(|s| self.picks[s].map(|f| (s, f))).enumerate().map(|(i, (s, f))| (i as f32 * 0.045, num::fit::<u8>(5 - s), f)).collect()
     }
 
     fn browse_panel(&mut self, ui: &mut Ui, env: &Env, tuning: &[i32; 6], act: &mut Option<Act>) {
@@ -548,9 +597,13 @@ impl ChordScales {
                 egui::ScrollArea::vertical().id_salt("cs-roots").max_height(h).auto_shrink([false, false]).show(ui, |ui| {
                     for pc in 0..12u8 {
                         let (resp, _) = list_row(ui, w_root - 8.0, 30.0, self.root == pc, scroll, &theory::root_label(pc));
+                        let resp = if theory::ROOTS[pc as usize].0 == theory::ROOTS[pc as usize].1 {
+                            resp
+                        } else {
+                            resp.on_hover_text("Click the chosen note again for its other spelling")
+                        };
                         if resp.clicked() {
-                            self.root = pc;
-                            self.voicing = 0;
+                            self.click_root(pc);
                         }
                     }
                 });
@@ -623,7 +676,8 @@ impl ChordScales {
     /// The chords on a scale, or the scales that fit a chord or arpeggio.
     fn related_list(&mut self, ui: &mut Ui, env: &Env, w: f32, h: f32) {
         let w = w - 8.0;
-        let mut jump: Option<(bool, u8, usize)> = None;
+        // A chord or scale clicked: whether a chord, its root, its type, and the root's name here.
+        let mut jump: Option<(bool, u8, usize, String)> = None;
         if self.from_song {
             header_row(ui, w, &format!("Scales that fit the notes in the {}", env.song_label));
             if list_row(ui, w, 26.0, false, false, "\u{25C0} Back").0.clicked() {
@@ -635,9 +689,10 @@ impl ChordScales {
                     ui.label(RichText::new("There are no notes there yet.").color(Color32::from_gray(160)));
                 }
                 for (root, scale) in theory::scales_containing(&env.song_pcs, env.song_pcs.first().copied().unwrap_or(0)).into_iter().take(80) {
-                    let text = format!("{} {}", theory::note_name(root, theory::flats_for(root)), SCALES[scale].name);
+                    let name = self.scale_name(root);
+                    let text = format!("{name} {}", SCALES[scale].name);
                     if list_row(ui, w, 28.0, false, false, &text).0.clicked() {
-                        jump = Some((false, root, scale));
+                        jump = Some((false, root, scale, name));
                     }
                 }
             });
@@ -647,10 +702,13 @@ impl ChordScales {
                 self.related = false;
             }
             egui::ScrollArea::vertical().id_salt("cs-related").max_height(h - 46.0).auto_shrink([false, false]).show(ui, |ui| {
+                // The chords' roots are the scale's notes, so spelled as it spells them.
+                let names = theory::spell_from(&self.root_name(), self.root, SCALES[self.scale].iv);
                 for (root, kind, degree) in theory::chords_for_scale(self.root, self.scale) {
-                    let text = format!("{:<5}{}", crate::score::roman(degree as u8), theory::chord_display(root, kind, None));
+                    let name = &names[degree - 1];
+                    let text = format!("{:<5}{}", crate::score::roman(num::fit::<u8>(degree)), theory::chord_display_as(name, kind));
                     if list_row(ui, w, 28.0, false, false, &text).0.clicked() {
-                        jump = Some((true, root, kind));
+                        jump = Some((true, root, kind, name.clone()));
                     }
                 }
             });
@@ -662,17 +720,21 @@ impl ChordScales {
             }
             egui::ScrollArea::vertical().id_salt("cs-related").max_height(h - 46.0).auto_shrink([false, false]).show(ui, |ui| {
                 for (root, scale) in theory::scales_for_chord(self.root, kind) {
-                    let text = format!("{} {}", theory::note_name(root, theory::flats_for(root)), SCALES[scale].name);
+                    let name = self.scale_name(root);
+                    let text = format!("{name} {}", SCALES[scale].name);
                     if list_row(ui, w, 28.0, false, false, &text).0.clicked() {
-                        jump = Some((false, root, scale));
+                        jump = Some((false, root, scale, name));
                     }
                 }
             });
         }
-        match jump {
-            Some((true, root, kind)) => self.goto_chord(root, kind),
-            Some((false, root, scale)) => self.goto_scale(root, scale),
-            None => {}
+        if let Some((chord, root, k, name)) = jump {
+            if chord {
+                self.goto_chord(root, k);
+            } else {
+                self.goto_scale(root, k);
+            }
+            self.spell_root(name);
         }
     }
 
@@ -738,7 +800,7 @@ impl ChordScales {
                     auto = !auto;
                     self.auto_play = auto;
                 }
-                let name = theory::chord_name(self.root, self.chord, None);
+                let name = theory::chord_name_as(&self.root_name(), self.chord);
                 if let Some(f) = cur
                     && env.can_put
                     && side_button(ui, w, "Put on beat", "", None, true).on_hover_text("Name the beat under the cursor and show its diagram (an empty beat gets the notes too)").clicked()
@@ -792,10 +854,10 @@ impl ChordScales {
                 (0..6)
                     .filter_map(|s| {
                         let f = pitch - tuning[s];
-                        (0..=FRETS as i32).contains(&f).then_some((s, f as u8))
+                        (0..=FRETS as i32).contains(&f).then_some((s, num::fit::<u8>(f)))
                     })
                     .min_by_key(|&(_, f)| f)
-                    .map(|(s, f)| (k as f32 * step, (5 - s) as u8, f))
+                    .map(|(s, f)| (k as f32 * step, num::fit::<u8>(5 - s), f))
             })
             .collect()
     }
@@ -905,7 +967,7 @@ fn preview_secs(notes: &[(f32, u8, u8)], start: f32) -> f32 {
 
 /// A fingering's notes as a strum, low string first.
 pub(super) fn chord_notes_to_play(f: &[i8; 6]) -> Vec<(f32, u8, u8)> {
-    (0..6).filter(|&s| f[s] >= 0).enumerate().map(|(i, s)| (i as f32 * 0.045, (5 - s) as u8, f[s] as u8)).collect()
+    (0..6).filter(|&s| f[s] >= 0).enumerate().map(|(i, s)| (i as f32 * 0.045, num::fit::<u8>(5 - s), f[s] as u8)).collect()
 }
 
 impl App {
@@ -980,13 +1042,13 @@ impl App {
         }
         let sr = a.sample_rate();
         let mut tr: Track = if self.tr().has_strings() { self.tr().clone() } else { Track::default() };
-        tr.tuning = tuning.iter().rev().map(|&m| m as u8).collect();
+        tr.tuning = tuning.iter().rev().map(|&m| num::fit::<u8>(m)).collect();
         tr.capo = 0;
         let ti = self.cursor.track;
         let events = notes.iter().map(|&(t, s, f)| {
             let mut ev = crate::audio::note_preview(&tr, ti, &Note::new(s, f), sr);
-            ev.start = (t * sr) as u64;
-            ev.len = (sr * preview_secs(notes, t)) as u64;
+            ev.start = num::whole::<u64>(t * sr);
+            ev.len = num::whole::<u64>(sr * preview_secs(notes, t));
             ev
         });
         a.preview(events.collect());
@@ -999,7 +1061,7 @@ impl App {
             self.refuse("Chords are put on beats of a six-string track.");
             return;
         }
-        let mut notes: Vec<Note> = (0..6).filter(|&s| frets[s] >= 0).map(|s| Note::new((5 - s) as u8, frets[s] as u8)).collect();
+        let mut notes: Vec<Note> = (0..6).filter(|&s| frets[s] >= 0).map(|s| Note::new(num::fit::<u8>(5 - s), frets[s] as u8)).collect();
         notes.sort_by_key(|n| n.string);
         let empty = self.cur_beat().is_rest();
         let shown = name.clone();
@@ -1045,6 +1107,28 @@ mod tests {
         // Intervals instead of names.
         let cs = ChordScales { label: 1, ..cs };
         assert!(cs.pattern_marks(&tuning, None).iter().any(|m| m.text == "R"));
+    }
+
+    #[test]
+    fn a_roots_spelling_is_chosen_and_kept() {
+        let tuning = TUNINGS[0].1;
+        let mut cs = ChordScales { mode: Mode::Scales, root: 6, scale: 0, ..Default::default() };
+        let has = |cs: &ChordScales, name: &str| cs.pattern_marks(&tuning, None).iter().any(|m| m.text == name);
+        assert_eq!(cs.root_name(), "F\u{266F}");
+        // Clicking the chosen root again takes the other spelling.
+        cs.click_root(6);
+        assert_eq!(cs.root_name(), "G\u{266D}");
+        assert!(has(&cs, "G\u{266D}") && has(&cs, "C\u{266D}") && !has(&cs, "F\u{266F}"));
+        // Kept going to something else on the same note, dropped on another.
+        cs.goto_chord(6, 0);
+        assert_eq!(cs.root_name(), "G\u{266D}");
+        cs.goto_scale(1, 0);
+        assert_eq!(cs.root_name(), "D\u{266D}");
+        cs.goto_scale(6, 0);
+        assert_eq!(cs.root_name(), "F\u{266F}");
+        // A chord's notes go with its name.
+        let minor = ChordScales { mode: Mode::Chords, root: 1, chord: 1, ..Default::default() };
+        assert_eq!(minor.root_name(), "C\u{266F}");
     }
 
     #[test]

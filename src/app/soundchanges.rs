@@ -1,6 +1,7 @@
 //! The Sound Changes window: the bars where the current track changes to another of its
 //! sounds, after Guitar Pro 8's Sound Automations window.
 
+use crate::num;
 use super::App;
 use crate::model::InstrumentType;
 use egui::{Align2, Context, RichText, Vec2};
@@ -103,7 +104,7 @@ impl App {
                 Act::Start(k) => track.set_start_sound(k),
                 Act::Set(bar, k) => {
                     if let Some(b) = track.bars.get_mut(bar) {
-                        b.sound = Some(k as u8);
+                        b.sound = Some(num::fit::<u8>(k));
                     }
                 }
                 Act::Move(from, to) => {

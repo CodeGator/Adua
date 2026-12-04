@@ -1,6 +1,7 @@
 //! Tool windows: directions, add track, chords, scales, lyrics, command palette,
 //! speed trainer and the built-in user guide.
 
+use crate::num;
 use super::App;
 use crate::model::*;
 use egui::{Align2, RichText, Vec2};
@@ -57,9 +58,9 @@ pub fn detect_chord(pitches: &[u8]) -> Option<String> {
             if !pcs.iter().all(|p| shape.contains(p)) {
                 continue;
             }
-            let missing = shape.iter().filter(|s| !pcs.contains(s)).count() as i32;
+            let missing = num::fit::<i32>(shape.iter().filter(|s| !pcs.contains(s)).count());
             // Prefer complete chords, root in the bass, simple shapes.
-            let score = missing * 10 + if root == bass { 0 } else { 3 } + iv.len() as i32;
+            let score = missing * 10 + if root == bass { 0 } else { 3 } + num::fit::<i32>(iv.len());
             if missing <= 1 && best.as_ref().map(|b| score < b.0).unwrap_or(true) {
                 let mut name = format!("{}{}", NOTE_NAMES[root as usize], suffix);
                 if root != bass {
@@ -291,7 +292,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Tracks and the mixer",
-        "Add a track with {AddTrack}, Track \u{25B8} Add or the + in the tracks list: stringed instruments, keyboards, vocals, orchestra instruments or drums. The Track menu duplicates, moves and deletes tracks, and right-clicking a track does too. Each row has show or hide (the eye, in multitrack view), mute, solo, volume, pan and an equalizer (EQ), with a master row below. All of these are heard at once while the song plays. With a MIDI output, volume, mute and solo apply from the next note, and the master volume has no effect on the device. The TRACK settings set the colour, icon, names, notation (standard, tablature, numbered with the 2 button, one staff or a grand staff; switch the others off to show numbered notation alone, where 1 to 7 types that note of the key and 0 a rest; .gc and .gp files keep the choice), tuning and capo, the transposition (under More: what a written C sounds as, and in which octave; it changes the notation, not the sound), the sound (any General MIDI sound, with its bank and score label under the row below it; the Instrument list under the name changes the instrument itself), the interpretation (playing style, palm mute, accentuation, auto let ring, auto brush and Stringed: on, a note stops when another starts on its string; off, it rings on) and the MIDI settings (port, a first channel, a second channel for bends, slides and vibrato, and Force 11-16 for a channel per string).",
+        "Add a track with {AddTrack}, Track \u{25B8} Add or the + in the tracks list: stringed instruments, keyboards, vocals, orchestra instruments or drums. The Track menu duplicates, moves and deletes tracks, and right-clicking a track does too. Each row has show or hide (the eye, in multitrack view), mute, solo, volume, pan and an equalizer (EQ), with a master row below. All of these are heard at once while the song plays. With a MIDI output, volume, mute and solo apply from the next note, and the master volume sets the volume of all the device\u{2019}s channels. The TRACK settings set the colour, icon, names, notation (standard, tablature, numbered with the 2 button, one staff or a grand staff; switch the others off to show numbered notation alone, where 1 to 7 types that note of the key and 0 a rest, and chord names and text are not drawn; .gc and .gp files keep the choice), tuning and capo, the transposition (under More: what a written C sounds as, and in which octave; it changes the notation, not the sound), the sound (any General MIDI sound, with its bank and score label under the row below it; the Instrument list under the name changes the instrument itself), the interpretation (playing style, palm mute, accentuation, auto let ring, auto brush and Stringed: on, a note stops when another starts on its string; off, it rings on) and the MIDI settings (port, a first channel, a second channel for bends, slides and vibrato, and Force 11-16 for a channel per string).",
     ),
     (
         "Changing instruments during a song",
@@ -307,7 +308,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Voices",
-        "Each track has four voices, for parts with their own rhythm on one staff. Pick the voice to edit with the 1\u{2013}4 buttons at the top of the palette or Voice 1 ({Voice1}) to Voice 4 ({Voice4}). Move to Voice 1 ({MoveToVoice1}) to Voice 4 ({MoveToVoice4}) moves the note under the cursor, or every note you've selected, into another voice at the same place in the bar. Tools \u{25B8} Move/Swap Voices ({MoveVoices}) moves, copies or swaps voices for the selection, the bar or the whole track.",
+        "Each track has four voices, for parts with their own rhythm on one staff. Pick the voice to edit with the 1\u{2013}4 buttons at the top of the palette or Voice 1 ({Voice1}) to Voice 4 ({Voice4}). Move to Voice 1 ({MoveToVoice1}) to Voice 4 ({MoveToVoice4}) moves the note under the cursor, or every note you've selected, into another voice at the same place in the bar. Tools \u{25B8} Move/Swap Voices ({MoveVoices}) moves, copies or swaps voices for the selection, the bar or the whole track. A piano part from Guitar Pro can have four voices on each of its two staves: any past four are shown in grey, played and saved, but can\u{2019}t be picked for editing.",
     ),
     (
         "Copy and paste",
@@ -347,7 +348,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Chords and scales",
-        "Tools \u{25B8} Chords & Scales builds and identifies chords, scales and arpeggios on a fretboard, in a choice of tunings or that of the current track. On the Scales, Arpeggios and Chords tabs choose a root and a type: the notes show as names or intervals, over the whole neck or one position; chords list playable fingerings with finger numbers. Matching Chords lists the chords built on a scale, Matching Scales the scales that fit a chord, and Scales in the bar the scales holding every note you have selected. Put on beat names the beat under the cursor and shows the chord's diagram (an empty beat gets the notes too) on a six-string track. On main fretboard shows the notes under the score. With Identify, click one note on each string you play to name the chord.",
+        "Tools \u{25B8} Chords & Scales builds and identifies chords, scales and arpeggios on a fretboard, in a choice of tunings or that of the current track. On the Scales, Arpeggios and Chords tabs choose a root and a type (click the chosen root again for its other spelling, F\u{266F} or G\u{266D}; one opened from the circle of fifths is spelled as the key is): the notes show as names or intervals, over the whole neck or one position; chords list playable fingerings with finger numbers. Matching Chords lists the chords built on a scale, Matching Scales the scales that fit a chord, and Scales in the bar the scales holding every note you have selected. Put on beat names the beat under the cursor and shows the chord's diagram (an empty beat gets the notes too) on a six-string track. On main fretboard shows the notes under the score. With Identify, click one note on each string you play to name the chord.",
     ),
     (
         "Circle of fifths",
@@ -383,7 +384,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Stage mode",
-        "Stage mode shows a chord chart on the whole screen in large type on a dark background, to play from. Start it from a chart with \u{25B6} Stage in the toolbar or View \u{25B8} Stage Mode; the chart shows as it is now, saved or not. The top gives the title, artist, key, capo, tempo and time. Turn pages with the arrow keys, Space, Return or Page Up and Page Down (foot pedals that send these keys work too), or click: the left third of the screen goes back, the rest goes on. Backspace goes back too. + and \u{2212} change the text size, which is remembered, Home returns to the first page, and Esc leaves. A MIDI footswitch, pad or button can turn pages too: in Preferences \u{25B8} Audio & MIDI choose the MIDI input, then under Page turning press Learn beside Previous or Next and press the switch. It can send a controller, a program change or a note. If only every other press works, turn on Toggle switch beside it.A wide screen shows two columns. A section played again is written out again, so you only ever turn forward, and chords show as names or numbers as the chart is set. Chord diagrams and the chart's own colours aren't shown. Your computer can still dim or switch off the screen as usual, so set its power settings for a long set.",
+        "Stage mode shows a chord chart on the whole screen in large type on a dark background, to play from. Start it from a chart with \u{25B6} Stage in the toolbar or View \u{25B8} Stage Mode; the chart shows as it is now, saved or not. The top gives the title, artist, key, capo, tempo and time. Turn pages with the arrow keys, Space, Return or Page Up and Page Down (foot pedals that send these keys work too), or click: the left third of the screen goes back, the rest goes on. Backspace goes back too. + and \u{2212} change the text size, which is remembered, Home returns to the first page, and Esc leaves. A MIDI footswitch, pad or button can turn pages too: in Preferences \u{25B8} Audio & MIDI choose the MIDI input, then under Page turning press Learn beside Previous or Next and press the switch. It can send a controller, a program change or a note. If only every other press works, turn on Toggle switch beside it.A wide screen shows two columns. A section played again is written out again, so you only ever turn forward, and chords show as names or numbers as the chart is set. Chord diagrams and the chart's own colours aren't shown. On Windows the screen stays on and the computer doesn't go to sleep while you are on stage; a screen saver, if you use one, still starts.",
     ),
     (
         "Set lists",

@@ -3,6 +3,7 @@
 //! inside the singer's range. The range's notes are chosen from a list or sung
 //! into the microphone, which is open only while a note is being asked for.
 
+use crate::num;
 use super::App;
 use super::stylesheet::BLUE;
 use crate::chart::{self, ChordChart, Spelling};
@@ -114,7 +115,7 @@ impl Listen {
         let note = pitch
             .map(|f| (69.0 + 12.0 * (f / 440.0).log2()).round())
             .filter(|n| (LOWEST as f32..=HIGHEST as f32).contains(n))
-            .map(|n| n as u8);
+            .map(num::whole::<u8>);
         match (note, self.heard) {
             (Some(n), Some((was, since))) if n == was => {
                 if now - since >= HOLD_SECS {
@@ -175,7 +176,7 @@ fn level_bar(ui: &mut Ui, level: f32) {
 /// Opens one of Windows' Settings pages. False when it couldn't be started.
 fn open_settings(page: &str) -> bool {
     // Tests open nothing.
-    cfg!(test) || std::process::Command::new(crate::programs::opener()).arg(page).spawn().is_ok()
+    !crate::surroundings::is_the_persons_app() || std::process::Command::new(crate::programs::opener()).arg(page).spawn().is_ok()
 }
 
 /// "C#4": middle C is C4.
@@ -534,8 +535,8 @@ impl App {
             let root = sounding_root(&st.doc);
             // From the third above the key's root to the sixth above the next one.
             let base = 60 + keyfit::nearest(root);
-            st.melody.set(false, Some((base - 3) as u8), root);
-            st.melody.set(true, Some((base + 14) as u8), root);
+            st.melody.set(false, Some(num::fit::<u8>(base - 3)), root);
+            st.melody.set(true, Some(num::fit::<u8>(base + 14)), root);
         }
     }
 }
@@ -604,7 +605,7 @@ mod tests {
         assert_eq!(sounding_root(&out).rem_euclid(12), sounding_root(&doc).rem_euclid(12));
         assert_eq!(sounds_in(&doc, &best), "Bb major");
         // The chart's own words for its fret stay.
-        let mut worded = out.clone();
+        let mut worded = out;
         worded.capo = "3rd fret".into();
         let stay = Choice { shift: 0, capo: 3, delta: 0, open: 4, chords: 4, room: None };
         assert_eq!(applied(&worded, &stay).capo, "3rd fret");

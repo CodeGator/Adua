@@ -67,7 +67,7 @@ pub fn chord(step: Step, key: i8, minor: bool, sevenths: bool) -> KeyChord {
             let suffix = loan.suffix[sevenths as usize];
             let kind = theory::CHORDS.iter().position(|c| c.suffix == suffix).unwrap_or(0);
             let written = format!("{}{suffix}", theory::ascii(&name));
-            KeyChord { root, kind, numeral: loan.numeral, shown: format!("{name}{suffix}"), written }
+            KeyChord { root, kind, numeral: loan.numeral, shown: format!("{name}{suffix}"), written, name }
         }
     }
 }

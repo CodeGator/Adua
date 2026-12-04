@@ -254,8 +254,9 @@ All five suggested features are built. How the files for the last one were got:
 ## Circle of Fifths (2026-11-28, for 0.14.0; the owner's idea)
 
 `src/app/circle.rs`, with the key spelling in `theory.rs` ("keys, for the circle of fifths"). Built
-from a mock-up the owner approved. Keys are spelled by their signature (E♯, C♭); **Chords &
-Scales still spells by pitch**, so a G♭ major scale opened there shows as F♯. Choices of ours:
+from a mock-up the owner approved. Keys are spelled by their signature (E♯, C♭). Chords & Scales keeps that spelling for a scale
+or chord opened from the wheel (since 2026-12-04; `written` in `chordscales.rs`), and clicking
+its chosen root again takes the other spelling; otherwise it still spells by pitch. Choices of ours:
 **Set bar** changes the key up to the next key change and leaves the notes; vii° is not marked on
 the wheel; the song buttons are greyed on the start screen and in chord charts. Resting the pointer
 on a chord shows its diagram (the chord window's, `paint_fingering`). `--show circle` pictures it.

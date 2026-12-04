@@ -115,8 +115,8 @@ enum Act {
     Play(Vec<(f32, u8, u8)>),
     Put { name: String, frets: [i8; 6] },
     SetKey { key: i8, minor: bool },
-    ScaleOnNeck { root: u8, scale: usize },
-    ChordOnNeck { root: u8, kind: usize },
+    ScaleOnNeck { root: u8, name: String, scale: usize },
+    ChordOnNeck { root: u8, name: String, kind: usize },
     AddToChart(String),
     Copy(String),
 }
@@ -613,10 +613,10 @@ impl Circle {
         heading(ui.painter(), rect(0.0, 402.0, PANEL_W, 24.0), "Open in Chords & Scales");
         let (root, name) = theory::key_scale(self.key, self.minor)[0].clone();
         if labelled(ui, rect(0.0, 432.0, half, 34.0), &format!("{name} {} scale", if self.minor { "minor" } else { "major" }), "\u{27A6}", true).clicked() {
-            *act = Some(Act::ScaleOnNeck { root, scale: self.minor as usize });
+            *act = Some(Act::ScaleOnNeck { root, name, scale: self.minor as usize });
         }
         if labelled(ui, rect(half + 8.0, 432.0, half, 34.0), &format!("{} chord", chord.shown), "\u{27A6}", true).clicked() {
-            *act = Some(Act::ChordOnNeck { root: chord.root, kind: chord.kind });
+            *act = Some(Act::ChordOnNeck { root: chord.root, name: chord.name.clone(), kind: chord.kind });
         }
         // ---- the song
         heading(ui.painter(), rect(0.0, 480.0, PANEL_W, 24.0), "Use in the song");
@@ -872,14 +872,16 @@ impl App {
             Some(Act::Play(notes)) => self.play_cs(&notes, &env.tuning),
             Some(Act::Put { name, frets }) => self.put_chord(name, frets),
             Some(Act::SetKey { key, minor }) => self.set_key_here(key, minor),
-            Some(Act::ScaleOnNeck { root, scale }) => {
+            Some(Act::ScaleOnNeck { root, name, scale }) => {
                 self.open_chord_scales(Mode::Scales);
                 self.tools.chord_scales.goto_scale(root, scale);
+                self.tools.chord_scales.spell_root(name);
                 raise_chord_scales(ctx);
             }
-            Some(Act::ChordOnNeck { root, kind }) => {
+            Some(Act::ChordOnNeck { root, name, kind }) => {
                 self.open_chord_scales(Mode::Chords);
                 self.tools.chord_scales.goto_chord(root, kind);
+                self.tools.chord_scales.spell_root(name);
                 raise_chord_scales(ctx);
             }
             Some(Act::AddToChart(line)) => self.add_bar_line(line),

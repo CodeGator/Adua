@@ -21,6 +21,8 @@ Pro stores that change.
 | `Morning Walk - golpe.gp` | Golpe (finger and thumb) | `gpifwrite::golpe_written_like_guitar_pro` |
 | `Morning Walk - pick scrape.gp` | Pick scrape up and down | `gpifwrite::pick_scrape_written_like_guitar_pro` |
 | `Morning Walk - fingering.gp` | Left- and right-hand fingering | `gpifwrite::fingering_written_like_guitar_pro` |
+| `Morning Walk - chord fingering.gp` | A G5 chord with its diagram and fingering shown | `gpkeep::a_chord_from_guitar_pro_keeps_its_fingering` |
+| `Piano clef.gp` | A piano whose upper staff changes to the bass clef at bar 3 (no notes) | `gpkeep::a_grand_staffs_clef_change_from_guitar_pro_is_kept` |
 | `Morning Walk - audio note settings.gp` | Audio Note Settings on the first five notes of the guitar: duration 50%; offset 5 ticks; velocity +6 dB; -6 dB; duration 200% with +3 dB | `gpifwrite::audio_note_settings_read_and_written_like_guitar_pro` |
 | `Morning Walk - timer.gp` | A timer at the start of the song | `gpifwrite::timer_written_like_guitar_pro` |
 | `Morning Walk - bar repeats.gp` | A bar repeated on its own (repeat signs with a count) | `gpifwrite::single_bar_repeat_like_guitar_pro` |
@@ -41,7 +43,8 @@ Pro stores that change.
 Confirmed from a Guitar Pro 8 file (Adua writes and reads them the same way):
 legato, wah open/closed, arpeggio up/down (with its duration and start time), golpe
 finger/thumb, pick scrape up/down, left- and right-hand fingering, timer, a bar repeated on
-its own (repeat signs with a count).
+its own (repeat signs with a count). A chord's diagram, fingering and description are read from
+the file's chord collection and written back (the fingering while the frets are as they were).
 
 Written from public descriptions of the format, not yet checked with a file: shift slide,
 slide out upwards, slide in from above. Timer: the file only had one at the start of the

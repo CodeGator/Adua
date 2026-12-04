@@ -12,7 +12,7 @@
 //! passing between keep to the key.
 
 use crate::num;
-use crate::model::{split_ticks, Bar, Beat, Note, Simile, Song, Track, QUARTER, TRACK_COLORS, VOICES};
+use crate::model::{split_ticks, Bar, Beat, Note, Simile, Song, Track, QUARTER, TRACK_COLORS, STORED_VOICES};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -131,7 +131,7 @@ fn chords(song: &Song, first: usize) -> Chords {
     for ti in std::iter::once(first).chain(others) {
         let t = &song.tracks[ti];
         for (bi, bar) in t.bars.iter().enumerate() {
-            for v in 0..VOICES {
+            for v in 0..STORED_VOICES {
                 let mut at = 0;
                 for beat in bar.voice(v) {
                     if let Some(name) = beat.chord.as_deref().filter(|n| !n.trim().is_empty()) {
@@ -371,12 +371,12 @@ fn build(song: &Song, ti: usize, on: &Track, only: Option<usize>, interval: Inte
     let mut t = source.clone();
     let chords = if follow_chords { chords(song, ti) } else { Chords::new() };
     let mut count = Count::default();
-    let mut held: [Held; VOICES] = Default::default();
+    let mut held: [Held; STORED_VOICES] = Default::default();
     for (bi, master) in song.master.iter().enumerate().take(t.bars.len()) {
         let from = played(source, bi);
         // Whether any beat starting in this bar is wanted.
         let wanted = |at: u32| span.is_none_or(|s| s.holds((bi, at)));
-        let touched = (0..VOICES).any(|v| {
+        let touched = (0..STORED_VOICES).any(|v| {
             let mut at = 0;
             source.bars[from].voice(v).iter().any(|b| {
                 let hit = wanted(at);
@@ -455,7 +455,7 @@ pub fn make(song: &Song, ti: usize, interval: Interval, span: Option<Span>, foll
     // It gets channels of its own.
     t.midi = None;
     set_lyrics(song, ti, &mut t);
-    let notes = t.bars.iter().map(|b| (0..VOICES).map(|v| note_count(b.voice(v))).sum::<usize>()).sum();
+    let notes = t.bars.iter().map(|b| (0..STORED_VOICES).map(|v| note_count(b.voice(v))).sum::<usize>()).sum();
     Harmony { track: t, notes, left_out: count.left_out, moved: count.moved, replaced: 0 }
 }
 

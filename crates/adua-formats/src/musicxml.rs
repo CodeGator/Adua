@@ -200,7 +200,7 @@ pub fn export_musicxml(song: &Song) -> String {
         }
         if drums {
             // One instrument per drum sound, so each note keeps its sound.
-            let mut keys: Vec<u8> = tr.bars.iter().flat_map(|b| (0..VOICES).flat_map(move |v| b.voice(v).iter())).flat_map(|b| b.notes.iter().map(|n| tr.pitch(n))).collect();
+            let mut keys: Vec<u8> = tr.bars.iter().flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v).iter())).flat_map(|b| b.notes.iter().map(|n| tr.pitch(n))).collect();
             keys.sort();
             keys.dedup();
             for p in &keys {
@@ -306,7 +306,7 @@ fn part_xml(x: &mut String, song: &Song, k: usize, tr: &Track) {
         // A repeat sign for a previous bar is written out as the notes it repeats.
         let bar = tr.played_bar(bi);
         let mut written = 0u32;
-        for v in 0..VOICES {
+        for v in 0..STORED_VOICES {
             if v > 0 && !bar.voice_used(v) {
                 continue;
             }
@@ -976,7 +976,7 @@ fn build_bar(tr: &Track, voices: &BTreeMap<(u32, u32), Vec<Ev>>, bar_ticks: u32)
     bar.voices.clear();
     let mut slot = 0;
     for evs in voices.values() {
-        if slot >= VOICES {
+        if slot >= if tr.grand() { STORED_VOICES } else { VOICES } {
             break;
         }
         let mut evs: Vec<&Ev> = evs.iter().collect();

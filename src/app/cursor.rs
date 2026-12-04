@@ -130,7 +130,7 @@ impl App {
                     continue;
                 }
                 let key = self.file.song.master[bi].key;
-                for v in 0..VOICES {
+                for v in 0..STORED_VOICES {
                     if v > 0 && !after.bars[bi].voice_used(v) {
                         continue;
                     }

@@ -68,13 +68,13 @@ pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
         song.tracks.iter().flat_map(|t| {
             t.bars
                 .iter()
-                .flat_map(|b| (0..VOICES).flat_map(move |v| b.voice(v).iter()))
+                .flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v).iter()))
         })
     };
     if song
         .tracks
         .iter()
-        .any(|t| t.bars.iter().any(|b| (2..VOICES).any(|v| b.voice_used(v))))
+        .any(|t| t.bars.iter().any(|b| (2..STORED_VOICES).any(|v| b.voice_used(v))))
     {
         out.push("voices 3 and 4");
     }
@@ -307,7 +307,7 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
             }
             at += song.master[bi].ticks();
         }
-        for v in 0..VOICES {
+        for v in 0..STORED_VOICES {
             // Every beat of this voice in play order, with its start time.
             let mut seq: Vec<(u32, &Beat)> = vec![];
             let mut t = 0u32;

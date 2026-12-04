@@ -400,10 +400,55 @@ fn index<'a, 'i>(root: Node<'a, 'i>, coll: &str, item: &str) -> HashMap<String, 
     m
 }
 
+/// A chord of a track's collection.
+struct ChordItem {
+    name: String,
+    show_diagram: bool,
+    show_name: bool,
+    /// The diagram's frets of a six-string chord, low string first, -1 not played.
+    frets: Option<[i8; 6]>,
+    /// What the item holds, as written in the file.
+    inner: String,
+}
+
+fn read_chord_item(item: Node, name: &str, xml: &str) -> ChordItem {
+    let diagram = child(item, "Diagram");
+    let shown = |property: &str, otherwise: bool| {
+        let value = diagram.and_then(|d| d.children().find(|p| p.attribute("name") == Some(property))).and_then(|p| p.attribute("value"));
+        value.map_or(otherwise, |v| v == "true")
+    };
+    let number = |n: Node, a: &str| n.attribute(a).and_then(|v| v.parse::<i32>().ok());
+    let frets = diagram.filter(|d| number(*d, "stringCount") == Some(6)).and_then(|d| {
+        let base = number(d, "baseFret").unwrap_or(0).clamp(0, 96);
+        let mut out = [-1i8; 6];
+        for f in d.children().filter(|c| c.has_tag_name("Fret")) {
+            if let (Some(s), Some(fret)) = (number(f, "string"), number(f, "fret"))
+                && let Some(slot) = usize::try_from(s).ok().and_then(|s| out.get_mut(s))
+            {
+                // Open strings stay open; the rest count from the diagram's first fret.
+                *slot = num::fit::<i8>(if fret == 0 { 0 } else { (base + fret.clamp(0, 96)).min(127) });
+            }
+        }
+        out.iter().any(|&f| f >= 0).then_some(out)
+    });
+    let elements: Vec<Node> = item.children().filter(Node::is_element).collect();
+    let inner = elements.first().zip(elements.last()).map_or("", |(a, b)| &xml[a.range().start..b.range().end]);
+    ChordItem { name: name.to_string(), show_diagram: shown("ShowDiagram", false), show_name: shown("ShowName", true), frets, inner: inner.to_string() }
+}
+
+/// Gives a beat the frets of its chord's diagram, where they aren't simply its notes.
+fn diagram_of(beat: &mut Beat, item: Option<&ChordItem>) {
+    let Some(frets) = item.and_then(|c| c.frets).filter(|_| beat.chord.is_some()) else { return };
+    let from_notes = beat.diagram_frets(6);
+    if (0..6).any(|i| from_notes[5 - i] != u8::try_from(frets[i]).ok()) {
+        beat.chord_frets = Some(frets);
+    }
+}
+
 struct TrackInfo {
     keep: bool,
     staff_offset: usize,
-    chords: HashMap<String, String>,
+    chords: HashMap<String, ChordItem>,
     /// A drum track's sounds in the order of its kit's articulations; empty for other tracks.
     kit: Vec<Option<u8>>,
     /// For a keyboard, voice or orchestral track, the open strings of each staff, lowest first.
@@ -600,6 +645,9 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                             grace = b.notes;
                             continue;
                         }
+                        if nstr == 6 && !virt {
+                            diagram_of(&mut b, info.chords.get(&text(child(*bt, "Chord"))));
+                        }
                         for g in grace.drain(..) {
                             let target = if virt { b.notes.first_mut() } else { b.note_on_mut(g.string) };
                             if let Some(n) = target {
@@ -615,6 +663,9 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                     .and_then(|id| bars_idx.get(*id))
                 {
                     crate::gpkeep::read_bar(*bn, xml, 0, &mut bar);
+                    if tracks[ti].grand() {
+                        crate::gpkeep::read_grand_clef(*bn, xml, 0, &mut bar);
+                    }
                     // A clef other than the instrument's usual one.
                     let track = &tracks[ti];
                     let sign = ClefSign::ALL.into_iter().find(|s| s.name() == text(child(*bn, "Clef")));
@@ -654,6 +705,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                         .and_then(|id| bars_idx.get(*id))
                 {
                     crate::gpkeep::read_bar(*bn, xml, 1, &mut bar);
+                    crate::gpkeep::read_grand_clef(*bn, xml, 1, &mut bar);
                     let lower = info.tunings.get(1).map(Vec::as_slice).unwrap_or_default();
                     for vid in text(child(*bn, "Voices")).split_whitespace().take(VOICES) {
                         if let Some(vn) = voices_idx.get(vid) {
@@ -684,6 +736,16 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
     }
     for (track, info) in tracks.iter_mut().zip(&mut infos) {
         crate::gpkeep::place_changes(&mut track.bars, std::mem::take(&mut info.changes));
+        // One of each name, the first in the collection.
+        let mut items: Vec<(&String, &ChordItem)> = info.chords.iter().collect();
+        items.sort_by_key(|(id, _)| (id.len(), id.as_str()));
+        let mut chords: Vec<(String, String)> = vec![];
+        for (_, c) in items {
+            if !chords.iter().any(|k| k.0 == c.name) {
+                chords.push((c.name.clone(), c.inner.clone()));
+            }
+        }
+        crate::gpkeep::keep_chords(track, chords);
         crate::sounds::place(track, &info.switches);
     }
     if let Some(&(_, t)) = tempos.iter().find(|(b, _)| *b == 0) {
@@ -758,7 +820,7 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                             if let (Some(id), Some(name)) =
                                 (it.attribute("id"), it.attribute("name"))
                             {
-                                chords.insert(id.to_string(), name.to_string());
+                                chords.insert(id.to_string(), read_chord_item(it, name, xml));
                             }
                         }
                     }
@@ -1008,25 +1070,27 @@ fn read_tempos(root: Node) -> (Vec<(usize, u32)>, Vec<usize>) {
 }
 
 /// Adds a voice of a grand staff's lower staff to the bar, which holds both staves' notes. It
-/// joins the voice that has the same rhythm; one with a rhythm of its own takes a voice that is
-/// still free. (A bar with more rhythms than there are voices loses the extra ones.)
+/// joins the voice that has the same rhythm and room for its notes; otherwise it takes a voice
+/// that is still free, past the ones that can be edited if need be.
 fn add_lower_voice(bar: &mut Bar, beats: Vec<Beat>, most_notes: usize) {
     if beats.iter().all(|b| b.is_rest()) {
         return;
     }
     bar.pad_voices();
-    let same = |other: &[Beat]| other.len() == beats.len() && other.iter().zip(&beats).all(|(a, b)| a.ticks() == b.ticks());
-    if let Some(v) = (0..VOICES).find(|&v| same(bar.voice(v))) {
+    let fits = |other: &[Beat]| {
+        other.len() == beats.len() && other.iter().zip(&beats).all(|(a, b)| a.ticks() == b.ticks() && a.notes.len() + b.notes.len() <= most_notes)
+    };
+    if let Some(v) = (0..STORED_VOICES).find(|&v| fits(bar.voice(v))) {
         for (low, up) in beats.into_iter().zip(bar.voice_mut(v).iter_mut()) {
             for mut n in low.notes {
-                if up.notes.len() < most_notes {
-                    n.string = num::fit::<u8>(up.notes.len());
-                    up.notes.push(n);
-                }
+                n.string = num::fit::<u8>(up.notes.len());
+                up.notes.push(n);
             }
         }
     } else if let Some(slot) = bar.voices.iter().position(|v| v.iter().all(|b| b.is_rest())) {
         bar.voices[slot] = beats;
+    } else if bar.voices.len() < STORED_VOICES - 1 {
+        bar.voices.push(beats);
     }
 }
 
@@ -1036,7 +1100,7 @@ fn read_beat(
     rhythms: &HashMap<String, Node>,
     notes: &HashMap<String, Node>,
     nstr: usize,
-    chords: &HashMap<String, String>,
+    chords: &HashMap<String, ChordItem>,
     virt: bool,
     kit: &[Option<u8>],
     strings: &[u8],
@@ -1095,11 +1159,11 @@ fn read_beat(
     if !ft.is_empty() {
         beat.text = Some(ft);
     }
-    let ch = text(child(bt, "Chord"));
-    if let Some(name) = chords.get(&ch)
-        && !name.trim().is_empty()
-    {
-        beat.chord = Some(name.clone());
+    let chord = chords.get(&text(child(bt, "Chord"))).filter(|c| !c.name.trim().is_empty());
+    if let Some(c) = chord {
+        beat.chord = Some(c.name.clone());
+        beat.chord_diagram = c.show_diagram;
+        beat.chord_name_hidden = !c.show_name;
     }
     let bp = props(bt);
     if let Some(b) = bp.get("Brush") {

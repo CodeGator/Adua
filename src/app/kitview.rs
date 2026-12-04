@@ -208,7 +208,7 @@ fn strokes(track: &Track, bar: usize) -> Vec<(u32, u8)> {
         return out;
     }
     let b = track.played_bar(bar);
-    for v in 0..VOICES {
+    for v in 0..STORED_VOICES {
         let mut at = 0;
         for beat in b.voice(v) {
             out.extend(beat.notes.iter().filter(|n| !n.tie).map(|n| (at, track.pitch(n))));

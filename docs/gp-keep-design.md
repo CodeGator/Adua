@@ -76,6 +76,8 @@ block also records what our model held when the file was read.
 | Mixer strip numbers | Track | Number by number: volume, pan and equalizer only if changed | Ours |
 | Mixer, effect and sound automations | Bar, or master bar for master effects (they name a bar) | They move with their bar and go when it is deleted. A change at the very start of the song (first bar, first position) stays at the start, until a bar's own change comes to that place. A moved mixer control loses its changes; a change to a sound the track doesn't have is left out | Dropped |
 | Flats or sharps choice | Master bar | The key is unchanged | Ours |
+| Clefs and octave signs of a grand staff (added 2026-12-04) | Bar | The track has a grand staff; a bar added later takes the clef before it | Ours |
+| A chord's `<Item>`: fingering and description (added 2026-12-04) | Track | Fingering: the diagram's frets are unchanged. Description: the chord keeps its name | Ours (a description for the kinds we can make) |
 | Bar and beat settings | Bar, beat | The object exists; stem directions only while its notes are unchanged | Left out |
 | Bars per line | Song and track | The number of bars is unchanged | Ours |
 | Zoom | Song | Always | |

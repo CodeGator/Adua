@@ -35,7 +35,7 @@ pub fn collect(song: &Song) -> Extras {
             if bar.simile != Simile::None {
                 x.similes.push((ti, bi, bar.simile.into()));
             }
-            for v in 0..VOICES {
+            for v in 0..STORED_VOICES {
                 for (j, b) in bar.voice(v).iter().enumerate() {
                     // Wah is written the Guitar Pro way (see gpifwrite).
                     let fx = BeatFx { wah: 0, arpeggio: 0, arp_len: 0, arp_falls: 0.0, golpe: 0, scrape: 0, timer: false, ..b.fx.clone() };
@@ -105,7 +105,7 @@ pub fn apply(song: &mut Song, x: &Extras) {
 
 fn beat_mut(song: &mut Song, ti: usize, bi: usize, v: usize, j: usize) -> Option<&mut Beat> {
     let bar = song.tracks.get_mut(ti)?.bars.get_mut(bi)?;
-    if v >= VOICES {
+    if v >= STORED_VOICES {
         return None;
     }
     bar.pad_voices();

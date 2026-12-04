@@ -308,7 +308,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Voices",
-        "Each track has four voices, for parts with their own rhythm on one staff. Pick the voice to edit with the 1\u{2013}4 buttons at the top of the palette or Voice 1 ({Voice1}) to Voice 4 ({Voice4}). Move to Voice 1 ({MoveToVoice1}) to Voice 4 ({MoveToVoice4}) moves the note under the cursor, or every note you've selected, into another voice at the same place in the bar. Tools \u{25B8} Move/Swap Voices ({MoveVoices}) moves, copies or swaps voices for the selection, the bar or the whole track.",
+        "Each track has four voices, for parts with their own rhythm on one staff. Pick the voice to edit with the 1\u{2013}4 buttons at the top of the palette or Voice 1 ({Voice1}) to Voice 4 ({Voice4}). Move to Voice 1 ({MoveToVoice1}) to Voice 4 ({MoveToVoice4}) moves the note under the cursor, or every note you've selected, into another voice at the same place in the bar. Tools \u{25B8} Move/Swap Voices ({MoveVoices}) moves, copies or swaps voices for the selection, the bar or the whole track. A piano part from Guitar Pro can have four voices on each of its two staves: any past four are shown in grey, played and saved, but can\u{2019}t be picked for editing.",
     ),
     (
         "Copy and paste",

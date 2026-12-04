@@ -546,8 +546,13 @@ impl Beat {
     }
 }
 
-/// Number of voices a bar can hold.
+/// Number of voices that can be chosen and edited.
 pub const VOICES: usize = 4;
+
+/// Number of voices a bar can hold. A grand staff from Guitar Pro can have four on each staff;
+/// those past the first `VOICES` are played, drawn and saved, but not chosen for editing.
+/// Whatever reads a bar's content goes through all of them.
+pub const STORED_VOICES: usize = 8;
 
 static NO_BEATS: Vec<Beat> = Vec::new();
 
@@ -571,7 +576,8 @@ pub const ERR_UNREACHABLE: u8 = 16;
 pub struct Bar {
     /// Voice 1.
     pub beats: Vec<Beat>,
-    /// Voices 2, 3 and 4 (a single whole rest when unused).
+    /// Voices 2, 3 and 4 (a single whole rest when unused), and after them any further ones
+    /// of a grand staff (see `STORED_VOICES`).
     #[serde(default, skip_serializing_if = "voices_unused")]
     pub voices: Vec<Vec<Beat>>,
     /// A repeat sign standing for the previous bar or two bars.
@@ -611,7 +617,7 @@ impl Bar {
     }
     /// True when no voice has any notes.
     pub fn is_empty(&self) -> bool {
-        (0..VOICES).all(|v| self.voice(v).iter().all(|b| b.is_rest()))
+        (0..STORED_VOICES).all(|v| self.voice(v).iter().all(|b| b.is_rest()))
     }
     /// The beats of a voice (0 = voice 1).
     pub fn voice(&self, v: usize) -> &Vec<Beat> {
@@ -631,7 +637,7 @@ impl Bar {
     }
     /// A voice that is filled but doesn't add up to the bar's length.
     pub fn wrong_length(&self, need: u32) -> bool {
-        (0..VOICES).any(|v| {
+        (0..STORED_VOICES).any(|v| {
             let b = self.voice(v);
             let placeholder = b.len() == 1 && b[0].is_rest();
             !placeholder
@@ -642,7 +648,7 @@ impl Bar {
     }
     /// Voices whose length doesn't match the bar: (voice, ticks too many (+) or too few (-)).
     pub fn length_errors(&self, need: u32) -> Vec<(usize, i64)> {
-        (0..VOICES)
+        (0..STORED_VOICES)
             .filter(|&v| {
                 let b = self.voice(v);
                 let placeholder = b.len() == 1 && b[0].is_rest();
@@ -658,7 +664,7 @@ impl Bar {
     /// group that isn't complete, a hammer-on / pull-off with no note on the same string after it to slur to.
     pub fn note_errors(&self, frets: u8) -> u8 {
         let mut e = 0;
-        for v in 0..VOICES {
+        for v in 0..STORED_VOICES {
             let beats = self.voice(v);
             let mut run = 0usize;
             for (i, b) in beats.iter().enumerate() {
@@ -695,12 +701,24 @@ impl Bar {
             }
         }
     }
+    /// Pads the voices, with places up to voice `v`.
+    fn make_room(&mut self, v: usize) {
+        while self.voices.len() < v {
+            self.voices.push(vec![]);
+        }
+        self.pad_voices();
+    }
+    /// Exchanges the first voice with voice `v`, which isn't the first.
+    fn swap_with_first(&mut self, v: usize) {
+        self.make_room(v);
+        std::mem::swap(&mut self.beats, &mut self.voices[v - 1]);
+    }
     /// The beats of a voice, for changing (voices are padded first).
     pub fn voice_mut(&mut self, v: usize) -> &mut Vec<Beat> {
         if v == 0 {
             &mut self.beats
         } else {
-            self.pad_voices();
+            self.make_room(v);
             &mut self.voices[v - 1]
         }
     }
@@ -1982,7 +2000,7 @@ impl Song {
         self.tracks.get(ti).and_then(|t| t.bars.get(i)).is_some_and(|b| {
             b.simile == Simile::None
                 && b.is_empty()
-                && (0..VOICES).all(|v| b.voice(v).iter().all(|x| x.chord.is_none() && x.text.is_none() && x.lyric.is_none()))
+                && (0..STORED_VOICES).all(|v| b.voice(v).iter().all(|x| x.chord.is_none() && x.text.is_none() && x.lyric.is_none()))
         })
     }
 
@@ -2043,6 +2061,7 @@ impl Song {
                 if b.beats.is_empty() {
                     b.beats.push(Beat::rest(Dur::Whole));
                 }
+                b.voices.truncate(STORED_VOICES - 1);
                 b.pad_voices();
                 let s = num::fit::<u8>(t.tuning.len());
                 for beat in b.all_beats_mut() {
@@ -2059,8 +2078,7 @@ impl Song {
         }
         let t = &mut self.tracks[ti];
         for b in &mut t.bars {
-            b.pad_voices();
-            std::mem::swap(&mut b.beats, &mut b.voices[v - 1]);
+            b.swap_with_first(v);
         }
         t.swapped = v;
     }
@@ -2073,8 +2091,7 @@ impl Song {
                 continue;
             }
             for b in &mut t.bars {
-                b.pad_voices();
-                std::mem::swap(&mut b.beats, &mut b.voices[v - 1]);
+                b.swap_with_first(v);
             }
             t.swapped = 0;
         }

@@ -1033,7 +1033,7 @@ pub fn build_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
         if tr.mute || (any_solo && !tr.solo) {
             continue;
         }
-        for v in 1..VOICES {
+        for v in 1..STORED_VOICES {
             if !tr.bars.iter().any(|b| b.voice_used(v)) {
                 continue;
             }

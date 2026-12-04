@@ -349,7 +349,9 @@ bar can have its own clef (`Bar::clef`, `Track::clef_at` and `set_clef` in `mode
 bass, alto or tenor, with 8va, 15ma, 8vb or 15mb. GP8 keeps `<Clef>` (G2, F4, C3, C4) and
 `<Ottavia>` on every bar of a track, a change running until the next one; read and written so.
 A clef is drawn where it changes, with the key signature again; new bars carry on in the last
-clef. Drums and grand staves keep their own (a grand staff's clef changes are still lost), and
+clef. Drums keep their own. A grand staff's clef changes from a `.gp` file are kept and written back,
+though not shown or editable (2026-12-04, `read_grand_clef` in `gpkeep.rs`; the owner's GP8 shows
+the change in a copy saved here of their `Piano clef.gp`). And
 MusicXML export writes only the instrument's clef. **Stage 2, built:** a clef window like
 GP8's (`popups.rs`; clef, octave sign, Transpose, on as it opens) from the palette and a click on
 a clef, and clefs in Expression text; `change_clef` in `cursor.rs` (with Transpose off, a note
@@ -441,7 +443,10 @@ and drums opened before the fix. GP8 maps our `Midi/<name>` guitar sounds correc
 (**Left hand, fixed 2026-11-27:** a lower staff with a rhythm of its own opened correctly but its
 notes were lost after one save and reopen here, as only the lower staff's first voice was read.
 All its voices are read now, and each staff is written with its own voices from the first place.
-Hands are still divided at middle C, and a bar needing more than four voices loses the extra.
+Hands are still divided at middle C. A bar can store eight voices since 2026-12-04
+(`STORED_VOICES`; the owner chose this over a warning): only 1 to 4 can be picked and edited, the
+rest are drawn, played and saved. The owner's GP8 opened an eight-voice bar saved here. Anything reading a bar's content goes through
+`STORED_VOICES`, anything offering a choice of voice through `VOICES`.
 Checked: GP8 kept a two-hand file of ours unchanged on saving it, and that copy opens and plays in
 GuitarCraft);
 GP8's icons for these instruments differ from ours; GP8
@@ -642,15 +647,21 @@ First see "Open after 0.17.0" near the top.
    7b5, with or without a bass note, from the kinds the owner saved from GP8 8.1.5 (files not kept).
    **Checked by the owner** (2026-12-04): GP8's Transpose renamed G, D, Em and C in a file of
    ours (the other kinds listed weren't tried there). Other kinds (sus, aug,
-   5, 6, 9, add9, dim7 and more) have none, as GP8's wording for them hasn't been seen. By reading
-   the code, not tried: a `.gp` file from GP8 loses its chords' descriptions and fingerings when
-   saved here (a description is made again from the name, for the kinds above).
+   5, 6, 9, add9, dim7 and more) have none, as GP8's wording for them hasn't been seen. **Kept since
+   2026-12-04:** a file's own fingering and description are written back (`chord_item` in
+   `gpifwrite.rs`), from the owner's G5 with fingering (`Morning Walk - chord fingering.gp`).
+   **Checked by the owner:** GP8 still shows the fingers in a copy of that file saved here.
+   In GP8 the "Display fingering" switch is greyed until "Display diagram" is on. Also fixed then:
+   the diagram settings and frets were never read back from `.gp` files, so diagrams switched
+   on here were off after reopening. Adua shows no fingerings on its diagrams. Still: two
+   different diagrams under one chord name are written as one.
 2. **Still missing from Guitar Pro 8** (see the gap list): Design mode, and importing TablEdit and
    Power Tab; of instrument changes, those within a bar and drum kits. File password protection
    was decided against.
 3. **Dropped by the owner** (2026-12-04; don't raise them again): the drum stick/brush stroke
    types, own sounds for the percussion that shares one noise, asking them to try Suggest
-   Chords, and the `*` once seen right after opening a file.
+   Chords, the `*` once seen right after opening a file, and signing the installer (it won't be
+   signed anytime soon).
 4. **Smaller things seen:** none open. (The "mf" GP8
    shows at the start of a track is shown here too since 2026-12-04: `dynamic_before` in
    `score/draw.rs`, which also stops the mark repeating after a bar of rests.)
@@ -796,7 +807,8 @@ export is bit for bit as before. The owner tried it: "sounds good" (2026-12-04).
 
 Converting 31 songs to every format gives the same files as before.
 
-**Not tried by hand:** printing, a real crash and recovery, a network set list, a MIDI input.
+**Not tried by hand:** a network set list, a MIDI input. (Printing and crash recovery have been
+tried by the owner and work, as said 2026-12-04.)
 
 ## Add Harmony (2026-12-01, on `version-0.18.0`)
 

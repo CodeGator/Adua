@@ -82,7 +82,7 @@ fn staff_room(track: &Track, bars: &[usize], st: &Stylesheet) -> (i32, i32) {
     let (mut high, mut low) = (12, -6);
     for &bi in bars {
         let Some(bar) = track.bars.get(bi) else { continue };
-        for beat in (0..VOICES).flat_map(|v| bar.voice(v)) {
+        for beat in (0..STORED_VOICES).flat_map(|v| bar.voice(v)) {
             for n in &beat.notes {
                 let pos = note_staff_pos(track, track.clef_at(bi), beat, 0, n, st.capo_affects_std);
                 // On a grand staff the notes below middle C are on the lower staff.
@@ -106,7 +106,7 @@ fn drum_room(track: &Track, bars: &[usize]) -> (i32, i32) {
     }
     // What fits without extra room.
     let (mut high, mut low) = (12, -8);
-    for beat in bars.iter().filter_map(|&b| track.bars.get(b)).flat_map(|b| (0..VOICES).flat_map(move |v| b.voice(v))) {
+    for beat in bars.iter().filter_map(|&b| track.bars.get(b)).flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v))) {
         for n in &beat.notes {
             let sound = track.pitch(n);
             let pos = drum_staff_pos(sound).0;
@@ -129,7 +129,7 @@ fn drum_room(track: &Track, bars: &[usize]) -> (i32, i32) {
 fn lowest_below_staff(track: &Track, st: &Stylesheet) -> i32 {
     let mut lowest = 0;
     for (bi, bar) in track.bars.iter().enumerate() {
-        for v in 0..VOICES {
+        for v in 0..STORED_VOICES {
             for beat in bar.voice(v) {
                 for n in &beat.notes {
                     let mut pos = note_staff_pos(track, track.clef_at(bi), beat, 0, n, st.capo_affects_std);
@@ -222,7 +222,7 @@ impl Geom {
         }
         if tab {
             rhythm_top = tab_top + (strings as f32 - 1.0) * ts + 4.0 * z;
-            let below = (0..VOICES).any(|v| tab_rhythm_pos(st, v, std) == 1);
+            let below = (0..STORED_VOICES).any(|v| tab_rhythm_pos(st, v, std) == 1);
             y = rhythm_top + if below { 26.0 } else { 10.0 } * z;
         }
         Geom {
@@ -464,7 +464,7 @@ fn col_width(eff_ticks: u32, extra: f32, z: f32, spacing: f32) -> f32 {
 fn bar_columns(song: &Song, tis: &[usize], bi: usize, z: f32) -> (Vec<u32>, Vec<f32>) {
     let spacing = song.style.rhythm_spacing;
     let mut onsets: BTreeMap<u32, (u32, f32)> = BTreeMap::new();
-    for (&ti, v) in tis.iter().flat_map(|ti| (0..VOICES).map(move |v| (ti, v))) {
+    for (&ti, v) in tis.iter().flat_map(|ti| (0..STORED_VOICES).map(move |v| (ti, v))) {
         let bar = &song.tracks[ti].bars[bi];
         if v > 0 && !bar.voice_used(v) {
             continue;
@@ -1782,10 +1782,10 @@ fn draw_track_voices(v: &TrackBar<'_>) {
     let track = v.track;
     let bar = v.bar;
     // Every voice with notes, on the same staff. Voices not being edited are grey.
-    let multi = (1..VOICES).any(|v| bar.voice_used(v));
-    let rhythm_voice = (0..VOICES).find(|&v| bar.voice_used(v)).unwrap_or(0);
+    let multi = (1..STORED_VOICES).any(|v| bar.voice_used(v));
+    let rhythm_voice = (0..STORED_VOICES).find(|&v| bar.voice_used(v)).unwrap_or(0);
     let rv_pos = tab_rhythm_pos(st, rhythm_voice, g.std);
-    for v in 0..VOICES {
+    for v in 0..STORED_VOICES {
         let editing = blk.ti == dc.ti && v == dc.voice;
         if v > 0 && !bar.voice_used(v) && !editing {
             continue;
@@ -3046,8 +3046,8 @@ mod hit_tests {
 /// Which voices a grand staff draws on its upper and lower staff, from the staves each voice has
 /// notes on: a voice shows only where its notes are, so the other staff gets no rests for it. The
 /// first voice stands for a staff that would otherwise be empty, with its rests.
-fn grand_voices(has_notes: impl Fn(usize) -> (bool, bool)) -> [(bool, bool); crate::model::VOICES] {
-    let mut on: [(bool, bool); crate::model::VOICES] = std::array::from_fn(has_notes);
+fn grand_voices(has_notes: impl Fn(usize) -> (bool, bool)) -> [(bool, bool); crate::model::STORED_VOICES] {
+    let mut on: [(bool, bool); crate::model::STORED_VOICES] = std::array::from_fn(has_notes);
     let any = (on.iter().any(|s| s.0), on.iter().any(|s| s.1));
     on[0].0 |= !any.0;
     on[0].1 |= !any.1;

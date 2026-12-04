@@ -92,7 +92,7 @@ fn together<'a>(start: &'a [Change], on_bars: impl Iterator<Item = (usize, &'a C
 }
 
 /// An element with each list of changes taken out, and a mark left where it was.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Template(String);
 
 fn mark(list: usize) -> String {
@@ -172,6 +172,8 @@ impl KeptMasterBar {
 pub struct KeptBar {
     /// The bar's further settings (`<XProperties>`), on each staff.
     settings: [Option<String>; 2],
+    /// The clef and octave sign of each staff of a grand staff, which the app doesn't show.
+    clefs: [Option<String>; 2],
     /// Changes of the mixer and of the sound at this bar.
     mixer: Vec<Change>,
     sounds: Vec<Change>,
@@ -181,6 +183,11 @@ impl KeptBar {
     /// The settings kept for staff `staff`.
     pub fn settings(&self, staff: usize) -> Option<&str> {
         self.settings.get(staff)?.as_deref()
+    }
+
+    /// The `<Clef>` and `<Ottavia>` kept for staff `staff` of a grand staff.
+    pub fn clef(&self, staff: usize) -> Option<&str> {
+        self.clefs.get(staff)?.as_deref()
     }
 }
 
@@ -223,6 +230,15 @@ pub fn read_master_bar(node: Node, xml: &str, bar: &mut MasterBar) {
 pub fn read_bar(node: Node, xml: &str, staff: usize, bar: &mut Bar) {
     if let Some(settings) = child(node, "XProperties") {
         kept_bar(bar).settings[staff] = Some(xml[settings.range()].to_string());
+    }
+}
+
+/// Keeps the clef of one staff of a grand staff. Every bar has one, so that a bar added
+/// later, which has none, can carry on in the clef before it.
+pub fn read_grand_clef(node: Node, xml: &str, staff: usize, bar: &mut Bar) {
+    let clef = elements(xml, node, &["Clef", "Ottavia"]);
+    if !clef.is_empty() {
+        kept_bar(bar).clefs[staff] = Some(clef);
     }
 }
 
@@ -436,7 +452,7 @@ fn modelled(place: usize) -> bool {
 
 /// A track's mixer: `<RSE>` as read, without its changes over time, and the changes at the very
 /// start.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 struct Mixer {
     element: Template,
     start: Vec<Change>,
@@ -447,7 +463,7 @@ struct Mixer {
 }
 
 /// What a track of a .gp file holds that this app doesn't use.
-#[derive(Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct KeptTrack {
     instrument: Instrument,
     opened_bars: usize,
@@ -466,6 +482,41 @@ pub struct KeptTrack {
     mixer: Option<Mixer>,
     /// How many bars Guitar Pro puts on each line when the track is shown alone.
     bars_per_line: Option<String>,
+    chords: Vec<KeptChord>,
+}
+
+/// A chord as the file describes it: its diagram, with the fingering, and what it is made of.
+#[derive(Clone, Debug, PartialEq)]
+pub struct KeptChord {
+    /// The chord's name.
+    pub name: String,
+    /// What the file's `<Item>` holds.
+    pub inner: String,
+    /// The diagram's frets as we would have written them on opening.
+    pub shape: String,
+}
+
+impl KeptChord {
+    /// The `<Chord>` description, empty when the file had none.
+    pub fn description(&self) -> &str {
+        let from = self.inner.find("<Chord>");
+        let to = self.inner.rfind("</Chord>").map(|i| i + "</Chord>".len());
+        from.zip(to).and_then(|(a, b)| self.inner.get(a..b)).unwrap_or("")
+    }
+}
+
+/// Keeps a track's chords, once its bars have been read.
+pub fn keep_chords(track: &mut Track, items: Vec<(String, String)>) {
+    let chords: Vec<KeptChord> = items
+        .into_iter()
+        .map(|(name, inner)| {
+            let shape = crate::gpifwrite::diagram_shape(track, &name);
+            KeptChord { name, inner, shape }
+        })
+        .collect();
+    if let Some(kept) = track.kept.as_mut().and_then(|k| k.make_mut::<KeptTrack>()) {
+        kept.chords = chords;
+    }
 }
 
 /// Reads what is to be kept of a track. `track` is the song's track as read from `node`; the
@@ -506,11 +557,17 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
         automations,
         mixer,
         bars_per_line: Some(elements(xml, node, &["SystemsDefautLayout", "SystemsLayout"])).filter(|e| !e.is_empty()),
+        chords: vec![],
     };
     (kept, changes)
 }
 
 impl KeptTrack {
+    /// The file's description of the chord of this name.
+    pub fn chord(&self, name: &str) -> Option<&KeptChord> {
+        self.chords.iter().find(|c| c.name == name)
+    }
+
     /// Whether the track still has the instrument its settings belong to.
     fn fits(&self, track: &Track) -> bool {
         self.instrument == track.instrument
@@ -520,7 +577,7 @@ impl KeptTrack {
     /// the track uses.
     pub fn instrument_set(&self, track: &Track) -> Option<&str> {
         let complete = || {
-            let used = track.bars.iter().flat_map(|b| (0..crate::model::VOICES).flat_map(move |v| b.voice(v).iter())).flat_map(|b| &b.notes);
+            let used = track.bars.iter().flat_map(|b| (0..crate::model::STORED_VOICES).flat_map(move |v| b.voice(v).iter())).flat_map(|b| &b.notes);
             used.map(|n| track.pitch(n)).all(|p| self.kit.contains(&Some(p)))
         };
         let usable = self.fits(track) && (track.instrument != Instrument::Drums || complete());
@@ -803,6 +860,37 @@ mod tests {
         let data = crate::fixture(BASELINE);
         let song = crate::gpif::import_gp(&data).unwrap();
         (data, song)
+    }
+
+    #[test]
+    fn a_chord_from_guitar_pro_keeps_its_fingering() {
+        let data = crate::fixture("gp8/Morning Walk - chord fingering.gp");
+        let song = crate::gpif::import_gp(&data).unwrap();
+        let shown = song.tracks[0].bars.iter().flat_map(|b| &b.beats).find(|b| b.chord.as_deref() == Some("G5")).expect("the G5");
+        assert!(shown.chord_diagram && !shown.chord_name_hidden);
+        let item = |data: &[u8]| {
+            let xml = String::from_utf8(entry(data, "Content/score.gpif").expect("a score")).expect("text");
+            let from = xml.find("name=\"G5\">").expect("the chord is listed");
+            let to = from + xml[from..].find("</Item>").expect("closed");
+            xml[from..to].split_whitespace().collect::<Vec<_>>().join("")
+        };
+        let theirs = item(&data);
+        assert!(theirs.contains("<Fingering>") && theirs.contains("<Chord>"));
+        assert_eq!(item(&resave(&data)), theirs);
+        assert_eq!(item(&resave(&resave(&data))), theirs);
+    }
+
+    #[test]
+    fn a_grand_staffs_clef_change_from_guitar_pro_is_kept() {
+        let data = crate::fixture("gp8/Piano clef.gp");
+        let clefs = |data: &[u8]| {
+            let xml = String::from_utf8(entry(data, "Content/score.gpif").expect("a score")).expect("text");
+            xml.split("<Clef>").skip(1).filter_map(|s| s.split('<').next().map(String::from)).collect::<Vec<_>>()
+        };
+        // Both staves of each bar in turn: the upper one is in the bass clef from bar 3.
+        let theirs = clefs(&data);
+        assert_eq!(&theirs[..6], ["G2", "F4", "G2", "F4", "F4", "F4"]);
+        assert_eq!(clefs(&resave(&data)), theirs);
     }
 
     #[test]

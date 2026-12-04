@@ -1119,9 +1119,7 @@ impl App {
         {
             let sr = a.sample_rate();
             let ev = audio::note_preview(&self.file.song.tracks[self.cursor.track].as_heard_at(self.cursor.bar), self.cursor.track, n, sr);
-            if let Ok(mut st) = a.state.lock() {
-                st.preview.push(ev);
-            }
+            a.preview(vec![ev]);
         }
     }
 
@@ -2006,17 +2004,7 @@ impl App {
         // A chosen MIDI output plays along (and, unless Preferences says otherwise, instead).
         self.midi.setup_tracks(&self.file.song.tracks);
         let link = audio::MidiLink { tx: self.midi.sender(), mute_builtin: self.mute_builtin() };
-        if let Ok(mut st) = a.state.lock() {
-            st.midi = link;
-            st.stop_all();
-            st.next_ev = sch.events.partition_point(|e| e.start < start_pos);
-            st.events = sch.events;
-            st.pos = start_pos;
-            st.end = sch.end;
-            st.master = self.play.master_volume;
-            st.loop_range = loop_range;
-            st.playing = true;
-        }
+        a.play(sch.events, start_pos, sch.end, loop_range, self.play.master_volume, link);
         self.play.timeline = sch.timeline;
         self.play.start_offset = sch.start_offset;
         self.play.start_bar = self.cursor.bar;
@@ -2046,19 +2034,15 @@ impl App {
         if self.mixer.sent.0 == eqs && self.mixer.sent.1 == gains {
             return;
         }
-        if let Some(a) = &self.play.audio
-            && let Ok(mut st) = a.state.lock()
-        {
-            st.set_track_mix(&eqs, &gains);
+        if let Some(a) = &self.play.audio {
+            a.set_track_mix(&eqs, &gains);
         }
         self.mixer.sent = (eqs, gains);
     }
 
     fn pause(&mut self) {
-        if let Some(a) = &self.play.audio
-            && let Ok(mut st) = a.state.lock()
-        {
-            st.stop_all();
+        if let Some(a) = &self.play.audio {
+            a.stop();
         }
         if let (Some((b, j)), None) = (self.play.beat, self.selection()) {
             self.cursor.bar = b;
@@ -2072,10 +2056,8 @@ impl App {
     }
 
     fn stop(&mut self) {
-        if let Some(a) = &self.play.audio
-            && let Ok(mut st) = a.state.lock()
-        {
-            st.stop_all();
+        if let Some(a) = &self.play.audio {
+            a.stop();
         }
         if self.play.playing {
             self.cursor.bar = self.play.start_bar.min(self.file.song.bar_count() - 1);
@@ -2090,23 +2072,16 @@ impl App {
     fn poll_playback(&mut self) -> Vec<(usize, u8, u8)> {
         let mut sounding = vec![];
         if !self.play.playing {
-            if let Some(a) = &self.play.audio
-                && let Ok(st) = a.state.lock()
-            {
-                sounding = st.sounding.clone();
+            if let Some(a) = &self.play.audio {
+                sounding = a.sounding();
             }
             return sounding;
         }
         let Some(a) = &self.play.audio else {
             return sounding;
         };
-        let (pos, still, sr) = match a.state.lock() {
-            Ok(st) => {
-                sounding = st.sounding.clone();
-                (st.pos, st.playing, st.sample_rate)
-            }
-            Err(_) => return sounding,
-        };
+        sounding = a.sounding();
+        let ((pos, still), sr) = (a.status(), a.sample_rate());
         if !still {
             self.play.playing = false;
             self.play.beat = None;

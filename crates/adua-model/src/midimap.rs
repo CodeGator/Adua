@@ -276,10 +276,11 @@ pub fn take_ready_chord(pending: &mut Vec<(u8, Instant)>, now: Instant, window: 
 pub enum MidiCmd {
     /// Play a note: it starts `delay` seconds from now and stops `dur` seconds after that.
     /// `bend` is a pitch curve as (seconds from the start, semitones) points joined by straight
-    /// lines, held after the last point; it is empty for a note that doesn't bend.
+    /// lines, held after the last point; it is None for a note that doesn't bend, and shared so
+    /// that the sound callback can send it without copying it.
     /// `sound` is the bank (MSB, LSB) and program the note needs on a track that changes
     /// sound, sent first if the channel has another.
-    Note { ch: u8, pitch: u8, vel: u8, delay: f32, dur: f32, bend: Vec<(f32, f32)>, sound: Option<(u8, u8, u8)> },
+    Note { ch: u8, pitch: u8, vel: u8, delay: f32, dur: f32, bend: Option<std::sync::Arc<[(f32, f32)]>>, sound: Option<(u8, u8, u8)> },
     /// Send these bytes at once (program, volume and pan setup).
     Raw(Vec<u8>),
     /// Silence everything (playback stopped, paused or looped back).

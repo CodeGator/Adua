@@ -983,14 +983,13 @@ impl App {
         tr.tuning = tuning.iter().rev().map(|&m| m as u8).collect();
         tr.capo = 0;
         let ti = self.cursor.track;
-        if let Ok(mut st) = a.state.lock() {
-            for &(t, s, f) in notes {
-                let mut ev = crate::audio::note_preview(&tr, ti, &Note::new(s, f), sr);
-                ev.start = (t * sr) as u64;
-                ev.len = (sr * preview_secs(notes, t)) as u64;
-                st.preview.push(ev);
-            }
-        }
+        let events = notes.iter().map(|&(t, s, f)| {
+            let mut ev = crate::audio::note_preview(&tr, ti, &Note::new(s, f), sr);
+            ev.start = (t * sr) as u64;
+            ev.len = (sr * preview_secs(notes, t)) as u64;
+            ev
+        });
+        a.preview(events.collect());
     }
 
     /// Puts a chord on the beat under the cursor: its name and diagram, and its notes on an empty beat.

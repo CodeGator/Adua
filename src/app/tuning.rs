@@ -95,18 +95,17 @@ impl App {
         tr.capo = capo.0;
         tr.partial_capo = capo.1;
         tr.partial_capo_strings = capo.2;
-        if let Ok(mut st) = a.state.lock() {
-            let strings: Vec<usize> = match only {
-                Some(s) => vec![s],
-                None => (0..tr.strings()).rev().collect(),
-            };
-            for (k, s) in strings.into_iter().enumerate() {
-                let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(s as u8, 0), sr);
-                ev.start = (k as f32 * sr * 0.35) as u64;
-                ev.len = (sr * 0.9) as u64;
-                st.preview.push(ev);
-            }
-        }
+        let strings: Vec<usize> = match only {
+            Some(s) => vec![s],
+            None => (0..tr.strings()).rev().collect(),
+        };
+        let notes = strings.into_iter().enumerate().map(|(k, s)| {
+            let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(s as u8, 0), sr);
+            ev.start = (k as f32 * sr * 0.35) as u64;
+            ev.len = (sr * 0.9) as u64;
+            ev
+        });
+        a.preview(notes.collect());
     }
 
     pub(super) fn tuning_window(&mut self, ctx: &egui::Context) {

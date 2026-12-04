@@ -711,6 +711,8 @@ impl App {
         }
         if midi_changed {
             self.connect_midi();
+        } else if self.prefs.midi_builtin_too != before.midi_builtin_too {
+            self.send_midi_link();
         }
         // Esc closes the window, except the Esc that cancels recording a key or learning a switch.
         let pressed = ctx.input(|i| i.key_pressed(egui::Key::Escape));
@@ -1238,6 +1240,16 @@ impl App {
         let inp = self.midi.set_input(self.prefs.midi_input.as_deref());
         let errs: Vec<String> = [out, inp].into_iter().filter_map(|r| r.err()).collect();
         self.midi_in.error = if errs.is_empty() { None } else { Some(errs.join("  ")) };
+        self.send_midi_link();
+    }
+
+    /// Tells the player where the song's notes go now, so that a change takes effect at once
+    /// and not only from the next Play.
+    fn send_midi_link(&self) {
+        if let Some(a) = &self.play.audio {
+            self.midi.setup_tracks(&self.file.song.tracks);
+            a.set_midi(crate::audio::MidiLink { tx: self.midi.sender(), mute_builtin: self.mute_builtin() });
+        }
     }
 
     /// Starts the sound again with the chosen device and buffer.
@@ -1267,9 +1279,7 @@ impl App {
         }
         let track = crate::model::Track { tuning: vec![57], ..crate::model::Track::default() };
         let ev = crate::audio::note_preview(&track, 0, &crate::model::Note::new(0, 0), a.sample_rate());
-        if let Ok(mut st) = a.state.lock() {
-            st.preview.push(ev);
-        }
+        a.preview(vec![ev]);
     }
 
     // ----- Shortcuts tab -----

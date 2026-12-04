@@ -2,9 +2,12 @@
 //! instruments (see synth.rs), so songs can be heard without any sound bank.
 
 use crate::model::*;
-use crate::synth::{TrackEq, Voice};
+use crate::synth::{Pool, TrackEq, Voice};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use std::sync::{Arc, Mutex};
+use std::cell::Cell;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
+use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Timbre {
@@ -149,34 +152,121 @@ impl MidiNote {
     }
 }
 
+/// Room made ahead of time for sounding notes; more than this allocates.
+const VOICE_ROOM: usize = 512;
+
 pub struct PlayerState {
     pub playing: bool,
     pub pos: u64,
     pub end: u64,
-    pub events: Vec<NoteEvent>,
-    pub next_ev: usize,
+    events: Vec<NoteEvent>,
+    /// The pitch curve each event sends to a MIDI device, worked out ahead of time.
+    bends: Vec<Bend>,
+    next_ev: usize,
     voices: Vec<Voice>,
-    pub sample_rate: f32,
+    pool: Pool,
+    sample_rate: f32,
     pub master: f32,
     pub loop_range: Option<(u64, u64)>,
     /// Voices currently sounding (track, string, fret) for the fretboard.
-    pub sounding: Vec<(usize, u8, u8)>,
-    /// One-shot preview notes played even when stopped.
-    pub preview: Vec<NoteEvent>,
-    /// Each track's equalizer and extra gain (the mixer's Focus knob), and its mix bus;
-    /// all empty while no track needs them, so the plain mix costs nothing extra.
+    sounding: Vec<(usize, u8, u8)>,
+    mix: Mix,
+    /// Where notes go when a MIDI output is playing too.
+    pub midi: MidiLink,
+}
+
+/// A song ready to be played: its events, with what the MIDI output needs for them.
+pub struct Program {
+    events: Vec<NoteEvent>,
+    bends: Vec<Bend>,
+}
+
+impl Program {
+    /// `events` are in order of start.
+    pub fn new(events: Vec<NoteEvent>, sr: f32) -> Program {
+        let bends = (0..events.len()).map(|i| midi_bend(&events, i, sr)).collect();
+        Program { events, bends }
+    }
+}
+
+/// Each track's equalizer and extra gain (the mixer's Focus knob), and its mix bus;
+/// all empty while no track needs them, so the plain mix costs nothing extra.
+#[derive(Default)]
+pub struct Mix {
     eq: Vec<TrackEq>,
     gain: Vec<f32>,
     bus: Vec<(f32, f32)>,
-    /// Where notes go when a MIDI output is playing too.
-    pub midi: MidiLink,
+}
+
+impl Mix {
+    /// Every track's equalizer and extra gain, in track order.
+    pub fn new(eqs: &[Equalizer], gains: &[f32], sr: f32) -> Mix {
+        let any_eq = eqs.iter().any(|e| e.audible());
+        let any_gain = gains.iter().any(|g| (g - 1.0).abs() > 1e-4);
+        let n = if any_eq || any_gain { eqs.len().max(gains.len()) } else { 0 };
+        let mut eq = vec![];
+        if any_eq {
+            eq.resize_with(eqs.len(), TrackEq::default);
+            for (eq, e) in eq.iter_mut().zip(eqs) {
+                eq.set(e, sr);
+            }
+        }
+        Mix {
+            eq,
+            gain: if any_gain { gains.to_vec() } else { vec![] },
+            bus: vec![(0.0, 0.0); n],
+        }
+    }
+}
+
+/// A pitch curve for a MIDI device (see `MidiCmd::Note`). None for a note that doesn't bend.
+type Bend = Option<Arc<[(f32, f32)]>>;
+
+/// Another note of the same MIDI channel sounds at the same time as event `idx`.
+fn midi_overlap(events: &[NoteEvent], idx: usize) -> bool {
+    let Some(e) = events.get(idx) else {
+        return false;
+    };
+    let ch = e.midi.map(|m| m.channel);
+    let end = e.start + e.len;
+    // Events are in order of start; earlier notes can still be sounding, so look back a
+    // little way, and forward to the end of this note.
+    let from = idx.saturating_sub(64);
+    for (j, o) in events.iter().enumerate().skip(from) {
+        if o.start >= end {
+            break;
+        }
+        if j != idx && !o.dead && o.midi.map(|m| m.channel) == ch && o.start + o.len > e.start {
+            return true;
+        }
+    }
+    false
+}
+
+/// The pitch wheel belongs to the whole channel, so a bend, slide or vibrato is only sent when
+/// no other note of the channel sounds with it.
+fn midi_bend(events: &[NoteEvent], idx: usize, sr: f32) -> Bend {
+    let e = &events[idx];
+    if e.midi.is_none() || e.dead || !e.moves() || midi_overlap(events, idx) {
+        return None;
+    }
+    let depth = if e.wide_vibrato { 0.9 } else { 0.35 };
+    let curve = crate::midi::pitch_curve(
+        e.bend,
+        e.bend_shape,
+        e.slide,
+        e.slide_in,
+        e.vibrato.then_some(depth),
+        e.len as f32 / sr,
+    );
+    (!curve.is_empty()).then(|| curve.into())
 }
 
 /// A player's link to the MIDI output (empty when there is none).
 #[derive(Default)]
 pub struct MidiLink {
     pub tx: Option<std::sync::mpsc::SyncSender<crate::midi::MidiCmd>>,
-    /// The built-in sound is silent: the MIDI device does the playing.
+    /// The built-in sound is silent for the song: the MIDI device does the playing.
     pub mute_builtin: bool,
 }
 
@@ -190,52 +280,56 @@ impl MidiLink {
 }
 
 impl PlayerState {
-    /// Sets every track's equalizer and extra gain, in track order.
-    pub fn set_track_mix(&mut self, eqs: &[Equalizer], gains: &[f32]) {
-        let any_eq = eqs.iter().any(|e| e.audible());
-        let any_gain = gains.iter().any(|g| (g - 1.0).abs() > 1e-4);
-        let n = if any_eq || any_gain { eqs.len().max(gains.len()) } else { 0 };
-        self.bus.resize(n, (0.0, 0.0));
-        if any_eq {
-            self.eq.resize_with(eqs.len(), TrackEq::default);
-            let sr = self.sample_rate;
-            for (eq, e) in self.eq.iter_mut().zip(eqs) {
-                eq.set(e, sr);
-            }
-        } else {
-            self.eq.clear();
+    /// A stopped player with nothing to play.
+    pub fn new(sample_rate: f32) -> PlayerState {
+        PlayerState {
+            playing: false,
+            pos: 0,
+            end: 0,
+            events: vec![],
+            bends: vec![],
+            next_ev: 0,
+            voices: Vec::with_capacity(VOICE_ROOM),
+            pool: Pool::new(sample_rate),
+            sample_rate,
+            master: 0.9,
+            loop_range: None,
+            sounding: Vec::with_capacity(VOICE_ROOM),
+            mix: Mix::default(),
+            midi: Default::default(),
         }
-        self.gain = if any_gain { gains.to_vec() } else { vec![] };
     }
 
-    /// Another note of the same MIDI channel sounds at the same time as event `idx`.
-    fn midi_overlap(&self, idx: usize) -> bool {
-        let Some(e) = self.events.get(idx) else {
-            return false;
-        };
-        let ch = e.midi.map(|m| m.channel);
-        let end = e.start + e.len;
-        // Events are in order of start; earlier notes can still be sounding, so look back a
-        // little way, and forward to the end of this note.
-        let from = idx.saturating_sub(64);
-        for (j, o) in self.events.iter().enumerate().skip(from) {
-            if o.start >= end {
-                break;
-            }
-            if j != idx && !o.dead && o.midi.map(|m| m.channel) == ch && o.start + o.len > e.start {
-                return true;
-            }
-        }
-        false
+    /// Takes a song to play from `pos`, and gives back the one it had.
+    pub fn load(&mut self, mut program: Program, pos: u64) -> Program {
+        std::mem::swap(&mut self.events, &mut program.events);
+        std::mem::swap(&mut self.bends, &mut program.bends);
+        self.pos = pos;
+        self.next_ev = self.events.partition_point(|e| e.start < pos);
+        program
     }
 
-    fn render(&mut self, out: &mut [f32], channels: usize) {
+    /// Takes a new mix, and gives back the one it had.
+    pub fn set_mix(&mut self, mut mix: Mix) -> Mix {
+        for (new, old) in mix.eq.iter_mut().zip(&self.mix.eq) {
+            new.carry_on_from(old);
+        }
+        std::mem::swap(&mut self.mix, &mut mix);
+        mix
+    }
+
+    /// Plays a note by itself (`start` samples from now), whether or not a song is playing.
+    pub fn sound_now(&mut self, e: &NoteEvent) {
+        let mut v = Voice::new(e, self.sample_rate, &mut self.pool);
+        v.delay = e.start;
+        v.preview = true;
+        self.voices.push(v);
+    }
+
+    /// Fills `out` with the next stretch of sound. It neither waits nor asks for memory, so
+    /// that the sound callback can call it.
+    pub fn render(&mut self, out: &mut [f32], channels: usize) {
         let sr = self.sample_rate;
-        for e in self.preview.drain(..) {
-            let mut v = Voice::new(&e, sr);
-            v.delay = e.start;
-            self.voices.push(v);
-        }
         let frames = out.len() / channels.max(1);
         for i in 0..frames {
             if self.playing {
@@ -254,29 +348,13 @@ impl PlayerState {
                             }
                         }
                     }
-                    self.voices.push(Voice::new(&e, sr));
+                    self.voices.push(Voice::new(&e, sr, &mut self.pool));
                     if let Some(m) = e.midi
                         && !e.dead
                     {
-                        let dur = e.len as f32 / sr;
-                        // The pitch wheel belongs to the whole channel, so a bend, slide or
-                        // vibrato is only sent when no other note of the channel sounds with it.
-                        let bend = if e.moves() && !self.midi_overlap(self.next_ev) {
-                            let depth = if e.wide_vibrato { 0.9 } else { 0.35 };
-                            crate::midi::pitch_curve(
-                                e.bend,
-                                e.bend_shape,
-                                e.slide,
-                                e.slide_in,
-                                e.vibrato.then_some(depth),
-                                dur,
-                            )
-                        } else {
-                            vec![]
-                        };
                         self.midi.send(crate::midi::MidiCmd::Note {
                             sound: m.bank.map(|(msb, lsb)| (msb, lsb, m.program)),
-                            bend,
+                            bend: self.bends.get(self.next_ev).cloned().flatten(),
                             ch: m.channel,
                             pitch: m.pitch,
                             vel: (e.vel.clamp(0.05, 1.0) * 127.0) as u8,
@@ -304,9 +382,14 @@ impl PlayerState {
                 }
             }
             let (mut l, mut r) = (0.0f32, 0.0f32);
-            let bus = &mut self.bus;
+            let bus = &mut self.mix.bus;
+            let pool = &mut self.pool;
+            let mute_song = self.midi.mute_builtin;
             self.voices.retain_mut(|v| {
-                let (a, b, alive) = v.next(sr);
+                let (mut a, mut b, alive) = v.next(sr);
+                if mute_song && !v.preview {
+                    (a, b) = (0.0, 0.0);
+                }
                 match bus.get_mut(v.track) {
                     Some(t) if !v.click => {
                         t.0 += a;
@@ -317,23 +400,25 @@ impl PlayerState {
                         r += b;
                     }
                 }
+                if !alive {
+                    v.recycle(pool);
+                }
                 alive
             });
-            for (k, t) in self.bus.iter_mut().enumerate() {
+            for (k, t) in self.mix.bus.iter_mut().enumerate() {
                 let (mut a, mut b) = *t;
-                if let Some(eq) = self.eq.get_mut(k)
+                if let Some(eq) = self.mix.eq.get_mut(k)
                     && eq.is_on()
                 {
                     (a, b) = eq.run(a, b);
                 }
-                let g = self.gain.get(k).copied().unwrap_or(1.0);
+                let g = self.mix.gain.get(k).copied().unwrap_or(1.0);
                 l += a * g;
                 r += b * g;
                 *t = (0.0, 0.0);
             }
-            let master = if self.midi.mute_builtin { 0.0 } else { self.master };
-            l = (l * master).tanh();
-            r = (r * master).tanh();
+            l = (l * self.master).tanh();
+            r = (r * self.master).tanh();
             let base = i * channels;
             if channels == 1 {
                 out[base] = (l + r) * 0.5;
@@ -345,12 +430,20 @@ impl PlayerState {
                 }
             }
         }
-        self.sounding = self
-            .voices
-            .iter()
-            .filter(|v| !v.click && v.t < v.len)
-            .map(|v| (v.track, v.string, v.fret))
-            .collect();
+        self.sounding.clear();
+        self.sounding.extend(
+            self.voices
+                .iter()
+                .filter(|v| !v.click && v.t < v.len)
+                .map(|v| (v.track, v.string, v.fret)),
+        );
+    }
+
+    /// Changes where the song's notes go, and gives back the old link.
+    pub fn set_midi(&mut self, midi: MidiLink) -> MidiLink {
+        // Nothing is left sounding on the device being left.
+        self.midi.send(crate::midi::MidiCmd::AllOff);
+        std::mem::replace(&mut self.midi, midi)
     }
 
     pub fn stop_all(&mut self) {
@@ -364,8 +457,129 @@ impl PlayerState {
     }
 }
 
+/// How many sounding notes the window is told about.
+const SHOWN: usize = 64;
+/// Room for commands the player hasn't taken yet, and for old data not yet freed.
+const QUEUE: usize = 256;
+
+/// What the window asks of the player.
+enum Command {
+    Play {
+        program: Program,
+        pos: u64,
+        end: u64,
+        loop_range: Option<(u64, u64)>,
+        master: f32,
+        midi: MidiLink,
+        run: u16,
+    },
+    Stop,
+    Master(f32),
+    Midi(MidiLink),
+    Mix(Mix),
+    Preview(Vec<NoteEvent>),
+}
+
+/// What the player has finished with. The window's thread frees it, not the sound callback.
+#[allow(dead_code)] // Only ever dropped.
+enum Used {
+    Program(Program),
+    Midi(MidiLink),
+    Mix(Mix),
+    Notes(Vec<NoteEvent>),
+}
+
+/// Where the player has got to, for the window to read without waiting.
+struct Shared {
+    /// `pack`ed: which `play` it belongs to, whether it is playing, and the position.
+    status: AtomicU64,
+    sounding: [AtomicU64; SHOWN],
+    count: AtomicUsize,
+    sample_rate: AtomicU32,
+}
+
+const PLAYING_BIT: u64 = 1 << 47;
+
+fn pack(run: u16, playing: bool, pos: u64) -> u64 {
+    (u64::from(run) << 48) | if playing { PLAYING_BIT } else { 0 } | (pos & (PLAYING_BIT - 1))
+}
+
+/// The player's end: it belongs to the sound callback, which never waits for the window.
+struct Feed {
+    state: PlayerState,
+    commands: Receiver<Command>,
+    used: SyncSender<Used>,
+    shared: Arc<Shared>,
+    run: u16,
+}
+
+impl Feed {
+    fn give_back(&self, u: Used) {
+        // The window empties this whenever it sends something, so it doesn't fill.
+        let _ = self.used.try_send(u);
+    }
+
+    fn take_commands(&mut self) {
+        while let Ok(c) = self.commands.try_recv() {
+            match c {
+                Command::Play { program, pos, end, loop_range, master, midi, run } => {
+                    let old = std::mem::replace(&mut self.state.midi, midi);
+                    self.give_back(Used::Midi(old));
+                    self.state.stop_all();
+                    let old = self.state.load(program, pos);
+                    self.give_back(Used::Program(old));
+                    self.state.end = end;
+                    self.state.master = master;
+                    self.state.loop_range = loop_range;
+                    self.state.playing = true;
+                    self.run = run;
+                }
+                Command::Stop => self.state.stop_all(),
+                Command::Master(m) => self.state.master = m,
+                Command::Midi(midi) => {
+                    let old = self.state.set_midi(midi);
+                    self.give_back(Used::Midi(old));
+                }
+                Command::Mix(mix) => {
+                    let old = self.state.set_mix(mix);
+                    self.give_back(Used::Mix(old));
+                }
+                Command::Preview(notes) => {
+                    for e in &notes {
+                        self.state.sound_now(e);
+                    }
+                    self.give_back(Used::Notes(notes));
+                }
+            }
+        }
+    }
+
+    fn publish(&self) {
+        let s = &self.state;
+        for (slot, &(track, string, fret)) in self.shared.sounding.iter().zip(&s.sounding) {
+            let v = ((track as u64) << 16) | (u64::from(string) << 8) | u64::from(fret);
+            slot.store(v, Ordering::Relaxed);
+        }
+        self.shared.count.store(s.sounding.len().min(SHOWN), Ordering::Release);
+        self.shared.status.store(pack(self.run, s.playing, s.pos), Ordering::Release);
+    }
+
+    /// The next stretch of sound.
+    fn fill(&mut self, out: &mut [f32], channels: usize) {
+        self.take_commands();
+        self.state.render(out, channels);
+        self.publish();
+    }
+}
+
 pub struct Audio {
-    pub state: Arc<Mutex<PlayerState>>,
+    commands: SyncSender<Command>,
+    used: Receiver<Used>,
+    shared: Arc<Shared>,
+    /// Counts the calls to `play`, so that a report from before the latest one is ignored.
+    run: Cell<u16>,
+    /// Where the latest `play` began.
+    from: Cell<u64>,
     _stream: Option<cpal::Stream>,
     pub error: Option<String>,
 }
@@ -374,34 +588,21 @@ impl Audio {
     /// Sound through the named output device (the system's default when it is None
     /// or no longer connected), with a fixed buffer size in samples when one is given.
     pub fn with_output(device: Option<&str>, buffer: Option<u32>) -> Audio {
-        let state = Arc::new(Mutex::new(PlayerState {
-            playing: false,
-            pos: 0,
-            end: 0,
-            events: vec![],
-            next_ev: 0,
-            voices: vec![],
-            sample_rate: 44100.0,
-            master: 0.9,
-            loop_range: None,
-            sounding: vec![],
-            preview: vec![],
-            eq: vec![],
-            gain: vec![],
-            bus: vec![],
-            midi: Default::default(),
-        }));
-        let mut a = Audio {
-            state,
-            _stream: None,
-            error: None,
-        };
+        let (mut a, feed) = Audio::unconnected();
         // Tests are silent: the player is there and takes notes, but no device is opened.
         if !crate::devices_allowed() {
             return a;
         }
         // A buffer size the device refuses falls back to the device's own.
-        let tried = a.start(device, buffer).or_else(|e| if buffer.is_some() { a.start(device, None) } else { Err(e) });
+        let tried = a.start(device, buffer, feed).or_else(|e| {
+            if buffer.is_none() {
+                return Err(e);
+            }
+            // The first try used up its player, so this one gets another.
+            let (fresh, feed) = Audio::unconnected();
+            a = fresh;
+            a.start(device, None, feed)
+        });
         match tried {
             Ok(s) => a._stream = Some(s),
             Err(e) => a.error = Some(e),
@@ -411,36 +612,114 @@ impl Audio {
 
     /// Without a sound device (used for screenshots and tests).
     pub fn silent() -> Audio {
-        let mut a = Audio::new_uninit();
+        let (mut a, _) = Audio::unconnected();
         a.error = Some("Sound is off".into());
         a
     }
 
-    fn new_uninit() -> Audio {
-        Audio {
-            state: Arc::new(Mutex::new(PlayerState {
-                playing: false,
-                pos: 0,
-                end: 0,
-                events: vec![],
-                next_ev: 0,
-                voices: vec![],
-                sample_rate: 44100.0,
-                master: 0.9,
-                loop_range: None,
-                sounding: vec![],
-                preview: vec![],
-                eq: vec![],
-                gain: vec![],
-                bus: vec![],
-            midi: Default::default(),
-            })),
+    /// The window's end and the player's, joined to each other but not to a device.
+    fn unconnected() -> (Audio, Feed) {
+        let (commands, inbox) = sync_channel(QUEUE);
+        let (outbox, used) = sync_channel(QUEUE);
+        let shared = Arc::new(Shared {
+            status: AtomicU64::new(0),
+            sounding: std::array::from_fn(|_| AtomicU64::new(0)),
+            count: AtomicUsize::new(0),
+            sample_rate: AtomicU32::new(44100.0f32.to_bits()),
+        });
+        let feed = Feed {
+            state: PlayerState::new(44100.0),
+            commands: inbox,
+            used: outbox,
+            shared: shared.clone(),
+            run: 0,
+        };
+        let audio = Audio {
+            commands,
+            used,
+            shared,
+            run: Cell::new(0),
+            from: Cell::new(0),
             _stream: None,
             error: None,
-        }
+        };
+        (audio, feed)
     }
 
-    fn start(&self, name: Option<&str>, buffer: Option<u32>) -> Result<cpal::Stream, String> {
+    fn send(&self, c: Command) {
+        while self.used.try_recv().is_ok() {}
+        // Never wait. Without a device there is no one to take it.
+        let _ = self.commands.try_send(c);
+    }
+
+    /// Plays a song's events (in order of start) from `pos`, in place of whatever was playing.
+    pub fn play(
+        &self,
+        events: Vec<NoteEvent>,
+        pos: u64,
+        end: u64,
+        loop_range: Option<(u64, u64)>,
+        master: f32,
+        midi: MidiLink,
+    ) {
+        let run = self.run.get().wrapping_add(1);
+        self.run.set(run);
+        self.from.set(pos);
+        let program = Program::new(events, self.sample_rate());
+        self.send(Command::Play { program, pos, end, loop_range, master, midi, run });
+    }
+
+    pub fn stop(&self) {
+        self.send(Command::Stop);
+    }
+
+    pub fn set_master(&self, master: f32) {
+        self.send(Command::Master(master));
+    }
+
+    /// For when the MIDI output or its settings change.
+    pub fn set_midi(&self, midi: MidiLink) {
+        self.send(Command::Midi(midi));
+    }
+
+    /// Sets every track's equalizer and extra gain, in track order.
+    pub fn set_track_mix(&self, eqs: &[Equalizer], gains: &[f32]) {
+        self.send(Command::Mix(Mix::new(eqs, gains, self.sample_rate())));
+    }
+
+    /// Plays notes by themselves, each `start` samples from now.
+    pub fn preview(&self, notes: Vec<NoteEvent>) {
+        self.send(Command::Preview(notes));
+    }
+
+    /// The position of the latest `play`, and whether it is still going.
+    pub fn status(&self) -> (u64, bool) {
+        let s = self.shared.status.load(Ordering::Acquire);
+        if (s >> 48) as u16 != self.run.get() {
+            // The player hasn't got to it yet.
+            return (self.from.get(), true);
+        }
+        (s & (PLAYING_BIT - 1), s & PLAYING_BIT != 0)
+    }
+
+    /// The notes sounding now, as (track, string, fret).
+    pub fn sounding(&self) -> Vec<(usize, u8, u8)> {
+        let n = self.shared.count.load(Ordering::Acquire).min(SHOWN);
+        self.shared.sounding[..n]
+            .iter()
+            .map(|slot| {
+                let v = slot.load(Ordering::Relaxed);
+                ((v >> 16) as usize, (v >> 8) as u8, v as u8)
+            })
+            .collect()
+    }
+
+    fn start(
+        &self,
+        name: Option<&str>,
+        buffer: Option<u32>,
+        mut feed: Feed,
+    ) -> Result<cpal::Stream, String> {
         let host = cpal::default_host();
         let chosen = name.and_then(|n| {
             host.output_devices().ok()?.find(|d| d.name().map(|x| x == n).unwrap_or(false))
@@ -451,37 +730,28 @@ impl Audio {
         let cfg = device.default_output_config().map_err(|e| e.to_string())?;
         let channels = cfg.channels() as usize;
         let sr = cfg.sample_rate().0 as f32;
-        self.state.lock().unwrap().sample_rate = sr;
+        feed.state = PlayerState::new(sr);
+        self.shared.sample_rate.store(sr.to_bits(), Ordering::Relaxed);
         let mut config: cpal::StreamConfig = cfg.config();
         if let Some(b) = buffer {
             config.buffer_size = cpal::BufferSize::Fixed(b);
         }
-        let st = self.state.clone();
         let err_fn = |e| eprintln!("audio error: {e}");
         let stream = match cfg.sample_format() {
             cpal::SampleFormat::F32 => device.build_output_stream(
                 &config,
-                move |data: &mut [f32], _: &cpal::OutputCallbackInfo| {
-                    if let Ok(mut s) = st.lock() {
-                        s.render(data, channels);
-                    } else {
-                        data.fill(0.0);
-                    }
-                },
+                move |data: &mut [f32], _: &cpal::OutputCallbackInfo| feed.fill(data, channels),
                 err_fn,
                 None,
             ),
             cpal::SampleFormat::I16 => {
-                let mut buf: Vec<f32> = vec![];
+                // Room for a second of sound, far more than a device asks for at once.
+                let mut buf: Vec<f32> = Vec::with_capacity(sr as usize * channels);
                 device.build_output_stream(
                     &config,
                     move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
-                        match st.lock() {
-                            Ok(mut s) => s.render(&mut buf, channels),
-                            // Never the last buffer again.
-                            Err(_) => buf.fill(0.0),
-                        }
+                        feed.fill(&mut buf, channels);
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
                             *d = (x.clamp(-1.0, 1.0) * 32767.0) as i16;
                         }
@@ -491,15 +761,12 @@ impl Audio {
                 )
             }
             cpal::SampleFormat::U16 => {
-                let mut buf: Vec<f32> = vec![];
+                let mut buf: Vec<f32> = Vec::with_capacity(sr as usize * channels);
                 device.build_output_stream(
                     &config,
                     move |data: &mut [u16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
-                        match st.lock() {
-                            Ok(mut s) => s.render(&mut buf, channels),
-                            Err(_) => buf.fill(0.0),
-                        }
+                        feed.fill(&mut buf, channels);
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
                             *d = ((x.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0) as u16;
                         }
@@ -524,7 +791,7 @@ impl Audio {
     }
 
     pub fn sample_rate(&self) -> f32 {
-        self.state.lock().map(|s| s.sample_rate).unwrap_or(44100.0)
+        f32::from_bits(self.shared.sample_rate.load(Ordering::Relaxed))
     }
 }
 
@@ -1061,24 +1328,12 @@ pub fn render_song(song: &Song, sr: f32, speed: f32) -> Vec<f32> {
     };
     let sch = build_schedule(song, sr, &opt);
     let end = sch.end + (sr * 2.0) as u64;
-    let mut st = PlayerState {
-        playing: true,
-        pos: 0,
-        end: sch.end,
-        events: sch.events,
-        next_ev: 0,
-        voices: vec![],
-        sample_rate: sr,
-        master: 0.9,
-        loop_range: None,
-        sounding: vec![],
-        preview: vec![],
-        eq: vec![],
-        gain: vec![],
-        bus: vec![],
-            midi: Default::default(),
-    };
-    st.set_track_mix(&song.tracks.iter().map(|t| t.equalizer).collect::<Vec<_>>(), &[]);
+    let mut st = PlayerState::new(sr);
+    st.load(Program::new(sch.events, sr), 0);
+    st.end = sch.end;
+    st.playing = true;
+    let eqs: Vec<_> = song.tracks.iter().map(|t| t.equalizer).collect();
+    st.set_mix(Mix::new(&eqs, &[], sr));
     let frames = end.min((sr * 60.0 * 30.0) as u64) as usize;
     let mut out = vec![0.0f32; frames * 2];
     for chunk in out.chunks_mut(2048) {
@@ -1109,24 +1364,12 @@ mod tests {
                 only_bars: Some((0, 1)),
             };
             let sch = build_schedule(&song, sr, &opt);
-            let mut st = PlayerState {
-                playing: true,
-                pos: 0,
-                end: sch.end,
-                events: sch.events,
-                next_ev: 0,
-                voices: vec![],
-                sample_rate: sr,
-                master: 0.5,
-                loop_range: None,
-                sounding: vec![],
-                preview: vec![],
-                eq: vec![],
-                gain: vec![],
-                bus: vec![],
-            midi: Default::default(),
-            };
-            st.set_track_mix(eqs, gains);
+            let mut st = PlayerState::new(sr);
+            st.load(Program::new(sch.events, sr), 0);
+            st.end = sch.end;
+            st.playing = true;
+            st.master = 0.5;
+            st.set_mix(Mix::new(eqs, gains, sr));
             let mut buf = vec![0.0f32; 44100 * 2 * 2];
             for chunk in buf.chunks_mut(1024) {
                 st.render(chunk, 2);
@@ -1177,23 +1420,10 @@ mod tests {
         }];
         let sch2 = build_schedule(&s2, sr, &opt);
         assert!(sch2.events.len() > sch.events.len());
-        let mut st = PlayerState {
-            playing: true,
-            pos: 0,
-            end: sch.end,
-            events: sch.events,
-            next_ev: 0,
-            voices: vec![],
-            sample_rate: sr,
-            master: 0.9,
-            loop_range: None,
-            sounding: vec![],
-            preview: vec![],
-            eq: vec![],
-            gain: vec![],
-            bus: vec![],
-            midi: Default::default(),
-        };
+        let mut st = PlayerState::new(sr);
+        st.load(Program::new(sch.events, sr), 0);
+        st.end = sch.end;
+        st.playing = true;
         let mut buf = vec![0.0f32; 44100 * 2 * 3];
         for chunk in buf.chunks_mut(1024) {
             st.render(chunk, 2);
@@ -1239,23 +1469,11 @@ mod tests {
         // Loop the second half of bar 5 (ticks 1920..3840).
         let a = t0.start + (1920.0 * t0.samples_per_tick) as u64;
         let b = t0.start + (3840.0 * t0.samples_per_tick) as u64;
-        let mut st = PlayerState {
-            playing: true,
-            pos: a,
-            end: sch.end,
-            next_ev: sch.events.partition_point(|e| e.start < a),
-            events: sch.events,
-            voices: vec![],
-            sample_rate: sr,
-            master: 0.9,
-            loop_range: Some((a, b)),
-            sounding: vec![],
-            preview: vec![],
-            eq: vec![],
-            gain: vec![],
-            bus: vec![],
-            midi: Default::default(),
-        };
+        let mut st = PlayerState::new(sr);
+        st.load(Program::new(sch.events, sr), a);
+        st.end = sch.end;
+        st.playing = true;
+        st.loop_range = Some((a, b));
         let mut buf = vec![0.0f32; ((b - a) as usize * 3) * 2];
         st.render(&mut buf, 2);
         assert!(st.playing);
@@ -1422,5 +1640,77 @@ mod simile_tests {
         assert_eq!(kicks, 40, "MIDI");
         let sound = build_schedule(&song, 8000.0, &ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None });
         assert_eq!(sound.events.len(), 40, "playback");
+    }
+}
+
+#[cfg(test)]
+mod feed_tests {
+    use super::*;
+
+    fn demo_events(sr: f32) -> (Vec<NoteEvent>, u64) {
+        let options = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        let sch = build_schedule(&Song::demo(), sr, &options);
+        (sch.events, sch.end)
+    }
+
+    /// The window's commands reach the player, and its reports come back.
+    #[test]
+    fn the_window_and_the_player_talk_without_a_device() {
+        let (audio, mut feed) = Audio::unconnected();
+        let mut buf = vec![0.0f32; 4096];
+        let (events, end) = demo_events(44100.0);
+        audio.play(events.clone(), 0, end, None, 0.9, MidiLink::default());
+        assert_eq!(audio.status(), (0, true), "before the player has seen it");
+        feed.fill(&mut buf, 2);
+        assert_eq!(audio.status(), (2048, true));
+        assert!(buf.iter().any(|x| x.abs() > 0.01));
+        assert!(!audio.sounding().is_empty());
+        audio.stop();
+        feed.fill(&mut buf, 2);
+        assert!(!audio.status().1);
+        // A new start is not mistaken for the report of the stop before it.
+        audio.play(events, 100, end, None, 0.9, MidiLink::default());
+        assert_eq!(audio.status(), (100, true));
+        feed.fill(&mut buf, 2);
+        assert_eq!(audio.status(), (2148, true));
+    }
+
+    /// With a MIDI device playing the song, notes played by themselves are still heard, and
+    /// turning the device off brings the song's sound back without starting it again.
+    #[test]
+    fn a_midi_output_mutes_only_the_song_and_only_while_chosen() {
+        let (audio, mut feed) = Audio::unconnected();
+        let mut buf = vec![0.0f32; 4096];
+        let loud = |buf: &[f32]| buf.iter().any(|x| x.abs() > 0.01);
+        let (events, end) = demo_events(44100.0);
+        let muting = MidiLink { tx: None, mute_builtin: true };
+        audio.play(events, 0, end, None, 0.9, muting);
+        feed.fill(&mut buf, 2);
+        assert!(!loud(&buf), "the device plays the song");
+        audio.set_midi(MidiLink::default());
+        feed.fill(&mut buf, 2);
+        assert!(loud(&buf), "the song again");
+        audio.stop();
+        audio.set_midi(MidiLink { tx: None, mute_builtin: true });
+        for _ in 0..100 {
+            feed.fill(&mut buf, 2);
+        }
+        let track = Track::of_instrument(Instrument::SteelGuitar, "G");
+        audio.preview(vec![note_preview(&track, 0, &Note::new(0, 3), 44100.0)]);
+        feed.fill(&mut buf, 2);
+        assert!(loud(&buf), "a chord in Chords & Scales");
+    }
+
+    #[test]
+    fn a_preview_sounds_while_stopped_and_old_data_comes_back_to_be_freed() {
+        let (audio, mut feed) = Audio::unconnected();
+        let mut buf = vec![0.0f32; 4096];
+        let track = Track::of_instrument(Instrument::SteelGuitar, "G");
+        audio.preview(vec![note_preview(&track, 0, &Note::new(0, 3), 44100.0)]);
+        audio.set_track_mix(&[Equalizer::default()], &[0.5]);
+        feed.fill(&mut buf, 2);
+        assert!(buf.iter().any(|x| x.abs() > 0.01));
+        assert_eq!(audio.sounding(), vec![(0, 0, 3)]);
+        assert_eq!(audio.used.try_iter().count(), 2, "the preview's list and the old mix");
     }
 }

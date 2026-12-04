@@ -719,6 +719,24 @@ the window's thread, and the pages are drawn and sent from the job. The owner wa
 a PDF, and print to "Microsoft Print to PDF" (its save box now comes from the job's thread), then said to commit. The
 non-Windows print path was changed too and has not been compiled.
 
+**The sound callback, done 2026-12-04** (rest of M4): the callback
+owns the player (`Feed` in `audio.rs`) and the window sends it commands (`Audio::play`, `stop`,
+`preview`, ...) and reads where it is from atomics, so neither waits for the other. Playing a song
+asks the allocator for nothing (`crates/adua-audio/tests/no_allocation.rs`): string buffers come
+from a `Pool`, MIDI pitch curves are worked out before playing, and old songs and mixes go back to
+the window's thread to be freed. Past 512 sounding notes or 64 ringing strings it allocates again.
+Renders of the demo song with every instrument are bit for bit as before. The microphone callback
+(`tuner.rs`) still locks. **Heard by the owner** (2026-12-04) with the MIDI output off: a Chords
+& Scales chord sounds and the master volume works during playback. With **Microsoft GS Wavetable
+Synth** chosen as the MIDI output, changing it to none left no sound at all, and changing it back
+didn't help. Likely cause, found by reading the code and older than this change: the player kept
+the old link (muted, to a closed connection) until the next Play. Fixed: it is told at once
+(`send_midi_link`), and a MIDI output mutes only the song, not notes played by themselves (Chords &
+Scales, test sound). The owner tried the build with the fix: "works good" (2026-12-04).
+Older behaviour seen, not changed: a track's volume only applies from the next Play; with a MIDI
+output, Volume does nothing to the song; the menu's Volume slider isn't sent to a song already
+playing.
+
 The list below is as it stood before that.
 
 **Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer

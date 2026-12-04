@@ -375,14 +375,13 @@ impl App {
             _ => [60u8, 64, 67, 72].iter().enumerate().map(|(s, &p)| Note::new(s as u8, p)).collect(),
         };
         let ti = self.cursor.track;
-        if let Ok(mut st) = a.state.lock() {
-            for (k, n) in notes.iter().enumerate() {
-                let mut ev = crate::audio::note_preview(t, ti, n, sr);
-                ev.start = (k as f32 * sr * 0.3) as u64;
-                ev.len = (sr * 0.9) as u64;
-                st.preview.push(ev);
-            }
-        }
+        let notes = notes.iter().enumerate().map(|(k, n)| {
+            let mut ev = crate::audio::note_preview(t, ti, n, sr);
+            ev.start = (k as f32 * sr * 0.3) as u64;
+            ev.len = (sr * 0.9) as u64;
+            ev
+        });
+        a.preview(notes.collect());
     }
 }
 

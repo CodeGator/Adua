@@ -137,6 +137,7 @@ impl App {
         if !self.play.sound_allowed {
             return;
         }
+        // Whatever still rings from the last question goes quiet.
         self.stop();
         self.ensure_audio();
         let Some(a) = &self.play.audio else { return };
@@ -149,16 +150,13 @@ impl App {
         piano.tuning = notes.iter().map(|n| n.2).collect();
         piano.capo = 0;
         let ti = self.cursor.track;
-        if let Ok(mut st) = a.state.lock() {
-            // Whatever still rings from the last question goes quiet.
-            st.preview.clear();
-            for (string, &(at, secs, _)) in notes.iter().enumerate() {
-                let mut ev = crate::audio::note_preview(&piano, ti, &Note::new(string as u8, 0), sr);
-                ev.start = (at * sr) as u64;
-                ev.len = (sr * secs) as u64;
-                st.preview.push(ev);
-            }
-        }
+        let events = notes.iter().enumerate().map(|(string, &(at, secs, _))| {
+            let mut ev = crate::audio::note_preview(&piano, ti, &Note::new(string as u8, 0), sr);
+            ev.start = (at * sr) as u64;
+            ev.len = (sr * secs) as u64;
+            ev
+        });
+        a.preview(events.collect());
     }
 
     pub(super) fn ear_window(&mut self, ctx: &Context) {

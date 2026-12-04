@@ -124,6 +124,54 @@ fn one_pole(fc: f32, sr: f32) -> f32 {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Memory for new notes
+// ---------------------------------------------------------------------------------------------
+
+/// The lowest pitch a note is played at (Hz): it sets the longest string there can be.
+const LOWEST_HZ: f32 = 20.0;
+/// How many string buffers are kept ready.
+const SPARE_STRINGS: usize = 64;
+
+/// The length of the delay line of a string at pitch `f`.
+fn string_size(sr: f32, f: f32) -> usize {
+    (((sr / f) * 1.6) as usize + 16).next_power_of_two()
+}
+
+/// Buffers made ahead of time for the plucked strings and taken back when a note ends, so that
+/// the sound callback can start notes without asking for memory. An empty pool (the default)
+/// works too, and makes them as they are needed.
+#[derive(Default)]
+pub struct Pool {
+    spare: Vec<Vec<f32>>,
+    /// Working space for a string's starting shape.
+    scratch: Vec<f32>,
+}
+
+impl Pool {
+    pub fn new(sr: f32) -> Pool {
+        let size = string_size(sr, LOWEST_HZ);
+        let mut spare = Vec::with_capacity(SPARE_STRINGS);
+        spare.resize_with(SPARE_STRINGS, || Vec::with_capacity(size));
+        Pool { spare, scratch: Vec::with_capacity(size * 4) }
+    }
+
+    /// A silent buffer of `size` samples.
+    fn take(&mut self, size: usize) -> Vec<f32> {
+        let mut buf = self.spare.pop().unwrap_or_default();
+        buf.clear();
+        buf.resize(size, 0.0);
+        buf
+    }
+
+    /// Keeps a buffer for the next note, while there is room for it.
+    fn give(&mut self, buf: Vec<f32>) {
+        if self.spare.len() < self.spare.capacity() {
+            self.spare.push(buf);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
 // Plucked strings
 // ---------------------------------------------------------------------------------------------
 
@@ -300,8 +348,8 @@ struct Str {
 }
 
 impl Str {
-    fn new(e: &NoteEvent, sr: f32, p: &StrP, vel: f32, rng: &mut Rng) -> Str {
-        let f = e.freq.max(20.0);
+    fn new(e: &NoteEvent, sr: f32, p: &StrP, vel: f32, rng: &mut Rng, pool: &mut Pool) -> Str {
+        let f = e.freq.max(LOWEST_HZ);
         let mut tau = p.tau * (220.0 / f).powf(0.5).clamp(0.45, 1.6);
         let mut damp0 = p.damp;
         let mut bright = (p.bright + 0.3 * (vel - 0.6)).clamp(0.0, 1.0);
@@ -327,31 +375,33 @@ impl Str {
         let pd = damp / a;
         let g = (-1.0 / (tau * f)).exp();
 
-        let size = (((sr / f) * 1.6) as usize + 16).next_power_of_two();
-        let mut buf = vec![0.0f32; size];
+        let size = string_size(sr, f);
+        let mut buf = pool.take(size);
         let d = (sr / f - pd).max(2.0);
         let n = (d.round() as usize).clamp(2, size - 4);
         // The starting shape of the string: a plucked triangle, its sharper "velocity" twin,
         // and a little pick noise.
         let nf = n as f32;
         let ppn = (p.pp * nf).clamp(1.0, nf - 1.0);
-        let mut tri = vec![0.0f32; n];
+        pool.scratch.clear();
+        pool.scratch.resize(n * 4, 0.0);
+        let (tri, rest) = pool.scratch.split_at_mut(n);
+        let (sharp, rest) = rest.split_at_mut(n);
+        let (noise, exc) = rest.split_at_mut(n);
         for (i, x) in tri.iter_mut().enumerate() {
             let i = i as f32;
             *x = if i < ppn { i / ppn } else { (nf - i) / (nf - ppn) };
         }
-        let mut sharp = vec![0.0f32; n];
         for i in 0..n {
             sharp[i] = tri[i] - tri[(i + n - 1) % n];
         }
-        let mut noise = vec![0.0f32; n];
         let mut lp = 0.0;
         let nc = 0.2 + 0.6 * bright;
         for x in noise.iter_mut() {
             lp += nc * (rng.noise() - lp);
             *x = lp;
         }
-        let tidy = |v: &mut Vec<f32>| {
+        let tidy = |v: &mut [f32]| {
             let mean = v.iter().sum::<f32>() / v.len() as f32;
             let mut rms = 0.0;
             for x in v.iter_mut() {
@@ -363,10 +413,9 @@ impl Str {
                 *x /= rms;
             }
         };
-        tidy(&mut tri);
-        tidy(&mut sharp);
-        tidy(&mut noise);
-        let mut exc = vec![0.0f32; n];
+        tidy(tri);
+        tidy(sharp);
+        tidy(noise);
         if e.harmonic {
             // A natural or pinched harmonic is just the string's own purest tone.
             for (i, x) in exc.iter_mut().enumerate() {
@@ -1134,12 +1183,14 @@ impl Drum {
 // One sounding note
 // ---------------------------------------------------------------------------------------------
 
+// The large ones are held in place too: a box would be made and freed in the sound callback.
+#[allow(clippy::large_enum_variant)]
 enum Engine {
-    Str(Box<Str>),
-    Piano(Box<Piano>),
+    Str(Str),
+    Piano(Piano),
     EPiano(EPiano),
     Organ(Organ),
-    Sub(Box<Sub>),
+    Sub(Sub),
     Drum(Drum),
     Click { ph: f32, e: f32, dec: f32 },
 }
@@ -1152,6 +1203,8 @@ pub struct Voice {
     pub string: u8,
     pub fret: u8,
     pub click: bool,
+    /// Played by itself, not part of the song: heard even while a MIDI device plays the song.
+    pub preview: bool,
     start_pitch: f32,
     gl: f32,
     gr: f32,
@@ -1198,7 +1251,7 @@ impl Voice {
         self.start_pitch
     }
 
-    pub fn new(e: &NoteEvent, sr: f32) -> Voice {
+    pub fn new(e: &NoteEvent, sr: f32, pool: &mut Pool) -> Voice {
         let mut rng = Rng::new(
             0x1234_5678
                 ^ (e.start as u32).wrapping_mul(2_654_435_761)
@@ -1246,16 +1299,16 @@ impl Voice {
                 e: 1.0,
                 dec: (-1.0 / (0.012 * sr)).exp(),
             },
-            Timbre::Piano => Engine::Piano(Box::new(Piano::new(e, sr, vel, &mut rng))),
+            Timbre::Piano => Engine::Piano(Piano::new(e, sr, vel, &mut rng)),
             Timbre::EPiano => Engine::EPiano(EPiano::new(e, sr, vel)),
             Timbre::Organ => Engine::Organ(Organ::new(sr, vel)),
             Timbre::Synth | Timbre::Voice | Timbre::Bowed | Timbre::Brass | Timbre::Reed | Timbre::Flute => {
-                Engine::Sub(Box::new(Sub::new(t, e.freq.max(20.0), vel, sr)))
+                Engine::Sub(Sub::new(t, e.freq.max(LOWEST_HZ), vel, sr))
             }
             _ => {
                 let p = str_params(t);
                 vol *= p.level;
-                Engine::Str(Box::new(Str::new(e, sr, &p, vel, &mut rng)))
+                Engine::Str(Str::new(e, sr, &p, vel, &mut rng, pool))
             }
         };
         let click = matches!(t, Timbre::ClickHigh | Timbre::ClickLow);
@@ -1267,6 +1320,7 @@ impl Voice {
             string: e.string,
             fret: e.fret,
             click,
+            preview: false,
             start_pitch: e.freq,
             gl: vol * ang.cos(),
             gr: vol * ang.sin(),
@@ -1290,6 +1344,13 @@ impl Voice {
             },
             rng,
             eng,
+        }
+    }
+
+    /// Hands the buffer of a finished note back for another to use.
+    pub fn recycle(&mut self, pool: &mut Pool) {
+        if let Engine::Str(x) = &mut self.eng {
+            pool.give(std::mem::take(&mut x.buf));
         }
     }
 
@@ -1442,6 +1503,14 @@ impl TrackEq {
         self.bands[4].set(2, EQ_HIGH_SHELF_HZ, g[4], EQ_SIDE_Q, sr);
     }
 
+    /// Takes over the filters' state from the equalizer this one replaces, so the sound
+    /// carries on smoothly.
+    pub fn carry_on_from(&mut self, old: &TrackEq) {
+        for (new, old) in self.bands.iter_mut().zip(&old.bands) {
+            new.z = old.z;
+        }
+    }
+
     /// Whether the equalizer changes the sound at all.
     pub fn is_on(&self) -> bool {
         self.on
@@ -1524,7 +1593,7 @@ mod tests {
     }
 
     fn render(e: &NoteEvent, secs: f32, sr: f32) -> Vec<f32> {
-        let mut v = Voice::new(e, sr);
+        let mut v = Voice::new(e, sr, &mut Pool::default());
         let mut out = vec![];
         for _ in 0..(secs * sr) as usize {
             let (l, r, alive) = v.next(sr);

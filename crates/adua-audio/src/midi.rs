@@ -90,7 +90,7 @@ fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
                 for d in due.iter_mut().filter(|d| d.rank == Rank::Off && d.bytes[0] & 15 == ch && d.bytes[1] == pitch) {
                     d.at = d.at.min(on);
                 }
-                if !bend.is_empty() {
+                if let Some(bend) = bend.filter(|b| !b.is_empty()) {
                     // The pitch wheel follows the curve every 10 ms, then goes back to rest.
                     let end = bend.last().map(|p| p.0).unwrap_or(0.0).max(0.0).min(dur);
                     let mut t = 0.0f32;
@@ -276,7 +276,7 @@ impl Midi {
             vel: velocity.clamp(1, 127),
             delay: 0.0,
             dur: ms as f32 / 1000.0,
-            bend: vec![],
+            bend: None,
         });
     }
 

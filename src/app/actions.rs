@@ -278,14 +278,13 @@ impl App {
         }
         let sr = a.sample_rate();
         let tr = self.file.song.tracks[self.cursor.track].clone();
-        if let Ok(mut st) = a.state.lock() {
-            for (k, s) in (0..tr.strings()).rev().enumerate() {
-                let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(s as u8, 0), sr);
-                ev.start = (k as f32 * sr * 0.35) as u64;
-                ev.len = (sr * 0.9) as u64;
-                st.preview.push(ev);
-            }
-        }
+        let notes = (0..tr.strings()).rev().enumerate().map(|(k, s)| {
+            let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(s as u8, 0), sr);
+            ev.start = (k as f32 * sr * 0.35) as u64;
+            ev.len = (sr * 0.9) as u64;
+            ev
+        });
+        a.preview(notes.collect());
     }
 
     pub(super) fn transpose_song(&mut self, semis: i32, all_tracks: bool) {

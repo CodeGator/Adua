@@ -36,11 +36,18 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
 - **Working branch:** `version-0.22.0`, made from `main` after 0.21.0 was published; version bumped
   to 0.22.0. No features chosen for it yet.
 - **Branches on GitHub:** `main`, `release` and `version-0.22.0`.
-- **Open from 0.21.0:** moving a track during playback sends the levels to the wrong tracks until
-  the next Play (offered as a small fix); with a MIDI output the master volume does nothing.
+- **Moving tracks during playback, fixed** (2026-12-04, on `version-0.22.0`): the mixer,
+  equalizers, Focus, MIDI pan and fretboard views follow each track (`TrackId` in `model.rs`, kept
+  by clones and not saved; `Slot` in `state.rs`). A copy of a track made by new code needs a new
+  `id`. A track added during playback is heard from the next Play; a removed one plays on until
+  then. The owner said it sounds good (2026-12-04).
+- **Open from 0.21.0:** with a MIDI output the master volume does nothing.
 - **Claude Code terms, rechecked before 0.21.0** (2026-12-04): the page now allows an end user to
   sign in to the unmodified program with their own subscription, but still doesn't say whether an
   app starting the user's own copy counts as routing requests. Still unclear for us.
+  **The owner's decision (2026-12-04): they are satisfied it's fine** (other apps they know of use
+  Claude Code). Don't recheck or raise it before releases unless Adua's use of Claude changes.
+  This replaces "Check again before a release" under "The AI features".
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-12-02, before releasing 0.19.0): `cargo test --workspace` passes in debug and
   release:

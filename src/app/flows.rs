@@ -1905,3 +1905,39 @@ fn the_user_guide_shows_over_a_chord_chart() {
     r.frames(3);
     assert!(r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Adua user guide")))).is_some());
 }
+
+/// Moving, copying and removing tracks while the song plays leaves each one's mixer with it.
+#[test]
+fn the_mixer_follows_its_track_when_tracks_move_during_playback() {
+    let mut r = song_with_a_note();
+    r.app.file.song = Song::demo();
+    r.app.cursor.track = 0;
+    r.app.file.song.tracks[0].volume = 0.9;
+    r.app.file.song.tracks[1].volume = 0.4;
+    r.app.play.sound_allowed = false;
+    r.app.play();
+    // The player is silent, so mark it playing as a device would have it.
+    r.app.play.playing = true;
+    let tracks = r.app.file.song.tracks.len();
+    r.app.play.slots = r.app.new_slots(&crate::audio::levels(&r.app.file.song.tracks));
+    let volumes = |r: &Rig| r.app.mixer.sent_levels.0.iter().map(|l| l.volume).collect::<Vec<_>>();
+    r.app.move_track(1);
+    r.app.file.song.tracks[0].volume = 0.2; // The track that was second.
+    r.app.sync_track_mix();
+    assert_eq!(volumes(&r)[..2], [0.9, 0.2]);
+    assert_eq!(r.app.places()[..2], [Some(1), Some(0)]);
+    // A copy is a track of its own, not heard until the next Play.
+    r.app.duplicate_track();
+    r.app.file.song.tracks[2].volume = 0.1;
+    r.app.sync_track_mix();
+    assert_eq!(volumes(&r).len(), tracks);
+    assert_eq!(volumes(&r)[..2], [0.9, 0.2]);
+    // A removed track keeps what it had; undo brings it back to its slot.
+    r.app.cursor.track = 0;
+    r.app.remove_track();
+    r.app.sync_track_mix();
+    assert_eq!(volumes(&r)[..2], [0.9, 0.2]);
+    assert_eq!(r.app.places()[1], None);
+    r.app.do_undo();
+    assert_eq!(r.app.places()[1], Some(0));
+}

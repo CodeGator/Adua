@@ -444,6 +444,7 @@ fn note_count(beats: &[Beat]) -> usize {
 pub fn make(song: &Song, ti: usize, interval: Interval, span: Option<Span>, follow_chords: bool) -> Harmony {
     let source = &song.tracks[ti];
     let (mut t, count) = build(song, ti, source, None, interval, span, follow_chords);
+    t.id = Default::default();
     t.name = format!("{} harmony", source.name);
     t.short_name = String::new();
     t.color = TRACK_COLORS[song.tracks.len() % TRACK_COLORS.len()];

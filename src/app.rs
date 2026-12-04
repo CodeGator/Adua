@@ -278,6 +278,7 @@ impl App {
                 metro_flash: false,
                 follow_sys: None,
                 while_editing: true,
+                slots: vec![],
             },
             mixer: state::Mixer {
                 eq_track: None,
@@ -2010,6 +2011,7 @@ impl App {
         let link = audio::MidiLink { tx: self.midi.sender(), mute_builtin: self.mute_builtin() };
         let levels = audio::levels(&self.file.song.tracks);
         self.mixer.sent_levels = (levels.clone(), self.play.master_volume);
+        self.play.slots = self.new_slots(&levels);
         a.play(audio::Playback {
             events: sch.events,
             pos: start_pos,
@@ -2041,32 +2043,63 @@ impl App {
             .collect()
     }
 
-    /// Sends the volumes, pans, mutes and solos to the player when they have changed.
-    fn sync_levels(&mut self) {
-        let levels = audio::levels(&self.file.song.tracks);
-        let master = self.play.master_volume;
-        let (sent, sent_master) = &self.mixer.sent_levels;
-        if *sent == levels && *sent_master == master {
-            return;
+    /// The slots for the song as it is now, which is about to be played.
+    fn new_slots(&self, levels: &[audio::Level]) -> Vec<state::Slot> {
+        let tracks = &self.file.song.tracks;
+        let channels = crate::midi::playing(tracks);
+        let gains = self.focus_gains();
+        tracks
+            .iter()
+            .enumerate()
+            .map(|(k, t)| state::Slot {
+                id: t.id,
+                channels: channels[k].all(t.tuning.len()).into_iter().collect(),
+                level: levels[k],
+                eq: t.equalizer,
+                gain: gains[k],
+            })
+            .collect()
+    }
+
+    /// Where each of the player's tracks is in the song now (None: it has been taken away).
+    /// While nothing plays, the player's tracks are simply the song's.
+    fn places(&self) -> Vec<Option<usize>> {
+        let tracks = &self.file.song.tracks;
+        if !self.play.playing {
+            return (0..tracks.len()).map(Some).collect();
         }
-        if let Some(a) = &self.play.audio {
-            if *sent_master != master {
+        self.play.slots.iter().map(|s| tracks.iter().position(|t| t.id.same(s.id))).collect()
+    }
+
+    /// Sends the master volume, and while a song plays its volumes, pans, mutes and solos,
+    /// to the player when they have changed. A track added is only heard from the next Play.
+    fn sync_levels(&mut self) {
+        let master = self.play.master_volume;
+        if self.mixer.sent_levels.1 != master {
+            if let Some(a) = &self.play.audio {
                 a.set_master(master);
             }
-            if *sent != levels {
-                // A track added or taken away is only heard from the next Play: until then
-                // the playing notes belong to the tracks as they were.
-                if sent.len() == levels.len() {
-                    if sent.iter().zip(&levels).any(|(a, b)| a.pan != b.pan) {
-                        self.midi.set_pans(&self.file.song.tracks);
-                    }
-                    a.set_levels(levels.clone());
-                } else if self.play.playing {
-                    return;
-                }
-            }
+            self.mixer.sent_levels.1 = master;
         }
-        self.mixer.sent_levels = (levels, master);
+        if !self.play.playing {
+            return;
+        }
+        let now = audio::levels(&self.file.song.tracks);
+        let places = self.places();
+        let levels: Vec<_> = self.play.slots.iter().zip(&places).map(|(s, p)| p.map_or(s.level, |k| now[k])).collect();
+        if self.mixer.sent_levels.0 == levels {
+            return;
+        }
+        for (slot, &level) in self.play.slots.iter_mut().zip(&levels) {
+            if slot.level.pan != level.pan {
+                self.midi.set_pan(&slot.channels, level.pan);
+            }
+            slot.level = level;
+        }
+        if let Some(a) = &self.play.audio {
+            a.set_levels(levels.clone());
+        }
+        self.mixer.sent_levels.0 = levels;
     }
 
     /// Sends the tracks' mixer settings, equalizers and Focus gains to the player when they
@@ -2074,8 +2107,19 @@ impl App {
     /// every frame.
     pub(super) fn sync_track_mix(&mut self) {
         self.sync_levels();
-        let eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
-        let gains = self.focus_gains();
+        let mut eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
+        let mut gains = self.focus_gains();
+        if self.play.playing {
+            // In the player's order, whatever has been moved since.
+            let places = self.places();
+            for (slot, place) in self.play.slots.iter_mut().zip(&places) {
+                if let &Some(k) = place {
+                    (slot.eq, slot.gain) = (eqs[k], gains[k]);
+                }
+            }
+            eqs = self.play.slots.iter().map(|s| s.eq).collect();
+            gains = self.play.slots.iter().map(|s| s.gain).collect();
+        }
         if self.mixer.sent.0 == eqs && self.mixer.sent.1 == gains {
             return;
         }
@@ -2125,7 +2169,12 @@ impl App {
         let Some(a) = &self.play.audio else {
             return sounding;
         };
-        sounding = a.sounding();
+        let places = self.places();
+        sounding = a
+            .sounding()
+            .into_iter()
+            .filter_map(|(t, string, fret)| Some(((*places.get(t)?)?, string, fret)))
+            .collect();
         let ((pos, still), sr) = (a.status(), a.sample_rate());
         if !still {
             self.play.playing = false;

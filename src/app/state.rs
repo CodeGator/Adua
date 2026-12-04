@@ -28,6 +28,20 @@ pub(super) struct Playback {
     /// During playback: the line of music the view last followed.
     pub(super) follow_sys: Option<usize>,
     pub(super) while_editing: bool,
+    /// The tracks as they were when Play was last pressed: the player numbers its notes by
+    /// their places then.
+    pub(super) slots: Vec<Slot>,
+}
+
+/// One track of the song being played, in the player's order.
+pub(super) struct Slot {
+    pub(super) id: crate::model::TrackId,
+    /// The MIDI channels its notes were given.
+    pub(super) channels: Vec<u8>,
+    /// What the player was told of it last, which stays if the track is taken away.
+    pub(super) level: crate::audio::Level,
+    pub(super) eq: crate::model::Equalizer,
+    pub(super) gain: f32,
 }
 
 /// The mixer: the equalizer window, the Focus knob, what the player was last sent.

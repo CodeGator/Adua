@@ -280,15 +280,13 @@ impl Midi {
         });
     }
 
-    /// Each track's pan, on its channels, for when it is moved during playback.
-    pub fn set_pans(&self, tracks: &[Track]) {
+    /// A track's pan, on its channels, for when it is moved during playback.
+    pub fn set_pan(&self, channels: &[u8], pan: f32) {
         let Some(tx) = &self.output else {
             return;
         };
-        for (t, p) in tracks.iter().zip(&playing(tracks)) {
-            for ch in p.all(t.tuning.len()) {
-                let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, t.pan)));
-            }
+        for &ch in channels {
+            let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, pan)));
         }
     }
 

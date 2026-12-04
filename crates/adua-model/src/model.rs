@@ -1303,9 +1303,37 @@ pub struct Patch {
     pub label: String,
 }
 
+/// Tells one track from another while the app runs, wherever it is moved: a copy of the song
+/// (for undo, or to play it) keeps it, a track made or read anew gets its own. It is not saved,
+/// and doesn't count when tracks are compared: ask `same`.
+#[derive(Clone, Copy, Debug)]
+pub struct TrackId(u64);
+
+impl TrackId {
+    pub fn same(self, other: TrackId) -> bool {
+        self.0 == other.0
+    }
+}
+
+impl Default for TrackId {
+    /// One no other track has.
+    fn default() -> TrackId {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        TrackId(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
+    }
+}
+
+impl PartialEq for TrackId {
+    fn eq(&self, _: &TrackId) -> bool {
+        true
+    }
+}
+
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Track {
+    #[serde(skip)]
+    pub id: TrackId,
     pub name: String,
     pub instrument: Instrument,
     pub tuning: Vec<u8>,
@@ -1390,6 +1418,7 @@ pub struct Track {
 impl Default for Track {
     fn default() -> Self {
         Track {
+            id: TrackId::default(),
             name: "Guitar".into(),
             instrument: Instrument::SteelGuitar,
             tuning: STANDARD_GUITAR.to_vec(),

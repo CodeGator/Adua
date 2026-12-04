@@ -67,6 +67,7 @@ impl App {
         let ti = self.cursor.track;
         self.edit(|s, _, _, _, _| {
             let mut t = s.tracks[ti].clone();
+            t.id = Default::default();
             t.name = format!("{} (copy)", t.name);
             t.solo = false;
             // The copy gets channels of its own.

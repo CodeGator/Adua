@@ -313,8 +313,11 @@ a repeat sign if a file has them (ours does; its own files have none there).
 voice 1's, greyed). Ours by choice, not seen in GP8: numbers typed in numbers-only view while
 another voice is chosen are refused.
 
-Open: GP8 shows no "rit." over bar 12 where its numbers-only file was pictured (it does in the
-check file).
+**No chord names or text in numbers alone** (2026-12-04, the owner's GP8 pictures): with no
+staff or tab showing, GP8 draws no chord names and no beat text (the "rit." over bar 12), and
+does draw section names, dynamics, hairpins, accents and fermatas; with a staff the names are
+there. We match. Hiding the diagrams over beats too is our assumption (none was pictured), and
+the diagrams at the top of the score are left as they were.
 
 ## Zoom (2026-11-28, for 0.13.0)
 
@@ -603,7 +606,7 @@ still doesn't say whether starting the user's own program counts. Still unclear 
   none then (undone later: our files didn't say that dynamics aren't hidden). Open: GP8 shows **no chord names** (G, D, ...) though
   the file defines them with ShowName on; no file saved by GP8 has chord names, so we have never
   checked our encoding (see "What to do next"). Same for the numbered lane (a GP8 file with it on shows
-  where GP8 stores it). Also open: the owner's running window showed a `*` (file modified) right
+  where GP8 stores it). Dropped (owner, 2026-12-04): their running window showed a `*` (file modified) right
   after opening; a fresh command-line open didn't; the mixer (volume/pan/mute/solo, EQ, track
   visibility) sets `dirty` directly (`bottom.rs`), so a touch there is the likely cause, not
   reproduced. GP8 shows the selected track only (our window shows the whole score), as the file
@@ -646,9 +649,9 @@ First see "Open after 0.17.0" near the top.
    Power Tab; of instrument changes, those within a bar and drum kits. File password protection
    was decided against.
 3. **Dropped by the owner** (2026-12-04; don't raise them again): the drum stick/brush stroke
-   types, own sounds for the percussion that shares one noise, and asking them to try Suggest
-   Chords.
-4. **Smaller things seen:** no "rit." over bar 12 in GP8's numbers-only picture. (The "mf" GP8
+   types, own sounds for the percussion that shares one noise, asking them to try Suggest
+   Chords, and the `*` once seen right after opening a file.
+4. **Smaller things seen:** none open. (The "mf" GP8
    shows at the start of a track is shown here too since 2026-12-04: `dynamic_before` in
    `score/draw.rs`, which also stops the mark repeating after a bar of rests.)
 

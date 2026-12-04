@@ -173,46 +173,49 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
     for (bj, beat) in bar.beats.iter().enumerate() {
         let Some(&bx) = c.xs.get(bj) else { continue };
         let x = c.o.x + bx;
-        let mut above = y0 + g.chord_y;
-        if beat.has_diagram() && st.chords_in_score {
-            let top = above - 46.0 * z * dk;
-            draw_diagram(
-                p,
-                &c.song.tracks[c.ti],
-                beat,
-                Pos2::new(x, top),
-                z * dk,
-                st.chord_style,
-                c.ink,
-            );
-            if let Some(ch) = beat.chord.as_ref().filter(|_| !beat.chord_name_hidden) {
+        // Numbered notation shown alone has no chord names, diagrams or text, as in Guitar Pro 8.
+        if !g.num_only() {
+            let mut above = y0 + g.chord_y;
+            if beat.has_diagram() && st.chords_in_score {
+                let top = above - 46.0 * z * dk;
+                draw_diagram(
+                    p,
+                    &c.song.tracks[c.ti],
+                    beat,
+                    Pos2::new(x, top),
+                    z * dk,
+                    st.chord_style,
+                    c.ink,
+                );
+                if let Some(ch) = beat.chord.as_ref().filter(|_| !beat.chord_name_hidden) {
+                    p.text(
+                        Pos2::new(x, top - 2.0 * z),
+                        Align2::CENTER_BOTTOM,
+                        ch,
+                        chord_font.clone(),
+                        c.ink,
+                    );
+                }
+                above = top - 16.0 * z;
+            } else if let Some(ch) = beat.chord.as_ref().filter(|_| !beat.chord_name_hidden) {
                 p.text(
-                    Pos2::new(x, top - 2.0 * z),
+                    Pos2::new(x, above),
                     Align2::CENTER_BOTTOM,
                     ch,
                     chord_font.clone(),
                     c.ink,
                 );
+                above -= 14.0 * z;
             }
-            above = top - 16.0 * z;
-        } else if let Some(ch) = beat.chord.as_ref().filter(|_| !beat.chord_name_hidden) {
-            p.text(
-                Pos2::new(x, above),
-                Align2::CENTER_BOTTOM,
-                ch,
-                chord_font.clone(),
-                c.ink,
-            );
-            above -= 14.0 * z;
-        }
-        if let Some(t) = &beat.text {
-            p.text(
-                Pos2::new(x - 4.0 * z, above),
-                Align2::LEFT_BOTTOM,
-                t,
-                st.font_text.id(fz),
-                c.ink,
-            );
+            if let Some(t) = &beat.text {
+                p.text(
+                    Pos2::new(x - 4.0 * z, above),
+                    Align2::LEFT_BOTTOM,
+                    t,
+                    st.font_text.id(fz),
+                    c.ink,
+                );
+            }
         }
         // Small markings just above the top staff.
         let mut my = y0

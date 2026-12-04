@@ -853,7 +853,10 @@ pub fn layout_ex(
                     || t.bars
                         .iter()
                         .any(|b| b.beats.iter().any(|x| x.lyric.is_some())));
+            let (std, tab) = staves(t, notation);
+            // Numbered notation shown alone has no diagrams over its beats.
             let diagrams = st.chords_in_score
+                && (std || tab)
                 && t.bars
                     .iter()
                     .any(|b| b.beats.iter().any(|x| x.has_diagram()));
@@ -1455,9 +1458,11 @@ fn section_anchor(song: &Song, lay: &Layout, bl: &BarLay, y0: f32, z: f32) -> (f
         .unwrap_or(bl.x + 10.0 * z);
     let x = first - 5.0 * z;
     let beats = &song.tracks[lay.blocks[0].ti].bars[bl.bar].beats;
-    let above = beats.iter().any(|b| b.chord.is_some() || b.text.is_some());
+    // Nothing is written above numbers shown alone, so the name needn't make way.
+    let words = !g0.num_only();
+    let above = words && beats.iter().any(|b| b.chord.is_some() || b.text.is_some());
     let diagram =
-        beats.iter().any(|b| b.has_diagram()) && song.style.chords_in_score;
+        words && beats.iter().any(|b| b.has_diagram()) && song.style.chords_in_score;
     let y = if diagram {
         y0 + g0.chord_y - 46.0 * z * song.style.chords_in_score_size / 9.0 - 18.0 * z
     } else if above {

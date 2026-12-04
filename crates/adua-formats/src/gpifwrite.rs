@@ -366,6 +366,54 @@ fn diagram_xml(t: &Track, name: &str) -> String {
     x
 }
 
+/// What a chord is made of, as Guitar Pro 8 describes it after the diagram. Its Transpose renames
+/// only chords described so. Empty for a name we can't describe the way Guitar Pro would: only
+/// kinds of chord built from parts seen in its files are here.
+fn chord_description(name: &str) -> String {
+    let name = name.trim();
+    let Some((_, kind, bass)) = crate::chordname::split_chord(name) else {
+        return String::new();
+    };
+    let (third, fifth, seventh) = match kind.replace('♭', "b").as_str() {
+        "" | "maj" => ("Major", "Perfect", None),
+        "m" | "min" | "-" => ("Minor", "Perfect", None),
+        "dim" => ("Minor", "Diminished", None),
+        "7" => ("Major", "Perfect", Some("Minor")),
+        "maj7" | "M7" | "7M" => ("Major", "Perfect", Some("Major")),
+        "m7" | "min7" | "-7" => ("Minor", "Perfect", Some("Minor")),
+        "m(maj7)" | "mMaj7" | "mmaj7" => ("Minor", "Perfect", Some("Major")),
+        "m7b5" => ("Minor", "Diminished", Some("Minor")),
+        "7b5" => ("Major", "Diminished", Some("Minor")),
+        _ => return String::new(),
+    };
+    // A note's letter and accidental, as spelled in the name.
+    let note = |tag: &str, spelled: &str| {
+        let mut letters = spelled.chars();
+        let step = letters.next().unwrap_or('C');
+        let accidental = match letters.next() {
+            Some('#' | '♯') => "Sharp",
+            Some('b' | '♭') => "Flat",
+            _ => "Natural",
+        };
+        format!("<{tag} step=\"{step}\" accidental=\"{accidental}\"/>")
+    };
+    let low = match bass {
+        Some(_) => name.rsplit('/').next().unwrap_or(name),
+        None => name,
+    };
+    let degree = |interval: &str, alteration: &str| {
+        format!("<Degree interval=\"{interval}\" alteration=\"{alteration}\" omitted=\"false\"/>")
+    };
+    format!(
+        "<Chord>{}{}{}{}{}</Chord>",
+        note("KeyNote", name),
+        note("BassNote", low),
+        degree("Third", third),
+        degree("Fifth", fifth),
+        seventh.map(|a| degree("Seventh", a)).unwrap_or_default()
+    )
+}
+
 /// The chord names a track uses, sorted, each once. Their positions are the ids
 /// beats refer to. Empty when chord names are left out.
 fn chord_names(t: &Track, o: GpOptions) -> Vec<&String> {
@@ -390,10 +438,13 @@ pub fn gpif_xml(song: &Song) -> String {
 
 pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     let mut x = String::with_capacity(256 * 1024);
-    // Guitar Pro 8 shows numbered notation only in a file that requires revision 12026 (with an
-    // older number it opens the file and ignores the setting).
+    // Guitar Pro 8 shows numbered notation only in a file that requires revision 12026, and chord
+    // names only in one that requires 12024 (with an older number it opens the file and ignores
+    // them).
     let revision = if song.tracks.iter().any(crate::notation::has_numbered) {
         "<GPRevision required=\"12026\" recommended=\"12026\">12026</GPRevision>"
+    } else if song.tracks.iter().any(|t| !chord_names(t, o).is_empty()) {
+        "<GPRevision required=\"12024\" recommended=\"12024\">12025</GPRevision>"
     } else {
         "<GPRevision required=\"12021\" recommended=\"12023\">12025</GPRevision>"
     };
@@ -643,22 +694,25 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
                     t.tuning_label_visible
                 );
             }
-            // Chord names used by the track.
+            // Chord names used by the track. Guitar Pro 8 shows them only if they are listed in
+            // the working set too (there without ids).
             let names = chord_names(t, o);
+            let diagrams: Vec<(String, String)> = names
+                .iter()
+                .map(|n| {
+                    let name = n.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+                    (name, diagram_xml(t, n) + &chord_description(n))
+                })
+                .collect();
             x.push_str("<Property name=\"ChordCollection\"><Items/></Property><Property name=\"ChordWorkingSet\"><Items/></Property><Property name=\"DiagramCollection\"><Items>");
-            for (i, n) in names.iter().enumerate() {
-                let _ = write!(
-                    x,
-                    "<Item id=\"{i}\" name=\"{}\">{}</Item>",
-                    n.replace('&', "&amp;")
-                        .replace('"', "&quot;")
-                        .replace('<', "&lt;"),
-                    diagram_xml(t, n)
-                );
+            for (i, (name, diagram)) in diagrams.iter().enumerate() {
+                let _ = write!(x, "<Item id=\"{i}\" name=\"{name}\">{diagram}</Item>");
             }
-            x.push_str(
-                "</Items></Property><Property name=\"DiagramWorkingSet\"><Items/></Property>",
-            );
+            x.push_str("</Items></Property><Property name=\"DiagramWorkingSet\"><Items>");
+            for (name, diagram) in &diagrams {
+                let _ = write!(x, "<Item name=\"{name}\">{diagram}</Item>");
+            }
+            x.push_str("</Items></Property>");
             if pitched.is_some() {
                 let _ = write!(x, "<Property name=\"TuningFlat\"><Enable /></Property><Name>{}</Name>", cdata("Standard"));
             }
@@ -1070,7 +1124,7 @@ fn write_beat_ex(
             .as_ref()
             .and_then(|c| chords.iter().position(|n| *n == c))
         {
-            let _ = write!(x, "<Chord>{c}</Chord>");
+            let _ = write!(x, "<Chord><![CDATA[{c}]]></Chord>");
         }
         if let Some(text) = &beat.text {
             let _ = write!(x, "<FreeText>{}</FreeText>", cdata(text));
@@ -1815,6 +1869,56 @@ mod tests {
         // A .gpx file is the older format: the track shows its notation there.
         let old = crate::gpif::import_gpx(&crate::gpx::export_gpx(&song).unwrap()).unwrap();
         assert!(!old.tracks[0].show_num);
+    }
+
+    /// What Guitar Pro 8 needs before it shows chord names (found by trying files in 8.1.5).
+    #[test]
+    fn chord_names_are_written_as_guitar_pro_shows_them() {
+        let song = Song::demo();
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<GPRevision required=\"12024\""));
+        assert!(xml.contains("<Property name=\"DiagramWorkingSet\"><Items><Item name="));
+        assert!(xml.contains("<Chord><![CDATA[0]]></Chord>"));
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        let names = |s: &Song| {
+            s.tracks[0].bars.iter().flat_map(|b| b.beats.iter().map(|x| x.chord.clone())).collect::<Vec<_>>()
+        };
+        assert!(names(&song).iter().any(Option::is_some));
+        assert_eq!(names(&back), names(&song));
+        // A song without chords asks for no more than before.
+        assert!(gpif_xml(&Song::new_blank()).contains("<GPRevision required=\"12021\""));
+    }
+
+    /// The expected descriptions are those Guitar Pro 8.1.5 wrote for these chords.
+    #[test]
+    fn chords_are_described_as_guitar_pro_describes_them() {
+        let note = |tag: &str, step: &str, acc: &str| format!("<{tag} step=\"{step}\" accidental=\"{acc}\"/>");
+        let degree = |i: &str, a: &str| format!("<Degree interval=\"{i}\" alteration=\"{a}\" omitted=\"false\"/>");
+        for (name, root, flat, bass, third, fifth, seventh) in [
+            ("Am", "A", "Natural", "A", "Minor", "Perfect", None),
+            ("G7", "G", "Natural", "G", "Major", "Perfect", Some("Minor")),
+            ("C7M", "C", "Natural", "C", "Major", "Perfect", Some("Major")),
+            ("Em7", "E", "Natural", "E", "Minor", "Perfect", Some("Minor")),
+            ("Gdim/D", "G", "Natural", "D", "Minor", "Diminished", None),
+            ("Bbm/F", "B", "Flat", "F", "Minor", "Perfect", None),
+        ] {
+            let want = [
+                "<Chord>".to_string(),
+                note("KeyNote", root, flat),
+                note("BassNote", bass, "Natural"),
+                degree("Third", third),
+                degree("Fifth", fifth),
+                seventh.map(|a| degree("Seventh", a)).unwrap_or_default(),
+                "</Chord>".to_string(),
+            ];
+            assert_eq!(chord_description(name), want.concat(), "{name}");
+        }
+        assert!(chord_description("F#m7♭5").contains("step=\"F\" accidental=\"Sharp\""));
+        // Not described, so only shown.
+        for name in ["Dsus4", "E5", "Cadd9", "N.C.", "Riff"] {
+            assert_eq!(chord_description(name), "", "{name}");
+        }
+        assert!(gpif_xml(&Song::demo()).contains("</Diagram><Chord><KeyNote step=\"G\""));
     }
 
     #[test]

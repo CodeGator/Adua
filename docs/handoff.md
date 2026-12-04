@@ -606,11 +606,18 @@ still doesn't say whether starting the user's own program counts. Still unclear 
 
 First see "Open after 0.17.0" near the top.
 
-1. **Chord names in GP8** (the owner agreed 2026-11-28, then put the release first). Nothing
-   changed yet. Have the owner open a copy of `samples/Morning Walk.gp` in GP8
-   (`shots/Chord check.gp` was made for it), picture bars 5-8 (ours has G, D, Em there), click the
-   first note of bar 1, press A, picture the chord window as it opens, add a C, picture bars 1-3
-   and save. Compare its chord encoding with ours (`diagram_xml` in `gpifwrite.rs`).
+1. **Chord names in GP8: shown now** (fixed 2026-12-04 on `version-0.21.0`; the owner saw G, D,
+   Em and C in a file of ours). GP8 needed a file that requires revision 12024, each chord in
+   `DiagramWorkingSet` as well as `DiagramCollection`, and the beat's number as CDATA (which of
+   the last two matters wasn't separated). **Transposing:** GP8
+   renames only chords with a `<Chord>` description after the diagram, so we write one
+   (`chord_description` in `gpifwrite.rs`) for major, minor, dim, 7, maj7, m7, m(maj7), m7b5 and
+   7b5, with or without a bass note, from the kinds the owner saved from GP8 8.1.5 (files not kept).
+   **Checked by the owner** (2026-12-04): GP8's Transpose renamed G, D, Em and C in a file of
+   ours (the other kinds listed weren't tried there). Other kinds (sus, aug,
+   5, 6, 9, add9, dim7 and more) have none, as GP8's wording for them hasn't been seen. By reading
+   the code, not tried: a `.gp` file from GP8 loses its chords' descriptions and fingerings when
+   saved here (a description is made again from the name, for the kinds above).
 2. **Still missing from Guitar Pro 8** (see the gap list): Design mode, and importing TablEdit and
    Power Tab; of instrument changes, those within a bar and drum kits. File password protection
    was decided against.

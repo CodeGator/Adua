@@ -10,7 +10,7 @@
 //! a .gp or .gpx file; `gpkeep` holds what Adua doesn't use of such a file, to write it back.
 
 // What the formats use of the model crate, under the names they have always had here.
-use adua_model::{chordname, drums, gm, kept, limits, midimap as midi, model, notation, safefile, sounds, style, trackicon};
+use adua_model::{chordname, drums, gm, kept, limits, midimap as midi, model, notation, num, safefile, sounds, style, trackicon};
 
 pub mod error;
 pub mod extras;

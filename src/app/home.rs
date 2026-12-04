@@ -1,5 +1,6 @@
 //! The start screen: new/open, recent files, templates and examples with a preview.
 
+use crate::num;
 use super::{App, Pending};
 use crate::chart::{self, ChordChart};
 use crate::fileio;
@@ -157,7 +158,7 @@ pub fn band_song() -> Song {
             pitches
                 .iter()
                 .enumerate()
-                .map(|(k, &p)| Note::new(k as u8, p))
+                .map(|(k, &p)| Note::new(num::fit::<u8>(k), p))
                 .collect(),
         )
     };
@@ -494,7 +495,7 @@ impl App {
         let name = super::panels::name_galley(ui.painter());
         let (side, gap) = (48.0, 12.0);
         let scale = ui.ctx().pixels_per_point();
-        let icon = icon_texture(ui.ctx(), (side * scale).round() as u32);
+        let icon = icon_texture(ui.ctx(), num::whole::<u32>((side * scale).round()));
         let x0 = full.center().x - (side + gap + name.size().x) * 0.5;
         let ir = Rect::from_min_size(Pos2::new(x0, y + (name.size().y - side) * 0.5), Vec2::splat(side));
         // On whole pixels, so the picture isn't blurred.

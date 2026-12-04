@@ -1,6 +1,7 @@
 //! The sequencer: turns a song into timed notes and plays them with the built-in
 //! instruments (see synth.rs), so songs can be heard without any sound bank.
 
+use crate::num;
 use crate::model::*;
 use crate::synth::{Pool, TrackEq, Voice};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
@@ -147,7 +148,7 @@ impl MidiNote {
     /// `build_schedule` gives it its channel.
     pub fn of(track: &Track, pitch: f32) -> Option<MidiNote> {
         Some(MidiNote {
-            pitch: pitch.round().clamp(0.0, 127.0) as u8,
+            pitch: num::whole::<u8>(pitch.round().clamp(0.0, 127.0)),
             channel: 0,
             program: track.program(),
             bank: None,
@@ -446,7 +447,7 @@ impl PlayerState {
                             bend: self.bends.get(self.next_ev).cloned().flatten(),
                             ch: m.channel,
                             pitch: m.pitch,
-                            vel: ((e.vel * gain).clamp(0.05, 1.0) * 127.0) as u8,
+                            vel: num::whole::<u8>((e.vel * gain).clamp(0.05, 1.0) * 127.0),
                             // Where in this buffer the note falls, so a run keeps its rhythm.
                             delay: i as f32 / sr,
                             dur: e.len as f32 / sr,
@@ -808,7 +809,8 @@ impl Audio {
             .iter()
             .map(|slot| {
                 let v = slot.load(Ordering::Relaxed);
-                ((v >> 16) as usize, (v >> 8) as u8, v as u8)
+                let [fret, string, ..] = v.to_le_bytes();
+                ((v >> 16) as usize, string, fret)
             })
             .collect()
     }
@@ -845,14 +847,14 @@ impl Audio {
             ),
             cpal::SampleFormat::I16 => {
                 // Room for a second of sound, far more than a device asks for at once.
-                let mut buf: Vec<f32> = Vec::with_capacity(sr as usize * channels);
+                let mut buf: Vec<f32> = Vec::with_capacity(num::whole::<usize>(sr) * channels);
                 device.build_output_stream(
                     &config,
                     move |data: &mut [i16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
                         feed.fill(&mut buf, channels);
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
-                            *d = (x.clamp(-1.0, 1.0) * 32767.0) as i16;
+                            *d = num::whole::<i16>(x.clamp(-1.0, 1.0) * 32767.0);
                         }
                     },
                     err_fn,
@@ -860,14 +862,14 @@ impl Audio {
                 )
             }
             cpal::SampleFormat::U16 => {
-                let mut buf: Vec<f32> = Vec::with_capacity(sr as usize * channels);
+                let mut buf: Vec<f32> = Vec::with_capacity(num::whole::<usize>(sr) * channels);
                 device.build_output_stream(
                     &config,
                     move |data: &mut [u16], _: &cpal::OutputCallbackInfo| {
                         buf.resize(data.len(), 0.0);
                         feed.fill(&mut buf, channels);
                         for (d, x) in data.iter_mut().zip(buf.iter()) {
-                            *d = ((x.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0) as u16;
+                            *d = num::whole::<u16>((x.clamp(-1.0, 1.0) * 0.5 + 0.5) * 65535.0);
                         }
                     },
                     err_fn,
@@ -930,7 +932,7 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
     let p = track.sound(n) as f32;
     NoteEvent {
         start: 0,
-        len: (sr * 0.6) as u64,
+        len: num::whole::<u64>(sr * 0.6),
         freq: freq_of(if n.harmonic { p + 12.0 } else { p }),
         bend: 0.0,
         slide: 0.0,
@@ -1064,12 +1066,12 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
         let beat_ticks = QUARTER * 4 / mb.den.max(1) as u32;
         for i in 0..mb.num as u32 {
             events.push(click(
-                t + (i as f64 * beat_ticks as f64 * spt) as u64,
+                t + num::whole::<u64>(i as f64 * beat_ticks as f64 * spt),
                 i == 0,
                 sr,
             ));
         }
-        t += (mb.ticks() as f64 * spt) as u64;
+        t += num::whole::<u64>(mb.ticks() as f64 * spt);
     }
     let start_offset = t;
     for &bi in &order {
@@ -1087,7 +1089,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             let beat_ticks = QUARTER * 4 / mb.den.max(1) as u32;
             for i in 0..mb.num as u32 {
                 events.push(click(
-                    t + (i as f64 * beat_ticks as f64 * spt) as u64,
+                    t + num::whole::<u64>(i as f64 * beat_ticks as f64 * spt),
                     i == 0,
                     sr,
                 ));
@@ -1123,13 +1125,13 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             }
         }
         crate::sound_changes::apply_to_events(song, bi, &mut events[first_of_bar..]);
-        t += (bar_ticks as f64 * spt) as u64;
+        t += num::whole::<u64>(bar_ticks as f64 * spt);
     }
     events.sort_by_key(|e| e.start);
     Schedule {
         events,
         timeline,
-        end: t + (sr * 0.5) as u64,
+        end: t + num::whole::<u64>(sr * 0.5),
         start_offset,
     }
 }
@@ -1264,7 +1266,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     if own.db != 0 {
         vel = (vel * own.gain()).min(2.0);
     }
-    let start = (t as f64 + (on_tick + own.offset_ticks() as f64) * spt + stroke_off).max(0.0) as u64;
+    let start = num::whole::<u64>((t as f64 + (on_tick + own.offset_ticks() as f64) * spt + stroke_off).max(0.0));
     let base = NoteEvent {
         start,
         len: 1,
@@ -1291,7 +1293,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     };
     // Grace note just before the beat.
     if let Some(g) = n.grace {
-        let gl = (QUARTER as f64 / 8.0 * spt) as u64;
+        let gl = num::whole::<u64>(QUARTER as f64 / 8.0 * spt);
         let gp = track.sound(&Note { fret: g, ..n.clone() }) as f32;
         events.push(NoteEvent {
             start: start.saturating_sub(gl),
@@ -1309,11 +1311,11 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
             ..base
         });
     }
-    let mut total = (len_ticks * spt) as u64;
+    let mut total = num::whole::<u64>(len_ticks * spt);
     if n.staccato {
         total /= 2;
     }
-    total = (total as f64 * own.length()) as u64;
+    total = num::whole::<u64>(total as f64 * own.length());
     if beat.tremolo || n.trill > 0 {
         // Repeated notes (tremolo picking) or alternating notes (trill).
         let step_ticks = if n.trill > 0 {
@@ -1321,7 +1323,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         } else {
             QUARTER as f64 / 4.0
         };
-        let step = ((step_ticks * spt) as u64).max(1);
+        let step = num::whole::<u64>(step_ticks * spt).max(1);
         let trill_p = (track.tuning.get(n.string as usize).copied().unwrap_or(40)
             as i32
             + n.trill as i32
@@ -1360,7 +1362,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
 fn click(at: u64, strong: bool, sr: f32) -> NoteEvent {
     NoteEvent {
         start: at,
-        len: (sr * 0.03) as u64,
+        len: num::whole::<u64>(sr * 0.03),
         freq: if strong { 1760.0 } else { 1320.0 },
         bend: 0.0,
         slide: 0.0,
@@ -1430,21 +1432,21 @@ pub fn render_song(song: &Song, sr: f32, speed: f32) -> Vec<f32> {
         only_bars: None,
     };
     let sch = build_schedule(song, sr, &opt);
-    let end = sch.end + (sr * 2.0) as u64;
+    let end = sch.end + num::whole::<u64>(sr * 2.0);
     let mut st = PlayerState::new(sr);
     st.load(Program::new(sch.events, sr), 0);
     st.end = sch.end;
     st.playing = true;
     let eqs: Vec<_> = song.tracks.iter().map(|t| t.equalizer).collect();
     st.set_mix(Mix::new(&eqs, &[], sr));
-    let frames = end.min((sr * 60.0 * 30.0) as u64) as usize;
+    let frames = num::fit::<usize>(end.min(num::whole::<u64>(sr * 60.0 * 30.0)));
     let mut out = vec![0.0f32; frames * 2];
     for chunk in out.chunks_mut(2048) {
         st.render(chunk, 2);
     }
     // Trim the silent tail.
     let last = out.iter().rposition(|x| x.abs() > 1e-4).unwrap_or(0);
-    out.truncate(((last / 2) + 1 + (sr * 0.3) as usize) * 2);
+    out.truncate(((last / 2) + 1 + num::whole::<usize>(sr * 0.3)) * 2);
     out
 }
 
@@ -1570,14 +1572,14 @@ mod tests {
         );
         let t0 = &sch.timeline[0];
         // Loop the second half of bar 5 (ticks 1920..3840).
-        let a = t0.start + (1920.0 * t0.samples_per_tick) as u64;
-        let b = t0.start + (3840.0 * t0.samples_per_tick) as u64;
+        let a = t0.start + num::whole::<u64>(1920.0 * t0.samples_per_tick);
+        let b = t0.start + num::whole::<u64>(3840.0 * t0.samples_per_tick);
         let mut st = PlayerState::new(sr);
         st.load(Program::new(sch.events, sr), a);
         st.end = sch.end;
         st.playing = true;
         st.loop_range = Some((a, b));
-        let mut buf = vec![0.0f32; ((b - a) as usize * 3) * 2];
+        let mut buf = vec![0.0f32; (num::fit::<usize>(b - a) * 3) * 2];
         st.render(&mut buf, 2);
         assert!(st.playing);
         assert!(
@@ -1702,7 +1704,7 @@ mod note_playback_tests {
         assert!((changed[1].vel / plain[1].vel - 0.501).abs() < 0.01);
         // MIDI export says the same.
         let midi = adua_formats::fileio::export_midi(&song);
-        let soft = (plain_velocity() as f32 * 0.501).round() as u8;
+        let soft = num::whole::<u8>((plain_velocity() as f32 * 0.501).round());
         assert!(midi.windows(3).any(|w| w[0] == 0x90 && w[2] == soft), "{soft}");
     }
 

@@ -11,6 +11,7 @@
 //! in the chord, longer than a quarter, or on a strong beat. Short notes
 //! passing between keep to the key.
 
+use crate::num;
 use crate::model::{split_ticks, Bar, Beat, Note, Simile, Song, Track, QUARTER, TRACK_COLORS, VOICES};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -79,7 +80,7 @@ pub fn harmony_pitch(pitch: i32, key: i8, spell: u8, interval: Interval) -> i32 
         base + to.div_euclid(7) * 12 + SCALE[to.rem_euclid(7) as usize]
     };
     if let Some(degree) = SCALE.iter().position(|&s| s == rel) {
-        return along(degree as i32);
+        return along(num::fit::<i32>(degree));
     }
     // Outside the key: a flat third or seventh is usually the note above,
     // lowered; the others the note below, raised.
@@ -88,7 +89,7 @@ pub fn harmony_pitch(pitch: i32, key: i8, spell: u8, interval: Interval) -> i32 
         1 | 4 => false,
         _ => rel == 3 || rel == 10,
     };
-    let below = SCALE.iter().rposition(|&s| s < rel).unwrap_or(0) as i32;
+    let below = num::fit::<i32>(SCALE.iter().rposition(|&s| s < rel).unwrap_or(0));
     let natural = along(below + lowered as i32);
     let sizes = if steps.abs() == 2 { [3, 4] } else { [8, 9] };
     let choices = sizes.map(|s| pitch + s * steps.signum());
@@ -219,13 +220,13 @@ struct Count {
 fn place(t: &Track, pitch: i32, wanted: Option<u8>, taken: &[Note]) -> Option<(u8, u8)> {
     let mut strings: Vec<usize> = (0..t.strings()).collect();
     match wanted {
-        Some(w) => strings.sort_by_key(|&s| (s as i32 - w as i32).abs()),
+        Some(w) => strings.sort_by_key(|&s| (num::fit::<i32>(s) - w as i32).abs()),
         None => strings.sort_by_key(|&s| (pitch - t.tuning[s] as i32 - t.capo_at(s) as i32).max(-1)),
     }
     strings.into_iter().find_map(|s| {
         let fret = pitch - t.tuning[s] as i32 - t.capo_at(s) as i32;
         let free = !taken.iter().any(|n| n.string as usize == s);
-        (free && (0..=t.frets as i32).contains(&fret)).then_some((s as u8, fret as u8))
+        (free && (0..=t.frets as i32).contains(&fret)).then_some((num::fit::<u8>(s), num::fit::<u8>(fret)))
     })
 }
 
@@ -280,7 +281,7 @@ fn harmonize(from: &Track, t: &Track, beat: &mut Beat, moment: Moment, interval:
         let other = |f: u8| {
             let played = from.pitch(&Note::new(source, f)) as i32;
             let to = harmony_pitch(played, key, 0, interval) - t.tuning[string as usize] as i32 - t.capo_at(string as usize) as i32;
-            (0..=t.frets as i32).contains(&to).then_some(to as u8)
+            (0..=t.frets as i32).contains(&to).then_some(num::fit::<u8>(to))
         };
         let grace = n.grace.and_then(other);
         let trill = if n.trill > 0 { other(n.trill).unwrap_or(0) } else { 0 };

@@ -4,6 +4,7 @@
 //! once. While it is open the score marks the notes that have settings of their own. The window
 //! looks as Guitar Pro 8's does: a heading, a number box with arrows for each setting, and Reset.
 
+use crate::num;
 use super::App;
 use crate::model::{Note, NotePlayback};
 use egui::{Align2, Color32, FontFamily, FontId, Id, Key, Pos2, Rect, Sense, Stroke, StrokeKind, Ui, Vec2};
@@ -81,7 +82,7 @@ pub(super) fn spin_box(ui: &mut Ui, label: &str, value: i32, range: RangeInclusi
         let repeats = id.with((name, "repeats"));
         if arrow.is_pointer_button_down_on() {
             let held = ui.input(|i| i.pointer.press_start_time().map_or(0.0, |at| i.time - at));
-            let due = if held < HOLD { 0 } else { ((held - HOLD) / REPEAT) as i32 + 1 };
+            let due = if held < HOLD { 0 } else { num::whole::<i32>((held - HOLD) / REPEAT) + 1 };
             let done: i32 = ui.data(|d| d.get_temp(repeats)).unwrap_or(0);
             if due > done {
                 stepped += step * (due - done).min(3);
@@ -196,9 +197,9 @@ impl Setting {
 
     fn set(self, p: &mut NotePlayback, value: i32) {
         match self {
-            Setting::Duration => p.percent = value.clamp(1, u16::MAX as i32) as u16,
-            Setting::Offset => p.offset = value.clamp(i16::MIN as i32, i16::MAX as i32) as i16,
-            Setting::Velocity => p.db = value.clamp(i8::MIN as i32, i8::MAX as i32) as i8,
+            Setting::Duration => p.percent = num::fit::<u16>(value.clamp(1, u16::MAX as i32)),
+            Setting::Offset => p.offset = num::fit::<i16>(value.clamp(i16::MIN as i32, i16::MAX as i32)),
+            Setting::Velocity => p.db = num::fit::<i8>(value.clamp(i8::MIN as i32, i8::MAX as i32)),
         }
     }
 
@@ -226,7 +227,7 @@ impl App {
         let bars = &self.file.song.tracks[track].bars;
         let (from, to) = self.selection().unwrap_or(((self.cursor.bar, self.cursor.beat), (self.cursor.bar, self.cursor.beat)));
         let at_cursor = self.selection().is_none()
-            && self.cur_beat().note_on(self.cursor.string as u8).is_some()
+            && self.cur_beat().note_on(num::fit::<u8>(self.cursor.string)).is_some()
             && (self.cursor.std.is_none() || self.note_at_std().is_some());
         let mut out = vec![];
         for (bi, bar) in bars.iter().enumerate().take(to.0 + 1).skip(from.0) {

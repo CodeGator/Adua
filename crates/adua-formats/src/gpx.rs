@@ -14,6 +14,7 @@
 //! The compression here uses only literal runs (no back-references): plain to
 //! write, and read like any other. The layout mirrors what `gpif::import_gpx` reads.
 
+use crate::num;
 use crate::model::Song;
 
 const SECTOR: usize = 0x1000;
@@ -34,9 +35,9 @@ fn entry(name: &str, size: usize, sectors: &[usize], kind: u32) -> Vec<u8> {
     let len = n.len().min(126);
     e[4..4 + len].copy_from_slice(&n[..len]);
     put(&mut e, 0x88, 1);
-    put(&mut e, 0x8C, size as u32);
+    put(&mut e, 0x8C, num::fit::<u32>(size));
     for (k, s) in sectors.iter().take(LISTED).enumerate() {
-        put(&mut e, 0x94 + 4 * k, *s as u32);
+        put(&mut e, 0x94 + 4 * k, num::fit::<u32>(*s));
     }
     e
 }
@@ -73,7 +74,7 @@ fn bcfs(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
             fs[k / 8] |= 1 << (k % 8);
         }
     }
-    let list: Vec<u8> = entry_at.iter().flat_map(|s| (*s as u32).to_le_bytes()).collect();
+    let list: Vec<u8> = entry_at.iter().flat_map(|s| num::fit::<u32>(*s).to_le_bytes()).collect();
     fs[SECTOR..2 * SECTOR].copy_from_slice(&entry("/", list.len(), &[folder_data], 1));
     fs[folder_data * SECTOR..folder_data * SECTOR + list.len()].copy_from_slice(&list);
     for (k, (name, d)) in files.iter().enumerate() {
@@ -119,13 +120,13 @@ fn bcfz(data: &[u8]) -> Vec<u8> {
     let mut w = BitWriter { out: vec![], n: 0 };
     for chunk in data.chunks(3) {
         w.bit(0);
-        w.bits_rev(chunk.len() as u32, 2);
+        w.bits_rev(num::fit::<u32>(chunk.len()), 2);
         for &b in chunk {
             w.bits(b as u32, 8);
         }
     }
     let mut out = b"BCFZ".to_vec();
-    out.extend_from_slice(&(data.len() as i32).to_le_bytes());
+    out.extend_from_slice(&num::fit::<i32>(data.len()).to_le_bytes());
     out.extend(w.out);
     out
 }

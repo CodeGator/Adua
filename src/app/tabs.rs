@@ -8,6 +8,7 @@
 //! The open tab's data lives in the App's own fields, as before; the other
 //! tabs' data is parked in `App::tabs` and swapped in when a tab is chosen.
 
+use crate::num;
 use super::chartui::ChartState;
 use super::panels::STRIP_BG;
 use super::{App, Pending};
@@ -198,11 +199,11 @@ impl App {
 
     /// Switches to the next (+1) or previous (-1) tab.
     pub(super) fn cycle_tab(&mut self, dir: i32) {
-        let n = self.open.tabs.len() as i32;
+        let n = num::fit::<i32>(self.open.tabs.len());
         if n < 2 {
             return;
         }
-        let at = if self.browse.show { if dir > 0 { -1 } else { 0 } } else { self.open.active as i32 };
+        let at = if self.browse.show { if dir > 0 { -1 } else { 0 } } else { num::fit::<i32>(self.open.active) };
         self.switch_to((at + dir).rem_euclid(n) as usize);
     }
 

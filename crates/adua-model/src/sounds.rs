@@ -103,16 +103,16 @@ pub fn place(track: &mut Track, changes: &[(usize, u8)]) {
 
 #[cfg(test)]
 mod tests {
+    use crate::num;
     use super::*;
     use crate::model::Song;
 
     /// The demo song with a trombone on its guitar from bar 5 to bar 8.
-    #[expect(clippy::cast_possible_truncation, reason = "a test's few sounds")]
     fn changing() -> Song {
         let mut song = Song::demo();
         let t = &mut song.tracks[0];
         let trombone = t.add_sound(57);
-        t.bars[4].sound = Some(trombone as u8);
+        t.bars[4].sound = Some(num::fit::<u8>(trombone));
         t.bars[8].sound = Some(0);
         song
     }
@@ -135,11 +135,10 @@ mod tests {
     }
 
     #[test]
-    #[expect(clippy::cast_possible_truncation, reason = "a test's few sounds")]
     fn removing_a_sound_removes_its_changes() {
         let mut song = changing();
         let t = &mut song.tracks[0];
-        let organ = t.add_sound(19) as u8;
+        let organ = num::fit::<u8>(t.add_sound(19));
         t.bars[10].sound = Some(organ);
         t.remove_sound(1);
         assert_eq!(t.sound_count(), 2);

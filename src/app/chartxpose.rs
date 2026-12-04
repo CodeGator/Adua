@@ -3,6 +3,7 @@
 //! chart (chords, key and diagrams) or one section, spelled with sharps or
 //! flats. The toolbar's ♭ and ♯ buttons move the whole chart a half step.
 
+use crate::num;
 use super::App;
 use super::stylesheet::BLUE;
 use crate::chart::{self, Spelling};
@@ -70,7 +71,7 @@ impl App {
                     if ui.button("\u{2212}").on_hover_text("Down a half step").clicked() {
                         dlg.semis -= 1;
                     }
-                    ui.add(egui::DragValue::new(&mut dlg.semis).range(-11..=11).custom_formatter(|v, _| format!("{:+}", v as i32)).suffix(" half steps"));
+                    ui.add(egui::DragValue::new(&mut dlg.semis).range(-11..=11).custom_formatter(|v, _| format!("{:+}", num::whole::<i32>(v))).suffix(" half steps"));
                     if ui.button("+").on_hover_text("Up a half step").clicked() {
                         dlg.semis += 1;
                     }

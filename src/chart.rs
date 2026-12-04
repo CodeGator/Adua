@@ -7,6 +7,7 @@
 //! A line starting with `|` is a line of bars: `| E /// | B //// |`.
 
 use adua_formats::FormatError;
+use crate::num;
 use crate::chartnum::ChordsAs;
 use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 use serde::{Deserialize, Serialize};
@@ -440,7 +441,7 @@ impl ChordChart {
         if !self.can_move_section(i, dir) {
             return i;
         }
-        let j = (i as i64 + dir as i64) as usize;
+        let j = num::fit::<usize>(i as i64 + dir as i64);
         let (a, b) = (self.sections[i].id, self.sections[j].id);
         let pa = self.map.iter().position(|e| e.section == a);
         let pb = self.map.iter().position(|e| e.section == b);
@@ -664,7 +665,7 @@ pub enum Spelling {
 pub use crate::chordname::{note_at, split_chord};
 
 fn note_name(pc: i32, flats: bool) -> &'static str {
-    crate::model::pitch_name(pc.rem_euclid(12) as u8, flats)
+    crate::model::pitch_name(num::fit::<u8>(pc.rem_euclid(12)), flats)
 }
 
 /// Whether a key is written with flats (F, Bb, Eb ... and their relative minors).
@@ -1090,7 +1091,7 @@ fn units(chart: &ChordChart, width: f32, in_full: bool, m: Measure) -> Vec<Unit>
         }
     }
     if chart.look.show_diagrams && !chart.diagrams.is_empty() {
-        let per_row = (((width - 10.0) / DIAGRAM_CELL) as usize).max(1);
+        let per_row = num::whole::<usize>((width - 10.0) / DIAGRAM_CELL).max(1);
         for (k, names) in chart.diagrams.chunks(per_row).enumerate() {
             let mut u = unit(vec![(Item::Diagrams { names: names.to_vec() }, DIAGRAM_H)]);
             u.gap_before = if k == 0 { GAP_H } else { 0.0 };

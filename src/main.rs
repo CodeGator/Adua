@@ -27,7 +27,7 @@ mod theory;
 // What the app is built on, under the names its modules use (see `crates/`).
 use adua_audio::{audio, midi, tuner};
 use adua_formats::{fileio, gp5write, gpif, gpifwrite, gpx, musicxml, textmidi};
-use adua_model::{chordname, drums, gm, model, notation, safefile, sounds, style, trackicon};
+use adua_model::{chordname, drums, gm, model, notation, num, safefile, sounds, style, trackicon};
 
 /// The name the app had up to version 0.14.0. What was made under it is still read: the
 /// settings folder, the saved Claude API key and the hidden notes in `.gp` files.
@@ -146,7 +146,7 @@ fn main() -> eframe::Result {
                     // For checking changes of instrument in Guitar Pro 8.
                     ":sounds" => {
                         let t = &mut s.tracks[0];
-                        let trombone = t.add_sound(57) as u8;
+                        let trombone = num::fit::<u8>(t.add_sound(57));
                         t.bars[4].sound = Some(trombone);
                         t.bars[8].sound = Some(0);
                     }

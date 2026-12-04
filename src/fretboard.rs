@@ -2,6 +2,7 @@
 //! dark with heavy strings. A mandolin track's neck
 //! has its strings in pairs; a banjo's fifth string is short and starts at the fifth fret.
 
+use crate::num;
 use crate::model::*;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
 
@@ -210,7 +211,7 @@ pub fn fretboard_sized(
 /// The string and fret for place `at` on the neck, on a string beginning `start` frets up it:
 /// none below where the string begins.
 fn on_string(s: u8, at: u8, start: usize) -> Option<(u8, u8)> {
-    Some((s, at.checked_sub(start as u8)?))
+    Some((s, at.checked_sub(num::fit::<u8>(start))?))
 }
 
 fn locate(
@@ -235,11 +236,11 @@ fn locate(
         return None;
     }
     if hp.x < scale(0.0) + 1.0 {
-        return Some((best_s as u8, 0));
+        return Some((num::fit::<u8>(best_s), 0));
     }
     for f in 1..=frets {
         if hp.x < scale(f as f32) {
-            return Some((best_s as u8, f as u8));
+            return Some((num::fit::<u8>(best_s), num::fit::<u8>(f)));
         }
     }
     None

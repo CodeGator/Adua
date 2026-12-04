@@ -1,6 +1,7 @@
 //! The score's zoom, with Guitar Pro 8's choices: fit to the width or to the whole page, a list
 //! of sizes, or a size typed in.
 
+use crate::num;
 use super::App;
 use crate::score;
 use crate::style::{MM, Stylesheet};
@@ -50,7 +51,7 @@ fn next_zoom(zoom: f32, dir: i32) -> f32 {
 }
 
 fn percent(zoom: f32) -> u32 {
-    (zoom * 100.0).round() as u32
+    num::whole::<u32>((zoom * 100.0).round())
 }
 
 impl App {

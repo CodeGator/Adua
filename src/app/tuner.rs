@@ -2,6 +2,7 @@
 //! every string of the current track from one strum, and a single-string (monophonic)
 //! section. It listens only while the window is open.
 
+use crate::num;
 use super::App;
 use super::panels::BLUE;
 use crate::model::pitch_name;
@@ -99,7 +100,7 @@ impl App {
             .filter(|t| t.has_strings())
             .map(|t| {
                 (0..t.tuning.len())
-                    .map(|s| t.pitch(&crate::model::Note::new(s as u8, 0)))
+                    .map(|s| t.pitch(&crate::model::Note::new(num::fit::<u8>(s), 0)))
                     .collect()
             })
             .unwrap_or_default();
@@ -216,7 +217,7 @@ impl App {
                             None => {
                                 let midi = (69.0 + 12.0 * (f / 440.0).log2()).round();
                                 let c = cents(f, note_hz(midi));
-                                let m = midi.clamp(0.0, 127.0) as u8;
+                                let m = num::whole::<u8>(midi.clamp(0.0, 127.0));
                                 (
                                     format!("{}{}", pitch_name(m, flat), m as i32 / 12 - 1),
                                     Some(c),

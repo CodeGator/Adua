@@ -24,6 +24,7 @@ pub fn apply_to_events(song: &Song, bar: usize, events: &mut [NoteEvent]) {
 
 #[cfg(test)]
 mod tests {
+    use crate::num;
     use super::*;
     use crate::model::Instrument;
 
@@ -32,7 +33,7 @@ mod tests {
         let mut song = Song::demo();
         let t = &mut song.tracks[0];
         let trombone = t.add_sound(57);
-        t.bars[4].sound = Some(trombone as u8);
+        t.bars[4].sound = Some(num::fit::<u8>(trombone));
         t.bars[8].sound = Some(0);
         song
     }

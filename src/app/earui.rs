@@ -2,6 +2,7 @@
 //! large buttons or, for an interval, by clicking its second note on the fretboard. Its
 //! third tab, Pitch, names single notes (`pitchui`).
 
+use crate::num;
 use super::App;
 use crate::ear::{self, Dice, Direction, Kind, Question};
 use crate::fretboard::{FretAction, fretboard_sized};
@@ -119,7 +120,7 @@ impl App {
 
     pub(super) fn ear_next(&mut self) {
         let (kind, bits, direction) = (self.tools.ear.kind, self.ear_bits(), self.ear_direction());
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos() as u64).unwrap_or(1);
+        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| num::fit::<u64>(d.as_nanos())).unwrap_or(1);
         let last = self.tools.ear.question;
         let q = ear::ask(kind, bits, direction, last, self.tools.ear.dice.get_or_insert_with(|| Dice::new(seed)));
         self.tools.ear.question = q;
@@ -151,9 +152,9 @@ impl App {
         piano.capo = 0;
         let ti = self.cursor.track;
         let events = notes.iter().enumerate().map(|(string, &(at, secs, _))| {
-            let mut ev = crate::audio::note_preview(&piano, ti, &Note::new(string as u8, 0), sr);
-            ev.start = (at * sr) as u64;
-            ev.len = (sr * secs) as u64;
+            let mut ev = crate::audio::note_preview(&piano, ti, &Note::new(num::fit::<u8>(string), 0), sr);
+            ev.start = num::whole::<u64>(at * sr);
+            ev.len = num::whole::<u64>(sr * secs);
             ev
         });
         a.preview(events.collect());
@@ -256,7 +257,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Notes played:").size(13.0 * k).color(Color32::from_gray(175)));
                 for (i, d) in Direction::ALL.iter().enumerate() {
-                    ui.radio_value(&mut self.prefs.ear_direction, i as u8, d.label());
+                    ui.radio_value(&mut self.prefs.ear_direction, num::fit::<u8>(i), d.label());
                 }
             });
         }
@@ -339,7 +340,7 @@ impl App {
             let mut marks = vec![];
             if let Some(q) = question {
                 // Every place a note can be played.
-                let places = |pitch: u8| STANDARD_GUITAR.iter().enumerate().filter_map(move |(s, &open)| pitch.checked_sub(open).filter(|&f| f <= guitar.frets).map(|f| (s as u8, f)));
+                let places = |pitch: u8| STANDARD_GUITAR.iter().enumerate().filter_map(move |(s, &open)| pitch.checked_sub(open).filter(|&f| f <= guitar.frets).map(|f| (num::fit::<u8>(s), f)));
                 marks.extend(places(q.root).map(|(s, f)| (s, f, FIRST_NOTE)));
                 if given.is_some() {
                     marks.extend(places(q.second()).map(|(s, f)| (s, f, RIGHT)));

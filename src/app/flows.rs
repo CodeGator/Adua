@@ -2,6 +2,7 @@
 //! it: start on the start screen, make or open a song, then edit it with the
 //! keyboard and the menus. They run without a window.
 
+use crate::num;
 use super::*;
 use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, Vec2};
 use std::cell::Cell;
@@ -1086,7 +1087,7 @@ fn the_sound_changes_window_works_with_the_current_track() {
     // With one sound it says what to do first.
     r.frames(2);
     r.app.edit(|s, t, _, _, _| {
-        let k = s.tracks[t].add_sound(57) as u8;
+        let k = num::fit::<u8>(s.tracks[t].add_sound(57));
         s.tracks[t].bars[4].sound = Some(k);
     });
     r.frames(2);

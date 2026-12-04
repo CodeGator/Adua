@@ -2,6 +2,7 @@
 //! section, tempo, repeats, endings, text, bend, trill, grace note), opened from
 //! the menus, the palette, shortcuts or by clicking on the score.
 
+use crate::num;
 use super::App;
 use crate::model::{BarClef, ClefSign};
 use egui::{Align2, Key, RichText, Vec2};
@@ -92,7 +93,7 @@ impl App {
         let note = if self.cursor.std.is_some() {
             self.note_at_std()
         } else {
-            beat.note_on(self.cursor.string as u8).cloned()
+            beat.note_on(num::fit::<u8>(self.cursor.string)).cloned()
         }
         .or_else(|| beat.notes.first().cloned());
         if kind.needs_note() && note.is_none() {
@@ -130,7 +131,7 @@ impl App {
                     .iter()
                     .filter(|m| m.marker.is_some())
                     .count();
-                format!("Section {}", (b'A' + (k % 26) as u8) as char)
+                format!("Section {}", (b'A' + num::fit::<u8>(k % 26)) as char)
             }),
             Popup::Text => beat.text.clone().unwrap_or_default(),
             _ => String::new(),
@@ -748,7 +749,7 @@ fn arpeggio_editor(ui: &mut egui::Ui, up: bool, fx: &mut crate::model::BeatFx) {
         .on_hover_text(format!("{:.2} beats", len / 480.0))
         .changed()
     {
-        fx.arp_len = len.round() as u16;
+        fx.arp_len = num::whole::<u16>(len.round());
     }
     ui.add_space(4.0);
     ui.label(RichText::new("Start time").size(14.0).color(Color32::from_gray(230)));

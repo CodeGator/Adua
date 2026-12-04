@@ -4,6 +4,7 @@
 //! read from it and written to it. It holds no stylesheet, colours, tempo changes or
 //! sections left out of the playing order, so those stay in `.gcx` files only.
 
+use crate::num;
 use adua_formats::FormatError;
 use crate::chart::{ChartLook, ChordChart, Kind, MapEntry, Section};
 use std::path::Path;
@@ -161,7 +162,7 @@ pub fn import(text: &str, fallback_title: &str, look: ChartLook) -> Result<Chord
                 "time" if !value.is_empty() => chart.time = value.into(),
                 "tempo" => {
                     if let Some(t) = value.split_whitespace().next().and_then(|t| t.parse::<f32>().ok()).filter(|t| (10.0..=400.0).contains(t)) {
-                        chart.bpm = t.round() as u32;
+                        chart.bpm = num::whole::<u32>(t.round());
                     }
                 }
                 "copyright" => chart.copyright = value.into(),

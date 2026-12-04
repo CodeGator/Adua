@@ -1,5 +1,6 @@
 //! Moving, copying and swapping notes between voices.
 
+use crate::num;
 use super::App;
 use crate::model::*;
 use egui::{Align2, RichText, Vec2};
@@ -54,7 +55,7 @@ impl App {
             let under = if self.cursor.std.is_some() {
                 self.note_at_std()
             } else {
-                beat.note_on(self.cursor.string as u8).cloned()
+                beat.note_on(num::fit::<u8>(self.cursor.string)).cloned()
             };
             let strings: Vec<u8> = match under {
                 Some(n) => vec![n.string],

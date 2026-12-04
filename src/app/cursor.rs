@@ -1,6 +1,7 @@
 //! The editing cursor in the standard-notation staff (as opposed to the tab).
 //! In the notation the cursor sits on a line or space; in the tab on a string.
 
+use crate::num;
 use super::App;
 use crate::model::*;
 use crate::score;
@@ -57,7 +58,7 @@ impl App {
     pub(super) fn enter_std(&mut self) {
         let pos = self
             .cur_beat()
-            .note_on(self.cursor.string as u8)
+            .note_on(num::fit::<u8>(self.cursor.string))
             .cloned()
             .map(|n| self.staff_pos_of(&n))
             .unwrap_or(4);
@@ -153,8 +154,8 @@ impl App {
                                 .or_else(|| (0..before.strings()).filter(|&s| fits(s) && free(s)).min_by_key(|&s| fret(s)));
                             match string {
                                 Some(s) => {
-                                    notes[k].string = s as u8;
-                                    notes[k].fret = fret(s) as u8;
+                                    notes[k].string = num::fit::<u8>(s);
+                                    notes[k].fret = num::fit::<u8>(fret(s));
                                     notes[k].spell = 0;
                                 }
                                 None => stuck += 1,
@@ -233,8 +234,8 @@ impl App {
             return;
         };
         let mut note = old.unwrap_or_else(|| Note::new(0, 0));
-        note.string = string as u8;
-        note.fret = fret as u8;
+        note.string = num::fit::<u8>(string);
+        note.fret = num::fit::<u8>(fret);
         note.tie = false;
         note.spell = 0;
         self.edit(move |s, t, b, j, _| s.tracks[t].bars[b].beats[j].notes = vec![note]);
@@ -263,7 +264,7 @@ impl App {
         let fits = |s: usize| (0..=track.frets as i32).contains(&fret_on(s));
         let free = |s: usize| {
             self.cur_beat()
-                .note_on(s as u8)
+                .note_on(num::fit::<u8>(s))
                 .map(|n| Some(n.string) == existing.as_ref().map(|e| e.string))
                 .unwrap_or(true)
         };
@@ -310,7 +311,7 @@ impl App {
             }
             _ => false,
         };
-        self.set_fret(string, fret_on(string) as u8);
+        self.set_fret(string, num::fit::<u8>(fret_on(string)));
         if moved {
             self.history.undo.pop();
         }
@@ -371,7 +372,7 @@ impl App {
                 None => score::staff_pos_name(track.clef_at(self.cursor.bar), key, pos),
             }),
             None => beat
-                .note_on(self.cursor.string as u8)
+                .note_on(num::fit::<u8>(self.cursor.string))
                 .map(|n| score::written_name(track, track.clef_at(self.cursor.bar), beat, key, n)),
         }
     }

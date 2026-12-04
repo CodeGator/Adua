@@ -3,6 +3,7 @@
 //! under the cursor; the add button opens the chord editor, the remove button
 //! takes the selected chord off every beat of the track.
 
+use crate::num;
 use super::App;
 use crate::model::*;
 use egui::{Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Vec2};
@@ -62,7 +63,7 @@ impl App {
                 ui.add_space(4.0);
                 egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
                     let w = ui.available_width().max(CELL.x);
-                    let cols = ((w - 8.0) / CELL.x).floor().max(1.0) as usize;
+                    let cols = num::whole::<usize>(((w - 8.0) / CELL.x).floor().max(1.0));
                     let rows = chords.len().div_ceil(cols).max(1);
                     let h = (rows as f32 * CELL.y + 12.0).max(ui.available_height());
                     let (area, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());

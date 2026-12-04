@@ -2,6 +2,7 @@
 //! (`.setlist`) that names the chart files. A chart in the set list's folder, or below it,
 //! is named from there, so that the folder can be moved or copied as a whole.
 
+use crate::num;
 use adua_formats::FormatError;
 use crate::chart::{self, ChartLook, ChordChart};
 use serde::{Deserialize, Serialize};
@@ -98,8 +99,8 @@ impl SetList {
     pub fn move_song(&mut self, i: usize, dir: i32) -> usize {
         let j = i as i64 + dir as i64;
         if i < self.songs.len() && (0..self.songs.len() as i64).contains(&j) {
-            self.songs.swap(i, j as usize);
-            j as usize
+            self.songs.swap(i, num::fit::<usize>(j));
+            num::fit::<usize>(j)
         } else {
             i
         }

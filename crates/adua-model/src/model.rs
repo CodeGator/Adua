@@ -1,5 +1,6 @@
 //! Song data: tracks, bars, beats and notes.
 
+use crate::num;
 use serde::{Deserialize, Serialize};
 
 /// Ticks in a quarter note.
@@ -888,14 +889,13 @@ pub struct BarClef {
 
 /// The key signature a part is written in: the song's key moved by the semitones from sounding
 /// to written pitch (whole octaves leave it as it is).
-#[expect(clippy::cast_possible_truncation, reason = "a key is between -11 and 11 here")]
 pub fn written_key(key: i8, shift: i32) -> i8 {
     if shift.rem_euclid(12) == 0 {
         return key;
     }
     let k = (key as i32 + 7 * shift).rem_euclid(12);
     // Whichever of the two spellings has fewer signs; six goes the way the song's key does.
-    (if k > 6 || (k == 6 && key < 0) { k - 12 } else { k }) as i8
+    num::fit::<i8>(if k > 6 || (k == 6 && key < 0) { k - 12 } else { k })
 }
 
 impl Clef {
@@ -1207,9 +1207,8 @@ pub fn tuning_name(t: &[u8]) -> String {
 }
 
 /// Seconds as m:ss (rounded down).
-#[expect(clippy::cast_possible_truncation, reason = "whole minutes and seconds are wanted")]
 pub fn fmt_time(s: f32) -> String {
-    format!("{}:{:02}", (s / 60.0) as u32, (s % 60.0) as u32)
+    format!("{}:{:02}", num::whole::<u32>(s / 60.0), num::whole::<u32>(s % 60.0))
 }
 
 /// The twelve note names, spelled with sharps.
@@ -1584,7 +1583,6 @@ impl Track {
     }
     /// The clef a bar's notes are written in, with the track's transposition. Drums and grand
     /// staves keep their own.
-    #[expect(clippy::cast_possible_truncation, reason = "a clef is shifted a few octaves at most")]
     pub fn clef_at(&self, bar: usize) -> Clef {
         let usual = self.clef();
         if usual == Clef::Percussion || self.grand() {
@@ -1595,7 +1593,7 @@ impl Track {
             return usual;
         }
         let c = own.unwrap_or_else(|| self.usual_bar_clef());
-        Clef::Set { sign: c.sign, shift: self.written_shift() as i8, ottava: c.ottava }
+        Clef::Set { sign: c.sign, shift: num::fit::<i8>(self.written_shift()), ottava: c.ottava }
     }
     /// Notes ring past others on their string: a stringed instrument with "Stringed" off.
     pub fn rings_over(&self) -> bool {
@@ -1618,9 +1616,8 @@ impl Track {
     }
     /// The instrument's usual transposition: a guitar or bass sounds an octave under what is
     /// written.
-    #[expect(clippy::cast_possible_truncation, reason = "a clef is shifted a few octaves at most")]
     pub fn usual_transposition(&self) -> i8 {
-        -(self.clef().shift() as i8)
+        -num::fit::<i8>(self.clef().shift())
     }
     /// Semitones from a written note to the one that sounds, as Guitar Pro counts them
     /// ("C played as" B flat, one octave lower, is -2).
@@ -1695,7 +1692,6 @@ impl Track {
 }
 
 /// Puts every note back on a string that can play its pitch after the tuning changed.
-#[expect(clippy::cast_possible_truncation, reason = "a track has at most 16 strings, and the fret is checked against the track's")]
 pub fn refit_notes(t: &mut Track, old_tuning: &[u8], old_capo: u8) {
     let maxf = t.frets as i32;
     let n = t.tuning.len();
@@ -1709,13 +1705,13 @@ pub fn refit_notes(t: &mut Track, old_tuning: &[u8], old_capo: u8) {
                 };
                 let pitch = open as i32 + note.fret as i32 + old_capo as i32;
                 let mut order: Vec<usize> = (0..n).collect();
-                order.sort_by_key(|&s| (s as i32 - note.string as i32).abs());
+                order.sort_by_key(|&s| (num::fit::<i32>(s) - note.string as i32).abs());
                 for s in order {
                     let f = pitch - t.tuning[s] as i32 - capos[s] as i32;
                     if (0..=maxf).contains(&f) && !out.iter().any(|o| o.string as usize == s) {
                         let mut m = note.clone();
-                        m.string = s as u8;
-                        m.fret = f as u8;
+                        m.string = num::fit::<u8>(s);
+                        m.fret = num::fit::<u8>(f);
                         out.push(m);
                         break;
                     }
@@ -1769,14 +1765,13 @@ pub struct Tempos(Vec<(usize, u32, bool)>);
 
 impl Tempos {
     /// The tempo of a bar.
-    #[expect(clippy::cast_possible_truncation, reason = "a tempo between two tempos")]
     pub fn at(&self, bar: usize) -> u32 {
         let k = self.0.partition_point(|p| p.0 <= bar).saturating_sub(1);
         let (b0, t0, ramp) = self.0[k];
         let t = match self.0.get(k + 1) {
             Some(&(b1, t1, _)) if ramp && b1 > b0 => {
                 let f = (bar - b0) as f32 / (b1 - b0) as f32;
-                (t0 as f32 + (t1 as f32 - t0 as f32) * f).round() as u32
+                num::whole::<u32>((t0 as f32 + (t1 as f32 - t0 as f32) * f).round())
             }
             _ => t0,
         };
@@ -1884,7 +1879,6 @@ impl Song {
     }
 
     /// Makes sure every track has as many bars as the master list.
-    #[expect(clippy::cast_possible_truncation, reason = "the tuning has just been cut to at most 16 strings")]
     pub fn normalize(&mut self) {
         if self.master.is_empty() {
             self.master.push(MasterBar::default());
@@ -1906,7 +1900,7 @@ impl Song {
                     b.beats.push(Beat::rest(Dur::Whole));
                 }
                 b.pad_voices();
-                let s = t.tuning.len() as u8;
+                let s = num::fit::<u8>(t.tuning.len());
                 for beat in b.all_beats_mut() {
                     beat.notes.retain(|nn| nn.string < s);
                 }
@@ -2129,7 +2123,6 @@ impl Song {
     /// triplet; in bar 3 sixteenths, a sharp and a high note; in bar 5 changes of dynamic; in
     /// bar 6 a second voice; and bar 11 a repeat of bar 10 (every bar keeps its length). Also
     /// turns the numbered lane on for every track.
-    #[expect(clippy::cast_possible_truncation, reason = "a track has at most 16 strings")]
     pub fn numbers_check(&mut self) {
         for t in self.tracks.iter_mut() {
             t.show_num = true;
@@ -2168,7 +2161,7 @@ impl Song {
             }
         }
         let Some(t) = self.tracks.first_mut() else { return };
-        let strings = t.strings().max(1) as u8;
+        let strings = num::fit::<u8>(t.strings().max(1));
         let Some(bar) = t.bars.get_mut(1) else { return };
         let bs = &mut bar.beats;
         // Beat 2 repeats beat 1's note and is tied to it.
@@ -2766,9 +2759,8 @@ pub fn note_values_words(ticks: u32) -> String {
 }
 
 /// What to do about a voice that is too short or too long, in words.
-#[expect(clippy::cast_possible_truncation, reason = "the difference is within a bar")]
 pub fn length_advice(voice: usize, diff: i64, den: u8) -> String {
-    let t = diff.unsigned_abs() as u32;
+    let t = num::fit::<u32>(diff.unsigned_abs());
     let values = note_values_words(t);
     let values = if values.is_empty() {
         String::new()

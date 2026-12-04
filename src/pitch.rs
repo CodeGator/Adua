@@ -1,6 +1,7 @@
 //! Pitch trainer: the questions. A note is chosen from those being practised, in one of two
 //! octaves, and an answer names it whatever its octave.
 
+use crate::num;
 use crate::ear::{Dice, FEWEST, chosen};
 
 /// The twelve notes, from C: a note's place here is its pitch (a MIDI number) modulo 12.
@@ -28,7 +29,7 @@ pub fn ask(bits: u16, last: Option<u8>, dice: &mut Dice) -> Option<u8> {
         return None;
     }
     loop {
-        let pitch = OCTAVES[dice.below(OCTAVES.len())] + choices[dice.below(choices.len())] as u8;
+        let pitch = OCTAVES[dice.below(OCTAVES.len())] + num::fit::<u8>(choices[dice.below(choices.len())]);
         if last != Some(pitch) {
             return Some(pitch);
         }

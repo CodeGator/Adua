@@ -4,6 +4,7 @@
 //! A progression is held as places in a key, not as chord names, so it moves
 //! with the key that is chosen.
 
+use crate::num;
 use crate::theory::{self, KeyChord};
 
 /// One chord of a progression.
@@ -47,7 +48,7 @@ fn loans(minor: bool) -> &'static [Loan] {
 
 /// The borrowed chords of a major or minor key.
 pub fn borrowed(minor: bool) -> impl Iterator<Item = Step> {
-    (0..loans(minor).len() as u8).map(Borrowed)
+    (0..num::fit::<u8>(loans(minor).len())).map(Borrowed)
 }
 
 /// The chord at a step of a key.

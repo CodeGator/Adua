@@ -3,6 +3,7 @@
 
 mod draw;
 mod playing;
+use crate::num;
 pub use draw::{
     draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
     written_alter, written_name, drum_note, key_alter, jianpu_degree, jianpu_pitch,
@@ -659,7 +660,7 @@ pub fn tuning_lines(st: &Stylesheet, t: &Track) -> Vec<String> {
     if strings.is_empty() {
         return vec![name_line()];
     }
-    let circled = |s: usize| char::from_u32(0x2460 + s as u32).unwrap_or('?');
+    let circled = |s: usize| char::from_u32(0x2460 + num::fit::<u32>(s)).unwrap_or('?');
     let cell = |s: usize| format!("{}={}", circled(s), pitch_name(t.tuning[s], t.tuning_flat));
     let mut out = vec![];
     if st.tuning_mode == 1 {
@@ -703,7 +704,7 @@ fn top_chords(song: &Song, tis: &[usize]) -> Vec<(usize, usize, usize)> {
                 if !b.has_diagram() {
                     continue;
                 }
-                let mut shape: Vec<(u8, u8)> = b.diagram_frets(t.strings()).iter().enumerate().filter_map(|(s, f)| f.map(|f| (s as u8, f))).collect();
+                let mut shape: Vec<(u8, u8)> = b.diagram_frets(t.strings()).iter().enumerate().filter_map(|(s, f)| f.map(|f| (num::fit::<u8>(s), f))).collect();
                 shape.sort();
                 let key = (b.chord.clone(), shape);
                 if !seen.contains(&key) {
@@ -1619,7 +1620,7 @@ fn draw_system_cursor(v: &SystemView<'_>) {
                 _ if cg.tab => {
                     yellow(tab_box(dc.cursor.2));
                     if cg.std
-                        && let Some(n) = beat.note_on(dc.cursor.2 as u8)
+                        && let Some(n) = beat.note_on(num::fit::<u8>(dc.cursor.2))
                     {
                         grey(std_box(draw::note_staff_pos(
                             track,
@@ -2290,7 +2291,7 @@ fn draw_track_errors(v: &TrackBar<'_>) {
     }
     // How far off the bar is: "+1 beat" to add, "-1/2 beat" to remove (for the first wrong voice).
     if wrong && let Some(&(_, d)) = bar.length_errors(mb.ticks()).first() {
-        let words = crate::model::beats_words(d.unsigned_abs() as u32, mb.den);
+        let words = crate::model::beats_words(num::fit::<u32>(d.unsigned_abs()), mb.den);
         let label = if d < 0 {
             format!("+{words} needed")
         } else {
@@ -2929,7 +2930,7 @@ pub fn hit_test(
                 let ty = ry - g.tab_top;
                 if ty > -g.ts * 0.6 && ty < (g.strings as f32 - 0.4) * g.ts {
                     hit = Some(Hit::Tab(
-                        ((ty / g.ts).round().max(0.0) as usize).min(g.strings - 1),
+                        num::whole::<usize>((ty / g.ts).round().max(0.0)).min(g.strings - 1),
                     ));
                 }
             }
@@ -2937,12 +2938,12 @@ pub fn hit_test(
                 // Lines and spaces of the notation staff, with a few ledger lines either side.
                 let bottom = g.std_top + 4.0 * g.ls;
                 if g.grand && ry > (bottom + g.std2_top) * 0.5 {
-                    let pos = ((g.std2_top + 4.0 * g.ls - ry) / (g.ls * 0.5)).round() as i32 - 12;
+                    let pos = num::whole::<i32>(((g.std2_top + 4.0 * g.ls - ry) / (g.ls * 0.5)).round()) - 12;
                     if (-20..=-3).contains(&pos) && ry < g.lane_top {
                         hit = Some(Hit::Std(pos));
                     }
                 } else {
-                    let pos = ((bottom - ry) / (g.ls * 0.5)).round() as i32;
+                    let pos = num::whole::<i32>(((bottom - ry) / (g.ls * 0.5)).round());
                     let pos = if g.grand { pos.max(-2) } else { pos };
                     // Notes can be written far off the staff, drum sounds furthest.
                     let reach = if g.clef == Clef::Percussion { -32..=34 } else { -20..=22 };

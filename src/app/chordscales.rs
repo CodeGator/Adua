@@ -10,6 +10,7 @@
 //! - Matching Chords for a scale, Matching Scales for a chord or arpeggio, play the
 //!   notes, or put a chord on the beat under the cursor.
 
+use crate::num;
 use super::App;
 use crate::chordshape;
 use crate::model::{Note, Track};
@@ -111,7 +112,7 @@ struct Mark {
 }
 
 fn tuning_text(t: &[i32; 6]) -> String {
-    t.iter().map(|m| theory::note_name(m.rem_euclid(12) as u8, false)).collect::<Vec<_>>().join("")
+    t.iter().map(|m| theory::note_name(num::fit::<u8>(m.rem_euclid(12)), false)).collect::<Vec<_>>().join("")
 }
 
 impl ChordScales {
@@ -174,8 +175,8 @@ impl ChordScales {
     /// Where the identified notes lie: the lowest note's pitch class and all pitch classes.
     fn picked(&self, tuning: &[i32; 6]) -> (u8, Vec<u8>) {
         let notes: Vec<i32> = (0..6).filter_map(|s| self.picks[s].map(|f| tuning[s] + f as i32)).collect();
-        let bass = notes.iter().copied().min().map(|m| m.rem_euclid(12) as u8).unwrap_or(0);
-        let mut pcs: Vec<u8> = notes.iter().map(|m| m.rem_euclid(12) as u8).collect();
+        let bass = notes.iter().copied().min().map(|m| num::fit::<u8>(m.rem_euclid(12))).unwrap_or(0);
+        let mut pcs: Vec<u8> = notes.iter().map(|m| num::fit::<u8>(m.rem_euclid(12))).collect();
         pcs.sort();
         pcs.dedup();
         (bass, pcs)
@@ -199,7 +200,7 @@ impl ChordScales {
         let mut out = vec![];
         for (s, open) in tuning.iter().enumerate() {
             for f in 0..=FRETS {
-                let rel = (open + f as i32 - self.root as i32).rem_euclid(12) as u8;
+                let rel = num::fit::<u8>((open + f as i32 - self.root as i32).rem_euclid(12));
                 let Some(k) = iv.iter().position(|&x| x == rel) else { continue };
                 if let Some(w) = window
                     && !(f >= w && f < w + theory::POSITION_SPAN)
@@ -251,7 +252,7 @@ fn voicing_marks(cs: &ChordScales, tuning: &[i32; 6], frets: &[i8; 6]) -> Vec<Ma
         if m.kind != MarkKind::Finger {
             continue;
         }
-        let rel = (tuning[m.s] + m.fret as i32 - cs.root as i32).rem_euclid(12) as u8;
+        let rel = num::fit::<u8>((tuning[m.s] + m.fret as i32 - cs.root as i32).rem_euclid(12));
         if let Some(k) = pattern.iter().position(|&x| x == rel) {
             m.text = if cs.label == 1 { notes[k].1.clone() } else { names[k].clone() };
             m.kind = if rel == 0 { MarkKind::Root } else { MarkKind::Tone };
@@ -302,7 +303,7 @@ fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &
         let col = if s < 3 { Color32::from_rgb(196, 160, 100) } else { Color32::from_rgb(220, 220, 226) };
         let width = [2.8, 2.3, 1.9, 1.5, 1.2, 1.0][s];
         p.line_segment([Pos2::new(r.left() + 28.0, sy(s)), Pos2::new(right, sy(s))], Stroke::new(width, col));
-        p.text(Pos2::new(r.left() + 13.0, sy(s)), Align2::CENTER_CENTER, theory::note_name(tuning[s].rem_euclid(12) as u8, false), FontId::proportional(11.5), Color32::from_gray(140));
+        p.text(Pos2::new(r.left() + 13.0, sy(s)), Align2::CENTER_CENTER, theory::note_name(num::fit::<u8>(tuning[s].rem_euclid(12)), false), FontId::proportional(11.5), Color32::from_gray(140));
     }
     let cx = |f: u8| if f == 0 { nut - 22.0 } else { mid(f) };
     // What the pointer points at (to click in identify mode).
@@ -493,7 +494,7 @@ impl ChordScales {
             let marks: Vec<Mark> = (0..6)
                 .map(|s| match self.picks[s] {
                     Some(f) => {
-                        let pc = (tuning[s] + f as i32).rem_euclid(12) as u8;
+                        let pc = num::fit::<u8>((tuning[s] + f as i32).rem_euclid(12));
                         Mark { s, fret: f, text: theory::note_name(pc, false), kind: MarkKind::Pick }
                     }
                     None => Mark { s, fret: 0, text: "\u{00D7}".into(), kind: MarkKind::Muted },
@@ -532,7 +533,7 @@ impl ChordScales {
     }
 
     fn pick_notes(&self) -> Vec<(f32, u8, u8)> {
-        (0..6).filter_map(|s| self.picks[s].map(|f| (s, f))).enumerate().map(|(i, (s, f))| (i as f32 * 0.045, (5 - s) as u8, f)).collect()
+        (0..6).filter_map(|s| self.picks[s].map(|f| (s, f))).enumerate().map(|(i, (s, f))| (i as f32 * 0.045, num::fit::<u8>(5 - s), f)).collect()
     }
 
     fn browse_panel(&mut self, ui: &mut Ui, env: &Env, tuning: &[i32; 6], act: &mut Option<Act>) {
@@ -648,7 +649,7 @@ impl ChordScales {
             }
             egui::ScrollArea::vertical().id_salt("cs-related").max_height(h - 46.0).auto_shrink([false, false]).show(ui, |ui| {
                 for (root, kind, degree) in theory::chords_for_scale(self.root, self.scale) {
-                    let text = format!("{:<5}{}", crate::score::roman(degree as u8), theory::chord_display(root, kind, None));
+                    let text = format!("{:<5}{}", crate::score::roman(num::fit::<u8>(degree)), theory::chord_display(root, kind, None));
                     if list_row(ui, w, 28.0, false, false, &text).0.clicked() {
                         jump = Some((true, root, kind));
                     }
@@ -792,10 +793,10 @@ impl ChordScales {
                 (0..6)
                     .filter_map(|s| {
                         let f = pitch - tuning[s];
-                        (0..=FRETS as i32).contains(&f).then_some((s, f as u8))
+                        (0..=FRETS as i32).contains(&f).then_some((s, num::fit::<u8>(f)))
                     })
                     .min_by_key(|&(_, f)| f)
-                    .map(|(s, f)| (k as f32 * step, (5 - s) as u8, f))
+                    .map(|(s, f)| (k as f32 * step, num::fit::<u8>(5 - s), f))
             })
             .collect()
     }
@@ -905,7 +906,7 @@ fn preview_secs(notes: &[(f32, u8, u8)], start: f32) -> f32 {
 
 /// A fingering's notes as a strum, low string first.
 pub(super) fn chord_notes_to_play(f: &[i8; 6]) -> Vec<(f32, u8, u8)> {
-    (0..6).filter(|&s| f[s] >= 0).enumerate().map(|(i, s)| (i as f32 * 0.045, (5 - s) as u8, f[s] as u8)).collect()
+    (0..6).filter(|&s| f[s] >= 0).enumerate().map(|(i, s)| (i as f32 * 0.045, num::fit::<u8>(5 - s), f[s] as u8)).collect()
 }
 
 impl App {
@@ -980,13 +981,13 @@ impl App {
         }
         let sr = a.sample_rate();
         let mut tr: Track = if self.tr().has_strings() { self.tr().clone() } else { Track::default() };
-        tr.tuning = tuning.iter().rev().map(|&m| m as u8).collect();
+        tr.tuning = tuning.iter().rev().map(|&m| num::fit::<u8>(m)).collect();
         tr.capo = 0;
         let ti = self.cursor.track;
         let events = notes.iter().map(|&(t, s, f)| {
             let mut ev = crate::audio::note_preview(&tr, ti, &Note::new(s, f), sr);
-            ev.start = (t * sr) as u64;
-            ev.len = (sr * preview_secs(notes, t)) as u64;
+            ev.start = num::whole::<u64>(t * sr);
+            ev.len = num::whole::<u64>(sr * preview_secs(notes, t));
             ev
         });
         a.preview(events.collect());
@@ -999,7 +1000,7 @@ impl App {
             self.refuse("Chords are put on beats of a six-string track.");
             return;
         }
-        let mut notes: Vec<Note> = (0..6).filter(|&s| frets[s] >= 0).map(|s| Note::new((5 - s) as u8, frets[s] as u8)).collect();
+        let mut notes: Vec<Note> = (0..6).filter(|&s| frets[s] >= 0).map(|s| Note::new(num::fit::<u8>(5 - s), frets[s] as u8)).collect();
         notes.sort_by_key(|n| n.string);
         let empty = self.cur_beat().is_rest();
         let shown = name.clone();

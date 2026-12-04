@@ -4,6 +4,7 @@
 //! Chord types are written as the name after the root ("m7", "sus4", "add9")
 //! and read by `chordshape::formula`, so the tool and the chord charts agree.
 
+use crate::num;
 use crate::chordshape::{self, Formula};
 use std::sync::OnceLock;
 
@@ -175,7 +176,7 @@ pub fn scale_intervals(iv: &[u8]) -> Vec<String> {
 
 /// A key signature kept within seven sharps or flats, by its other spelling.
 pub fn wrap_key(key: i32) -> i8 {
-    (if key > 7 { key - 12 } else if key < -7 { key + 12 } else { key }) as i8
+    num::fit::<i8>(if key > 7 { key - 12 } else if key < -7 { key + 12 } else { key })
 }
 
 /// Where a key sits on the circle of fifths: 0 is C, going clockwise.
@@ -195,7 +196,7 @@ pub fn keys_at(place: usize) -> &'static [i8] {
 pub fn key_scale(key: i8, minor: bool) -> [(u8, String); 7] {
     // A fifth up is four letters up; the relative minor starts on the sixth note.
     let first = ((key as i32 * 4).rem_euclid(7) as usize + if minor { 5 } else { 0 }) % 7;
-    let tonic = (key as i32 * 7 + if minor { 9 } else { 0 }).rem_euclid(12) as u8;
+    let tonic = num::fit::<u8>((key as i32 * 7 + if minor { 9 } else { 0 }).rem_euclid(12));
     let steps = SCALES[minor as usize].iv;
     std::array::from_fn(|d| {
         let (letter, natural) = LETTERS[(first + d) % 7];
@@ -334,7 +335,7 @@ fn formulas() -> &'static Vec<Formula> {
 /// musician says them in that chord: R 3 5 ♭7 9 (9 rather than 2 when there's
 /// a third, ♭5 or ♯11, 13 rather than 6 over a seventh ...), lowest first.
 pub fn chord_notes(kind: usize) -> Vec<(u8, String)> {
-    let iv: Vec<u8> = formulas()[kind.min(CHORDS.len() - 1)].tones.iter().map(|t| t.0 as u8).collect();
+    let iv: Vec<u8> = formulas()[kind.min(CHORDS.len() - 1)].tones.iter().map(|t| num::fit::<u8>(t.0)).collect();
     let has = |x: u8| iv.contains(&x);
     let third = has(3) || has(4);
     let seventh = has(10) || has(11);
@@ -471,7 +472,7 @@ pub fn scales_containing(pcs: &[u8], prefer: u8) -> Vec<(u8, usize)> {
 /// Scales that fit a chord (all its needed notes), those on the chord's root first.
 pub fn scales_for_chord(root: u8, kind: usize) -> Vec<(u8, usize)> {
     let f = &formulas()[kind];
-    let need: Vec<u8> = f.tones.iter().filter(|t| t.1).map(|t| ((root as i32 + t.0).rem_euclid(12)) as u8).collect();
+    let need: Vec<u8> = f.tones.iter().filter(|t| t.1).map(|t| num::fit::<u8>((root as i32 + t.0).rem_euclid(12))).collect();
     scales_containing(&need, root)
 }
 

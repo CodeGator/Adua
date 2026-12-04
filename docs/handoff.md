@@ -776,18 +776,21 @@ The list below is as it stood before that.
 - L9: what tests are held back from is in `src/surroundings.rs` (settings folder, other programs);
   it is still `cfg!(test)` there, on purpose, so no test can forget to ask for it. The audit
   suggested passing devices in; sound already refuses under test in `adua-audio`.
-- L10: `redundant_clone` warns; `cast_possible_truncation` warns in `adua-model` only, each narrowing
-  explained by an `#[expect]`. `adua-formats` (about 90 places), `adua-audio` and the app are not
-  done. The three crates' public functions and types have doc comments, with `# Errors` and
-  `# Panics`; fields and enum variants mostly don't, and `missing_docs` is not turned on.
+- L10: `redundant_clone` warns. The three crates' public functions and types have doc comments,
+  with `# Errors` and `# Panics`; fields and enum variants mostly don't, and `missing_docs` is not
+  turned on.
+- L10, narrowing casts (done after the above was committed): `cast_possible_truncation` warns
+  across the workspace. **Narrow with `adua_model::num`, not `as`:** `num::fit::<u8>(n)` for an
+  integer (stops at the type's limit where `as` would wrap), `num::whole::<usize>(x)` for a float
+  (same as `as`), `num::single(x)` for `f64` to `f32`. Where the low bits are wanted, use
+  `to_le_bytes` or a mask. Pages (PDF, PNG) and the demo song's audio are bit for bit as before.
 
 Converting 31 songs to every format gives the same files as before.
 
 **Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer
 codes and flags): large refactors.
-Also left: opening, exporting and printing still run on the window's thread (rest of M5); cast
-lints outside `adua-model` (rest of L10); `cargo audit` / `cargo deny` (dependencies still
-unchecked).
+Also left: opening, exporting and printing still run on the window's thread (rest of M5); doc
+comments on fields and variants; `cargo audit` / `cargo deny` (dependencies still unchecked).
 
 **Not tried by hand:** printing, a real crash and recovery, a network set list, a MIDI input.
 

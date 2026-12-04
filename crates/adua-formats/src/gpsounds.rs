@@ -56,6 +56,7 @@ pub fn read(track: Node) -> (Vec<TrackSound>, Vec<(usize, u8)>) {
 
 #[cfg(test)]
 mod tests {
+    use crate::num;
     use crate::model::{Song, Track};
 
     /// The demo song with a trombone on its guitar from bar 5 to bar 8.
@@ -63,7 +64,7 @@ mod tests {
         let mut song = Song::demo();
         let t = &mut song.tracks[0];
         let trombone = t.add_sound(57);
-        t.bars[4].sound = Some(trombone as u8);
+        t.bars[4].sound = Some(num::fit::<u8>(trombone));
         t.bars[8].sound = Some(0);
         song
     }
@@ -107,7 +108,7 @@ mod tests {
     fn sounds_chosen_here_survive_saving() {
         let mut song = changing();
         // Two the same, so their names have to differ.
-        let again = song.tracks[0].add_sound(57) as u8;
+        let again = num::fit::<u8>(song.tracks[0].add_sound(57));
         song.tracks[0].bars[10].sound = Some(again);
         let back = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
         let t = &back.tracks[0];

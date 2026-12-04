@@ -3,6 +3,7 @@
 //! inside the singer's range. The range's notes are chosen from a list or sung
 //! into the microphone, which is open only while a note is being asked for.
 
+use crate::num;
 use super::App;
 use super::stylesheet::BLUE;
 use crate::chart::{self, ChordChart, Spelling};
@@ -114,7 +115,7 @@ impl Listen {
         let note = pitch
             .map(|f| (69.0 + 12.0 * (f / 440.0).log2()).round())
             .filter(|n| (LOWEST as f32..=HIGHEST as f32).contains(n))
-            .map(|n| n as u8);
+            .map(num::whole::<u8>);
         match (note, self.heard) {
             (Some(n), Some((was, since))) if n == was => {
                 if now - since >= HOLD_SECS {
@@ -534,8 +535,8 @@ impl App {
             let root = sounding_root(&st.doc);
             // From the third above the key's root to the sixth above the next one.
             let base = 60 + keyfit::nearest(root);
-            st.melody.set(false, Some((base - 3) as u8), root);
-            st.melody.set(true, Some((base + 14) as u8), root);
+            st.melody.set(false, Some(num::fit::<u8>(base - 3)), root);
+            st.melody.set(true, Some(num::fit::<u8>(base + 14)), root);
         }
     }
 }

@@ -1,5 +1,6 @@
 //! Drawing the contents of one bar of one track: notes, rests, stems, beams, effects.
 
+use crate::num;
 use super::*;
 use egui::{Shape, epaint::QuadraticBezierShape};
 
@@ -521,7 +522,7 @@ pub fn jianpu_degree(pitch: i32, spell: u8, key: i8) -> (u8, i8, i32) {
     let tonic_letter = (key as i32 * 4).rem_euclid(7);
     let (written, alter) = note_spelling(pitch, spell, key);
     let letter = written.rem_euclid(7);
-    let degree = (letter - tonic_letter).rem_euclid(7) as u8 + 1;
+    let degree = num::fit::<u8>((letter - tonic_letter).rem_euclid(7)) + 1;
     let accidental = alter - key_alter(key, letter);
     // The octave is that of the number without its sharp or flat.
     let octave = (pitch - accidental as i32 - (60 + tonic)).div_euclid(12);
@@ -2293,7 +2294,7 @@ pub fn draw_diagram(
     }
     // Low string on the left.
     for s in 0..n {
-        let string = (n - 1 - s) as u8;
+        let string = num::fit::<u8>(n - 1 - s);
         let x = left + s as f32 * gap;
         match shown[string as usize] {
             Some(0) => {
@@ -2574,7 +2575,7 @@ fn draw_arpeggio(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
     let down = beat.fx.arpeggio == 1;
     let line = |top: f32, bot: f32| {
         let ax = x - 11.0 * z;
-        let pts: Vec<Pos2> = (0..=((bot - top) / (1.5 * z)) as usize)
+        let pts: Vec<Pos2> = (0..=num::whole::<usize>((bot - top) / (1.5 * z)))
             .map(|i| {
                 let y = top + i as f32 * 1.5 * z;
                 Pos2::new(ax + ((y - top) / (3.0 * z) * std::f32::consts::PI).sin() * 1.6 * z, y)

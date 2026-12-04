@@ -4,6 +4,7 @@
 //! Automations, or by clicking a tempo); a chord chart uses the same editor
 //! with its sections in playing order (opened by clicking its BPM).
 
+use crate::num;
 use super::App;
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 
@@ -136,7 +137,7 @@ pub fn tempo_at(pts: &[Point], at: usize) -> u32 {
     match pts.get(k + 1) {
         Some(&(b1, v1, _)) if ramp && b1 > b0 => {
             let f = (at - b0) as f32 / (b1 - b0) as f32;
-            (v0 as f32 + (v1 as f32 - v0 as f32) * f).round() as u32
+            num::whole::<u32>((v0 as f32 + (v1 as f32 - v0 as f32) * f).round())
         }
         _ => v0,
     }
@@ -160,14 +161,14 @@ fn tempo_graph(ui: &mut Ui, ed: &mut TempoEdit, pts: &mut Vec<Point>, axis: &Tem
     }
     let x_of = |b: f32| area.left() + b / n as f32 * area.width();
     let y_of = |v: f32| area.bottom() - (v - lo) / (hi - lo) * area.height();
-    let bar_of = |x: f32| (((x - area.left()) / area.width() * n as f32).round() as i32).clamp(0, n as i32 - 1) as usize;
-    let val_of = |y: f32| (lo + (area.bottom() - y) / area.height() * (hi - lo)).round().clamp(20.0, 400.0) as u32;
+    let bar_of = |x: f32| num::whole::<i32>(((x - area.left()) / area.width() * n as f32).round()).clamp(0, num::fit::<i32>(n) - 1) as usize;
+    let val_of = |y: f32| num::whole::<u32>((lo + (area.bottom() - y) / area.height() * (hi - lo)).round().clamp(20.0, 400.0));
     // Grid.
     let mut v = (lo / 20.0).ceil() * 20.0;
     while v <= hi {
         let y = y_of(v);
         p.line_segment([Pos2::new(area.left(), y), Pos2::new(area.right(), y)], Stroke::new(1.0, Color32::from_gray(45)));
-        p.text(Pos2::new(area.left() - 6.0, y), Align2::RIGHT_CENTER, format!("{}", v as i32), FontId::proportional(10.0), Color32::from_gray(140));
+        p.text(Pos2::new(area.left() - 6.0, y), Align2::RIGHT_CENTER, format!("{}", num::whole::<i32>(v)), FontId::proportional(10.0), Color32::from_gray(140));
         v += 20.0;
     }
     // Names under the graph: every place when there's room, otherwise every 2nd, 4th ...

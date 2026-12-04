@@ -9,6 +9,7 @@
 //!   lighting each chord on the wheel, and builds one of your own to copy or
 //!   add to a chord chart.
 
+use crate::num;
 use super::App;
 use super::chordedit;
 use super::chordscales::{self, ChordScales, Mode};
@@ -153,7 +154,7 @@ fn hit(d: Vec2) -> Option<(usize, bool)> {
     }
     // Clockwise from the top, with C's cell straddling it.
     let degrees = d.x.atan2(-d.y).to_degrees();
-    Some((((degrees + 15.0).rem_euclid(360.0) / 30.0) as usize % 12, r < R2))
+    Some((num::whole::<usize>((degrees + 15.0).rem_euclid(360.0) / 30.0) % 12, r < R2))
 }
 
 /// A point on the wheel: `degrees` clockwise from the top.
@@ -295,7 +296,7 @@ impl Circle {
     fn tick(&mut self, now: f64) -> Option<Step> {
         let run = self.run.as_mut()?;
         let start = *run.start.get_or_insert(now);
-        let due = ((now - start) / CHORD_SECS) as usize;
+        let due = num::whole::<usize>((now - start) / CHORD_SECS);
         if due >= run.steps.len() {
             self.run = None;
             return None;
@@ -739,13 +740,13 @@ impl Circle {
         let follow = last.map(|s| progressions::next(s, self.minor)).unwrap_or_default();
         let spelled = theory::key_scale(self.key, self.minor);
         let own = (0..7u8).map(|d| (Step::Own(d), d, 458.0));
-        let borrowed = progressions::borrowed(self.minor).enumerate().map(|(i, s)| (s, i as u8, 500.0));
+        let borrowed = progressions::borrowed(self.minor).enumerate().map(|(i, s)| (s, num::fit::<u8>(i), 500.0));
         let mut add = None;
         for (step, column, y) in own.chain(borrowed) {
             let r = rect(column as f32 * 58.3, y, 54.0, 38.0);
             let chord = self.step_chord(step);
             let room = self.mine[which].len() < MINE_MAX;
-            let resp = button(ui, r, ("add", y as u32, column), false, room);
+            let resp = button(ui, r, ("add", num::whole::<u32>(y), column), false, room);
             let resp = resp.on_hover_ui(|ui| diagram_card(ui, &chord, &env.tuning, &spelled));
             if resp.clicked() {
                 add = Some(step);

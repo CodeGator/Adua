@@ -1,5 +1,6 @@
 //! The track list with mixer and bar overview, the fretboard, and the score view.
 
+use crate::num;
 use super::panels::BLUE;
 use super::widgets::*;
 use super::{App, InspectorTab};
@@ -114,7 +115,7 @@ impl App {
                     .hover_pos()
                     .or(self.demo.bar_hover.map(|b| Pos2::new(r.left() + (b as f32 + 0.5) * CELL, r.top() + 4.0)))
                     .filter(|pp| head.contains(*pp))
-                    .map(|pp| (((pp.x - r.left()) / CELL).max(0.0) as usize).min(bars.saturating_sub(1)));
+                    .map(|pp| num::whole::<usize>(((pp.x - r.left()) / CELL).max(0.0)).min(bars.saturating_sub(1)));
                 if let Some(b) = hover_bar {
                     let hr = Rect::from_min_size(Pos2::new(r.left() + b as f32 * CELL, r.top()), Vec2::new(CELL, HEAD_H));
                     p.rect_filled(hr, 0.0, Color32::from_rgb(98, 106, 132));
@@ -208,7 +209,7 @@ impl App {
                     && pp.y >= my
                     && pp.y <= my + 22.0
                 {
-                    let b = (((pp.x - r.left()) / CELL) as usize).min(bars.saturating_sub(1));
+                    let b = num::whole::<usize>((pp.x - r.left()) / CELL).min(bars.saturating_sub(1));
                     let marks: Vec<usize> = self
                         .file.song
                         .master
@@ -233,13 +234,13 @@ impl App {
                 if resp.clicked()
                     && let Some(pp) = resp.interact_pointer_pos()
                 {
-                    let b = ((pp.x - r.left()) / CELL) as usize;
+                    let b = num::whole::<usize>((pp.x - r.left()) / CELL);
                     let row = ((pp.y - r.top() - HEAD_H) / ROW_H).floor();
                     if pp.y >= my {
                         return;
                     }
-                    if row >= 0.0 && (row as usize) < n && b < bars {
-                        ev.select = Some((row as usize, Some(b)));
+                    if row >= 0.0 && num::whole::<usize>(row) < n && b < bars {
+                        ev.select = Some((num::whole::<usize>(row), Some(b)));
                     } else if b < bars {
                         ev.select = Some((self.cursor.track, Some(b)));
                     }
@@ -728,7 +729,7 @@ Right brings the selected track ({name}) forward by                          tur
                         } else {
                             Color32::from_rgb(80, 96, 120)
                         };
-                        marks.push((s as u8, f, col));
+                        marks.push((num::fit::<u8>(s), f, col));
                     }
                 }
             }
@@ -801,8 +802,7 @@ Right brings the selected track ({name}) forward by                          tur
         );
         lay.cols = match self.view.mode {
             1 => lay.pages,
-            2 => (((avail.x - score::PAGE_GAP) / (lay.page_w() + score::PAGE_GAP)).floor()
-                as usize)
+            2 => num::whole::<usize>(((avail.x - score::PAGE_GAP) / (lay.page_w() + score::PAGE_GAP)).floor())
                 .max(1)
                 .min(lay.pages),
             _ => 1,

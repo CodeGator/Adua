@@ -1,5 +1,6 @@
 //! The menu bar, laid out like the original's menus.
 
+use crate::num;
 use super::dock::Pane;
 use super::popups::Popup;
 use super::{App, InspectorTab, Pending};
@@ -483,7 +484,7 @@ impl App {
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
-            .note_on(self.cursor.string as u8)
+            .note_on(num::fit::<u8>(self.cursor.string))
             .or(cur.notes.first())
             .cloned()
             .unwrap_or_default();
@@ -642,7 +643,7 @@ impl App {
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
-            .note_on(self.cursor.string as u8)
+            .note_on(num::fit::<u8>(self.cursor.string))
             .or(cur.notes.first())
             .cloned()
             .unwrap_or_default();
@@ -949,7 +950,7 @@ impl App {
                 if check(
                     ui,
                     (self.play.speed - v).abs() < 0.5,
-                    &format!("{}%", v as i32),
+                    &format!("{}%", num::whole::<i32>(v)),
                     "",
                 )
                 .clicked()

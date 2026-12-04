@@ -1,5 +1,6 @@
 //! Commands used by the menus and shortcuts, plus the small dialogs and the keyboard view.
 
+use crate::num;
 use super::App;
 use super::panels::BLUE;
 use crate::audio;
@@ -54,9 +55,9 @@ impl App {
     }
 
     pub(super) fn move_track(&mut self, dir: i32) {
-        let i = self.cursor.track as i32;
+        let i = num::fit::<i32>(self.cursor.track);
         let j = i + dir;
-        if j < 0 || j >= self.file.song.tracks.len() as i32 {
+        if j < 0 || j >= num::fit::<i32>(self.file.song.tracks.len()) {
             return;
         }
         self.edit(|s, _, _, _, _| s.tracks.swap(i as usize, j as usize));
@@ -82,7 +83,7 @@ impl App {
     /// space of the staff: the next note of the bar's key, on the same string.
     pub(super) fn move_on_staff(&mut self, dir: i32) {
         let beat = self.cur_beat();
-        let Some(n) = beat.note_on(self.cursor.string as u8).or_else(|| beat.notes.first()) else {
+        let Some(n) = beat.note_on(num::fit::<u8>(self.cursor.string)).or_else(|| beat.notes.first()) else {
             return;
         };
         let pitch = self.tr().pitch(n) as i32;
@@ -280,9 +281,9 @@ impl App {
         let sr = a.sample_rate();
         let tr = self.file.song.tracks[self.cursor.track].clone();
         let notes = (0..tr.strings()).rev().enumerate().map(|(k, s)| {
-            let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(s as u8, 0), sr);
-            ev.start = (k as f32 * sr * 0.35) as u64;
-            ev.len = (sr * 0.9) as u64;
+            let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(num::fit::<u8>(s), 0), sr);
+            ev.start = num::whole::<u64>(k as f32 * sr * 0.35);
+            ev.len = num::whole::<u64>(sr * 0.9);
             ev
         });
         a.preview(notes.collect());
@@ -327,7 +328,7 @@ impl App {
                             // Same string if possible, otherwise the nearest free string.
                             let mut placed = None;
                             let mut order: Vec<usize> = (0..nstr).collect();
-                            order.sort_by_key(|&s| (s as i32 - n.string as i32).abs());
+                            order.sort_by_key(|&s| (num::fit::<i32>(s) - n.string as i32).abs());
                             for s in order {
                                 let f = target - open[s];
                                 if (0..=maxf).contains(&f)
@@ -340,8 +341,8 @@ impl App {
                             match placed {
                                 Some((s, f)) => {
                                     let mut m = n.clone();
-                                    m.string = s as u8;
-                                    m.fret = f as u8;
+                                    m.string = num::fit::<u8>(s);
+                                    m.fret = num::fit::<u8>(f);
                                     out.push(m);
                                 }
                                 None => clipped = true,
@@ -355,7 +356,7 @@ impl App {
             if change_key {
                 for m in &mut s.master[range.0..=range.1] {
                     let k = (m.key as i32 + semis * 7).rem_euclid(12);
-                    m.key = if k > 6 { (k - 12) as i8 } else { k as i8 };
+                    m.key = if k > 6 { num::fit::<i8>(k - 12) } else { num::fit::<i8>(k) };
                 }
             }
         });
@@ -525,7 +526,7 @@ impl App {
         );
         // As many keys as fit, up to a full 88-key piano (52 white keys).
         let max_white = 52 - (self.kb_octave - 1).max(0) * 7;
-        let n_white = ((area.width() / 17.0) as i32).clamp(14, max_white.max(14));
+        let n_white = num::whole::<i32>(area.width() / 17.0).clamp(14, max_white.max(14));
         let ww = area.width() / n_white as f32;
         let start = 12 * (self.kb_octave + 1) + 12; // C of the chosen octave
         let is_black = |m: i32| matches!(m.rem_euclid(12), 1 | 3 | 6 | 8 | 10);
@@ -604,7 +605,7 @@ impl App {
         match choice {
             Some(s) => {
                 self.cursor.string = s;
-                self.set_fret(s, fret_on(s) as u8);
+                self.set_fret(s, num::fit::<u8>(fret_on(s)));
             }
             None => {
                 self.refuse(format!(
@@ -651,16 +652,16 @@ impl App {
 
     /// Moves the note under the cursor to the neighbouring string, keeping its pitch.
     pub(super) fn move_note_string(&mut self, dir: i32) {
-        let s = self.cursor.string as i32;
+        let s = num::fit::<i32>(self.cursor.string);
         let to = s + dir;
         let tr = self.tr().clone();
-        if to < 0 || to >= tr.strings() as i32 {
+        if to < 0 || to >= num::fit::<i32>(tr.strings()) {
             return;
         }
-        let Some(n) = self.cur_beat().note_on(s as u8).cloned() else {
+        let Some(n) = self.cur_beat().note_on(num::fit::<u8>(s)).cloned() else {
             return;
         };
-        if self.cur_beat().note_on(to as u8).is_some() {
+        if self.cur_beat().note_on(num::fit::<u8>(to)).is_some() {
             self.refuse("That string already has a note.");
             return;
         }
@@ -672,9 +673,9 @@ impl App {
         }
         self.edit(|so, t, b, j, _| {
             let beat = &mut so.tracks[t].bars[b].beats[j];
-            if let Some(x) = beat.note_on_mut(s as u8) {
-                x.string = to as u8;
-                x.fret = f as u8;
+            if let Some(x) = beat.note_on_mut(num::fit::<u8>(s)) {
+                x.string = num::fit::<u8>(to);
+                x.fret = num::fit::<u8>(f);
             }
             beat.notes.sort_by_key(|n| n.string);
         });
@@ -687,8 +688,8 @@ impl App {
         if shown.len() < 2 {
             return;
         }
-        let i = shown.iter().position(|&t| t == self.cursor.track).unwrap_or(0) as i32;
-        let j = (i + dir).rem_euclid(shown.len() as i32) as usize;
+        let i = num::fit::<i32>(shown.iter().position(|&t| t == self.cursor.track).unwrap_or(0));
+        let j = (i + dir).rem_euclid(num::fit::<i32>(shown.len())) as usize;
         self.cursor.track = shown[j];
         self.clamp_cursor();
         self.view.scroll_to_cursor = true;
@@ -777,7 +778,7 @@ pub fn diatonic_shift(pitch: i32, key: i8, steps: i32) -> i32 {
     let oct = rel.div_euclid(12);
     let pc = rel.rem_euclid(12);
     // Nearest scale degree at or below the note; keep any chromatic offset.
-    let deg = MAJOR.iter().rposition(|&d| d <= pc).unwrap_or(0) as i32;
+    let deg = num::fit::<i32>(MAJOR.iter().rposition(|&d| d <= pc).unwrap_or(0));
     let extra = pc - MAJOR[deg as usize];
     let nd = deg + steps;
     let noct = oct + nd.div_euclid(7);
@@ -794,7 +795,7 @@ impl App {
             if !(0..=30).contains(&fret) {
                 return false;
             }
-            n.fret = fret as u8;
+            n.fret = num::fit::<u8>(fret);
             n.spell = match want {
                 1 => 1,
                 -1 => 2,
@@ -837,7 +838,7 @@ impl App {
             return 0;
         }
         let sel = self.selection();
-        let cursor_string = self.cursor.string as u8;
+        let cursor_string = num::fit::<u8>(self.cursor.string);
         let on_string = self.cur_beat().note_on(cursor_string).is_some();
         let stuck = std::cell::Cell::new(0u32);
         let stuck_ref = &stuck;
@@ -868,7 +869,7 @@ impl App {
                         }
                     }
                 }
-                None => change(s, b, j, if on_string { Some(st as u8) } else { None }),
+                None => change(s, b, j, if on_string { Some(num::fit::<u8>(st)) } else { None }),
             }
         });
         stuck.get()

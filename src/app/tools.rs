@@ -1,6 +1,7 @@
 //! Tool windows: directions, add track, chords, scales, lyrics, command palette,
 //! speed trainer and the built-in user guide.
 
+use crate::num;
 use super::App;
 use crate::model::*;
 use egui::{Align2, RichText, Vec2};
@@ -57,9 +58,9 @@ pub fn detect_chord(pitches: &[u8]) -> Option<String> {
             if !pcs.iter().all(|p| shape.contains(p)) {
                 continue;
             }
-            let missing = shape.iter().filter(|s| !pcs.contains(s)).count() as i32;
+            let missing = num::fit::<i32>(shape.iter().filter(|s| !pcs.contains(s)).count());
             // Prefer complete chords, root in the bass, simple shapes.
-            let score = missing * 10 + if root == bass { 0 } else { 3 } + iv.len() as i32;
+            let score = missing * 10 + if root == bass { 0 } else { 3 } + num::fit::<i32>(iv.len());
             if missing <= 1 && best.as_ref().map(|b| score < b.0).unwrap_or(true) {
                 let mut name = format!("{}{}", NOTE_NAMES[root as usize], suffix);
                 if root != bass {

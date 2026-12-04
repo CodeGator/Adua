@@ -3,6 +3,7 @@
 //! piece on the beat, or takes it off. Percussion that is not part of a kit is named in a corner.
 //! (The drum staff view, with every sound, is `drumview.rs`.)
 
+use crate::num;
 use super::side::VOICE_COLORS;
 use super::App;
 use crate::drums::drum_name;
@@ -195,7 +196,7 @@ impl Flashes {
 
     /// Each flashing sound and how bright it is, from 1 down to 0.
     fn bright(&self, now: f64) -> Vec<(u8, f32)> {
-        self.lit.iter().map(|&(s, t)| (s, (1.0 - (now - t) / FADE).clamp(0.0, 1.0) as f32)).filter(|l| l.1 > 0.0).collect()
+        self.lit.iter().map(|&(s, t)| (s, num::single((1.0 - (now - t) / FADE).clamp(0.0, 1.0)))).filter(|l| l.1 > 0.0).collect()
     }
 }
 
@@ -219,7 +220,7 @@ fn strokes(track: &Track, bar: usize) -> Vec<(u32, u8)> {
 
 /// `a` mixed with `b`: `t` = 0 gives `a`, 1 gives `b`.
 fn mix(a: Color32, b: Color32, t: f32) -> Color32 {
-    let m = |x: u8, y: u8| (x as f32 + (y as f32 - x as f32) * t.clamp(0.0, 1.0)) as u8;
+    let m = |x: u8, y: u8| num::whole::<u8>(x as f32 + (y as f32 - x as f32) * t.clamp(0.0, 1.0));
     Color32::from_rgb(m(a.r(), b.r()), m(a.g(), b.g()), m(a.b(), b.b()))
 }
 

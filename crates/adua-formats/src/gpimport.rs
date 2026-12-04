@@ -1,6 +1,7 @@
 //! Reads Guitar Pro 3, 4 and 5 song files (.gp3/.gp4/.gp5), following the
 //! community-documented layout of these formats. Drum tracks are skipped.
 
+use crate::num;
 use crate::error::FormatError;
 use crate::model::*;
 
@@ -465,7 +466,7 @@ fn read_bend(r: &mut R) -> Res<u8> {
         r.u8()?;
         maxv = maxv.max(val);
     }
-    Ok(((maxv as f32 / 25.0).round().clamp(0.0, 12.0)) as u8)
+    Ok(num::whole::<u8>((maxv as f32 / 25.0).round().clamp(0.0, 12.0)))
 }
 
 fn read_chord(r: &mut R, v: V) -> Res<Option<String>> {
@@ -508,7 +509,7 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
     if flags & 0x20 != 0 {
         let t = r.i32()?;
         beat.tuplet = match t {
-            3 | 5 | 6 | 7 | 9 => t as u8,
+            3 | 5 | 6 | 7 | 9 => num::fit::<u8>(t),
             _ => 0,
         };
     }
@@ -651,7 +652,7 @@ fn read_note(
 ) -> Res<Option<(Note, Option<Dynamic>)>> {
     let mut dynv = None;
     let flags = r.u8()?;
-    let mut n = Note::new(s as u8, 0);
+    let mut n = Note::new(num::fit::<u8>(s), 0);
     n.ghost = flags & 0x04 != 0;
     n.accent = flags & 0x40 != 0 || flags & 0x02 != 0;
     let mut kind = 1;

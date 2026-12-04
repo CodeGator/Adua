@@ -3,6 +3,7 @@
 //! tuning is labelled on the score. "Adjust the Fingering" keeps every note's
 //! pitch (frets move); "Keep the Fingering" keeps the frets (pitches move).
 
+use crate::num;
 use super::App;
 use crate::audio;
 use crate::model::*;
@@ -100,9 +101,9 @@ impl App {
             None => (0..tr.strings()).rev().collect(),
         };
         let notes = strings.into_iter().enumerate().map(|(k, s)| {
-            let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(s as u8, 0), sr);
-            ev.start = (k as f32 * sr * 0.35) as u64;
-            ev.len = (sr * 0.9) as u64;
+            let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(num::fit::<u8>(s), 0), sr);
+            ev.start = num::whole::<u64>(k as f32 * sr * 0.35);
+            ev.len = num::whole::<u64>(sr * 0.9);
             ev
         });
         a.preview(notes.collect());
@@ -153,7 +154,7 @@ impl App {
                     refit_keeping_pitch(t, &old);
                 } else {
                     // Same frets: drop notes on strings that no longer exist.
-                    let n = t.tuning.len() as u8;
+                    let n = num::fit::<u8>(t.tuning.len());
                     for bar in &mut t.bars {
                         for beat in bar.all_beats_mut() {
                             beat.notes.retain(|x| x.string < n);
@@ -595,13 +596,13 @@ fn refit_keeping_pitch(t: &mut Track, old: &Track) {
                 }
                 let pitch = old.pitch(&note) as i32;
                 let mut order: Vec<usize> = (0..n).collect();
-                order.sort_by_key(|&s| (s as i32 - note.string as i32).abs());
+                order.sort_by_key(|&s| (num::fit::<i32>(s) - note.string as i32).abs());
                 for s in order {
                     let f = pitch - new.tuning[s] as i32 - new.capo_at(s) as i32;
                     if (0..=maxf).contains(&f) && !out.iter().any(|o| o.string as usize == s) {
                         let mut m = note.clone();
-                        m.string = s as u8;
-                        m.fret = f as u8;
+                        m.string = num::fit::<u8>(s);
+                        m.fret = num::fit::<u8>(f);
                         out.push(m);
                         break;
                     }
@@ -639,12 +640,12 @@ fn spin(ui: &mut egui::Ui, v: &mut u8, min: u8, max: u8, width: f32, text: &str)
     let down = Rect::from_min_max(Pos2::new(field.right(), r.center().y), r.max);
     let ru = ui.interact(
         up,
-        ui.id().with((r.min.x as i32, r.min.y as i32, "up")),
+        ui.id().with((num::whole::<i32>(r.min.x), num::whole::<i32>(r.min.y), "up")),
         Sense::click(),
     );
     let rd = ui.interact(
         down,
-        ui.id().with((r.min.x as i32, r.min.y as i32, "down")),
+        ui.id().with((num::whole::<i32>(r.min.x), num::whole::<i32>(r.min.y), "down")),
         Sense::click(),
     );
     let p = ui.painter();

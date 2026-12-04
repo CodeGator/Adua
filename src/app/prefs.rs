@@ -7,6 +7,7 @@
 //! Options Adua can't act on yet are shown greyed out with the reason, so the
 //! window has the original's shape and it is clear what is missing.
 
+use crate::num;
 use super::home::{TEMPLATES, app_dir};
 use super::stylesheet::{BODY_BG, heading, row_w, switch, tab_row};
 use super::App;
@@ -324,7 +325,7 @@ impl Prefs {
             self.ollama_url = clean;
         }
         self.ollama_context = self.ollama_context.clamp(*super::ai::OLLAMA_CONTEXT_RANGE.start(), *super::ai::OLLAMA_CONTEXT_RANGE.end());
-        self.layout = self.layout.min(LAYOUTS.len() as u8 - 1);
+        self.layout = self.layout.min(num::fit::<u8>(LAYOUTS.len()) - 1);
         // The old plus/minus swap becomes the same two shortcuts (unless they were set).
         if std::mem::take(&mut self.legacy_swap) && !self.shortcuts.contains_key("Shorter") && !self.shortcuts.contains_key("Longer") {
             self.shortcuts.insert("Shorter".into(), vec!["-".into()]);
@@ -816,7 +817,7 @@ impl App {
                     .selected_text(LAYOUTS[p.layout as usize])
                     .show_ui(ui, |ui| {
                         for (i, l) in LAYOUTS.iter().enumerate() {
-                            ui.selectable_value(&mut p.layout, i as u8, *l);
+                            ui.selectable_value(&mut p.layout, num::fit::<u8>(i), *l);
                         }
                     });
             });
@@ -833,7 +834,7 @@ impl App {
                     .selected_text(FORCED_STYLES[(p.force_style.max(1) - 1) as usize])
                     .show_ui(ui, |ui| {
                         for (i, l) in FORCED_STYLES.iter().enumerate() {
-                            ui.selectable_value(&mut p.force_style, i as u8 + 1, *l);
+                            ui.selectable_value(&mut p.force_style, num::fit::<u8>(i) + 1, *l);
                         }
                     });
             });
@@ -849,7 +850,7 @@ impl App {
                     .selected_text(FORCED_NOTATIONS[(p.force_notation.max(1) - 1) as usize])
                     .show_ui(ui, |ui| {
                         for (i, l) in FORCED_NOTATIONS.iter().enumerate() {
-                            ui.selectable_value(&mut p.force_notation, i as u8 + 1, *l);
+                            ui.selectable_value(&mut p.force_notation, num::fit::<u8>(i) + 1, *l);
                         }
                     });
             });
@@ -1215,7 +1216,7 @@ impl App {
             let prefer = if pitches.len() == 1 { self.cursor.string } else { usize::MAX };
             match crate::midi::string_and_fret(self.tr(), pitch, prefer, &used) {
                 Some((string, fret)) => {
-                    used.push(string as u8);
+                    used.push(num::fit::<u8>(string));
                     self.set_fret(string, fret);
                 }
                 None => skipped += 1,

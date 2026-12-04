@@ -2,6 +2,7 @@
 //! on, the messages that choose a sound, pitch bends, and reading what a device sends
 //! (controls, notes, chords). Nothing here opens a device (see `adua-audio`).
 
+use crate::num;
 use crate::model::{InstrumentType, MidiSetup, Patch, Track};
 use std::time::{Duration, Instant};
 
@@ -21,7 +22,6 @@ fn is_drums(t: &Track) -> bool {
 
 /// Each track's MIDI settings: its own, or for a track without them the next two channels free
 /// (drums take channel 10), going on to the next port when one is full.
-#[expect(clippy::cast_possible_truncation, reason = "channels and ports are both below 16")]
 pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
     let mut taken = [[false; 16]; PORTS];
     let per_string = tracks.iter().any(|t| t.midi.is_some_and(|m| m.per_string));
@@ -53,13 +53,13 @@ pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
                     }
                     // Everything is taken: share.
                     None => {
-                        let c = (ti % 9) as u8;
+                        let c = num::fit::<u8>(ti % 9);
                         (0, c, c)
                     }
                 };
                 taken[port][channel as usize] = true;
                 taken[port][effects as usize] = true;
-                MidiSetup { port: port as u8, channel, effects, per_string: false }
+                MidiSetup { port: num::fit::<u8>(port), channel, effects, per_string: false }
             }
         })
         .collect()
@@ -86,10 +86,9 @@ impl Playing {
     }
 
     /// Every channel the track uses, each once.
-    #[expect(clippy::cast_possible_truncation, reason = "at most 6")]
     pub fn all(&self, strings: usize) -> Vec<u8> {
         if self.per_string {
-            return (0..strings.min(6) as u8).map(|s| self.of(s, false)).collect();
+            return (0..num::fit::<u8>(strings.min(6))).map(|s| self.of(s, false)).collect();
         }
         let mut all = vec![self.channel, self.effects];
         all.dedup();
@@ -229,30 +228,29 @@ pub fn control_message(bytes: &[u8]) -> Option<(Control, u8)> {
 /// `used` are the strings already carrying a note in the beat, which are avoided when
 /// another will do. Instruments without strings keep their notes on virtual strings that
 /// start at pitch 0, so the fret is the pitch and the string is any free one.
-#[expect(clippy::cast_possible_truncation, reason = "a track has at most 16 strings, and the fret is checked against the track's")]
 pub fn string_and_fret(track: &Track, pitch: u8, prefer: usize, used: &[u8]) -> Option<(usize, u8)> {
     let n = track.strings();
     if n == 0 {
         return None;
     }
     if !track.has_strings() {
-        let free = (0..n).find(|s| !used.contains(&(*s as u8))).unwrap_or(0);
+        let free = (0..n).find(|s| !used.contains(&num::fit::<u8>(*s))).unwrap_or(0);
         return Some((free, pitch));
     }
     let fret_on = |s: usize| -> Option<u8> {
         let base = track.tuning[s] as i32 + track.capo_at(s) as i32;
         let f = pitch as i32 - base;
-        (0..=track.frets as i32).contains(&f).then_some(f as u8)
+        (0..=track.frets as i32).contains(&f).then_some(num::fit::<u8>(f))
     };
     // The cursor's string, unless another note of the beat already sits on it.
     if prefer < n
-        && !used.contains(&(prefer as u8))
+        && !used.contains(&num::fit::<u8>(prefer))
         && let Some(f) = fret_on(prefer)
     {
         return Some((prefer, f));
     }
     let best = (0..n)
-        .filter(|s| !used.contains(&(*s as u8)))
+        .filter(|s| !used.contains(&num::fit::<u8>(*s)))
         .filter_map(|s| fret_on(s).map(|f| (f, s)))
         .min();
     best.map(|(f, s)| (s, f))
@@ -298,9 +296,8 @@ pub enum MidiCmd {
 pub const BEND_RANGE: f32 = 12.0;
 
 /// The pitch bend message value for a bend in semitones (8192 is no bend).
-#[expect(clippy::cast_possible_truncation, reason = "clamped to the 14 bits first")]
 pub fn bend_value(semis: f32) -> u16 {
-    (8192.0 + semis / BEND_RANGE * 8192.0).round().clamp(0.0, 16383.0) as u16
+    num::whole::<u16>((8192.0 + semis / BEND_RANGE * 8192.0).round().clamp(0.0, 16383.0))
 }
 
 /// A bend as the built-in sound plays it: (seconds, semitones) points, for the shapes

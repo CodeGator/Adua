@@ -1,5 +1,6 @@
 //! Saving, opening and exporting songs.
 
+use crate::num;
 use crate::error::FormatError;
 use crate::model::*;
 
@@ -196,14 +197,14 @@ fn chunk(out: &mut Vec<u8>, events: &mut [(u32, Vec<u8>)]) {
     vlq(&mut data, 0);
     data.extend_from_slice(&[0xff, 0x2f, 0x00]);
     out.extend_from_slice(b"MTrk");
-    out.extend_from_slice(&(data.len() as u32).to_be_bytes());
+    out.extend_from_slice(&num::fit::<u32>(data.len()).to_be_bytes());
     out.extend_from_slice(&data);
 }
 
 /// A MIDI meta event (0xFF, kind, length, body).
 fn meta(kind: u8, body: &[u8]) -> Vec<u8> {
     let mut ev = vec![0xff, kind];
-    vlq(&mut ev, body.len() as u32);
+    vlq(&mut ev, num::fit::<u32>(body.len()));
     ev.extend_from_slice(body);
     ev
 }
@@ -217,8 +218,8 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
     out.extend_from_slice(b"MThd");
     out.extend_from_slice(&6u32.to_be_bytes());
     out.extend_from_slice(&1u16.to_be_bytes());
-    out.extend_from_slice(&((song.tracks.len() + 1) as u16).to_be_bytes());
-    out.extend_from_slice(&(QUARTER as u16).to_be_bytes());
+    out.extend_from_slice(&num::fit::<u16>(song.tracks.len() + 1).to_be_bytes());
+    out.extend_from_slice(&num::fit::<u16>(QUARTER).to_be_bytes());
 
     // Tempo / time signature track.
     let mut tempo_ev = vec![];
@@ -231,22 +232,24 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
         let tempo = tempos.at(bi);
         if tempo != last_tempo {
             let us = 60_000_000 / tempo;
+            // A tempo event holds three bytes of it.
+            let [_, hi, mid, lo] = us.to_be_bytes();
             tempo_ev.push((
                 t,
                 vec![
                     0xff,
                     0x51,
                     0x03,
-                    (us >> 16) as u8,
-                    (us >> 8) as u8,
-                    us as u8,
+                    hi,
+                    mid,
+                    lo,
                 ],
             ));
             last_tempo = tempo;
         }
         let mb = &song.master[bi];
         if (mb.num, mb.den) != last_sig {
-            let dd = (mb.den as f32).log2() as u8;
+            let dd = num::whole::<u8>((mb.den as f32).log2());
             tempo_ev.push((t, vec![0xff, 0x58, 0x04, mb.num, dd, 24, 8]));
             last_sig = (mb.num, mb.den);
         }
@@ -282,14 +285,14 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
             choose(&mut ev, 0, ch, sound);
             ev.push((
                 0,
-                vec![0xB0 | ch, 7, (tr.volume.clamp(0.0, 1.0) * 127.0) as u8],
+                vec![0xB0 | ch, 7, num::whole::<u8>(tr.volume.clamp(0.0, 1.0) * 127.0)],
             ));
             ev.push((
                 0,
                 vec![
                     0xB0 | ch,
                     10,
-                    ((tr.pan.clamp(-1.0, 1.0) + 1.0) * 63.5) as u8,
+                    num::whole::<u8>((tr.pan.clamp(-1.0, 1.0) + 1.0) * 63.5),
                 ],
             ));
         }
@@ -332,8 +335,8 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
                     let p = tr.sound(n);
                     // The note's own playback settings (not on an arpeggio's notes).
                     let own = if beat.fx.arpeggio == 0 { n.playback } else { NotePlayback::default() };
-                    let vel = (beat.dynamic.velocity() as f32 * own.gain()).round().clamp(1.0, 127.0) as u8;
-                    let length = ((end - tick) as f64 * own.length()) as u32;
+                    let vel = num::whole::<u8>((beat.dynamic.velocity() as f32 * own.gain()).round().clamp(1.0, 127.0));
+                    let length = num::whole::<u32>((end - tick) as f64 * own.length());
                     let tick = tick.saturating_add_signed(own.offset_ticks());
                     // Bends and slides aren't written, so every note is on the first channel.
                     let ch = channels.of(n.string, false);
@@ -364,7 +367,7 @@ pub fn song_from_track(track: Track, title: &str) -> Song {
 
 /// A 16-bit stereo WAV file.
 pub fn wav_bytes(samples: &[f32], sr: u32) -> Vec<u8> {
-    let data_len = (samples.len() * 2) as u32;
+    let data_len = num::fit::<u32>(samples.len() * 2);
     let mut out = Vec::with_capacity(44 + data_len as usize);
     out.extend_from_slice(b"RIFF");
     out.extend_from_slice(&(36 + data_len).to_le_bytes());
@@ -379,7 +382,7 @@ pub fn wav_bytes(samples: &[f32], sr: u32) -> Vec<u8> {
     out.extend_from_slice(b"data");
     out.extend_from_slice(&data_len.to_le_bytes());
     for x in samples {
-        out.extend_from_slice(&((x.clamp(-1.0, 1.0) * 32767.0) as i16).to_le_bytes());
+        out.extend_from_slice(&num::whole::<i16>(x.clamp(-1.0, 1.0) * 32767.0).to_le_bytes());
     }
     out
 }

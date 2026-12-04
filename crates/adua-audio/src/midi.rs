@@ -4,6 +4,7 @@
 //! The output belongs to a thread of its own. The audio thread (which must never wait) and the
 //! screen only drop `MidiCmd`s into a bounded channel; the MIDI thread sends them when due.
 
+use crate::num;
 use crate::model::{Patch, Track};
 use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::sync::Arc;
@@ -96,7 +97,7 @@ fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
                     let mut t = 0.0f32;
                     loop {
                         let v = bend_value(curve_at(&bend, t));
-                        due.push(Due { at: on + Duration::from_secs_f32(t), bytes: [0xE0 | ch, (v & 127) as u8, (v >> 7) as u8], rank: Rank::Bend });
+                        due.push(Due { at: on + Duration::from_secs_f32(t), bytes: [0xE0 | ch, (v & 127) as u8, ((v >> 7) & 127) as u8], rank: Rank::Bend });
                         if t >= end {
                             break;
                         }
@@ -319,7 +320,7 @@ impl Midi {
             let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, t.pan)));
             // The pitch wheel reaches BEND_RANGE semitones each way (RPN 0), so a bend of any
             // size fits.
-            for b in [[101u8, 0], [100, 0], [6, BEND_RANGE as u8], [38, 0], [101, 127], [100, 127]] {
+            for b in [[101u8, 0], [100, 0], [6, num::whole::<u8>(BEND_RANGE)], [38, 0], [101, 127], [100, 127]] {
                 let _ = tx.try_send(MidiCmd::Raw(vec![0xB0 | ch, b[0], b[1]]));
             }
           }
@@ -329,7 +330,7 @@ impl Midi {
 
 /// The controller that places a channel between left and right (`pan` -1 to 1).
 fn pan_message(channel: u8, pan: f32) -> Vec<u8> {
-    vec![0xB0 | channel, 10, ((pan.clamp(-1.0, 1.0) + 1.0) * 63.5).round() as u8]
+    vec![0xB0 | channel, 10, num::whole::<u8>(((pan.clamp(-1.0, 1.0) + 1.0) * 63.5).round())]
 }
 
 #[cfg(test)]

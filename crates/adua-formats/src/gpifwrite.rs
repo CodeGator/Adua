@@ -4,6 +4,7 @@
 //! Everything is stored the standard way, including each track's volume, pan,
 //! mute and solo, so Guitar Pro and this app read the same file.
 
+use crate::num;
 use crate::error::FormatError;
 use crate::drums::drum;
 use crate::gpkit::{KIT, NOTATION, NOTATION_SOUNDS};
@@ -1301,7 +1302,7 @@ fn seconds_at(song: &Song, bi: usize, tick: u32) -> u32 {
     let tempos = song.tempos();
     let secs = |b: usize, ticks: u32| ticks as f64 / QUARTER as f64 * 60.0 / tempos.at(b).max(1) as f64;
     let total: f64 = (0..bi).map(|b| secs(b, song.master[b].ticks())).sum::<f64>() + secs(bi, tick);
-    total.floor() as u32
+    num::whole::<u32>(total.floor())
 }
 
 /// Guitar Pro's letter for a finger (1 thumb ... 5 little finger).
@@ -1358,7 +1359,7 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
         let _ = write!(
             x,
             "<InstrumentArticulation>{}</InstrumentArticulation>",
-            ids.kit.as_ref().and_then(|k| k.iter().position(|&s| s == Some(pitch as u8))).unwrap_or_else(|| drum_articulation(pitch as u8))
+            ids.kit.as_ref().and_then(|k| k.iter().position(|&s| s == Some(num::fit::<u8>(pitch)))).unwrap_or_else(|| drum_articulation(num::fit::<u8>(pitch)))
         );
     }
     if n.let_ring {
@@ -1401,7 +1402,7 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
     let _ = write!(
         x,
         "<Property name=\"Midi\"><Number>{}</Number></Property>",
-        if t.instrument == Instrument::Drums { i32::from(crate::drums::file_number(pitch as u8)) } else { pitch }
+        if t.instrument == Instrument::Drums { i32::from(crate::drums::file_number(num::fit::<u8>(pitch))) } else { pitch }
     );
     if let Some((string, fret)) = place {
         let _ = write!(x, "<Property name=\"String\"><String>{string}</String></Property><Property name=\"Fret\"><Fret>{fret}</Fret></Property>");
@@ -1486,9 +1487,9 @@ pub(crate) fn part_configuration(song: &Song) -> Vec<u8> {
         })
         .collect();
     let mut b = vec![];
-    b.extend_from_slice(&(1 + flags.len() as i32).to_be_bytes());
+    b.extend_from_slice(&(1 + num::fit::<i32>(flags.len())).to_be_bytes());
     b.push(0);
-    b.extend_from_slice(&(flags.len() as i32).to_be_bytes());
+    b.extend_from_slice(&num::fit::<i32>(flags.len()).to_be_bytes());
     b.extend_from_slice(&flags);
     for (f, t) in flags.iter().zip(&song.tracks) {
         b.push(t.multirest as u8);
@@ -1996,7 +1997,7 @@ mod tests {
         use crate::drums::TINKLE_BELL;
         let mut drums = crate::model::Track::of_instrument(Instrument::Drums, "Drums");
         let strings = drums.tuning.clone();
-        let hit = |s: usize, p: u8| Note::new(s as u8, p - strings[s]);
+        let hit = |s: usize, p: u8| Note::new(num::fit::<u8>(s), p - strings[s]);
         drums.bars = vec![Bar::new(vec![
             Beat { notes: vec![hit(0, TINKLE_BELL)], ..Beat::rest(Dur::Half) },
             Beat { notes: vec![hit(0, 83)], ..Beat::rest(Dur::Half) },
@@ -2261,7 +2262,7 @@ mod tests {
             notes: ps
                 .iter()
                 .enumerate()
-                .map(|(k, &p)| Note::new(k as u8, p))
+                .map(|(k, &p)| Note::new(num::fit::<u8>(k), p))
                 .collect(),
             ..Beat::rest(Dur::Whole)
         };
@@ -2392,7 +2393,7 @@ mod tests {
         let mut song = Song::new_blank();
         let mut piano = Track::of_instrument(Instrument::Piano, "Piano");
         // A wide chord on both staves, and notes at the ends of the keyboard.
-        let chord = |ps: &[u8]| Beat { notes: ps.iter().enumerate().map(|(k, &p)| Note::new(k as u8, p)).collect(), ..Beat::rest(Dur::Whole) };
+        let chord = |ps: &[u8]| Beat { notes: ps.iter().enumerate().map(|(k, &p)| Note::new(num::fit::<u8>(k), p)).collect(), ..Beat::rest(Dur::Whole) };
         piano.bars = vec![Bar::new(vec![chord(&[21, 48, 52, 60, 64, 67, 108])])];
         song.master = vec![MasterBar::default()];
         song.tracks = vec![piano];

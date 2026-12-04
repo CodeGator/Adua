@@ -3,6 +3,7 @@
 //! chart's pages in the middle, and the chart's details and the selected
 //! section's text on the right. Charts are saved as .gcx files.
 
+use crate::num;
 use super::icons::{icon_home, icon_toggle};
 use super::widgets::{icon_redo, icon_undo};
 use super::menus::item_if as item;
@@ -831,7 +832,7 @@ impl App {
                 ui.label(RichText::new("Add a section").size(11.5).color(Color32::from_gray(170)));
                 for k in Kind::ALL {
                     if ui.button(k.label()).clicked() {
-                        act = Some(100 + Kind::ALL.iter().position(|x| *x == k).unwrap_or(0) as u8);
+                        act = Some(100 + num::fit::<u8>(Kind::ALL.iter().position(|x| *x == k).unwrap_or(0)));
                         ui.close();
                     }
                 }
@@ -989,11 +990,11 @@ impl App {
         for (i, lab) in ["CHART", "SECTION"].iter().enumerate() {
             let r = egui::Rect::from_min_size(egui::Pos2::new(tr.left() + i as f32 * tr.width() / 2.0, tr.top()), Vec2::new(tr.width() / 2.0, 26.0));
             let resp = ui.interact(r, ui.id().with(("chart-tab", i)), Sense::click());
-            let on = st.tab == i as u8;
+            let on = st.tab == num::fit::<u8>(i);
             ui.painter().rect_filled(r, 0.0, if on { BLUE } else if resp.hovered() { Color32::from_rgb(66, 70, 80) } else { Color32::from_rgb(54, 58, 67) });
             ui.painter().text(r.center(), Align2::CENTER_CENTER, *lab, FontId::new(11.5, FontFamily::Name("bold".into())), Color32::WHITE);
             if resp.clicked() {
-                st.tab = i as u8;
+                st.tab = num::fit::<u8>(i);
             }
         }
         egui::ScrollArea::vertical().id_salt("chart-right").show(ui, |ui| {

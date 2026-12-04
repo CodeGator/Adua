@@ -2,6 +2,7 @@
 //! numbers (1, 4, 5, 6m) or Roman numerals (I, IV, V, vi), so that players can follow in
 //! any key. Only what is printed changes: the chart keeps its chord names.
 
+use crate::num;
 use crate::chart::{split_chord, split_key};
 use serde::{Deserialize, Serialize};
 
@@ -33,7 +34,7 @@ const ROMAN: [&str; 7] = ["I", "II", "III", "IV", "V", "VI", "VII"];
 
 /// A note letter's place from C: C 0, D 1 ... B 6.
 fn letter(name: &str) -> Option<i32> {
-    "CDEFGAB".find(name.trim().chars().next()?).map(|i| i as i32)
+    "CDEFGAB".find(name.trim().chars().next()?).map(num::fit::<i32>)
 }
 
 /// The key that degrees are counted from.

@@ -568,7 +568,7 @@ fn xml_text(data: &[u8]) -> Result<String, FormatError> {
     {
         return Ok(s);
     }
-    let names: Vec<String> = z.file_names().map(|s| s.to_string()).collect();
+    let names: Vec<String> = z.file_names().filter_map(Result::ok).map(|s| s.into_owned()).collect();
     for n in names {
         if !n.starts_with("META-INF") && (n.ends_with(".xml") || n.ends_with(".musicxml"))
             && let Ok(f) = z.by_name(&n)

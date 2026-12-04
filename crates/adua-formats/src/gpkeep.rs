@@ -299,7 +299,7 @@ pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, so
         opened_bars: song.bar_count(),
         ..KeptSong::default()
     };
-    let names: Vec<String> = zip.file_names().filter(|n| of_the_views(n)).map(String::from).collect();
+    let names: Vec<String> = zip.file_names().filter_map(Result::ok).filter(|n| of_the_views(n)).map(|n| n.into_owned()).collect();
     kept.views.opened = shape(song);
     // What is kept, all together, stays within the limit.
     let mut room = crate::limits::MAX_UNPACKED;
@@ -704,7 +704,8 @@ mod tests {
     fn differences(a: &[u8], b: &[u8]) -> BTreeSet<String> {
         let mut out = BTreeSet::new();
         let zip = zip::ZipArchive::new(std::io::Cursor::new(a)).unwrap();
-        for file in zip.file_names().filter(|f| !f.ends_with('/') && *f != "Content/score.gpif") {
+        for file in zip.file_names().map(Result::unwrap).filter(|f| !f.ends_with('/') && f != "Content/score.gpif") {
+            let file: &str = &file;
             match entry(b, file) {
                 None => {
                     // The score views and their stylesheets are numbered: one line for them all.
@@ -933,7 +934,7 @@ mod tests {
     fn saved(song: &Song) -> (Vec<String>, String) {
         let data = crate::gpifwrite::export_gp(song).unwrap();
         let zip = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
-        let mut names: Vec<String> = zip.file_names().map(String::from).collect();
+        let mut names: Vec<String> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
         names.sort();
         (names, String::from_utf8(entry(&data, "Content/score.gpif").unwrap()).unwrap())
     }
@@ -1034,7 +1035,7 @@ mod tests {
         let options = zip::write::SimpleFileOptions::default();
         let mut old = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
         for i in 0..old.len() {
-            let name = old.by_index(i).unwrap().name().to_string();
+            let name = old.by_index(i).unwrap().name().unwrap().into_owned();
             if name.ends_with('/') {
                 continue;
             }

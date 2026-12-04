@@ -17,7 +17,7 @@ pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data))
         .map_err(|_| FormatError::Damaged("This .gp file isn't a readable archive.".into()))?;
     let name = (0..zip.len())
-        .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
+        .filter_map(|i| zip.by_index(i).ok().and_then(|f| f.name().ok().map(|n| n.into_owned())))
         .find(|n| n.ends_with("score.gpif"))
         .ok_or_else(|| FormatError::Damaged("No score was found inside this .gp file.".into()))?;
     let xml = crate::limits::read_text(zip.by_name(&name)?)?;

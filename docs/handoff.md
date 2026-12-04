@@ -701,10 +701,13 @@ setups. Then the rest of `App` was grouped: `self.file` (song, path, dirty), `se
 is now `self.cursor.std`), `self.open` (the tabs) and `self.tools` (tool windows; `at`, `cs` and
 `dir_open` are now `add_track`, `chord_scales`, `directions_open`). Renames only; tests, lint and
 the same output comparison pass.
-**Still asked for and not started:** L2/L3 (enums), opening,
-exporting and printing off the window's thread, and `cargo audit` / `cargo deny` (installing them
-was blocked by Claude Code's permission check; the owner has to allow or run it:
-`cargo install --locked cargo-audit cargo-deny`).
+**Dependency checks, run 2026-12-04** (`cargo audit`, `cargo deny`, both installed on the owner's
+machine): `url`, `pin-project-lite` and `zip` (2 to 9) were updated, which leaves only
+"unmaintained" warnings; no license clash with GPL-3 was seen. The owner said no to running the
+checks on GitHub. With the new `zip`, what is inside our `.gp` files is unchanged but their
+packing differs (about 3% larger); the owner opened one in GP8 and it looks good.
+**Still asked for and not started:** L2/L3 (enums), and opening, exporting and printing off the
+window's thread.
 
 The list below is as it stood before that.
 

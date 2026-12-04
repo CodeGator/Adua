@@ -905,7 +905,7 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 .map(|(k, _)| n - 1 - k)
                 .filter(|&s| s < 8)
                 .fold(0u8, |a, s| a | (1 << s));
-            tr.tuning_label = tuning_label.clone();
+            tr.tuning_label = tuning_label;
             tr.tuning_label_visible = tuning_label_visible;
             tr.palm_mute = text(child(t, "PalmMute"))
                 .parse::<f32>()

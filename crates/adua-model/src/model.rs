@@ -1858,7 +1858,7 @@ pub fn refit_notes(t: &mut Track, old_tuning: &[u8], old_capo: u8) {
                 for s in order {
                     let f = pitch - t.tuning[s] as i32 - capos[s] as i32;
                     if (0..=maxf).contains(&f) && !out.iter().any(|o| o.string as usize == s) {
-                        let mut m = note.clone();
+                        let mut m = note;
                         m.string = num::fit::<u8>(s);
                         m.fret = num::fit::<u8>(f);
                         out.push(m);

@@ -340,7 +340,7 @@ impl App {
                             }
                             match placed {
                                 Some((s, f)) => {
-                                    let mut m = n.clone();
+                                    let mut m = n;
                                     m.string = num::fit::<u8>(s);
                                     m.fret = num::fit::<u8>(f);
                                     out.push(m);

@@ -600,7 +600,7 @@ fn refit_keeping_pitch(t: &mut Track, old: &Track) {
                 for s in order {
                     let f = pitch - new.tuning[s] as i32 - new.capo_at(s) as i32;
                     if (0..=maxf).contains(&f) && !out.iter().any(|o| o.string as usize == s) {
-                        let mut m = note.clone();
+                        let mut m = note;
                         m.string = num::fit::<u8>(s);
                         m.fret = num::fit::<u8>(f);
                         out.push(m);

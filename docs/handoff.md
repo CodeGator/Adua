@@ -629,8 +629,9 @@ still doesn't say whether starting the user's own program counts. Still unclear 
   The earlier "up" was GP8 drawing our file with every note an octave low (see "Guitar Pro
   files had every pitch an octave low").
 - **MIDI:** input has never been tried with a real keyboard; real-time recording isn't built.
-  (The sample's slide that couldn't be heard now plays on its track's second channel; not yet
-  heard by the owner.) The owner has no MIDI device; GP8 plays through Windows' own synthesizer.
+  (The sample's slide that couldn't be heard now plays on its track's second channel; the
+  owner heard it through the Microsoft GS synth, 2026-12-04.) The owner has no MIDI device; GP8
+  plays through Windows' own synthesizer.
 - The GP8 guide doesn't state the Windows shortcuts for the Action list and Expression text; we
   use Ctrl+Alt+E and Ctrl+Shift+E by analogy with its Mac ones.
 
@@ -808,8 +809,9 @@ export is bit for bit as before. The owner tried it: "sounds good" (2026-12-04).
 
 Converting 31 songs to every format gives the same files as before.
 
-**Not tried by hand:** a network set list, a MIDI input. (Printing and crash recovery have been
-tried by the owner and work, as said 2026-12-04.)
+**Not tried by hand:** a MIDI input. Printing and crash recovery have been tried by the owner and
+work (said 2026-12-04). A network set list was tried the same day with `\\localhost\D$` paths:
+stage mode refused until **Allow**, then both songs played.
 
 ## Add Harmony (2026-12-01, on `version-0.18.0`)
 
@@ -957,9 +959,10 @@ All asked for by the owner.
   `kit.png`; `drums.png` and `editing.png` retaken). `necks.png` is three screenshots' bottom
   panels stacked, taken with a temporary `--show` hook that was removed. `--show` takes
   `mandolin`, `bass`, `banjo`, `drums` (the staff) and `kit`; `band,kit` gives a drum track.
+- **Tried by the owner** (said 2026-12-04): the Drum Kit's timing and clicking the bass and banjo
+  necks; don't ask again.
 - **Decided against:** a violin view (the owner, after hearing the effort).
-- **Not checked:** by ear, or the Drum Kit's timing against the sound; clicking on the bass and
-  banjo necks; the new guide pictures inside the guide window.
+- **Not checked:** the new guide pictures inside the guide window.
 
 ## Playing note highlight (2026-12-02, released in 0.19.0)
 

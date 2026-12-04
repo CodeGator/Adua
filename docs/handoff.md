@@ -385,9 +385,9 @@ like the Jingle Bell, and its element's name tells them apart); it lacks our orc
 **Checked in GP8
 (2026-11-28):** a file of ours with the added bell opened without a warning, and the copy GP8
 saved kept all 96 sounds, every note and both bells apart (it renamed only the six bongo
-articulations, as before). Its drum view lights both rows for either bell. Open: the
-stick/brush stroke type (proposed to leave out with RSE; the owner hasn't said), and own sounds
-for the percussion that shares one noise.
+articulations, as before). Its drum view lights both rows for either bell. The stick/brush
+stroke type and own sounds for the percussion that shares one noise were dropped (owner,
+2026-12-04).
 
 **Drum sound fixed (2026-11-27):** we wrote the kit's sound as "Midi/Drum Kit", which GP8 replaced
 with an Acoustic Piano when it saved our file. It is now `Drums/Drums/Drumkit` with MSB 0 and the
@@ -621,8 +621,9 @@ First see "Open after 0.17.0" near the top.
 2. **Still missing from Guitar Pro 8** (see the gap list): Design mode, and importing TablEdit and
    Power Tab; of instrument changes, those within a bar and drum kits. File password protection
    was decided against.
-3. **Waiting on the owner:** the drum stick/brush stroke types (proposed to leave out) and own
-   sounds for the percussion that shares one noise; Suggest Chords in real use.
+3. **Dropped by the owner** (2026-12-04; don't raise them again): the drum stick/brush stroke
+   types, own sounds for the percussion that shares one noise, and asking them to try Suggest
+   Chords.
 4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
    "rit." over bar 12 in GP8's numbers-only picture.
 

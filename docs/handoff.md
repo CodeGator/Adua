@@ -706,8 +706,12 @@ machine): `url`, `pin-project-lite` and `zip` (2 to 9) were updated, which leave
 "unmaintained" warnings; no license clash with GPL-3 was seen. The owner said no to running the
 checks on GitHub. With the new `zip`, what is inside our `.gp` files is unchanged but their
 packing differs (about 3% larger); the owner opened one in GP8 and it looks good.
-**Still asked for and not started:** L2/L3 (enums), and opening, exporting and printing off the
-window's thread.
+**Enums, done 2026-12-04** (L2/L3): hairpin, pick stroke, technique, bar repeat sign and the
+direction target and jump are enums in `model.rs` (`code_enum!`), saved as the same numbers; a
+number with no meaning now reads as none. The page export takes `Background` and `AfterExport`.
+Left as numbers or flags: tuplet and 8va (they are counts), and `Note`'s on/off marks. Checked with
+a song using every value: playback, the saved data and every export are unchanged.
+**Still asked for and not started:** opening, exporting and printing off the window's thread.
 
 The list below is as it stood before that.
 

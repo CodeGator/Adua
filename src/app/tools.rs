@@ -114,10 +114,10 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.beat_edit(|b| b.fermata = !b.fermata)
         }),
         ("crescendo: Crescendo", |a| {
-            a.beat_edit(|b| b.hairpin = if b.hairpin == 1 { 0 } else { 1 })
+            a.beat_edit(|b| b.hairpin = if b.hairpin == Hairpin::Crescendo { Hairpin::None } else { Hairpin::Crescendo })
         }),
         ("decrescendo: Decrescendo", |a| {
-            a.beat_edit(|b| b.hairpin = if b.hairpin == 2 { 0 } else { 2 })
+            a.beat_edit(|b| b.hairpin = if b.hairpin == Hairpin::Diminuendo { Hairpin::None } else { Hairpin::Diminuendo })
         }),
         ("fade-in: Fade in", |a| {
             a.beat_edit(|b| b.fade_in = !b.fade_in)
@@ -516,14 +516,14 @@ impl App {
             ui.label(RichText::new("Target at the start of the bar").strong());
             ui.horizontal_wrapped(|ui| {
                 for (k, name) in TARGET_NAMES.iter().enumerate() {
-                    ui.radio_value(&mut mb.direction_target, k as u8, *name);
+                    ui.radio_value(&mut mb.direction_target, DirTarget::ALL[k], *name);
                 }
             });
             ui.add_space(6.0);
             ui.label(RichText::new("Jump at the end of the bar").strong());
             egui::Grid::new("jumps").num_columns(2).show(ui, |ui| {
                 for (k, name) in JUMP_NAMES.iter().enumerate() {
-                    ui.radio_value(&mut mb.direction_jump, k as u8, *name);
+                    ui.radio_value(&mut mb.direction_jump, DirJump::ALL[k], *name);
                     if k % 2 == 1 {
                         ui.end_row();
                     }

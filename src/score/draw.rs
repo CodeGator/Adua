@@ -236,8 +236,8 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             p.circle_filled(Pos2::new(c0.x, c0.y - 1.0 * z), 1.3 * z, c.ink);
             my -= 9.0 * z;
         }
-        if beat.pick != 0 {
-            if beat.pick == 1 {
+        if beat.pick != PickStroke::None {
+            if beat.pick == PickStroke::Down {
                 let r = Rect::from_center_size(Pos2::new(x, my), Vec2::new(8.0 * z, 6.0 * z));
                 p.line_segment(
                     [r.left_bottom(), r.left_top()],
@@ -266,10 +266,10 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             }
             my -= 10.0 * z;
         }
-        if beat.technique != 0 {
+        if beat.technique != Technique::None {
             let (lab, f) = match beat.technique {
-                1 => ("T".to_string(), bold(10.5 * fz)),
-                2 => (
+                Technique::Tap => ("T".to_string(), bold(10.5 * fz)),
+                Technique::Slap => (
                     sym_text(st, crate::style::SYM_SLAP),
                     sym_font(st, crate::style::SYM_SLAP, fz),
                 ),
@@ -440,7 +440,7 @@ fn draw_hairpin(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
     let y0 = c.y0;
     let bar = c.vbar;
     let bx = c.xs.get(bj).copied().unwrap_or_default();
-    if beat.hairpin != 0 && (bj == 0 || bar.beats[bj - 1].hairpin != beat.hairpin) {
+    if beat.hairpin != Hairpin::None && (bj == 0 || bar.beats[bj - 1].hairpin != beat.hairpin) {
         let mut e = bj;
         while e + 1 < bar.beats.len() && bar.beats[e + 1].hairpin == beat.hairpin {
             e += 1;
@@ -455,7 +455,7 @@ fn draw_hairpin(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
         } else {
             y0 + g.rhythm_top + 30.0 * z
         };
-        let (open_x, tip_x) = if beat.hairpin == 1 {
+        let (open_x, tip_x) = if beat.hairpin == Hairpin::Crescendo {
             (x1, x0)
         } else {
             (x0, x1)

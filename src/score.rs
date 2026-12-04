@@ -1862,11 +1862,11 @@ fn draw_track_simile(v: &TrackBar<'_>) -> bool {
     let track = v.track;
     let bar = v.bar;
     // A repeat sign for the previous bar (or two) stands in for the notes.
-    if bar.simile > 0 {
+    if bar.simile != Simile::None {
         // A two-bar repeat has one sign, across the bar line between its bars, as in
         // Guitar Pro 8 (where the two are on one line of music).
-        let second = bar.simile == 2 && track.bars[..bi].iter().rev().take_while(|b| b.simile == 2).count() % 2 == 1;
-        if bar.simile == 2 && !second && kbar + 1 < sys.bars.len() && track.bars.get(bi + 1).is_some_and(|b| b.simile == 2) {
+        let second = bar.simile == Simile::Two && track.bars[..bi].iter().rev().take_while(|b| b.simile == Simile::Two).count() % 2 == 1;
+        if bar.simile == Simile::Two && !second && kbar + 1 < sys.bars.len() && track.bars.get(bi + 1).is_some_and(|b| b.simile == Simile::Two) {
             return true;
         }
         let first_note = bl
@@ -1891,8 +1891,8 @@ fn draw_track_simile(v: &TrackBar<'_>) -> bool {
             mids.push((y0 + g.num_y(), 7.0 * z));
         }
         for (my, sp) in mids {
-            for s in 0..bar.simile {
-                let dx = s as f32 * 7.0 * z - (bar.simile as f32 - 1.0) * 3.5 * z;
+            for s in 0..bar.simile as u8 {
+                let dx = s as f32 * 7.0 * z - (f32::from(bar.simile as u8) - 1.0) * 3.5 * z;
                 p.line_segment(
                     [
                         Pos2::new(cx - 5.0 * z + dx, my + sp),
@@ -1901,7 +1901,7 @@ fn draw_track_simile(v: &TrackBar<'_>) -> bool {
                     PStroke::new(3.0 * z, INK),
                 );
             }
-            let half = (bar.simile as f32) * 3.5 * z + 4.0 * z;
+            let half = f32::from(bar.simile as u8) * 3.5 * z + 4.0 * z;
             p.circle_filled(Pos2::new(cx - half, my - sp * 0.5), 1.8 * z, INK);
             p.circle_filled(Pos2::new(cx + half, my + sp * 0.5), 1.8 * z, INK);
         }
@@ -2412,7 +2412,7 @@ fn draw_bar_marks(v: &BarView<'_>) {
         }
     }
     // Direction targets (Segno, Coda, Fine) at the start of the bar, jumps at its end.
-    if mb.direction_target != 0 {
+    if mb.direction_target != DirTarget::None {
         let tx = bx + 6.0 * z;
         // Above the section name when the bar has one.
         let ty = if mb.marker.is_some() {
@@ -2421,7 +2421,7 @@ fn draw_bar_marks(v: &BarView<'_>) {
             top0 - 16.0 * z
         };
         match mb.direction_target {
-            DIR_FINE => {
+            DirTarget::Fine => {
                 p.text(
                     Pos2::new(tx, ty),
                     Align2::LEFT_CENTER,
@@ -2432,9 +2432,9 @@ fn draw_bar_marks(v: &BarView<'_>) {
             }
             t => {
                 let glyph = match t {
-                    DIR_SEGNO => "\u{1D10B}",
-                    DIR_SEGNO_SEGNO => "\u{1D10B}\u{1D10B}",
-                    DIR_CODA => "\u{1D10C}",
+                    DirTarget::Segno => "\u{1D10B}",
+                    DirTarget::SegnoSegno => "\u{1D10B}\u{1D10B}",
+                    DirTarget::Coda => "\u{1D10C}",
                     _ => "\u{1D10C}\u{1D10C}",
                 };
                 let gx = if mb.marker.is_some() {
@@ -2452,10 +2452,10 @@ fn draw_bar_marks(v: &BarView<'_>) {
             }
         }
     }
-    if mb.direction_jump != 0 {
+    if mb.direction_jump != DirJump::None {
         let mut lab = jump_label(mb.direction_jump).to_string();
-        if matches!(mb.direction_jump, 9 | 10) {
-            lab.push_str(if mb.direction_jump == 9 {
+        if matches!(mb.direction_jump, DirJump::DaCoda | DirJump::DaDoubleCoda) {
+            lab.push_str(if mb.direction_jump == DirJump::DaCoda {
                 " \u{1D10C}"
             } else {
                 " \u{1D10C}\u{1D10C}"

@@ -197,8 +197,8 @@ fn write_settings(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
     let mut dirs = [-1i16; 19];
     for (i, mb) in song.master.iter().enumerate() {
         for slot in [
-            gp5_direction_slot(mb.direction_target, 0),
-            gp5_direction_slot(0, mb.direction_jump),
+            gp5_direction_slot(mb.direction_target, DirJump::None),
+            gp5_direction_slot(DirTarget::None, mb.direction_jump),
         ]
         .into_iter()
         .flatten()
@@ -410,7 +410,7 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
         flags |= 0x04;
     }
     let effects =
-        beat.fade_in || beat.technique != 0 || beat.stroke != Stroke::None || beat.pick != 0;
+        beat.fade_in || beat.technique != Technique::None || beat.stroke != Stroke::None || beat.pick != PickStroke::None;
     if effects {
         flags |= 0x08;
     }
@@ -455,19 +455,19 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
         if beat.fade_in {
             f1 |= 0x10;
         }
-        if beat.technique != 0 {
+        if beat.technique != Technique::None {
             f1 |= 0x20;
         }
         if beat.stroke != Stroke::None {
             f1 |= 0x40;
         }
-        if beat.pick != 0 {
+        if beat.pick != PickStroke::None {
             f2 |= 0x02;
         }
         w.u8(f1);
         w.u8(f2);
-        if beat.technique != 0 {
-            w.u8(beat.technique);
+        if beat.technique != Technique::None {
+            w.u8(beat.technique.into());
         }
         if beat.stroke != Stroke::None {
             let (down, up) = if beat.stroke == Stroke::Down {
@@ -478,8 +478,8 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
             w.u8(down);
             w.u8(up);
         }
-        if beat.pick != 0 {
-            w.u8(if beat.pick == 1 { 2 } else { 1 });
+        if beat.pick != PickStroke::None {
+            w.u8(if beat.pick == PickStroke::Down { 2 } else { 1 });
         }
     }
     if let Some(bpm) = tempo {
@@ -697,13 +697,13 @@ mod tests {
             }
         }
         let mut song2 = song.clone();
-        song2.master[2].direction_target = DIR_SEGNO;
-        song2.master[5].direction_jump = 7;
-        song2.master[9].direction_target = DIR_CODA;
+        song2.master[2].direction_target = DirTarget::Segno;
+        song2.master[5].direction_jump = DirJump::DalSegnoAlCoda;
+        song2.master[9].direction_target = DirTarget::Coda;
         let back2 = crate::gpimport::import(&export_gp5(&song2)).expect("reads back");
-        assert_eq!(back2.master[2].direction_target, DIR_SEGNO);
-        assert_eq!(back2.master[5].direction_jump, 7);
-        assert_eq!(back2.master[9].direction_target, DIR_CODA);
+        assert_eq!(back2.master[2].direction_target, DirTarget::Segno);
+        assert_eq!(back2.master[5].direction_jump, DirJump::DalSegnoAlCoda);
+        assert_eq!(back2.master[9].direction_target, DirTarget::Coda);
         let mut song3 = song.clone();
         song3.tracks[0].equalizer.on = true;
         song3.tracks[0].equalizer.set_gains_db([3.5, 0.0, -12.0, 0.0, 6.0]);

@@ -839,16 +839,16 @@ fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: u
             let strings = tunings.get((low == Some(true)) as usize).map(Vec::as_slice);
             let bar = &t.bars[bi];
             // A repeat sign: two-bar repeats come in pairs, a first and a second.
-            let paired = || t.bars[..bi].iter().rev().take_while(|b| b.simile == 2).count() % 2 == 1;
+            let paired = || t.bars[..bi].iter().rev().take_while(|b| b.simile == Simile::Two).count() % 2 == 1;
             let simile = match bar.simile {
-                0 => "",
-                1 => "<SimileMark>Simple</SimileMark>",
+                Simile::None => "",
+                Simile::One => "<SimileMark>Simple</SimileMark>",
                 _ if paired() => "<SimileMark>SecondOfDouble</SimileMark>",
                 _ => "<SimileMark>FirstOfDouble</SimileMark>",
             };
             // Guitar Pro writes no voices under a repeat sign. Anything hidden under one
             // here is still written, so that it isn't lost.
-            let bare = bar.simile != 0
+            let bare = bar.simile != Simile::None
                 && (0..VOICES).all(|v| bar.voice(v).iter().all(|b| b.is_rest() && b.chord.is_none() && b.text.is_none() && b.lyric.is_none()));
             let mut vids = vec![];
             for v in staff_voices(t, bar, low) {
@@ -993,7 +993,7 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
             list.join(" ")
         );
     }
-    if mb.direction_target != 0 || mb.direction_jump != 0 {
+    if mb.direction_target != DirTarget::None || mb.direction_jump != DirJump::None {
         master.push_str("<Directions>");
         if let Some(t) = direction_target_name(mb.direction_target) {
             let _ = write!(master, "<Target>{t}</Target>");
@@ -1114,30 +1114,30 @@ pub fn style_from_xml(xml: &str) -> Option<crate::style::Stylesheet> {
     Some(st.fixed())
 }
 
-pub fn direction_target_name(t: u8) -> Option<&'static str> {
+pub fn direction_target_name(t: DirTarget) -> Option<&'static str> {
     match t {
-        DIR_SEGNO => Some("Segno"),
-        DIR_SEGNO_SEGNO => Some("SegnoSegno"),
-        DIR_CODA => Some("Coda"),
-        DIR_DOUBLE_CODA => Some("DoubleCoda"),
-        DIR_FINE => Some("Fine"),
+        DirTarget::Segno => Some("Segno"),
+        DirTarget::SegnoSegno => Some("SegnoSegno"),
+        DirTarget::Coda => Some("Coda"),
+        DirTarget::DoubleCoda => Some("DoubleCoda"),
+        DirTarget::Fine => Some("Fine"),
         _ => None,
     }
 }
 
-pub fn direction_jump_name(j: u8) -> Option<&'static str> {
+pub fn direction_jump_name(j: DirJump) -> Option<&'static str> {
     match j {
-        1 => Some("DaCapo"),
-        2 => Some("DaCapoAlFine"),
-        3 => Some("DaCapoAlCoda"),
-        4 => Some("DaCapoAlDoubleCoda"),
-        5 => Some("DaSegno"),
-        6 => Some("DaSegnoAlFine"),
-        7 => Some("DaSegnoAlCoda"),
-        8 => Some("DaSegnoSegno"),
-        9 => Some("DaCoda"),
-        10 => Some("DaDoubleCoda"),
-        _ => None,
+        DirJump::DaCapo => Some("DaCapo"),
+        DirJump::DaCapoAlFine => Some("DaCapoAlFine"),
+        DirJump::DaCapoAlCoda => Some("DaCapoAlCoda"),
+        DirJump::DaCapoAlDoubleCoda => Some("DaCapoAlDoubleCoda"),
+        DirJump::DalSegno => Some("DaSegno"),
+        DirJump::DalSegnoAlFine => Some("DaSegnoAlFine"),
+        DirJump::DalSegnoAlCoda => Some("DaSegnoAlCoda"),
+        DirJump::DalSegnoSegno => Some("DaSegnoSegno"),
+        DirJump::DaCoda => Some("DaCoda"),
+        DirJump::DaDoubleCoda => Some("DaDoubleCoda"),
+        DirJump::None => None,
     }
 }
 
@@ -1178,9 +1178,9 @@ fn write_beat_ex(
             let _ = write!(x, "<Lyrics><Line>{}</Line></Lyrics>", cdata(l));
         }
         match beat.hairpin {
-            1 => x.push_str("<Hairpin>Crescendo</Hairpin>"),
-            2 => x.push_str("<Hairpin>Decrescendo</Hairpin>"),
-            _ => {}
+            Hairpin::Crescendo => x.push_str("<Hairpin>Crescendo</Hairpin>"),
+            Hairpin::Diminuendo => x.push_str("<Hairpin>Decrescendo</Hairpin>"),
+            Hairpin::None => {}
         }
     }
     if ids.variation != 0 {
@@ -1255,15 +1255,15 @@ fn write_beat_ex(
         Stroke::None => {}
     }
     match beat.pick {
-        1 => props.push_str("<Property name=\"PickStroke\"><Direction>Down</Direction></Property>"),
-        2 => props.push_str("<Property name=\"PickStroke\"><Direction>Up</Direction></Property>"),
-        _ => {}
+        PickStroke::Down => props.push_str("<Property name=\"PickStroke\"><Direction>Down</Direction></Property>"),
+        PickStroke::Up => props.push_str("<Property name=\"PickStroke\"><Direction>Up</Direction></Property>"),
+        PickStroke::None => {}
     }
     match beat.technique {
-        1 => props.push_str("<Property name=\"Tapped\"><Enable/></Property>"),
-        2 => props.push_str("<Property name=\"Slapped\"><Enable/></Property>"),
-        3 => props.push_str("<Property name=\"Popped\"><Enable/></Property>"),
-        _ => {}
+        Technique::Tap => props.push_str("<Property name=\"Tapped\"><Enable/></Property>"),
+        Technique::Slap => props.push_str("<Property name=\"Slapped\"><Enable/></Property>"),
+        Technique::Pop => props.push_str("<Property name=\"Popped\"><Enable/></Property>"),
+        Technique::None => {}
     }
     if !props.is_empty() {
         let _ = write!(x, "<Properties>{props}</Properties>");
@@ -2205,7 +2205,7 @@ mod tests {
         song.tracks[0].mute = true;
         song.tracks[0].bars[1].beats[0].fermata = true;
         song.tracks[0].bars[2].beats[0].notes[0].grace = Some(5);
-        song.master[3].direction_jump = 7;
+        song.master[3].direction_jump = DirJump::DalSegnoAlCoda;
         let data = export_gp(&song).unwrap();
         let back = crate::gpif::import_gp(&data).unwrap();
         assert!((back.tracks[0].volume - 0.37).abs() < 0.001);
@@ -2224,7 +2224,7 @@ mod tests {
             Some(5)
         );
         assert!(back.tracks[0].bars[1].beats[0].fermata);
-        assert_eq!(back.master[3].direction_jump, 7);
+        assert_eq!(back.master[3].direction_jump, DirJump::DalSegnoAlCoda);
         // A hidden track stays hidden.
         let mut three = Song::demo();
         three.tracks.push(three.tracks[0].clone());
@@ -2311,13 +2311,13 @@ mod tests {
         let mut song = Song::new_blank();
         let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
         let hit = |p: u8| Bar::new(vec![Beat { notes: vec![Note::new(0, p)], ..Beat::rest(Dur::Whole) }]);
-        let sign = |n: u8| {
+        let sign = |n: Simile| {
             let mut b = Bar::new(vec![Beat::rest(Dur::Whole)]);
             b.simile = n;
             b
         };
         // Kick, snare, a two-bar repeat of both, then the last bar again.
-        drums.bars = vec![hit(36), hit(38), sign(2), sign(2), sign(1)];
+        drums.bars = vec![hit(36), hit(38), sign(Simile::Two), sign(Simile::Two), sign(Simile::One)];
         song.master = vec![MasterBar::default(); 5];
         song.tracks = vec![drums];
         let xml = gpif_xml(&song);
@@ -2327,7 +2327,7 @@ mod tests {
         // The score part alone says it all, as in a file Guitar Pro saved.
         let back = crate::gpif::parse_gpif(&xml).expect("reads back");
         let t = &back.tracks[0];
-        assert_eq!(t.bars.iter().map(|b| b.simile).collect::<Vec<_>>(), vec![0, 0, 2, 2, 1]);
+        assert_eq!(t.bars.iter().map(|b| b.simile).collect::<Vec<_>>(), vec![Simile::None, Simile::None, Simile::Two, Simile::Two, Simile::One]);
         let played: Vec<u8> = (0..5).map(|i| t.pitch(&t.played_bar(i).beats[0].notes[0])).collect();
         assert_eq!(played, vec![36, 38, 36, 38, 38]);
     }

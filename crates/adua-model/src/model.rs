@@ -120,6 +120,61 @@ impl Dynamic {
     }
 }
 
+/// A choice that songs keep as a small number. A number with no meaning reads as `None`.
+macro_rules! code_enum {
+    ($(#[$doc:meta])* $name:ident { $($variant:ident),+ }) => {
+        $(#[$doc])*
+        #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
+        #[serde(from = "u8", into = "u8")]
+        pub enum $name {
+            #[default]
+            None,
+            $($variant),+
+        }
+
+        impl $name {
+            /// Every choice, in the order of its number.
+            pub const ALL: &[$name] = &[$name::None, $($name::$variant),+];
+        }
+
+        impl From<u8> for $name {
+            fn from(code: u8) -> $name {
+                $name::ALL.get(usize::from(code)).copied().unwrap_or_default()
+            }
+        }
+
+        impl From<$name> for u8 {
+            fn from(choice: $name) -> u8 {
+                choice as u8
+            }
+        }
+    };
+}
+
+code_enum!(
+    /// A crescendo or diminuendo sign under a beat.
+    Hairpin { Crescendo, Diminuendo }
+);
+code_enum!(PickStroke { Down, Up });
+code_enum!(
+    /// A right hand technique on a beat.
+    Technique { Tap, Slap, Pop }
+);
+code_enum!(
+    /// A sign standing for the previous bar, or the previous two.
+    Simile { One, Two }
+);
+code_enum!(
+    /// A place a direction jump can go to.
+    DirTarget { Segno, SegnoSegno, Coda, DoubleCoda, Fine }
+);
+code_enum!(
+    DirJump {
+        DaCapo, DaCapoAlFine, DaCapoAlCoda, DaCapoAlDoubleCoda, DalSegno, DalSegnoAlFine,
+        DalSegnoAlCoda, DalSegnoSegno, DaCoda, DaDoubleCoda
+    }
+);
+
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
 pub enum Stroke {
     #[default]
@@ -296,8 +351,7 @@ pub struct Beat {
     pub dynamic: Dynamic,
     pub double_dot: bool,
     pub fermata: bool,
-    /// 0 none, 1 crescendo, 2 decrescendo.
-    pub hairpin: u8,
+    pub hairpin: Hairpin,
     pub lyric: Option<String>,
     /// Show a chord diagram (made from this beat's notes) above the staff.
     pub chord_diagram: bool,
@@ -306,11 +360,9 @@ pub struct Beat {
     pub chord_frets: Option<[i8; 6]>,
     /// The chord's name is left off the score (its diagram still shows).
     pub chord_name_hidden: bool,
-    /// Pick stroke: 0 none, 1 down, 2 up.
-    pub pick: u8,
+    pub pick: PickStroke,
     pub tremolo: bool,
-    /// 0 none, 1 tap, 2 slap, 3 pop.
-    pub technique: u8,
+    pub technique: Technique,
     pub fade_in: bool,
     /// Written an octave (or two) higher/lower: -2, -1, 0, 1, 2.
     pub ottava: i8,
@@ -337,14 +389,14 @@ impl Beat {
             dynamic: Dynamic::Mf,
             double_dot: false,
             fermata: false,
-            hairpin: 0,
+            hairpin: Hairpin::None,
             lyric: None,
             chord_diagram: false,
             chord_frets: None,
             chord_name_hidden: false,
-            pick: 0,
+            pick: PickStroke::None,
             tremolo: false,
-            technique: 0,
+            technique: Technique::None,
             fade_in: false,
             ottava: 0,
             fx: BeatFx::default(),
@@ -429,9 +481,9 @@ pub struct Bar {
     /// Voices 2, 3 and 4 (a single whole rest when unused).
     #[serde(default, skip_serializing_if = "voices_unused")]
     pub voices: Vec<Vec<Beat>>,
-    /// A repeat sign standing for the previous bar (1) or two bars (2).
+    /// A repeat sign standing for the previous bar or two bars.
     #[serde(default)]
-    pub simile: u8,
+    pub simile: Simile,
     /// The clef from this bar's first note, where it isn't the instrument's usual one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clef: Option<BarClef>,
@@ -448,7 +500,7 @@ impl Bar {
     pub fn new(beats: Vec<Beat>) -> Bar {
         Bar {
             beats,
-            simile: 0,
+            simile: Simile::None,
             clef: None,
             voices: vec![],
             sound: None,
@@ -659,10 +711,10 @@ pub struct MasterBar {
     pub endings: u8,
     /// Start a new line of music after this bar.
     pub line_break: bool,
-    /// Direction target at the start of this bar (see DIR_* constants).
-    pub direction_target: u8,
-    /// Direction jump at the end of this bar (see JUMP_NAMES).
-    pub direction_jump: u8,
+    /// Direction target at the start of this bar.
+    pub direction_target: DirTarget,
+    /// Direction jump at the end of this bar.
+    pub direction_jump: DirJump,
     /// Free time: played without following the tempo (dotted bar lines).
     pub free_time: bool,
     /// A pickup bar, which may be short. Read from Guitar Pro files and written back while it is
@@ -690,8 +742,8 @@ impl Default for MasterBar {
             double_bar: false,
             endings: 0,
             line_break: false,
-            direction_target: 0,
-            direction_jump: 0,
+            direction_target: DirTarget::None,
+            direction_jump: DirJump::None,
             free_time: false,
             pickup: false,
             kept: None,
@@ -1399,8 +1451,8 @@ impl Track {
         let mut b = bi;
         loop {
             match self.bars[b].simile {
-                1 if b >= 1 => b -= 1,
-                2 if b >= 2 => b -= 2,
+                Simile::One if b >= 1 => b -= 1,
+                Simile::Two if b >= 2 => b -= 2,
                 _ => return &self.bars[b],
             }
         }
@@ -1683,7 +1735,7 @@ impl Song {
     /// no chord name, text or lyric on its rests.
     pub fn bar_blank(&self, ti: usize, i: usize) -> bool {
         self.tracks.get(ti).and_then(|t| t.bars.get(i)).is_some_and(|b| {
-            b.simile == 0
+            b.simile == Simile::None
                 && b.is_empty()
                 && (0..VOICES).all(|v| b.voice(v).iter().all(|x| x.chord.is_none() && x.text.is_none() && x.lyric.is_none()))
         })
@@ -1702,12 +1754,12 @@ impl Song {
             && ma.repeat_close == 0
             && !ma.double_bar
             && !ma.line_break
-            && ma.direction_jump == 0
+            && ma.direction_jump == DirJump::None
             && !mb.repeat_open
             && mb.marker.is_none()
             && mb.tempo.is_none()
             && !mb.tempo_ramp
-            && mb.direction_target == 0
+            && mb.direction_target == DirTarget::None
             && self.bar_blank(ti, a)
             && self.bar_blank(ti, b)
     }
@@ -1835,13 +1887,13 @@ impl Song {
         // Musical directions.
         let mut jumped = false;
         let mut al_fine = false;
-        let mut al_coda = 0u8; // 0 none, 3 coda, 4 double coda
+        let mut al_coda = DirTarget::None;
         let mut done_jumps: std::collections::HashSet<usize> = Default::default();
         let has_al_coda = self
             .master
             .iter()
-            .any(|m| matches!(m.direction_jump, 3 | 4 | 7));
-        let find_target = |t: u8| self.master.iter().position(|m| m.direction_target == t);
+            .any(|m| matches!(m.direction_jump, DirJump::DaCapoAlCoda | DirJump::DaCapoAlDoubleCoda | DirJump::DalSegnoAlCoda));
+        let find_target = |t: DirTarget| self.master.iter().position(|m| m.direction_target == t);
         while i < n && guard < 20000 {
             guard += 1;
             let m = &self.master[i];
@@ -1885,22 +1937,22 @@ impl Song {
                 }
             }
             // Fine ends the piece once a jump has been made.
-            if m.direction_target == DIR_FINE
+            if m.direction_target == DirTarget::Fine
                 && jumped
                 && (al_fine
                     || !self
                         .master
                         .iter()
-                        .any(|x| matches!(x.direction_jump, 2 | 6)))
+                        .any(|x| matches!(x.direction_jump, DirJump::DaCapoAlFine | DirJump::DalSegnoAlFine)))
             {
                 break;
             }
             // To Coda / To Double Coda.
-            if matches!(m.direction_jump, 9 | 10) && jumped {
-                let want = if m.direction_jump == 9 {
-                    DIR_CODA
+            if matches!(m.direction_jump, DirJump::DaCoda | DirJump::DaDoubleCoda) && jumped {
+                let want = if m.direction_jump == DirJump::DaCoda {
+                    DirTarget::Coda
                 } else {
-                    DIR_DOUBLE_CODA
+                    DirTarget::DoubleCoda
                 };
                 if (!has_al_coda || al_coda == want)
                     && let Some(t) = find_target(want)
@@ -1911,20 +1963,23 @@ impl Song {
                 }
             }
             // D.C. / D.S. jumps, each taken once.
-            if (1..=8).contains(&m.direction_jump) && !done_jumps.contains(&i) {
+            if !matches!(m.direction_jump, DirJump::None | DirJump::DaCoda | DirJump::DaDoubleCoda) && !done_jumps.contains(&i) {
                 done_jumps.insert(i);
                 let dest = match m.direction_jump {
-                    1..=4 => Some(0),
-                    8 => find_target(DIR_SEGNO_SEGNO),
-                    _ => find_target(DIR_SEGNO),
+                    DirJump::DaCapo
+                    | DirJump::DaCapoAlFine
+                    | DirJump::DaCapoAlCoda
+                    | DirJump::DaCapoAlDoubleCoda => Some(0),
+                    DirJump::DalSegnoSegno => find_target(DirTarget::SegnoSegno),
+                    _ => find_target(DirTarget::Segno),
                 };
                 if let Some(d) = dest {
                     jumped = true;
-                    al_fine = matches!(m.direction_jump, 2 | 6);
+                    al_fine = matches!(m.direction_jump, DirJump::DaCapoAlFine | DirJump::DalSegnoAlFine);
                     al_coda = match m.direction_jump {
-                        3 | 7 => DIR_CODA,
-                        4 => DIR_DOUBLE_CODA,
-                        _ => 0,
+                        DirJump::DaCapoAlCoda | DirJump::DalSegnoAlCoda => DirTarget::Coda,
+                        DirJump::DaCapoAlDoubleCoda => DirTarget::DoubleCoda,
+                        _ => DirTarget::None,
                     };
                     i = d;
                     repeat_start = d;
@@ -2001,7 +2056,7 @@ impl Song {
             }
             // Bar 11: the repeat sign for bar 10.
             if let Some(bar) = t.bars.get_mut(10) {
-                bar.simile = 1;
+                bar.simile = Simile::One;
             }
         }
         let Some(t) = self.tracks.first_mut() else { return };
@@ -2106,7 +2161,7 @@ impl Song {
         b5[0].chord = Some("G".into());
         b5[0].dynamic = Dynamic::Mf;
         for b in b5.iter_mut().take(3) {
-            b.hairpin = 1;
+            b.hairpin = Hairpin::Crescendo;
         }
         let mut b6 = vec![
             e8(vec![n(4, 0), n(1, 3)]),
@@ -2219,7 +2274,7 @@ impl Song {
                 if i == 11 {
                     Bar {
                         voices: vec![],
-                        simile: 0,
+                        simile: Simile::None,
                         clef: None,
                         sound: None,
                         kept: None,
@@ -2232,7 +2287,7 @@ impl Song {
                 } else if i < 4 {
                     Bar {
                         voices: vec![],
-                        simile: 0,
+                        simile: Simile::None,
                         clef: None,
                         sound: None,
                         kept: None,
@@ -2252,7 +2307,7 @@ impl Song {
                 } else {
                     Bar {
                         voices: vec![],
-                        simile: 0,
+                        simile: Simile::None,
                         clef: None,
                         sound: None,
                         kept: None,
@@ -2297,12 +2352,6 @@ mod tests {
     }
 }
 
-pub const DIR_SEGNO: u8 = 1;
-pub const DIR_SEGNO_SEGNO: u8 = 2;
-pub const DIR_CODA: u8 = 3;
-pub const DIR_DOUBLE_CODA: u8 = 4;
-pub const DIR_FINE: u8 = 5;
-
 /// Names of direction targets, by code.
 pub const TARGET_NAMES: [&str; 6] = [
     "None",
@@ -2330,68 +2379,68 @@ pub const JUMP_NAMES: [&str; 11] = [
 
 /// Slot of each direction in a Guitar Pro 5 file's list of 19: targets
 /// (Coda, Double Coda, Segno, Segno Segno, Fine) then jumps.
-pub fn gp5_direction_slot(target: u8, jump: u8) -> Option<usize> {
-    if target != 0 {
+pub fn gp5_direction_slot(target: DirTarget, jump: DirJump) -> Option<usize> {
+    if target != DirTarget::None {
         return match target {
-            DIR_CODA => Some(0),
-            DIR_DOUBLE_CODA => Some(1),
-            DIR_SEGNO => Some(2),
-            DIR_SEGNO_SEGNO => Some(3),
-            DIR_FINE => Some(4),
+            DirTarget::Coda => Some(0),
+            DirTarget::DoubleCoda => Some(1),
+            DirTarget::Segno => Some(2),
+            DirTarget::SegnoSegno => Some(3),
+            DirTarget::Fine => Some(4),
             _ => None,
         };
     }
     match jump {
-        1 => Some(5),
-        3 => Some(6),
-        4 => Some(7),
-        2 => Some(8),
-        5 => Some(9),
-        7 => Some(10),
-        6 => Some(12),
-        8 => Some(13),
-        9 => Some(17),
-        10 => Some(18),
+        DirJump::DaCapo => Some(5),
+        DirJump::DaCapoAlCoda => Some(6),
+        DirJump::DaCapoAlDoubleCoda => Some(7),
+        DirJump::DaCapoAlFine => Some(8),
+        DirJump::DalSegno => Some(9),
+        DirJump::DalSegnoAlCoda => Some(10),
+        DirJump::DalSegnoAlFine => Some(12),
+        DirJump::DalSegnoSegno => Some(13),
+        DirJump::DaCoda => Some(17),
+        DirJump::DaDoubleCoda => Some(18),
         _ => None,
     }
 }
 
 /// The direction (target, jump) for a Guitar Pro 5 slot.
-pub fn gp5_direction_of_slot(slot: usize) -> (u8, u8) {
+pub fn gp5_direction_of_slot(slot: usize) -> (DirTarget, DirJump) {
     match slot {
-        0 => (DIR_CODA, 0),
-        1 => (DIR_DOUBLE_CODA, 0),
-        2 => (DIR_SEGNO, 0),
-        3 => (DIR_SEGNO_SEGNO, 0),
-        4 => (DIR_FINE, 0),
-        5 => (0, 1),
-        6 => (0, 3),
-        7 => (0, 4),
-        8 => (0, 2),
-        9 => (0, 5),
-        10 | 11 => (0, 7),
-        12 => (0, 6),
-        13..=16 => (0, 8),
-        17 => (0, 9),
-        18 => (0, 10),
-        _ => (0, 0),
+        0 => (DirTarget::Coda, DirJump::None),
+        1 => (DirTarget::DoubleCoda, DirJump::None),
+        2 => (DirTarget::Segno, DirJump::None),
+        3 => (DirTarget::SegnoSegno, DirJump::None),
+        4 => (DirTarget::Fine, DirJump::None),
+        5 => (DirTarget::None, DirJump::DaCapo),
+        6 => (DirTarget::None, DirJump::DaCapoAlCoda),
+        7 => (DirTarget::None, DirJump::DaCapoAlDoubleCoda),
+        8 => (DirTarget::None, DirJump::DaCapoAlFine),
+        9 => (DirTarget::None, DirJump::DalSegno),
+        10 | 11 => (DirTarget::None, DirJump::DalSegnoAlCoda),
+        12 => (DirTarget::None, DirJump::DalSegnoAlFine),
+        13..=16 => (DirTarget::None, DirJump::DalSegnoSegno),
+        17 => (DirTarget::None, DirJump::DaCoda),
+        18 => (DirTarget::None, DirJump::DaDoubleCoda),
+        _ => (DirTarget::None, DirJump::None),
     }
 }
 
 /// Short form shown on the score.
-pub fn jump_label(code: u8) -> &'static str {
-    match code {
-        1 => "D.C.",
-        2 => "D.C. al Fine",
-        3 => "D.C. al Coda",
-        4 => "D.C. al Double Coda",
-        5 => "D.S.",
-        6 => "D.S. al Fine",
-        7 => "D.S. al Coda",
-        8 => "D.S.S.",
-        9 => "To Coda",
-        10 => "To Double Coda",
-        _ => "",
+pub fn jump_label(jump: DirJump) -> &'static str {
+    match jump {
+        DirJump::DaCapo => "D.C.",
+        DirJump::DaCapoAlFine => "D.C. al Fine",
+        DirJump::DaCapoAlCoda => "D.C. al Coda",
+        DirJump::DaCapoAlDoubleCoda => "D.C. al Double Coda",
+        DirJump::DalSegno => "D.S.",
+        DirJump::DalSegnoAlFine => "D.S. al Fine",
+        DirJump::DalSegnoAlCoda => "D.S. al Coda",
+        DirJump::DalSegnoSegno => "D.S.S.",
+        DirJump::DaCoda => "To Coda",
+        DirJump::DaDoubleCoda => "To Double Coda",
+        DirJump::None => "",
     }
 }
 
@@ -2462,18 +2511,18 @@ mod direction_tests {
     #[test]
     fn da_capo_al_fine() {
         let mut s = song(4);
-        s.master[1].direction_target = DIR_FINE;
-        s.master[3].direction_jump = 2;
+        s.master[1].direction_target = DirTarget::Fine;
+        s.master[3].direction_jump = DirJump::DaCapoAlFine;
         assert_eq!(s.play_order(), vec![0, 1, 2, 3, 0, 1]);
     }
 
     #[test]
     fn dal_segno_al_coda() {
         let mut s = song(5);
-        s.master[1].direction_target = DIR_SEGNO;
-        s.master[2].direction_jump = 9;
-        s.master[3].direction_jump = 7;
-        s.master[4].direction_target = DIR_CODA;
+        s.master[1].direction_target = DirTarget::Segno;
+        s.master[2].direction_jump = DirJump::DaCoda;
+        s.master[3].direction_jump = DirJump::DalSegnoAlCoda;
+        s.master[4].direction_target = DirTarget::Coda;
         assert_eq!(s.play_order(), vec![0, 1, 2, 3, 1, 2, 4]);
     }
 

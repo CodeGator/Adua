@@ -462,7 +462,7 @@ impl App {
         }
         if check(
             ui,
-            mb.direction_target != 0 || mb.direction_jump != 0,
+            mb.direction_target != DirTarget::None || mb.direction_jump != DirJump::None,
             "Directions...",
             "D",
         )
@@ -602,12 +602,12 @@ impl App {
             }
         });
         ui.separator();
-        if check(ui, cur.pick == 1, "Pickstroke Down", &sc(Act::PickDown)).clicked() {
-            self.beat_edit(|b| b.pick = if b.pick == 1 { 0 } else { 1 });
+        if check(ui, cur.pick == PickStroke::Down, "Pickstroke Down", &sc(Act::PickDown)).clicked() {
+            self.beat_edit(|b| b.pick = if b.pick == PickStroke::Down { PickStroke::None } else { PickStroke::Down });
             ui.close();
         }
-        if check(ui, cur.pick == 2, "Pickstroke Up", &sc(Act::PickUp)).clicked() {
-            self.beat_edit(|b| b.pick = if b.pick == 2 { 0 } else { 2 });
+        if check(ui, cur.pick == PickStroke::Up, "Pickstroke Up", &sc(Act::PickUp)).clicked() {
+            self.beat_edit(|b| b.pick = if b.pick == PickStroke::Up { PickStroke::None } else { PickStroke::Up });
             ui.close();
         }
         ui.separator();
@@ -685,17 +685,17 @@ impl App {
                 ui.close();
             }
         });
-        if check(ui, cur.technique == 1, "Tapping", &sc(Act::Tapping)).clicked() {
-            self.beat_edit(|b| b.technique = if b.technique == 1 { 0 } else { 1 });
+        if check(ui, cur.technique == Technique::Tap, "Tapping", &sc(Act::Tapping)).clicked() {
+            self.beat_edit(|b| b.technique = if b.technique == Technique::Tap { Technique::None } else { Technique::Tap });
             ui.close();
         }
         ui.separator();
-        if check(ui, cur.technique == 2, "Slap", &sc(Act::Slap)).clicked() {
-            self.beat_edit(|b| b.technique = if b.technique == 2 { 0 } else { 2 });
+        if check(ui, cur.technique == Technique::Slap, "Slap", &sc(Act::Slap)).clicked() {
+            self.beat_edit(|b| b.technique = if b.technique == Technique::Slap { Technique::None } else { Technique::Slap });
             ui.close();
         }
-        if check(ui, cur.technique == 3, "Pop", "").clicked() {
-            self.beat_edit(|b| b.technique = if b.technique == 3 { 0 } else { 3 });
+        if check(ui, cur.technique == Technique::Pop, "Pop", "").clicked() {
+            self.beat_edit(|b| b.technique = if b.technique == Technique::Pop { Technique::None } else { Technique::Pop });
             ui.close();
         }
         ui.separator();

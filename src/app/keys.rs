@@ -351,11 +351,11 @@ impl App {
             LetRing => self.toggle_note_flag("Let ring", |n| &mut n.let_ring),
             NaturalHarmonic => self.toggle_note_flag("Natural harmonic", |n| &mut n.harmonic),
             ArtificialHarmonic => self.toggle_note_flag("Artificial harmonic", |n| &mut n.pinch_harmonic),
-            Tapping => self.beat_edit(|b| b.technique = if b.technique == 1 { 0 } else { 1 }),
+            Tapping => self.beat_edit(|b| b.technique = if b.technique == Technique::Tap { Technique::None } else { Technique::Tap }),
             LhTapping => self.toggle_note_flag("Left-hand tapping", |n| &mut n.fx.lh_tap),
-            Slap => self.beat_edit(|b| b.technique = if b.technique == 2 { 0 } else { 2 }),
-            PickDown => self.beat_edit(|b| b.pick = if b.pick == 1 { 0 } else { 1 }),
-            PickUp => self.beat_edit(|b| b.pick = if b.pick == 2 { 0 } else { 2 }),
+            Slap => self.beat_edit(|b| b.technique = if b.technique == Technique::Slap { Technique::None } else { Technique::Slap }),
+            PickDown => self.beat_edit(|b| b.pick = if b.pick == PickStroke::Down { PickStroke::None } else { PickStroke::Down }),
+            PickUp => self.beat_edit(|b| b.pick = if b.pick == PickStroke::Up { PickStroke::None } else { PickStroke::Up }),
             BrushDown => self.beat_edit(|b| b.stroke = if b.stroke == Stroke::Down { Stroke::None } else { Stroke::Down }),
             BrushUp => self.beat_edit(|b| b.stroke = if b.stroke == Stroke::Up { Stroke::None } else { Stroke::Up }),
             ArpeggioDown => self.open_popup(Popup::ArpeggioDown),
@@ -400,11 +400,11 @@ impl App {
             RepeatClose => self.bar_edit(|m| m.repeat_close = if m.repeat_close > 0 { 0 } else { 2 }),
             RepeatBar => self.edit(|s, t, b, _, _| {
                 let bar = &mut s.tracks[t].bars[b];
-                bar.simile = if bar.simile == 1 { 0 } else { 1 };
+                bar.simile = if bar.simile == Simile::One { Simile::None } else { Simile::One };
             }),
             RepeatTwoBars => self.edit(|s, t, b, _, _| {
                 let bar = &mut s.tracks[t].bars[b];
-                bar.simile = if bar.simile == 2 { 0 } else { 2 };
+                bar.simile = if bar.simile == Simile::Two { Simile::None } else { Simile::Two };
             }),
             ForceBreak => self.bar_edit(|mb| mb.line_break = !mb.line_break),
             Directions => self.tools.directions_open = true,

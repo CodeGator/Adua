@@ -835,8 +835,8 @@ impl App {
                     n.fx.string_number = true;
                     n.fx.legato = true;
                 });
-                t.bars[1].simile = 1;
-                app.file.song.tracks[1].bars[1].simile = 1;
+                t.bars[1].simile = Simile::One;
+                app.file.song.tracks[1].bars[1].simile = Simile::One;
                 app.file.song.master[2].free_time = true;
             }
             // The Circle of Fifths, on D major with its V chord chosen.

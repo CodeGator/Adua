@@ -767,7 +767,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
 fn hairpin_gain(bar: &Bar, bj: usize) -> f32 {
     let mut hair = 1.0f32;
     let beat = &bar.beats[bj];
-    if beat.hairpin != 0 {
+    if beat.hairpin != Hairpin::None {
         let mut a = bj;
         while a > 0 && bar.beats[a - 1].hairpin == beat.hairpin {
             a -= 1;
@@ -781,7 +781,7 @@ fn hairpin_gain(bar: &Bar, bj: usize) -> f32 {
         } else {
             0.5
         };
-        hair = if beat.hairpin == 1 {
+        hair = if beat.hairpin == Hairpin::Crescendo {
             0.75 + 0.5 * pos
         } else {
             1.25 - 0.5 * pos
@@ -879,7 +879,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     if n.heavy_accent {
         vel *= 1.45;
     }
-    if beat.technique >= 2 {
+    if matches!(beat.technique, Technique::Slap | Technique::Pop) {
         vel *= 1.15;
     }
     if tick == 0 && track.accentuation > 0.0 {
@@ -908,7 +908,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         muted: n.palm_mute || track.palm_mute >= 0.5,
         dead: n.dead,
         harmonic: n.harmonic || n.pinch_harmonic,
-        soft_attack: soft || beat.technique == 1 || track.playing_style == 2,
+        soft_attack: soft || beat.technique == Technique::Tap || track.playing_style == 2,
         track: ti,
         string: n.string,
         fret: n.fret,
@@ -1414,7 +1414,7 @@ mod simile_tests {
         let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
         let first = Bar::new(vec![Beat { notes: vec![Note::new(0, 36)], ..Beat::rest(Dur::Whole) }]);
         let mut again = Bar::new(vec![Beat::rest(Dur::Whole)]);
-        again.simile = 1;
+        again.simile = Simile::One;
         drums.bars = std::iter::once(first).chain(std::iter::repeat_n(again, 39)).collect();
         song.master = vec![MasterBar::default(); 40];
         song.tracks = vec![drums];

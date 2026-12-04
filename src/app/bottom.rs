@@ -3,7 +3,7 @@
 use super::panels::BLUE;
 use super::widgets::*;
 use super::{App, InspectorTab};
-use crate::model::Instrument;
+use crate::model::{Instrument, Simile};
 use crate::fretboard::{self, FretAction};
 use crate::score;
 use egui::{
@@ -157,7 +157,7 @@ impl App {
                             Vec2::new(CELL - 2.0, ROW_H - 2.0),
                         );
                         // A bar repeating the one before has music too.
-                        let filled = !bar.is_empty() || bar.simile > 0;
+                        let filled = !bar.is_empty() || bar.simile != Simile::None;
                         p.rect_filled(
                             cr,
                             0.0,

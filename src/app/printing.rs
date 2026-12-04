@@ -9,6 +9,20 @@ use crate::render::{self, PrintSpec};
 use egui::{Align2, Color32, RichText, Vec2};
 use std::path::PathBuf;
 
+/// What an exported page is drawn on.
+#[derive(Clone, Copy, PartialEq)]
+enum Background {
+    Paper,
+    Transparent,
+}
+
+/// What happens once the file is written.
+#[derive(Clone, Copy, PartialEq)]
+enum AfterExport {
+    Nothing,
+    ShowFolder,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 pub enum ExportKind {
     Pdf,
@@ -281,7 +295,9 @@ impl App {
         if go {
             let list = self.export_list(&dlg, pages);
             let path = dlg.folder.join(&file_name);
-            self.export_pages(dlg.kind, &path, &list, dlg.dpi as f32, dlg.transparent, dlg.open_folder);
+            let background = if dlg.transparent { Background::Transparent } else { Background::Paper };
+            let after = if dlg.open_folder { AfterExport::ShowFolder } else { AfterExport::Nothing };
+            self.export_pages(dlg.kind, &path, &list, dlg.dpi as f32, background, after);
             return;
         }
         if open && !cancel {
@@ -307,7 +323,7 @@ impl App {
         }
     }
 
-    fn export_pages(&mut self, kind: ExportKind, path: &std::path::Path, pages: &[usize], dpi: f32, transparent: bool, open_folder: bool) {
+    fn export_pages(&mut self, kind: ExportKind, path: &std::path::Path, pages: &[usize], dpi: f32, background: Background, after: AfterExport) {
         if self.demo.screenshot.is_some() {
             return;
         }
@@ -316,7 +332,7 @@ impl App {
             let n = svgs.len();
             svgs.iter().enumerate().try_for_each(|(k, s)| crate::safefile::write(&page_file(path, k, n), s).map_err(|e| e.to_string()))
         } else {
-            let imgs = self.doc_render(pages, dpi, transparent && kind == ExportKind::Png);
+            let imgs = self.doc_render(pages, dpi, background == Background::Transparent && kind == ExportKind::Png);
             let (w, h) = self.doc_mm();
             match kind {
                 ExportKind::Pdf => crate::safefile::write(path, render::pdf(&imgs, w, h, &self.doc_title())).map_err(|e| e.to_string()),
@@ -327,7 +343,7 @@ impl App {
             Ok(()) => format!("Exported {} page(s) to {}.", pages.len(), path.display()),
             Err(e) => super::notice::failed(format!("Couldn't export: {e}")),
         };
-        if open_folder {
+        if after == AfterExport::ShowFolder {
             show_in_folder(path);
         }
     }
@@ -545,7 +561,7 @@ impl App {
                 return;
             }
             let list: Vec<usize> = (0..pages).collect();
-            self.export_pages(ExportKind::Pdf, &path, &list, 300.0, false, false);
+            self.export_pages(ExportKind::Pdf, &path, &list, 300.0, Background::Paper, AfterExport::Nothing);
             #[cfg(target_os = "macos")]
             let _ = std::process::Command::new("open").arg(&path).spawn();
             #[cfg(not(target_os = "macos"))]

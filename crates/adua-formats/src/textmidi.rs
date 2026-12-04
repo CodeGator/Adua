@@ -43,15 +43,15 @@ fn beat_marks(b: &Beat) -> String {
         Stroke::None => {}
     }
     match b.pick {
-        1 => c.push('n'),
-        2 => c.push('V'),
-        _ => {}
+        PickStroke::Down => c.push('n'),
+        PickStroke::Up => c.push('V'),
+        PickStroke::None => {}
     }
     match b.technique {
-        1 => c.push('+'),
-        2 => c.push('S'),
-        3 => c.push('P'),
-        _ => {}
+        Technique::Tap => c.push('+'),
+        Technique::Slap => c.push('S'),
+        Technique::Pop => c.push('P'),
+        Technique::None => {}
     }
     if b.notes.iter().any(|n| n.palm_mute) {
         c.push('M');

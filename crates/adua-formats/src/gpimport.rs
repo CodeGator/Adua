@@ -294,10 +294,10 @@ fn place_directions(master: &mut [MasterBar], dirs: &[i16; 19]) {
         if bar >= 1 && (bar as usize) <= master.len() {
             let mb = &mut master[bar as usize - 1];
             let (t, j) = gp5_direction_of_slot(slot);
-            if t != 0 && mb.direction_target == 0 {
+            if t != DirTarget::None && mb.direction_target == DirTarget::None {
                 mb.direction_target = t;
             }
-            if j != 0 && mb.direction_jump == 0 {
+            if j != DirJump::None && mb.direction_jump == DirJump::None {
                 mb.direction_jump = j;
             }
         }
@@ -545,9 +545,7 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
             beat.fade_in = f1 & 0x10 != 0;
             if f1 & 0x20 != 0 {
                 let t = r.u8()?;
-                if (1..=3).contains(&t) {
-                    beat.technique = t;
-                }
+                beat.technique = Technique::from(t);
             }
             if f2 & 0x04 != 0 {
                 read_bend(r)?;
@@ -566,9 +564,9 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
             if f2 & 0x02 != 0 {
                 let ps = r.u8()?;
                 beat.pick = match ps {
-                    1 => 2,
-                    2 => 1,
-                    _ => 0,
+                    1 => PickStroke::Up,
+                    2 => PickStroke::Down,
+                    _ => PickStroke::None,
                 };
             }
         }

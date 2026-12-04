@@ -417,11 +417,11 @@ fn guitar_pro_8_bar_keys() {
     press(&mut r, Key::L, AS);
     assert!(r.app.file.song.master[r.app.cursor.bar].free_time, "Alt+Shift+L is free time");
     text(&mut r, "%");
-    assert_eq!(r.app.file.song.tracks[0].bars[r.app.cursor.bar].simile, 1, "% repeats the previous bar");
+    assert_eq!(r.app.file.song.tracks[0].bars[r.app.cursor.bar].simile, Simile::One, "% repeats the previous bar");
     press(&mut r, Key::Num5, CS);
-    assert_eq!(r.app.file.song.tracks[0].bars[r.app.cursor.bar].simile, 2, "Ctrl+% repeats the two previous bars");
+    assert_eq!(r.app.file.song.tracks[0].bars[r.app.cursor.bar].simile, Simile::Two, "Ctrl+% repeats the two previous bars");
     // Ctrl+Shift+D / U ask about an arpeggio (the note is on the beat after a few presses: put it back).
-    r.app.file.song.tracks[0].bars[r.app.cursor.bar].simile = 0;
+    r.app.file.song.tracks[0].bars[r.app.cursor.bar].simile = Simile::None;
     press(&mut r, Key::D, CS);
     assert_eq!(r.app.pop.which, Some(popups::Popup::ArpeggioDown));
     r.app.pop.which = None;

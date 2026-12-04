@@ -84,7 +84,7 @@ pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
     if song.tracks.iter().any(|t| t.switches()) {
         out.push("changes of instrument");
     }
-    if song.tracks.iter().any(|t| t.bars.iter().any(|b| b.simile != 0)) {
+    if song.tracks.iter().any(|t| t.bars.iter().any(|b| b.simile != Simile::None)) {
         out.push("bar repeat signs (the notes are written out)");
     }
     if beats().any(|x| x.notes.iter().any(|n| n.playback != NotePlayback::default())) {
@@ -96,7 +96,7 @@ pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
     if beats().any(|x| x.fermata) {
         out.push("fermatas");
     }
-    if beats().any(|x| x.hairpin != 0) {
+    if beats().any(|x| x.hairpin != Hairpin::None) {
         out.push("crescendo/diminuendo signs");
     }
     if beats().any(|x| x.ottava != 0) {

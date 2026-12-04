@@ -368,7 +368,7 @@ mod tests {
         written.beats = vec![beat];
         let sign = |n| Bar { simile: n, ..Bar::empty() };
         let mut track = Track::of_instrument(Instrument::Drums, "Drums");
-        track.bars = vec![written, sign(1), sign(1)];
+        track.bars = vec![written, sign(Simile::One), sign(Simile::One)];
         let first = strokes(&track, 0);
         assert_eq!(first.len(), 1);
         assert_eq!(strokes(&track, 1), first);

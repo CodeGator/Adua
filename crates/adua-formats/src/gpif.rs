@@ -509,12 +509,16 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
         if let Some(d) = child(*m, "Directions") {
             let tn = text(child(d, "Target"));
             let jn = text(child(d, "Jump"));
-            mb.direction_target = (1..=5u8)
+            mb.direction_target = DirTarget::ALL
+                .iter()
+                .copied()
                 .find(|&c| crate::gpifwrite::direction_target_name(c) == Some(tn.as_str()))
-                .unwrap_or(0);
-            mb.direction_jump = (1..=10u8)
+                .unwrap_or_default();
+            mb.direction_jump = DirJump::ALL
+                .iter()
+                .copied()
                 .find(|&c| crate::gpifwrite::direction_jump_name(c) == Some(jn.as_str()))
-                .unwrap_or(0);
+                .unwrap_or_default();
         }
         // Fermatas: offsets as a fraction of a whole note.
         let fermata_ticks: Vec<u32> = child(*m, "Fermatas")
@@ -606,9 +610,9 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                         .filter(|c| track.clef() != Clef::Percussion && !track.grand() && *c != track.usual_bar_clef());
                     // The sign for "repeat the previous bar" (or the previous two).
                     bar.simile = match text(child(*bn, "SimileMark")).as_str() {
-                        "Simple" => 1,
-                        "FirstOfDouble" | "SecondOfDouble" => 2,
-                        _ => 0,
+                        "Simple" => Simile::One,
+                        "FirstOfDouble" | "SecondOfDouble" => Simile::Two,
+                        _ => Simile::None,
                     };
                     let voice_list = text(child(*bn, "Voices"));
                     for (vk, vid) in voice_list.split_whitespace().take(VOICES).enumerate() {
@@ -1057,9 +1061,9 @@ fn read_beat(
         _ => Dynamic::Mf,
     };
     beat.hairpin = match text(child(bt, "Hairpin")).as_str() {
-        "Crescendo" => 1,
-        "Decrescendo" | "Diminuendo" => 2,
-        _ => 0,
+        "Crescendo" => Hairpin::Crescendo,
+        "Decrescendo" | "Diminuendo" => Hairpin::Diminuendo,
+        _ => Hairpin::None,
     };
     if let Some(l) = child(bt, "Lyrics").and_then(|l| child(l, "Line")) {
         let t = text(Some(l));
@@ -1135,17 +1139,17 @@ fn read_beat(
         }
     }
     if bp.contains_key("Tapped") {
-        beat.technique = 1;
+        beat.technique = Technique::Tap;
     } else if bp.contains_key("Slapped") {
-        beat.technique = 2;
+        beat.technique = Technique::Slap;
     } else if bp.contains_key("Popped") {
-        beat.technique = 3;
+        beat.technique = Technique::Pop;
     }
     if let Some(ps) = bp.get("PickStroke") {
         beat.pick = match text(child(*ps, "Direction")).as_str() {
-            "Down" => 1,
-            "Up" => 2,
-            _ => 0,
+            "Down" => PickStroke::Down,
+            "Up" => PickStroke::Up,
+            _ => PickStroke::None,
         };
     }
     for nid in text(child(bt, "Notes")).split_whitespace() {

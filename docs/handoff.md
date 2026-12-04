@@ -962,7 +962,8 @@ All asked for by the owner.
 - **Tried by the owner** (said 2026-12-04): the Drum Kit's timing and clicking the bass and banjo
   necks; don't ask again.
 - **Decided against:** a violin view (the owner, after hearing the effort).
-- **Not checked:** the new guide pictures inside the guide window.
+- The guide's pictures of the necks, kit, drum staff and main screen show and read well in the
+  guide window (the owner, 2026-12-04).
 
 ## Playing note highlight (2026-12-02, released in 0.19.0)
 

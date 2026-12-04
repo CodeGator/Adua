@@ -711,7 +711,13 @@ direction target and jump are enums in `model.rs` (`code_enum!`), saved as the s
 number with no meaning now reads as none. The page export takes `Background` and `AfterExport`.
 Left as numbers or flags: tuplet and 8va (they are counts), and `Note`'s on/off marks. Checked with
 a song using every value: playback, the saved data and every export are unchanged.
-**Still asked for and not started:** opening, exporting and printing off the window's thread.
+**Off the window's thread, done 2026-12-04** (rest of M5): opening a
+song, exporting and printing run as one job at a time (`src/app/jobs.rs`); the window takes no
+clicks or keys meanwhile, and closing waits for an export or print. Opening at startup, charts and
+set lists stay as they were (Batch Converter already had its own thread). The print dialog stays on
+the window's thread, and the pages are drawn and sent from the job. The owner was asked to open a song, export
+a PDF, and print to "Microsoft Print to PDF" (its save box now comes from the job's thread), then said to commit. The
+non-Windows print path was changed too and has not been compiled.
 
 The list below is as it stood before that.
 

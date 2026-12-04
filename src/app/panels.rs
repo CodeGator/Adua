@@ -562,6 +562,9 @@ impl App {
     pub(super) fn frame_ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.handle_screenshot(&ctx);
+        self.poll_job();
+        self.drop_keys_while_busy(&ctx);
+        self.job_cover(&ctx);
         // Only text fields keep the keyboard: a clicked button (like Loop) mustn't
         // be pressed again by Space, which plays and pauses.
         if !ctx.egui_wants_keyboard_input()
@@ -599,10 +602,15 @@ impl App {
         }
         self.autosave(&ctx);
         // Remember the open files for Preferences > Open last session's documents.
-        if ctx.input(|i| i.viewport().close_requested()) && self.demo.screenshot.is_none() && !cfg!(test) {
+        let mut closing = ctx.input(|i| i.viewport().close_requested());
+        if closing && self.job_holds_close() {
+            ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            closing = false;
+        }
+        if closing && self.demo.screenshot.is_none() && !cfg!(test) {
             super::prefs::save_session(&self.open_paths());
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.win.quitting && self.any_dirty() && self.demo.screenshot.is_none()
+        if closing && !self.win.quitting && self.any_dirty() && self.demo.screenshot.is_none()
         {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             // The question is asked about a file that has changes.
@@ -612,10 +620,12 @@ impl App {
                 self.switch_to(i);
             }
             self.pending = Some(Pending::Quit);
-        } else if ctx.input(|i| i.viewport().close_requested()) {
+        } else if closing {
             self.finish_recovery();
         }
-        self.handle_midi_input(&ctx);
+        if self.job.is_none() {
+            self.handle_midi_input(&ctx);
+        }
         self.tools.keyfit.new_frame();
         if self.stage.is_some() {
             // A question about unsaved changes needs the usual screen.

@@ -796,11 +796,44 @@ fn a_refusal_is_a_warning_box_and_a_failure_is_an_error_box() {
     let bad = std::env::temp_dir().join(format!("gc-bad-{}.gp", std::process::id()));
     std::fs::write(&bad, b"this is not a Guitar Pro file").unwrap();
     r.app.open_path(bad.clone());
+    r.app.finish_job();
     let shown = super::notice::take_shown();
     let _ = std::fs::remove_file(&bad);
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].0, "error");
     assert!(shown[0].1.starts_with("Couldn't open the file"), "{}", shown[0].1);
+}
+
+#[test]
+fn a_song_opens_off_the_window_s_thread_and_keys_wait() {
+    let mut r = Rig::new();
+    let file = std::env::temp_dir().join(format!("adua-flow-job-{}.gp", std::process::id()));
+    crate::fileio::save_song(&crate::model::Song::demo(), &file).unwrap();
+    r.app.open_path(file.clone());
+    assert!(r.app.job.is_some() && r.app.browse.show, "not read yet");
+    // A second file waits its turn.
+    r.app.open_path(file.clone());
+    assert_eq!(r.app.status, "Wait for what is under way to finish.");
+    r.app.finish_job();
+    r.frames(2);
+    assert!(!r.app.browse.show);
+    assert_eq!(r.app.file.path.as_ref().and_then(|p| p.file_name()), file.file_name());
+    // While a job runs, keys do nothing, and closing waits for one that is writing.
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    r.app.start_job("Exporting", super::jobs::Closing::Waits, move || {
+        let _ = wait.recv();
+        Box::new(|app: &mut App| app.status = "done".into())
+    });
+    let beat = r.app.cursor.beat;
+    r.key(Key::ArrowRight, Modifiers::NONE);
+    assert_eq!(r.app.cursor.beat, beat);
+    assert!(r.app.job_holds_close());
+    go.send(()).unwrap();
+    r.app.finish_job();
+    assert_eq!(r.app.status, "done");
+    r.key(Key::ArrowRight, Modifiers::NONE);
+    assert_eq!(r.app.cursor.beat, beat + 1);
+    let _ = std::fs::remove_file(&file);
 }
 
 #[test]
@@ -1246,6 +1279,7 @@ E|--------|
     let mut r = Rig::new();
     assert!(r.app.browse.show);
     r.app.import_ascii_file(file.clone());
+    r.app.finish_job();
     r.frames(2);
     assert!(!r.app.browse.show, "the imported tab is showing");
     assert_eq!((r.app.file.song.tracks.len(), note_count(&r)), (1, 2));

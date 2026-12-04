@@ -24,6 +24,7 @@ mod chartxpose;
 mod chordscales;
 mod circle;
 mod keyfitui;
+mod jobs;
 mod recover;
 mod harmonyui;
 mod dock;
@@ -137,6 +138,8 @@ pub struct App {
     show_transposition: bool,
     /// The track settings show the sound's bank and score label.
     show_bank: bool,
+    /// The slow work under way, if any.
+    job: Option<jobs::Job>,
     /// The chord chart being edited, when one is open (instead of a score).
     chart: Option<chartui::ChartState>,
     /// Whether Insert and Delete were held at the last frame (Windows hides some of their shortcuts).
@@ -198,6 +201,11 @@ pub struct App {
     tools: state::ToolWindows,
 }
 
+/// A file's name, without its folders.
+fn file_name_of(p: &std::path::Path) -> String {
+    p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, launch: LaunchOptions) -> App {
         App::with_ctx(&cc.egui_ctx, launch)
@@ -242,6 +250,7 @@ impl App {
             keep_pitch: true,
             show_transposition: false,
             show_bank: false,
+            job: None,
             chart: None,
             ins_down: false,
             del_down: false,
@@ -458,7 +467,7 @@ impl App {
             app.browse.tab = 2;
         }
         if let Some(p) = open {
-            app.open_path(p);
+            app.open_path_now(p);
         }
         if let Some(b) = bar {
             app.cursor.bar = b.saturating_sub(1);
@@ -1642,13 +1651,37 @@ impl App {
         }
     }
 
+    /// Opens a file. A song is read on a thread of its own.
     fn open_path(&mut self, p: PathBuf) {
+        if self.job.is_some() {
+            self.refuse("Wait for what is under way to finish.");
+            return;
+        }
+        let Some(p) = self.song_to_open(p) else { return };
+        let name = file_name_of(&p);
+        self.start_job(format!("Opening {name}\u{2026}"), jobs::Closing::Allowed, move || {
+            let read = fileio::load_song(&p);
+            Box::new(move |app: &mut App| app.show_opened(p, read))
+        });
+    }
+
+    /// Opens a file before returning: for the start, when what comes next needs it.
+    fn open_path_now(&mut self, p: PathBuf) {
+        if let Some(p) = self.song_to_open(p) {
+            let read = fileio::load_song(&p);
+            self.show_opened(p, read);
+        }
+    }
+
+    /// Deals with every file that needs no reading of a song (already open, gone, a set
+    /// list, a chord chart), and gives back the path of one that does.
+    fn song_to_open(&mut self, p: PathBuf) -> Option<PathBuf> {
         // Kept as a full location, so later dialogs can start in its folder.
         let p = full_path(&p);
         if let Some(i) = self.find_open(&p) {
             self.switch_to(i);
             self.refuse("That file is already open.");
-            return;
+            return None;
         }
         // Gone since the list was made (deleted or moved while Adua was open): say so, and
         // stop offering it.
@@ -1656,21 +1689,26 @@ impl App {
             self.recent.retain(|x| full_path(x) != p);
             home::save_recent(&self.recent);
             self.status = notice::failed("That file is no longer there, so it was removed from the recent files.".to_string());
-            return;
+            return None;
         }
         if crate::setlist::is_set_list_path(&p) {
             self.open_set_list(Some(p));
-            return;
+            return None;
         }
         if crate::chart::is_chart_path(&p) {
             self.open_chart_path(p);
-            return;
+            return None;
         }
         if crate::chordpro::is_chordpro_path(&p) {
             self.open_chordpro_path(p);
-            return;
+            return None;
         }
-        match fileio::load_song(&p) {
+        Some(p)
+    }
+
+    /// Puts a song that has been read in a tab of its own, or says why it couldn't be read.
+    fn show_opened(&mut self, p: PathBuf, read: Result<Song, adua_formats::FormatError>) {
+        match read {
             Ok(song) => {
                 self.begin_new_doc();
                 self.file.song = song;
@@ -1691,10 +1729,7 @@ impl App {
                 self.reset_after_load();
                 self.add_recent(&p);
                 self.browse.show = false;
-                let name = p
-                    .file_name()
-                    .map(|f| f.to_string_lossy().to_string())
-                    .unwrap_or_default();
+                let name = file_name_of(&p);
                 self.status = format!("Opened {name}.");
             }
             Err(e) => self.status = notice::failed(format!("Couldn't open the file: {e}")),

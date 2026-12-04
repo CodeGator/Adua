@@ -5,7 +5,11 @@
 //! transparent background for PNG, and opening the folder afterwards.
 
 use super::App;
+use super::jobs::Closing;
+use crate::chart::ChordChart;
+use crate::model::Song;
 use crate::render::{self, PrintSpec};
+use crate::score::Notation;
 use egui::{Align2, Color32, RichText, Vec2};
 use std::path::PathBuf;
 
@@ -21,6 +25,66 @@ enum Background {
 enum AfterExport {
     Nothing,
     ShowFolder,
+    /// A PDF opened in the system's viewer, to print from there.
+    #[cfg(not(target_os = "windows"))]
+    PrintFromViewer,
+}
+
+/// What is being exported or printed, held apart from the window so that a thread can
+/// draw it.
+enum PrintDoc {
+    Score { song: Box<Song>, shown: Vec<usize>, track: usize, notation: Notation },
+    Chart(Box<ChordChart>),
+}
+
+impl PrintDoc {
+    /// The score to print; a chord chart has none.
+    fn spec(&self) -> Option<PrintSpec<'_>> {
+        match self {
+            PrintDoc::Score { song, shown, track, notation } => Some(PrintSpec { song, shown: shown.clone(), track: *track, notation: *notation }),
+            PrintDoc::Chart(_) => None,
+        }
+    }
+
+    /// The page size in millimetres.
+    fn mm(&self) -> (f32, f32) {
+        match self {
+            PrintDoc::Score { song, .. } => song.style.page_mm(),
+            PrintDoc::Chart(_) => crate::chart::PAGE_MM,
+        }
+    }
+
+    fn title(&self) -> &str {
+        match self {
+            PrintDoc::Score { song, .. } => &song.title,
+            PrintDoc::Chart(doc) => &doc.title,
+        }
+    }
+
+    /// Pictures of the given pages.
+    fn render(&self, pages: &[usize], dpi: f32, transparent: bool) -> Vec<render::PageImage> {
+        match (self, self.spec()) {
+            (PrintDoc::Chart(doc), _) => render::render_chart(doc, pages, dpi),
+            (_, Some(spec)) => render::render_pages(&spec, pages, dpi, transparent),
+            (_, None) => vec![],
+        }
+    }
+}
+
+/// Writes the pages as a PDF, SVG or PNG file.
+fn write_export(doc: &PrintDoc, kind: ExportKind, path: &std::path::Path, pages: &[usize], dpi: f32, background: Background) -> Result<(), String> {
+    if kind == ExportKind::Svg {
+        let spec = doc.spec().ok_or("a chord chart can't be exported as SVG")?;
+        let svgs = render::svg_pages(&spec, pages);
+        let n = svgs.len();
+        return svgs.iter().enumerate().try_for_each(|(k, s)| crate::safefile::write(&page_file(path, k, n), s).map_err(|e| e.to_string()));
+    }
+    let imgs = doc.render(pages, dpi, background == Background::Transparent && kind == ExportKind::Png);
+    let (w, h) = doc.mm();
+    match kind {
+        ExportKind::Pdf => crate::safefile::write(path, render::pdf(&imgs, w, h, doc.title())).map_err(|e| e.to_string()),
+        _ => render::stack(&imgs).and_then(|i| render::save_png(&i, path)),
+    }
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -131,14 +195,6 @@ impl App {
         }
     }
 
-    /// The page size of what's open, in millimetres.
-    fn doc_mm(&self) -> (f32, f32) {
-        match &self.chart {
-            Some(_) => crate::chart::PAGE_MM,
-            None => self.print_spec().page_mm(),
-        }
-    }
-
     fn doc_title(&self) -> String {
         match &self.chart {
             Some(st) => st.doc.title.clone(),
@@ -146,11 +202,11 @@ impl App {
         }
     }
 
-    /// Pictures of the given pages of what's open.
-    fn doc_render(&self, pages: &[usize], dpi: f32, transparent: bool) -> Vec<render::PageImage> {
+    /// A copy of what's open, to export or print.
+    fn print_doc(&self) -> PrintDoc {
         match &self.chart {
-            Some(st) => render::render_chart(&st.doc, pages, dpi),
-            None => render::render_pages(&self.print_spec(), pages, dpi, transparent),
+            Some(st) => PrintDoc::Chart(Box::new(st.doc.clone())),
+            None => PrintDoc::Score { song: Box::new(self.file.song.clone()), shown: self.shown_tracks(), track: self.cursor.track, notation: self.notation },
         }
     }
 
@@ -323,28 +379,39 @@ impl App {
         }
     }
 
+    /// Writes the export on a thread of its own, then says how it went.
     fn export_pages(&mut self, kind: ExportKind, path: &std::path::Path, pages: &[usize], dpi: f32, background: Background, after: AfterExport) {
         if self.demo.screenshot.is_some() {
             return;
         }
-        let r = if kind == ExportKind::Svg {
-            let svgs = render::svg_pages(&self.print_spec(), pages);
-            let n = svgs.len();
-            svgs.iter().enumerate().try_for_each(|(k, s)| crate::safefile::write(&page_file(path, k, n), s).map_err(|e| e.to_string()))
-        } else {
-            let imgs = self.doc_render(pages, dpi, background == Background::Transparent && kind == ExportKind::Png);
-            let (w, h) = self.doc_mm();
-            match kind {
-                ExportKind::Pdf => crate::safefile::write(path, render::pdf(&imgs, w, h, &self.doc_title())).map_err(|e| e.to_string()),
-                _ => render::stack(&imgs).and_then(|i| render::save_png(&i, path)),
-            }
-        };
-        self.status = match r {
-            Ok(()) => format!("Exported {} page(s) to {}.", pages.len(), path.display()),
+        let doc = self.print_doc();
+        let (path, pages) = (path.to_path_buf(), pages.to_vec());
+        self.start_job("Exporting\u{2026}", Closing::Waits, move || {
+            let written = write_export(&doc, kind, &path, &pages, dpi, background);
+            Box::new(move |app: &mut App| app.exported(written, &path, pages.len(), after))
+        });
+    }
+
+    fn exported(&mut self, written: Result<(), String>, path: &std::path::Path, pages: usize, after: AfterExport) {
+        #[cfg(not(target_os = "windows"))]
+        let ok = written.is_ok();
+        self.status = match written {
+            Ok(()) => format!("Exported {pages} page(s) to {}.", path.display()),
             Err(e) => super::notice::failed(format!("Couldn't export: {e}")),
         };
-        if after == AfterExport::ShowFolder {
-            show_in_folder(path);
+        match after {
+            AfterExport::Nothing => {}
+            AfterExport::ShowFolder => show_in_folder(path),
+            #[cfg(not(target_os = "windows"))]
+            AfterExport::PrintFromViewer => {
+                if ok {
+                    #[cfg(target_os = "macos")]
+                    let _ = std::process::Command::new("open").arg(path).spawn();
+                    #[cfg(not(target_os = "macos"))]
+                    let _ = std::process::Command::new("xdg-open").arg(path).spawn();
+                    self.refuse("The score opened as a PDF: print it from there.");
+                }
+            }
         }
     }
 
@@ -543,11 +610,22 @@ impl App {
         let pages = self.doc_pages();
         #[cfg(target_os = "windows")]
         {
-            self.status = match print_windows(self, pages) {
-                Ok(Some(n)) => format!("Sent {n} page(s) to the printer."),
-                Ok(None) => "Printing cancelled.".into(),
-                Err(e) => super::notice::failed(format!("Couldn't print: {e}")),
-            };
+            match ask_printer(pages) {
+                Ok(Some(order)) => {
+                    let doc = self.print_doc();
+                    self.start_job("Printing\u{2026}", Closing::Waits, move || {
+                        let sent = send_to_printer(order, &doc);
+                        Box::new(move |app: &mut App| {
+                            app.status = match sent {
+                                Ok(n) => format!("Sent {n} page(s) to the printer."),
+                                Err(e) => super::notice::failed(format!("Couldn't print: {e}")),
+                            };
+                        })
+                    });
+                }
+                Ok(None) => self.status = "Printing cancelled.".into(),
+                Err(e) => self.status = super::notice::failed(format!("Couldn't print: {e}")),
+            }
         }
         #[cfg(not(target_os = "windows"))]
         {
@@ -561,12 +639,7 @@ impl App {
                 return;
             }
             let list: Vec<usize> = (0..pages).collect();
-            self.export_pages(ExportKind::Pdf, &path, &list, 300.0, Background::Paper, AfterExport::Nothing);
-            #[cfg(target_os = "macos")]
-            let _ = std::process::Command::new("open").arg(&path).spawn();
-            #[cfg(not(target_os = "macos"))]
-            let _ = std::process::Command::new("xdg-open").arg(&path).spawn();
-            self.refuse("The score opened as a PDF: print it from there.");
+            self.export_pages(ExportKind::Pdf, &path, &list, 300.0, Background::Paper, AfterExport::PrintFromViewer);
         }
     }
 }
@@ -616,11 +689,24 @@ impl Drop for PrintJob {
     }
 }
 
-/// Shows Windows' print dialog and prints the chosen pages. Ok(None) when cancelled.
+// SAFETY: a printer's device context and the dialog's two memory handles aren't tied to
+// the thread that made them. A `PrintJob` is their only owner, so moving it moves the one
+// way to reach them.
 #[cfg(target_os = "windows")]
-fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
-    use windows_sys::Win32::Graphics::Gdi::*;
-    use windows_sys::Win32::Storage::Xps::*;
+unsafe impl Send for PrintJob {}
+
+/// What the person asked the printer for.
+#[cfg(target_os = "windows")]
+struct PrintOrder {
+    job: PrintJob,
+    /// The pages, from 0.
+    list: Vec<usize>,
+    copies: usize,
+}
+
+/// Shows Windows' print dialog. Ok(None) when cancelled.
+#[cfg(target_os = "windows")]
+fn ask_printer(pages: usize) -> Result<Option<PrintOrder>, String> {
     use windows_sys::Win32::UI::Controls::Dialogs::*;
 
     let max_page = pages.clamp(1, u16::MAX as usize) as u16;
@@ -639,9 +725,9 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
         return Ok(None);
     }
     // From here the handles are released however the function ends.
-    let mut job = PrintJob { pd, started: false };
-    let (pd, hdc) = (job.pd, job.pd.hDC);
-    if hdc.is_null() {
+    let job = PrintJob { pd, started: false };
+    let pd = job.pd;
+    if pd.hDC.is_null() {
         return Err("the printer couldn't be opened".into());
     }
     let list: Vec<usize> = if pd.Flags & PD_PAGENUMS != 0 {
@@ -651,6 +737,16 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
         (0..pages).collect()
     };
     let copies = pd.nCopies.max(1) as usize;
+    Ok(Some(PrintOrder { job, list, copies }))
+}
+
+/// Draws the pages and sends them to the printer. Gives how many went.
+#[cfg(target_os = "windows")]
+fn send_to_printer(order: PrintOrder, doc: &PrintDoc) -> Result<usize, String> {
+    use windows_sys::Win32::Graphics::Gdi::*;
+    use windows_sys::Win32::Storage::Xps::*;
+    let PrintOrder { mut job, list, copies } = order;
+    let hdc = job.pd.hDC;
     // The printer's resolution and printable area.
     // SAFETY: `hdc` is the printer's device context, alive as long as `job`.
     let (dpi_x, dpi_y, area_w, area_h) = unsafe {
@@ -661,7 +757,7 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
             GetDeviceCaps(hdc, VERTRES as i32).max(1) as f32,
         )
     };
-    let (w_mm, h_mm) = app.doc_mm();
+    let (w_mm, h_mm) = doc.mm();
     // The page at its real size, shrunk only if the printable area is smaller.
     let (mut pw, mut ph) = (w_mm / 25.4 * dpi_x, h_mm / 25.4 * dpi_y);
     let fit = (area_w / pw).min(area_h / ph).min(1.0);
@@ -670,7 +766,7 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
     let (ox, oy) = (((area_w - pw) * 0.5).max(0.0), ((area_h - ph) * 0.5).max(0.0));
     // Pictures at up to 300 dpi; the printer scales them to its own.
     let render_dpi = dpi_x.min(300.0);
-    let title: Vec<u16> = app.doc_title().encode_utf16().chain(std::iter::once(0)).collect();
+    let title: Vec<u16> = doc.title().encode_utf16().chain(std::iter::once(0)).collect();
     let di = DOCINFOW { cbSize: std::mem::size_of::<DOCINFOW>() as i32, lpszDocName: title.as_ptr(), lpszOutput: std::ptr::null(), lpszDatatype: std::ptr::null(), fwType: 0 };
     // SAFETY: `di` and the title it points to live until the call returns.
     if unsafe { StartDocW(hdc, &di) } <= 0 {
@@ -680,7 +776,7 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
     let mut sent = 0;
     for _ in 0..copies {
         for &page in &list {
-            let img = app.doc_render(&[page], render_dpi, false).remove(0);
+            let img = doc.render(&[page], render_dpi, false).remove(0);
             let (iw, ih) = img.dimensions();
             // Windows wants blue, green, red, then padding, top row first.
             let mut bgra = Vec::with_capacity((iw * ih * 4) as usize);
@@ -720,5 +816,29 @@ fn print_windows(app: &App, pages: usize) -> Result<Option<usize>, String> {
         return Err("the printer didn't finish the document".into());
     }
     job.started = false;
-    Ok(Some(sent))
+    Ok(sent)
+}
+
+#[cfg(test)]
+mod export_tests {
+    use super::*;
+
+    #[test]
+    fn exports_are_written_from_a_thread_of_their_own() {
+        let dir = std::env::temp_dir().join(format!("adua-export-thread-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let doc = PrintDoc::Score { song: Box::new(Song::demo()), shown: vec![0, 1], track: 0, notation: Notation::Both };
+        let to = dir.clone();
+        std::thread::spawn(move || {
+            for (kind, name) in [(ExportKind::Pdf, "a.pdf"), (ExportKind::Png, "a.png"), (ExportKind::Svg, "a.svg")] {
+                write_export(&doc, kind, &to.join(name), &[0], 60.0, Background::Paper).unwrap();
+            }
+        })
+        .join()
+        .unwrap();
+        for name in ["a.pdf", "a.png", "a.svg"] {
+            assert!(std::fs::metadata(dir.join(name)).unwrap().len() > 1000, "{name}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 }

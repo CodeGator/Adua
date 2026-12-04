@@ -609,7 +609,7 @@ impl App {
         if self.prefs.reopen_last {
             let files = load_session();
             for p in files {
-                self.open_path(p);
+                self.open_path_now(p);
             }
         }
         let now = now_secs();

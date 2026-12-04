@@ -776,9 +776,11 @@ The list below is as it stood before that.
 - L9: what tests are held back from is in `src/surroundings.rs` (settings folder, other programs);
   it is still `cfg!(test)` there, on purpose, so no test can forget to ask for it. The audit
   suggested passing devices in; sound already refuses under test in `adua-audio`.
-- L10: `redundant_clone` warns. The three crates' public functions and types have doc comments,
-  with `# Errors` and `# Panics`; fields and enum variants mostly don't, and `missing_docs` is not
-  turned on.
+- L10: `redundant_clone` warns.
+- L10, doc comments (finished after the casts): everything public has one, fields and enum variants
+  included, with `# Errors` and `# Panics` on functions, and `missing_docs` warns across the
+  workspace. L10 is done. (`cargo doc` still warns of a few older comments with `<Tags>` or
+  `[brackets]` that it reads as HTML or links.)
 - L10, narrowing casts (done after the above was committed): `cast_possible_truncation` warns
   across the workspace. **Narrow with `adua_model::num`, not `as`:** `num::fit::<u8>(n)` for an
   integer (stops at the type's limit where `as` would wrap), `num::whole::<usize>(x)` for a float
@@ -789,8 +791,8 @@ Converting 31 songs to every format gives the same files as before.
 
 **Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer
 codes and flags): large refactors.
-Also left: opening, exporting and printing still run on the window's thread (rest of M5); doc
-comments on fields and variants; `cargo audit` / `cargo deny` (dependencies still unchecked).
+Also left: opening, exporting and printing still run on the window's thread (rest of M5);
+`cargo audit` / `cargo deny` (dependencies still unchecked).
 
 **Not tried by hand:** printing, a real crash and recovery, a network set list, a MIDI input.
 

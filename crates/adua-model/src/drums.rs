@@ -10,14 +10,23 @@
 /// The shape of a drum note's head.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DrumHead {
+    /// The ordinary head.
     Normal,
+    /// A cross.
     Cross,
+    /// A diamond.
     Diamond,
+    /// A slash in a circle.
     CircleSlash,
+    /// A cross in a circle.
     CircleCross,
+    /// A heavy cross.
     HeavyCross,
+    /// The head of a china cymbal.
     China,
+    /// A triangle.
     Triangle,
+    /// A slashed head.
     Slashed,
     /// No head: only a sign (golpe).
     Null,
@@ -43,11 +52,14 @@ pub enum DrumSign {
 /// One percussion sound.
 #[derive(Clone, Copy, Debug)]
 pub struct DrumSound {
+    /// The sound's number: its MIDI note, with a few of Adua's own.
     pub midi: u8,
+    /// Its name.
     pub name: &'static str,
     /// Where Guitar Pro writes it, in half-spaces above the bottom line (-1 is just below it,
     /// 8 the top line). Many hand percussion sounds are far off the staff.
     pub pos: i8,
+    /// The notehead it is written with.
     pub head: DrumHead,
     /// The MIDI sound Guitar Pro plays it as.
     pub gm: u8,

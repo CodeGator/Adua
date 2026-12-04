@@ -377,6 +377,7 @@ pub fn setup_fonts(ctx: &egui::Context) -> bool {
     music
 }
 
+/// The app's look: its colors, spacing and scroll speed.
 pub fn setup_style(ctx: &egui::Context) {
     ctx.set_theme(egui::Theme::Dark);
     // egui's default (40 points per wheel notch) feels sluggish; this applies to every scroll area.

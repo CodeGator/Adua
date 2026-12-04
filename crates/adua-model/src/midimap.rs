@@ -68,8 +68,11 @@ pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
 /// The channels a track sounds on.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Playing {
+    /// The channel its notes sound on, from 0.
     pub channel: u8,
+    /// The channel for notes whose pitch moves.
     pub effects: u8,
+    /// Whether each string has a channel of its own.
     pub per_string: bool,
 }
 
@@ -161,8 +164,11 @@ pub fn note_on_pitch(bytes: &[u8]) -> Option<u8> {
 /// The kind of message a MIDI control sends.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
 pub enum ControlKind {
+    /// A controller change.
     Controller,
+    /// A program change.
     Program,
+    /// A note.
     Note,
 }
 
@@ -170,8 +176,11 @@ pub enum ControlKind {
 /// what it sends, on which channel (0 to 15), and its controller, program or note number.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Control {
+    /// The kind of message.
     pub kind: ControlKind,
+    /// Its channel, 0 to 15.
     pub channel: u8,
+    /// Its controller, program or note number.
     pub number: u8,
 }
 
@@ -205,8 +214,11 @@ impl Control {
 /// A message from the input that a control sends: which one, its value and when it arrived.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Heard {
+    /// Which control sent it.
     pub control: Control,
+    /// The value sent; a note's is its velocity.
     pub value: u8,
+    /// When it arrived.
     pub at: Instant,
 }
 
@@ -283,7 +295,22 @@ pub enum MidiCmd {
     /// that the sound callback can send it without copying it.
     /// `sound` is the bank (MSB, LSB) and program the note needs on a track that changes
     /// sound, sent first if the channel has another.
-    Note { ch: u8, pitch: u8, vel: u8, delay: f32, dur: f32, bend: Option<std::sync::Arc<[(f32, f32)]>>, sound: Option<(u8, u8, u8)> },
+    Note {
+        /// The channel, from 0.
+        ch: u8,
+        /// The MIDI note number.
+        pitch: u8,
+        /// The velocity, 0 to 127.
+        vel: u8,
+        /// Seconds from now until it starts.
+        delay: f32,
+        /// Seconds it lasts.
+        dur: f32,
+        /// The pitch curve, if the note bends.
+        bend: Option<std::sync::Arc<[(f32, f32)]>>,
+        /// Bank MSB, bank LSB and program, on a track that changes sound.
+        sound: Option<(u8, u8, u8)>,
+    },
     /// Send these bytes at once (program, volume and pan setup).
     Raw(Vec<u8>),
     /// Silence everything (playback stopped, paused or looped back).

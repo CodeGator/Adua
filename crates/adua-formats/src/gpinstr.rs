@@ -11,13 +11,17 @@ use crate::model::{Instrument, InstrumentType};
 pub struct GpInstrument {
     /// The instrument set's type and name.
     pub kind: &'static str,
+    /// The instrument set's name.
     pub set: &'static str,
     /// The sound: where it is in Guitar Pro's library, its name and its patch.
     pub path: &'static str,
+    /// The sound's name.
     pub sound: &'static str,
+    /// The sound's patch.
     pub patch: &'static str,
     /// The name of the tuning's instrument, and the open strings, lowest first.
     pub tuned_as: &'static str,
+    /// The open strings as MIDI note numbers, lowest first.
     pub tuning: &'static [u8],
 }
 

@@ -321,7 +321,9 @@ impl Ids {
 /// diagrams) and the score layout views (needed only to keep tracks hidden).
 #[derive(Clone, Copy)]
 pub struct GpOptions {
+    /// Write chord names.
     pub chords: bool,
+    /// Write the score layout views.
     pub views: bool,
 }
 

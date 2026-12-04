@@ -11,9 +11,13 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct TrackSound {
+    /// The MIDI sound.
     pub patch: Patch,
+    /// Guitar Pro's path to the sound.
     pub path: String,
+    /// Guitar Pro's name for it.
     pub name: String,
+    /// Guitar Pro's role for it.
     pub role: String,
 }
 

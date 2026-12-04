@@ -74,6 +74,7 @@ pub struct Tuner {
     stop: Arc<AtomicBool>,
     /// The strings' notes (Hz) to tune to; the window keeps it in step with the track.
     pub targets: Arc<Mutex<Vec<f32>>>,
+    /// What it hears now.
     pub readout: Arc<Mutex<Readout>>,
     /// The input device's name.
     pub device: String,

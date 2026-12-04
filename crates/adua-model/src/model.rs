@@ -9,12 +9,19 @@ pub const QUARTER: u32 = 960;
 /// A note value, from a whole note to a sixty-fourth.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug)]
 pub enum Dur {
+    /// A whole note.
     Whole,
+    /// A half note.
     Half,
+    /// A quarter note.
     Quarter,
+    /// An eighth note.
     Eighth,
+    /// A sixteenth note.
     Sixteenth,
+    /// A thirty-second note.
     ThirtySecond,
+    /// A sixty-fourth note.
     SixtyFourth,
 }
 
@@ -70,14 +77,22 @@ impl Dur {
 /// How loud a beat is played, from ppp to fff.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
 pub enum Dynamic {
+    /// Pianississimo.
     Ppp,
+    /// Pianissimo.
     Pp,
+    /// Piano.
     P,
+    /// Mezzo-piano.
     Mp,
+    /// Mezzo-forte.
     #[default]
     Mf,
+    /// Forte.
     F,
+    /// Fortissimo.
     Ff,
+    /// Fortississimo.
     Fff,
 }
 
@@ -141,9 +156,13 @@ macro_rules! code_enum {
         #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
         #[serde(from = "u8", into = "u8")]
         pub enum $name {
+            /// No mark.
             #[default]
             None,
-            $($variant),+
+            $(
+                #[doc = concat!("`", stringify!($variant), "`.")]
+                $variant
+            ),+
         }
 
         impl $name {
@@ -196,9 +215,12 @@ code_enum!(
 /// The direction of a strum or pick stroke.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
 pub enum Stroke {
+    /// No stroke.
     #[default]
     None,
+    /// A down stroke.
     Down,
+    /// An up stroke.
     Up,
 }
 
@@ -208,27 +230,43 @@ pub enum Stroke {
 pub struct Note {
     /// 0 = highest-pitched string.
     pub string: u8,
+    /// The fret, 0 being the open string. On drums it picks the sound with the string.
     pub fret: u8,
+    /// Tied to the note before.
     pub tie: bool,
+    /// A hammer-on or pull-off into the next note.
     pub hammer: bool,
+    /// Slides into the next note.
     pub slide: bool,
     /// Bend amount in quarter tones (4 = full).
     pub bend: u8,
+    /// Vibrato.
     pub vibrato: bool,
+    /// Palm muted.
     pub palm_mute: bool,
+    /// Left to ring.
     pub let_ring: bool,
+    /// A dead note.
     pub dead: bool,
+    /// A ghost note.
     pub ghost: bool,
+    /// A natural harmonic.
     pub harmonic: bool,
+    /// Accented.
     pub accent: bool,
+    /// Staccato.
     pub staccato: bool,
+    /// Heavily accented.
     pub heavy_accent: bool,
     /// Artificial (pinch) harmonic.
     pub pinch_harmonic: bool,
     /// 0 bend, 1 bend and release, 2 pre-bend, 3 pre-bend and release.
     pub bend_kind: u8,
+    /// Slides in from below or above.
     pub slide_in: bool,
+    /// Slides out at its end.
     pub slide_out: bool,
+    /// A wide vibrato.
     pub wide_vibrato: bool,
     /// Trill with this fret (0 = no trill).
     pub trill: u8,
@@ -307,7 +345,9 @@ pub struct NoteFx {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 #[serde(default)]
 pub struct BeatFx {
+    /// Fades out.
     pub fade_out: bool,
+    /// A volume swell.
     pub swell: bool,
     /// Sustain pedal: 0 none, 1 pressed (Ped.), 2 released (*).
     pub pedal: u8,
@@ -315,11 +355,13 @@ pub struct BeatFx {
     pub wah: u8,
     /// Arpeggio: 0 none, 1 downwards, 2 upwards.
     pub arpeggio: u8,
+    /// A rasgueado.
     pub rasgueado: bool,
     /// Golpe: 0 none, 1 finger, 2 thumb.
     pub golpe: u8,
     /// Pick scrape: 0 none, 1 upwards, 2 downwards.
     pub scrape: u8,
+    /// A dead slap.
     pub dead_slap: bool,
     /// Arpeggio duration, counted 480 to the quarter note as Guitar Pro does
     /// (0 = the usual quarter note).
@@ -327,6 +369,7 @@ pub struct BeatFx {
     /// How far the arpeggio falls on time instead of starting on it: 0 starts
     /// on the beat (the usual), 1 ends on the beat.
     pub arp_falls: f32,
+    /// A whammy bar effect.
     pub whammy: bool,
     /// Bridge vibrato: 0 none, 1 slight, 2 wide.
     pub bridge_vibrato: u8,
@@ -336,6 +379,7 @@ pub struct BeatFx {
     pub slash: bool,
     /// Barre on this fret (0 none); `half` for a half barre.
     pub barre: u8,
+    /// The barre is a half barre.
     pub barre_half: bool,
     /// Shows the time elapsed since the start of the song.
     pub timer: bool,
@@ -344,6 +388,7 @@ pub struct BeatFx {
     /// Beaming: 0 automatic, 1 force a beam to the previous beat, 2 break the
     /// beam before this beat, 3 break the secondary beams before it.
     pub beam: u8,
+    /// Groups of the same tuplets are forced together.
     pub force_group: bool,
 }
 
@@ -362,18 +407,29 @@ impl Note {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Beat {
+    /// Its note value.
     pub dur: Dur,
+    /// Whether it is dotted.
     pub dotted: bool,
     /// 0 = none, otherwise e.g. 3 for triplets.
     pub tuplet: u8,
+    /// The notes struck together; none for a rest.
     pub notes: Vec<Note>,
+    /// Text written above it.
     pub text: Option<String>,
+    /// The chord's name.
     pub chord: Option<String>,
+    /// The strum or brush stroke.
     pub stroke: Stroke,
+    /// How loud it is.
     pub dynamic: Dynamic,
+    /// Whether it is double dotted.
     pub double_dot: bool,
+    /// Held with a fermata.
     pub fermata: bool,
+    /// A crescendo or diminuendo.
     pub hairpin: Hairpin,
+    /// The syllable sung on it.
     pub lyric: Option<String>,
     /// Show a chord diagram (made from this beat's notes) above the staff.
     pub chord_diagram: bool,
@@ -382,9 +438,13 @@ pub struct Beat {
     pub chord_frets: Option<[i8; 6]>,
     /// The chord's name is left off the score (its diagram still shows).
     pub chord_name_hidden: bool,
+    /// The pick stroke.
     pub pick: PickStroke,
+    /// Tremolo picking.
     pub tremolo: bool,
+    /// Tapping, slapping or popping.
     pub technique: Technique,
+    /// Fades in.
     pub fade_in: bool,
     /// Written an octave (or two) higher/lower: -2, -1, 0, 1, 2.
     pub ottava: i8,
@@ -731,12 +791,17 @@ impl Bar {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct MasterBar {
+    /// The time signature's upper number.
     pub num: u8,
+    /// The time signature's lower number.
     pub den: u8,
+    /// A repeat starts here.
     pub repeat_open: bool,
     /// Number of times to play when closing a repeat (0 = no repeat sign).
     pub repeat_close: u8,
+    /// The name of the section starting here.
     pub marker: Option<String>,
+    /// A tempo set at this bar, in quarter notes a minute.
     pub tempo: Option<u32>,
     /// The tempo changes gradually from this bar's tempo point to the next one.
     pub tempo_ramp: bool,
@@ -744,7 +809,9 @@ pub struct MasterBar {
     pub key: i8,
     /// The key is minor (only changes its name).
     pub key_minor: bool,
+    /// Played with a triplet feel.
     pub triplet_feel: bool,
+    /// Ends with a double bar line.
     pub double_bar: bool,
     /// Alternate endings as bits: 1 = first time, 2 = second time, ...
     pub endings: u8,
@@ -802,10 +869,15 @@ impl MasterBar {
 /// staff, and drums use the percussion staff.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum InstrumentType {
+    /// Stringed instruments.
     Stringed,
+    /// Keyboards.
     Keyboard,
+    /// Voices.
     Vocal,
+    /// Orchestral instruments.
     Orchestra,
+    /// Drums.
     Drums,
 }
 
@@ -841,14 +913,26 @@ impl InstrumentType {
 /// The clef of a staff. Guitars and basses are written an octave above the sound.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Clef {
+    /// A treble clef sounding an octave lower, as guitars are written.
     Treble8,
+    /// A bass clef sounding an octave lower, as basses are written.
     Bass8,
+    /// A treble clef.
     Treble,
+    /// A bass clef.
     Bass,
+    /// The percussion clef.
     Percussion,
     /// A clef set on a bar: its sign, the instrument's transposition (semitones from sounding
     /// to written) and its octave sign.
-    Set { sign: ClefSign, shift: i8, ottava: i8 },
+    Set {
+        /// The clef's sign.
+        sign: ClefSign,
+        /// Semitones from a sounding note to the written one.
+        shift: i8,
+        /// The octave sign, as in `BarClef::ottava`.
+        ottava: i8,
+    },
 }
 
 /// The signs a clef can be, named as in a Guitar Pro file by letter and line.
@@ -882,6 +966,7 @@ impl ClefSign {
 /// A bar's clef where it isn't the instrument's usual one.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
 pub struct BarClef {
+    /// The clef's sign.
     pub sign: ClefSign,
     /// The octave sign on the clef: 1 8va, 2 15ma, -1 8vb, -2 15mb, 0 none.
     pub ottava: i8,
@@ -934,27 +1019,49 @@ impl Clef {
 /// The kinds of instrument a track can be.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug)]
 pub enum Instrument {
+    /// Acoustic guitar with steel strings.
     SteelGuitar,
+    /// Classical guitar with nylon strings.
     NylonGuitar,
+    /// Clean electric guitar.
     CleanGuitar,
+    /// Overdriven electric guitar.
     OverdriveGuitar,
+    /// Distorted electric guitar.
     DistortionGuitar,
+    /// Bass guitar.
     Bass,
+    /// Ukulele.
     Ukulele,
+    /// Banjo.
     Banjo,
+    /// Mandolin.
     Mandolin,
+    /// Acoustic piano.
     Piano,
+    /// Electric piano.
     ElectricPiano,
+    /// Organ.
     Organ,
+    /// Synthesizer.
     Synth,
+    /// Lead voice.
     LeadVocals,
+    /// Choir.
     Choir,
+    /// Violin.
     Violin,
+    /// Cello.
     Cello,
+    /// String ensemble.
     Strings,
+    /// Trumpet.
     Trumpet,
+    /// Saxophone.
     Saxophone,
+    /// Flute.
     Flute,
+    /// Drum kit.
     Drums,
 }
 
@@ -1240,6 +1347,7 @@ pub fn note_name_oct(midi: u8) -> String {
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Equalizer {
+    /// Whether the equalizer is in use.
     pub on: bool,
     /// Knob positions in panel order: see EQ_KNOBS.
     pub knobs: [f32; 9],
@@ -1254,8 +1362,11 @@ impl Default for Equalizer {
 /// What a knob sets.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum EqUnit {
+    /// Decibels.
     Db,
+    /// Hertz.
     Hz,
+    /// A band's width (Q).
     Q,
 }
 
@@ -1344,7 +1455,9 @@ pub const EQ_PRESETS: [(&str, [f32; 5]); 10] = [
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct MidiSetup {
+    /// The MIDI port, from 0.
     pub port: u8,
+    /// The channel, from 0.
     pub channel: u8,
     /// The second channel, for notes whose pitch moves.
     pub effects: u8,
@@ -1357,9 +1470,13 @@ pub struct MidiSetup {
 #[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
 #[serde(default)]
 pub struct Patch {
+    /// The MIDI program, from 0.
     pub program: u8,
+    /// The bank's most significant byte.
     pub msb: u8,
+    /// The bank's least significant byte.
     pub lsb: u8,
+    /// The label shown on the score.
     pub label: String,
 }
 
@@ -1394,19 +1511,30 @@ impl PartialEq for TrackId {
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Track {
+    /// Which track it is while the app runs; not saved.
     #[serde(skip)]
     pub id: TrackId,
+    /// The track's name.
     pub name: String,
+    /// The kind of instrument.
     pub instrument: Instrument,
+    /// The open strings as MIDI note numbers, highest string first.
     pub tuning: Vec<u8>,
+    /// The capo's fret (0 = none).
     pub capo: u8,
+    /// How many frets the neck has.
     pub frets: u8,
+    /// The track's color: red, green and blue.
     pub color: [u8; 3],
+    /// Volume, 0 to 1.
     pub volume: f32,
+    /// Pan, from -1 (left) to 1 (right).
     pub pan: f32,
     /// The track's equalizer.
     pub equalizer: Equalizer,
+    /// Muted.
     pub mute: bool,
+    /// Soloed.
     pub solo: bool,
     /// Shown in the score.
     pub visible: bool,
@@ -1431,6 +1559,7 @@ pub struct Track {
     pub lyrics: String,
     /// Bar (0-based) where the lyrics start.
     pub lyrics_bar: usize,
+    /// Its bars, one for each of the song's.
     pub bars: Vec<Bar>,
     /// Show this track's standard notation staff.
     pub show_std: bool,
@@ -1457,10 +1586,12 @@ pub struct Track {
     /// (0: its first). See `sounds.rs`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sounds: Vec<crate::sounds::TrackSound>,
+    /// The sound the song starts with (0: the track's first).
     pub start_sound: u8,
     /// A capo over only some strings: its fret (0 = none) and the strings it
     /// covers (bit 0 = string 1, the highest).
     pub partial_capo: u8,
+    /// The strings the partial capo covers (bit 0 = string 1).
     pub partial_capo_strings: u8,
     /// Tuning notes are named with flats (otherwise sharps).
     pub tuning_flat: bool,
@@ -1739,18 +1870,31 @@ pub const TRACK_COLORS: [[u8; 3]; 8] = [
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Song {
+    /// The title.
     pub title: String,
+    /// The subtitle.
     pub subtitle: String,
+    /// The artist.
     pub artist: String,
+    /// The album.
     pub album: String,
+    /// Who wrote the music.
     pub music_by: String,
+    /// Who made the tablature.
     pub tabbed_by: String,
+    /// Who wrote the words.
     pub words: String,
+    /// The copyright notice.
     pub copyright: String,
+    /// A notice about the song.
     pub notice: String,
+    /// Instructions to the player.
     pub instructions: String,
+    /// The starting tempo, in quarter notes a minute.
     pub tempo: u32,
+    /// What all tracks share, one entry for each bar.
     pub master: Vec<MasterBar>,
+    /// The tracks, in the order shown.
     pub tracks: Vec<Track>,
     /// How the score looks: page, staves, header and footer, fonts, notation.
     pub style: crate::style::Stylesheet,

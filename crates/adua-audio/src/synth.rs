@@ -1201,12 +1201,19 @@ enum Engine {
 
 /// One sounding note: its synthesis and how far through it is.
 pub struct Voice {
+    /// Samples still to wait before it starts.
     pub delay: u64,
+    /// Samples played since it started.
     pub t: u64,
+    /// Samples until it is let go.
     pub len: u64,
+    /// The track it belongs to, by place in the song.
     pub track: usize,
+    /// Its string, 0 being the highest.
     pub string: u8,
+    /// Its fret.
     pub fret: u8,
+    /// Whether it is the metronome's click.
     pub click: bool,
     /// Played by itself, not part of the song: heard even while a MIDI device plays the song.
     pub preview: bool,

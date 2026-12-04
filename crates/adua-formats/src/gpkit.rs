@@ -6,11 +6,13 @@
 pub struct Articulation {
     /// The sound's number (`drums.rs`).
     pub midi: u8,
+    /// What the way of striking is called.
     pub name: &'static str,
     /// Noteheads for short, half and whole notes.
     pub heads: &'static str,
     /// Where the technique sign goes, and the sign (empty for none).
     pub place: &'static str,
+    /// The technique sign.
     pub symbol: &'static str,
     /// The sound in Guitar Pro's own sound engine.
     pub rse: &'static str,
@@ -18,9 +20,13 @@ pub struct Articulation {
 
 /// A piece of the drum kit as Guitar Pro describes it, with the ways it is struck.
 pub struct Element {
+    /// The piece's name.
     pub name: &'static str,
+    /// The piece's type.
     pub kind: &'static str,
+    /// Its soundbank in Guitar Pro.
     pub soundbank: &'static str,
+    /// The ways it is struck.
     pub articulations: &'static [Articulation],
 }
 

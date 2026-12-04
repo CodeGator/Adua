@@ -16,9 +16,13 @@ const GP_SPACE: f32 = 1.5;
 /// A value of one of the entries in a Guitar Pro stylesheet.
 #[derive(Clone, Debug, PartialEq)]
 pub enum V {
+    /// Yes or no.
     B(bool),
+    /// A whole number.
     I(i32),
+    /// A number with a fraction.
     F(f32),
+    /// Text.
     S(String),
 }
 
@@ -146,8 +150,11 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
 /// includes its length), so that settings this app doesn't know can be written back.
 #[derive(Clone, PartialEq, Debug)]
 pub struct Raw {
+    /// The setting's name.
     pub key: String,
+    /// The type byte its value is stored with.
     pub kind: u8,
+    /// The value's bytes.
     pub value: Vec<u8>,
 }
 

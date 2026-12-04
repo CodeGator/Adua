@@ -13,26 +13,47 @@ use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 /// The voice a note is synthesized with: one for each kind of instrument, and the click.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Timbre {
+    /// A steel string acoustic guitar.
     Steel,
+    /// A nylon string guitar.
     Nylon,
+    /// A clean electric guitar.
     Clean,
+    /// An overdriven electric guitar.
     Overdrive,
+    /// A distorted electric guitar.
     Distortion,
+    /// A bass guitar.
     Bass,
+    /// A ukulele.
     Uke,
+    /// A banjo.
     Banjo,
+    /// A mandolin.
     Mandolin,
+    /// An acoustic piano.
     Piano,
+    /// An electric piano.
     EPiano,
+    /// An organ.
     Organ,
+    /// A synthesizer.
     Synth,
+    /// A singing voice.
     Voice,
+    /// Bowed strings.
     Bowed,
+    /// Brass.
     Brass,
+    /// Reed instruments.
     Reed,
+    /// A flute.
     Flute,
+    /// Drums and percussion.
     Drum,
+    /// The metronome's click on the first beat of a bar.
     ClickHigh,
+    /// The metronome's click on the other beats.
     ClickLow,
 }
 
@@ -94,23 +115,37 @@ impl Timbre {
 /// One note as the player is given it: when it starts, how long it lasts and how it sounds.
 #[derive(Clone, Debug)]
 pub struct NoteEvent {
+    /// When it starts, in samples from the start of the song.
     pub start: u64,
+    /// How long it lasts, in samples.
     pub len: u64,
+    /// Its pitch in Hz.
     pub freq: f32,
     /// Pitch change in semitones reached at `bend_end` fraction of the note.
     pub bend: f32,
     /// Slide target in semitones, applied over the last part of the note.
     pub slide: f32,
+    /// Whether it has vibrato.
     pub vibrato: bool,
+    /// How hard it is played, 0 to 1.
     pub vel: f32,
+    /// Where it sits, from -1 (left) to 1 (right).
     pub pan: f32,
+    /// The voice that plays it.
     pub timbre: Timbre,
+    /// Palm muted.
     pub muted: bool,
+    /// A dead note.
     pub dead: bool,
+    /// A harmonic.
     pub harmonic: bool,
+    /// Entered softly, as after a hammer-on, rather than struck.
     pub soft_attack: bool,
+    /// The track it belongs to, by place in the song.
     pub track: usize,
+    /// Its string, 0 being the highest.
     pub string: u8,
+    /// Its fret.
     pub fret: u8,
     /// Its track has "Stringed" off: it ends an earlier note of its pitch, not of its string.
     pub rings_over: bool,
@@ -118,7 +153,9 @@ pub struct NoteEvent {
     pub bend_shape: u8,
     /// Starting pitch offset (semitones) that glides to the note.
     pub slide_in: f32,
+    /// Whether the vibrato is a wide one.
     pub wide_vibrato: bool,
+    /// Whether it swells in from silence.
     pub fade_in: bool,
     /// The note as MIDI: pitch (as sounding), channel and General MIDI program. None for the
     /// metronome click, which is never sent to a MIDI device.
@@ -135,8 +172,11 @@ impl NoteEvent {
 /// What a MIDI device needs to play a `NoteEvent`.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct MidiNote {
+    /// The MIDI note number.
     pub pitch: u8,
+    /// The MIDI channel, from 0.
     pub channel: u8,
+    /// The General MIDI program, from 0.
     pub program: u8,
     /// The bank, for a track that changes sound: the device is then told the sound again
     /// when it differs. None: the track's sound as set when playing starts.
@@ -161,8 +201,11 @@ const VOICE_ROOM: usize = 512;
 
 /// What is playing and where it has got to. The sound callback owns it and renders from it.
 pub struct PlayerState {
+    /// Whether a song is playing.
     pub playing: bool,
+    /// How far it has got, in samples.
     pub pos: u64,
+    /// Where it ends, in samples.
     pub end: u64,
     events: Vec<NoteEvent>,
     /// The pitch curve each event sends to a MIDI device, worked out ahead of time.
@@ -171,7 +214,9 @@ pub struct PlayerState {
     voices: Vec<Voice>,
     pool: Pool,
     sample_rate: f32,
+    /// The master volume.
     pub master: f32,
+    /// The samples played over and over, from the first up to the second.
     pub loop_range: Option<(u64, u64)>,
     /// Voices currently sounding (track, string, fret) for the fretboard.
     sounding: Vec<(usize, u8, u8)>,
@@ -189,6 +234,7 @@ pub struct PlayerState {
 pub struct Level {
     /// Zero for a track that is muted, or not soloed while another is.
     pub volume: f32,
+    /// Where it sits, from -1 (left) to 1 (right).
     pub pan: f32,
 }
 
@@ -223,13 +269,19 @@ pub fn for_live_play(song: &Song) -> (Song, Vec<f32>) {
 pub struct Playback {
     /// In order of start.
     pub events: Vec<NoteEvent>,
+    /// Where to start, in samples.
     pub pos: u64,
+    /// Where the song ends, in samples.
     pub end: u64,
+    /// The samples to play over and over, from the first up to the second.
     pub loop_range: Option<(u64, u64)>,
+    /// The master volume.
     pub master: f32,
+    /// Where notes go when a MIDI output is playing too.
     pub midi: MidiLink,
     /// The volume each track's events were scheduled at (see `for_live_play`).
     pub scheduled_at: Vec<f32>,
+    /// Each track's mixer settings, in the order of the tracks.
     pub levels: Vec<Level>,
 }
 
@@ -331,6 +383,7 @@ fn midi_bend(events: &[NoteEvent], idx: usize, sr: f32) -> Bend {
 /// A player's link to the MIDI output (empty when there is none).
 #[derive(Default)]
 pub struct MidiLink {
+    /// The queue of the MIDI thread; None when no output is open.
     pub tx: Option<std::sync::mpsc::SyncSender<crate::midi::MidiCmd>>,
     /// The built-in sound is silent for the song: the MIDI device does the playing.
     pub mute_builtin: bool,
@@ -682,6 +735,7 @@ pub struct Audio {
     /// Where the latest `play` began.
     from: Cell<u64>,
     _stream: Option<cpal::Stream>,
+    /// Why there is no sound, when the output couldn't be opened.
     pub error: Option<String>,
 }
 
@@ -900,26 +954,39 @@ impl Audio {
 /// One played bar in the schedule, used to map the playing position back to the score.
 #[derive(Clone, Debug)]
 pub struct TimelineBar {
+    /// Where the bar starts, in samples.
     pub start: u64,
+    /// Which bar of the song it is, from 0.
     pub bar: usize,
+    /// Its length in ticks.
     pub ticks: u32,
+    /// How many samples a tick lasts in it.
     pub samples_per_tick: f64,
 }
 
 /// A song turned into notes to play, with where in them each bar falls.
 pub struct Schedule {
+    /// The notes, in order of start.
     pub events: Vec<NoteEvent>,
+    /// The bars in the order they are played, with repeats and jumps.
     pub timeline: Vec<TimelineBar>,
+    /// Where the last of them ends, in samples.
     pub end: u64,
+    /// Where the first bar starts, in samples: after the count-in, if there is one.
     pub start_offset: u64,
 }
 
 /// Where to start, how fast to play and which extras to add when a song is scheduled.
 pub struct ScheduleOptions {
+    /// The bar to start from, from 0.
     pub from_bar: usize,
+    /// Whether the metronome clicks.
     pub metronome: bool,
+    /// Whether a bar of clicks comes first.
     pub count_in: bool,
+    /// The playing speed, 1 being the song's own.
     pub speed: f32,
+    /// Play only these bars, first and last included, once through.
     pub only_bars: Option<(usize, usize)>,
 }
 

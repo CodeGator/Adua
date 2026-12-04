@@ -1,18 +1,24 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-04, after releasing 0.21.0 and starting
-`version-0.22.0`.
+Written 2026-11-27; last updated 2026-12-04, after releasing 0.22.0 and starting
+`version-0.23.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.21.0, published 2026-12-04
+- **Released:** v0.22.0, published 2026-12-04
+  (https://github.com/CodeGator/Adua/releases/tag/v0.22.0), from PR #33: saving a Guitar Pro file
+  keeps more (grand staff clefs, chord diagrams and fingerings, eight voices), the mixer follows
+  moved tracks, the master volume with MIDI, the screen stays on in stage mode. MSI and portable
+  zip, unsigned, with GitHub's generated notes. The downloads matched their checksums; the MSI
+  wasn't installed by hand.
+- **Before it:** v0.21.0, published 2026-12-04
   (https://github.com/CodeGator/Adua/releases/tag/v0.21.0), from PR #32: chord names in Guitar
   Pro 8, the audit's remaining fixes, dependency updates, the sound callback and the live mixer
   controls. MSI and portable zip, unsigned, with GitHub's generated notes. The downloads matched
   their checksums; the MSI wasn't installed by hand.
-- **Before it:** v0.20.0, published 2026-12-02
+- **Earlier:** v0.20.0, published 2026-12-02
   (https://github.com/CodeGator/Adua/releases/tag/v0.20.0), from PR #31: the installer fix below.
   MSI and portable zip, unsigned, with GitHub's generated notes under one added line about the
   fix. The downloads matched their checksums; **tested:** the owner installed the released MSI and it
@@ -33,9 +39,12 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   files.
 - **A write-up of the installer problem** for the owner's other repositories is a Claude Doc:
   https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
-- **Working branch:** `version-0.22.0`, made from `main` after 0.21.0 was published; version bumped
-  to 0.22.0. No features chosen for it yet.
-- **Branches on GitHub:** `main`, `release` and `version-0.22.0`.
+- **Working branch:** `version-0.23.0`, made from `main` after 0.22.0 was published; version bumped
+  to 0.23.0. No features chosen for it yet.
+- **Branches on GitHub:** `main`, `release` and `version-0.23.0`.
+- **Lint with CI's Rust before pushing:** CI uses 1.100.1 (`ci.yml`), the owner's default is older
+  and passes things CI refuses (it did before 0.22.0):
+  `cargo +1.100.1 clippy --workspace --all-targets --locked -- -D warnings` (installed).
 - **Moving tracks during playback, fixed** (2026-12-04, on `version-0.22.0`): the mixer,
   equalizers, Focus, MIDI pan and fretboard views follow each track (`TrackId` in `model.rs`, kept
   by clones and not saved; `Slot` in `state.rs`). A copy of a track made by new code needs a new

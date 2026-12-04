@@ -354,7 +354,7 @@ mod tests {
         std::fs::write(&old, std::fs::read(&src).unwrap()).unwrap();
         crate::fileio::save_song(&crate::model::Song::demo(), &old).unwrap();
         let before = std::fs::read(&old).unwrap();
-        let both = all(&[src.clone(), old.clone()], "gp", true);
+        let both = all(&[src, old.clone()], "gp", true);
         assert!(both[0].is_err() && both[1].is_err(), "{both:?}");
         assert_eq!(std::fs::read(&old).unwrap(), before);
         let _ = std::fs::remove_dir_all(&d);

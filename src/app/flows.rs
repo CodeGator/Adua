@@ -972,7 +972,7 @@ fn a_set_list_plays_its_songs_in_order() {
     crate::setlist::SetList::default().save(&list).unwrap();
     // Opening a set list file shows the window, and songs added are saved at once.
     r.app.open_path(list.clone());
-    r.app.add_to_set_list(vec![one.clone(), two.clone(), dir.join("not a chart.gp")]);
+    r.app.add_to_set_list(vec![one, two.clone(), dir.join("not a chart.gp")]);
     r.frames(2);
     assert_eq!(crate::setlist::SetList::load(&list).unwrap().songs.len(), 2);
     r.app.tools.set_list.as_mut().unwrap().selected = 0;

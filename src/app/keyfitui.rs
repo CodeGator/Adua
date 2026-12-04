@@ -175,7 +175,7 @@ fn level_bar(ui: &mut Ui, level: f32) {
 /// Opens one of Windows' Settings pages. False when it couldn't be started.
 fn open_settings(page: &str) -> bool {
     // Tests open nothing.
-    cfg!(test) || std::process::Command::new(crate::programs::opener()).arg(page).spawn().is_ok()
+    !crate::surroundings::is_the_persons_app() || std::process::Command::new(crate::programs::opener()).arg(page).spawn().is_ok()
 }
 
 /// "C#4": middle C is C4.
@@ -604,7 +604,7 @@ mod tests {
         assert_eq!(sounding_root(&out).rem_euclid(12), sounding_root(&doc).rem_euclid(12));
         assert_eq!(sounds_in(&doc, &best), "Bb major");
         // The chart's own words for its fret stay.
-        let mut worded = out.clone();
+        let mut worded = out;
         worded.capo = "3rd fret".into();
         let stay = Choice { shift: 0, capo: 3, delta: 0, open: 4, chords: 4, room: None };
         assert_eq!(applied(&worded, &stay).capo, "3rd fret");

@@ -583,6 +583,15 @@ fn xml_text(data: &[u8]) -> Result<String, FormatError> {
 type PartInfo = (String, Option<u8>, Option<u8>, BTreeMap<String, u8>);
 
 /// Reads a MusicXML file (or compressed .mxl) into a song.
+///
+/// # Errors
+///
+/// The data isn't a score-partwise MusicXML file, has no parts, defines entities of its own or
+/// is too large.
+///
+/// # Panics
+///
+/// Not in practice: the one list that is read back has just been pushed to.
 pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, FormatError> {
     let xml = xml_text(data)?;
     // MusicXML files name their DTD, so DOCTYPE is allowed, but none needs entities

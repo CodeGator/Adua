@@ -441,7 +441,7 @@ impl App {
                 dlg.note = "Applied.".into();
             }
             Some(2) => {
-                self.apply_style(dlg.draft.clone());
+                self.apply_style(dlg.draft);
                 return;
             }
             Some(_) => return,

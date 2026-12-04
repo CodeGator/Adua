@@ -174,6 +174,7 @@ pub const STAFF_KIT: [u8; 24] = [38, 37, 91, 42, 92, 46, 44, 35, 36, 50, 48, 47,
 /// The numbers General MIDI itself gives to drum sounds.
 pub const GENERAL_MIDI: std::ops::RangeInclusive<u8> = 35..=81;
 
+/// The drum sound with this MIDI number, if there is one.
 pub fn drum(p: u8) -> Option<&'static DrumSound> {
     SOUNDS.binary_search_by_key(&p, |d| d.midi).ok().map(|i| &SOUNDS[i])
 }

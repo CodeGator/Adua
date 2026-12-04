@@ -101,7 +101,7 @@ impl App {
                 beat.chord_name_hidden = sample.chord_name_hidden;
                 // An empty beat gets the chord's notes too.
                 if notes_empty {
-                    beat.notes = sample.notes.clone();
+                    beat.notes = sample.notes;
                 }
             });
             self.status = "Chord added.".into();

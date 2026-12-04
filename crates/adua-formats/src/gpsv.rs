@@ -65,6 +65,10 @@ fn wrap2(p: &[u8]) -> Vec<u8> {
 
 /// One view: its name, the staves it shows (track, kind), the number of bars,
 /// and how many bars go on each line of music.
+///
+/// # Panics
+///
+/// If `staves` is empty.
 pub fn view(name: &str, staves: &[(usize, usize)], nbars: usize, per_line: usize) -> Vec<u8> {
     let mut out = vec![];
     bytes(&mut out, 2, name.as_bytes());

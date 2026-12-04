@@ -41,6 +41,9 @@ unsafe_op_in_unsafe_fn = "deny"
 
 [workspace.lints.clippy]
 undocumented_unsafe_blocks = "deny"
+redundant_clone = "warn"
+# `cast_possible_truncation` is being taken up a crate at a time: it is on in adua-model so
+# far (see its lib.rs).
 
 [dependencies]
 adua-model.workspace = true

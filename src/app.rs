@@ -223,7 +223,7 @@ impl App {
             show,
         } = launch;
         // Pictures and tests always start from the standard settings, not the person's.
-        let own_settings = screenshot.is_none() && !cfg!(test);
+        let own_settings = screenshot.is_none() && crate::surroundings::is_the_persons_app();
         let no_file_asked = open.is_none();
         let music_font = crate::setup_fonts(ctx);
         crate::setup_style(ctx);

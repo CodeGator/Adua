@@ -270,7 +270,7 @@ impl ChordEd {
     pub fn open(beat: &Beat, detected: Option<String>) -> ChordEd {
         let name = beat.chord.clone().or(detected).unwrap_or_else(|| "C".into());
         let mut ed = ChordEd {
-            name: name.clone(),
+            name,
             show_name: !beat.chord_name_hidden,
             show_diagram: beat.chord_diagram,
             highlight_root: true,

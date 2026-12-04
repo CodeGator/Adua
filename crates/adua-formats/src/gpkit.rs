@@ -16,6 +16,7 @@ pub struct Articulation {
     pub rse: &'static str,
 }
 
+/// A piece of the drum kit as Guitar Pro describes it, with the ways it is struck.
 pub struct Element {
     pub name: &'static str,
     pub kind: &'static str,
@@ -27,6 +28,7 @@ const fn a(midi: u8, name: &'static str, heads: &'static str, place: &'static st
     Articulation { midi, name, heads, place, symbol, rse }
 }
 
+/// The pieces of Guitar Pro's drum kit.
 #[rustfmt::skip]
 pub const KIT: &[Element] = &[
     Element { name: "Snare", kind: "snare", soundbank: "Master-Snare", articulations: &[
@@ -241,6 +243,7 @@ pub const KIT: &[Element] = &[
 /// The name of the standard notation, and the sounds it lists, by element.
 pub const NOTATION: &str = "Drumkit-Standard";
 
+/// The drum notation's sounds by name, with the MIDI numbers each covers.
 #[rustfmt::skip]
 pub const NOTATION_SOUNDS: &[(&str, &[u8])] = &[
     ("Snare", &[38, 37, 91]),

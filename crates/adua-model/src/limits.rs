@@ -34,6 +34,10 @@ impl std::error::Error for TooLarge {}
 
 /// Everything `r` holds, if it is no more than `most` bytes. Too much is an error of kind
 /// `FileTooLarge`.
+///
+/// # Errors
+///
+/// Reading fails, or there is more than `most` bytes.
 pub fn read_capped(r: impl Read, most: usize) -> std::io::Result<Vec<u8>> {
     let mut out = vec![];
     r.take(most as u64 + 1).read_to_end(&mut out)?;
@@ -45,11 +49,19 @@ pub fn read_capped(r: impl Read, most: usize) -> std::io::Result<Vec<u8>> {
 
 /// Everything `r` holds as text, within `MAX_UNPACKED`. What isn't text is an error of kind
 /// `InvalidData`.
+///
+/// # Errors
+///
+/// Reading fails, there is too much or it isn't text.
 pub fn read_text(r: impl Read) -> std::io::Result<String> {
     String::from_utf8(read_capped(r, MAX_UNPACKED)?).map_err(|_| std::io::Error::new(std::io::ErrorKind::InvalidData, "The file's text isn't readable."))
 }
 
 /// Refuses a song of more bars, over all its tracks, than Adua will hold.
+///
+/// # Errors
+///
+/// The song has more bars, over all its tracks, than Adua will hold.
 pub fn check_size(tracks: usize, bars: usize) -> Result<(), TooLarge> {
     if tracks.saturating_mul(bars) > MAX_TRACK_BARS {
         return Err(TooLarge::SCORE);

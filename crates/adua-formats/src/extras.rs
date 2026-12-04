@@ -6,6 +6,7 @@
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 
+/// Marks the model holds that a Guitar Pro file has no place for, saved beside the score.
 #[derive(Serialize, Deserialize, Default, Debug, PartialEq)]
 #[serde(default)]
 pub struct Extras {
@@ -20,6 +21,7 @@ pub struct Extras {
 }
 
 impl Extras {
+    /// Whether there is nothing to save.
     pub fn is_empty(&self) -> bool {
         self.notes.is_empty() && self.beats.is_empty() && self.similes.is_empty() && self.free_time.is_empty()
     }

@@ -52,7 +52,7 @@ impl Track {
 
     /// Sets the sound from the start of the song.
     pub fn set_start_sound(&mut self, k: usize) {
-        self.start_sound = k.min(self.sound_count() - 1) as u8;
+        self.start_sound = u8::try_from(k.min(self.sound_count() - 1)).unwrap_or(u8::MAX);
         if let Some(first) = self.bars.first_mut() {
             first.sound = None;
         }
@@ -107,6 +107,7 @@ mod tests {
     use crate::model::Song;
 
     /// The demo song with a trombone on its guitar from bar 5 to bar 8.
+    #[expect(clippy::cast_possible_truncation, reason = "a test's few sounds")]
     fn changing() -> Song {
         let mut song = Song::demo();
         let t = &mut song.tracks[0];
@@ -134,6 +135,7 @@ mod tests {
     }
 
     #[test]
+    #[expect(clippy::cast_possible_truncation, reason = "a test's few sounds")]
     fn removing_a_sound_removes_its_changes() {
         let mut song = changing();
         let t = &mut song.tracks[0];

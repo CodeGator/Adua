@@ -40,6 +40,7 @@ fn dyn_name(d: Dynamic) -> &'static str {
     }
 }
 
+/// An instrument's type and name as a Guitar Pro file gives them.
 pub fn inst_type(i: Instrument) -> (&'static str, &'static str) {
     use Instrument::*;
     match i {
@@ -436,6 +437,7 @@ pub fn gpif_xml(song: &Song) -> String {
     gpif_xml_with(song, GpOptions::safe(song))
 }
 
+/// The score of a .gp file as XML, written as the options say.
 pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     let mut x = String::with_capacity(256 * 1024);
     // Guitar Pro 8 shows numbered notation only in a file that requires revision 12026, and chord
@@ -1114,6 +1116,7 @@ pub fn style_from_xml(xml: &str) -> Option<crate::style::Stylesheet> {
     Some(st.fixed())
 }
 
+/// A direction target's name in a Guitar Pro file.
 pub fn direction_target_name(t: DirTarget) -> Option<&'static str> {
     match t {
         DirTarget::Segno => Some("Segno"),
@@ -1125,6 +1128,7 @@ pub fn direction_target_name(t: DirTarget) -> Option<&'static str> {
     }
 }
 
+/// A direction jump's name in a Guitar Pro file.
 pub fn direction_jump_name(j: DirJump) -> Option<&'static str> {
     match j {
         DirJump::DaCapo => Some("DaCapo"),
@@ -1500,10 +1504,19 @@ pub(crate) fn part_configuration(song: &Song) -> Vec<u8> {
 pub(crate) const LAYOUT_CONFIGURATION: [u8; 14] = [0, 0, 0, 4, 1, 0, 0, 0xff, 0xff, 0xff, 0, 0, 0, 1];
 
 /// The whole .gp file.
+///
+/// # Errors
+///
+/// The archive can't be put together.
 pub fn export_gp(song: &Song) -> Result<Vec<u8>, FormatError> {
     export_gp_with(song, GpOptions::safe(song))
 }
 
+/// The whole .gp file, with the score written as the options say.
+///
+/// # Errors
+///
+/// The archive can't be put together.
 pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError> {
     let xml = gpif_xml_with(song, o);
     let mut buf = std::io::Cursor::new(Vec::new());

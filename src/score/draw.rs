@@ -593,7 +593,7 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
                     Pos2::new(x - 6.5 * z, base - 2.0 * z),
                     Align2::CENTER_CENTER,
                     sign(acc),
-                    small.clone(),
+                    small,
                     c.ink,
                 );
             }

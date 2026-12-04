@@ -28,9 +28,11 @@ use std::f32::consts::{PI, TAU};
 pub struct Rng(u32);
 
 impl Rng {
+    /// A generator seeded with `seed` (zero is replaced, as it would only give zeros).
     pub fn new(seed: u32) -> Rng {
         Rng(seed | 1)
     }
+    /// The next random number, between -1 and 1.
     #[inline]
     pub fn noise(&mut self) -> f32 {
         self.0 ^= self.0 << 13;
@@ -148,6 +150,7 @@ pub struct Pool {
 }
 
 impl Pool {
+    /// Buffers for the strings of new voices, made ahead so that none is made while playing.
     pub fn new(sr: f32) -> Pool {
         let size = string_size(sr, LOWEST_HZ);
         let mut spare = Vec::with_capacity(SPARE_STRINGS);
@@ -1195,6 +1198,7 @@ enum Engine {
     Click { ph: f32, e: f32, dec: f32 },
 }
 
+/// One sounding note: its synthesis and how far through it is.
 pub struct Voice {
     pub delay: u64,
     pub t: u64,
@@ -1258,6 +1262,7 @@ impl Voice {
         self.start_pitch
     }
 
+    /// A voice for the note `e` at `sr` samples a second, with its string taken from `pool`.
     pub fn new(e: &NoteEvent, sr: f32, pool: &mut Pool) -> Voice {
         let mut rng = Rng::new(
             0x1234_5678
@@ -1545,6 +1550,7 @@ impl TrackEq {
         self.on
     }
 
+    /// The next stereo sample through the equalizer (unchanged while it is flat).
     pub fn run(&mut self, l: f32, r: f32) -> (f32, f32) {
         if !self.on {
             return (l, r);

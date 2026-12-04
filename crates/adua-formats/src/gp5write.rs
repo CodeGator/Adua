@@ -79,6 +79,7 @@ fn channels(song: &Song) -> Vec<(usize, usize)> {
         .collect()
 }
 
+/// The song as a Guitar Pro 5 file.
 pub fn export_gp5(song: &Song) -> Vec<u8> {
     let mut w = W {
         b: Vec::with_capacity(64 * 1024),

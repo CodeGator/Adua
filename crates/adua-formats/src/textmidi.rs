@@ -352,6 +352,14 @@ fn tab_blocks(text: &str) -> Vec<Vec<String>> {
 }
 
 /// Reads plain-text tablature. Returns a track and the bars it fills.
+///
+/// # Errors
+///
+/// No tablature or no bars are found in the text.
+///
+/// # Panics
+///
+/// Not in practice: only characters already seen to be digits are read as digits.
 pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
     let blocks = tab_blocks(text);
     if blocks.is_empty() {
@@ -545,6 +553,10 @@ fn read_vlq(d: &[u8], p: &mut usize) -> Option<u32> {
 }
 
 /// Reads a standard MIDI file (format 0 or 1) into a song of guitar and bass tracks.
+///
+/// # Errors
+///
+/// The data isn't a MIDI file Adua reads, has no notes or is too large.
 pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
     let bad = || FormatError::Damaged("This doesn't look like a MIDI file.".into());
     if data.len() < 14 || &data[0..4] != b"MThd" {

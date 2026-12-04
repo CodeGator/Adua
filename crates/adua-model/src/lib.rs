@@ -11,6 +11,9 @@
 //! - `drums`, `gm`: drum sounds, and General MIDI's names
 //! - `limits`, `safefile`: how much a file may ask of the program, and writing files whole
 
+// Narrowing a number can lose it without a word: each place that does says why it can't here.
+#![warn(clippy::cast_possible_truncation)]
+
 pub mod chordname;
 pub mod drums;
 pub mod gm;

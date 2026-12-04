@@ -178,6 +178,7 @@ pub struct KeptBar {
 }
 
 impl KeptBar {
+    /// The settings kept for staff `staff`.
     pub fn settings(&self, staff: usize) -> Option<&str> {
         self.settings.get(staff)?.as_deref()
     }
@@ -188,14 +189,17 @@ pub fn of_song(song: &Song) -> Option<&KeptSong> {
     song.kept.as_ref()?.get()
 }
 
+/// What was kept of this track from its Guitar Pro file.
 pub fn of_track(track: &Track) -> Option<&KeptTrack> {
     track.kept.as_ref()?.get()
 }
 
+/// What was kept of this bar from its Guitar Pro file.
 pub fn of_bar(bar: &Bar) -> Option<&KeptBar> {
     bar.kept.as_ref()?.get()
 }
 
+/// What was kept of this master bar from its Guitar Pro file.
 pub fn of_master_bar(bar: &MasterBar) -> Option<&KeptMasterBar> {
     bar.kept.as_ref()?.get()
 }
@@ -246,6 +250,7 @@ pub struct TrackChanges {
 /// The page header and footer texts, elements of <Score>.
 const PAGE_TEXTS: [&str; 4] = ["FirstPageHeader", "FirstPageFooter", "PageHeader", "PageFooter"];
 
+/// What was kept of the song as a whole from its Guitar Pro file.
 #[derive(Debug, PartialEq, Default)]
 pub struct KeptSong {
     /// Archive entries by name.
@@ -377,6 +382,7 @@ impl KeptSong {
         self.bars_per_line.as_deref().filter(|_| song.bar_count() == self.opened_bars)
     }
 
+    /// The zoom the file was saved with.
     pub fn zoom(&self) -> Option<&str> {
         self.zoom.as_deref()
     }
@@ -402,6 +408,7 @@ impl KeptSong {
         })
     }
 
+    /// The file's multi-voice setting.
     pub fn multi_voice(&self) -> Option<&str> {
         self.multi_voice.as_deref()
     }
@@ -530,6 +537,7 @@ impl KeptTrack {
         self.tunings.get(staff).map(Vec::as_slice).filter(|t| self.fits(track) && t.iter().any(|&s| s > 0))
     }
 
+    /// The sound the file forced on the track, while the track still has the sounds it had.
     pub fn forced_sound(&self, track: &Track) -> Option<&str> {
         self.forced_sound.as_deref().filter(|_| self.fits(track))
     }
@@ -580,6 +588,7 @@ impl KeptTrack {
         self.engine.as_deref().filter(|_| self.fits(track))
     }
 
+    /// The file's one-channel setting, while the track still has the sounds it had.
     pub fn one_channel(&self, track: &Track) -> Option<&str> {
         self.one_channel.as_deref().filter(|_| self.fits(track))
     }
@@ -972,7 +981,7 @@ mod tests {
             assert!(names.contains(&"Content/PartConfiguration".to_string()));
         }
         // Another page size: the views stay, the newer stylesheet that repeats the old size goes.
-        let mut restyled = song.clone();
+        let mut restyled = song;
         restyled.style.page_w = 148.0;
         let names = saved(&restyled).0;
         assert!(!names.contains(&SCORE_STYLE.to_string()) && names.contains(&"Content/ScoreViews/2.gpsv".to_string()));

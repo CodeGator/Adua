@@ -6,6 +6,7 @@ use crate::limits::TooLarge;
 use std::fmt;
 use std::io;
 
+/// What went wrong reading or writing a song.
 #[derive(Debug)]
 pub enum FormatError {
     /// The file couldn't be read or written at all: not there, no permission, the disk full.

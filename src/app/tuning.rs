@@ -138,7 +138,7 @@ impl App {
             self.play_strings(&t, c, only);
         }
         if let Some(adjust) = ev.apply {
-            let dd = d.clone();
+            let dd = d;
             self.edit(move |s, _, _, _, _| {
                 let t = &mut s.tracks[dd.track];
                 let old = t.clone();

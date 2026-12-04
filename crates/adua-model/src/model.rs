@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 /// Ticks in a quarter note.
 pub const QUARTER: u32 = 960;
 
+/// A note value, from a whole note to a sixty-fourth.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug)]
 pub enum Dur {
     Whole,
@@ -17,6 +18,7 @@ pub enum Dur {
 }
 
 impl Dur {
+    /// Every note value, longest first.
     pub const ALL: [Dur; 7] = [
         Dur::Whole,
         Dur::Half,
@@ -26,21 +28,27 @@ impl Dur {
         Dur::ThirtySecond,
         Dur::SixtyFourth,
     ];
+    /// The value's place in `ALL`.
     pub fn index(self) -> usize {
         self as usize
     }
+    /// The value at that place in `ALL` (the shortest, past the end).
     pub fn from_index(i: usize) -> Dur {
         Dur::ALL[i.min(6)]
     }
+    /// Its length in ticks.
     pub fn ticks(self) -> u32 {
         (QUARTER * 4) >> self.index()
     }
+    /// The next value up (a whole note stays).
     pub fn longer(self) -> Dur {
         Dur::from_index(self.index().saturating_sub(1))
     }
+    /// The next value down (the shortest stays).
     pub fn shorter(self) -> Dur {
         Dur::from_index(self.index() + 1)
     }
+    /// Its name, such as "Quarter note".
     pub fn name(self) -> &'static str {
         match self {
             Dur::Whole => "Whole note",
@@ -58,6 +66,7 @@ impl Dur {
     }
 }
 
+/// How loud a beat is played, from ppp to fff.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
 pub enum Dynamic {
     Ppp,
@@ -72,6 +81,7 @@ pub enum Dynamic {
 }
 
 impl Dynamic {
+    /// Every dynamic, softest first.
     pub const ALL: [Dynamic; 8] = [
         Dynamic::Ppp,
         Dynamic::Pp,
@@ -82,6 +92,7 @@ impl Dynamic {
         Dynamic::Ff,
         Dynamic::Fff,
     ];
+    /// The marking written on the score.
     pub fn label(self) -> &'static str {
         match self {
             Dynamic::Ppp => "ppp",
@@ -94,6 +105,7 @@ impl Dynamic {
             Dynamic::Fff => "fff",
         }
     }
+    /// The MIDI velocity it is played with.
     pub fn velocity(self) -> u8 {
         match self {
             Dynamic::Ppp => 20,
@@ -106,6 +118,7 @@ impl Dynamic {
             Dynamic::Fff => 125,
         }
     }
+    /// The dynamic closest to a MIDI velocity.
     pub fn from_velocity(v: u8) -> Dynamic {
         let mut best = Dynamic::Mf;
         let mut d = 255i32;
@@ -155,7 +168,10 @@ code_enum!(
     /// A crescendo or diminuendo sign under a beat.
     Hairpin { Crescendo, Diminuendo }
 );
-code_enum!(PickStroke { Down, Up });
+code_enum!(
+    /// The direction of a pick stroke.
+    PickStroke { Down, Up }
+);
 code_enum!(
     /// A right hand technique on a beat.
     Technique { Tap, Slap, Pop }
@@ -169,12 +185,14 @@ code_enum!(
     DirTarget { Segno, SegnoSegno, Coda, DoubleCoda, Fine }
 );
 code_enum!(
+    /// A jump to another place in the song, such as D.C. al Fine.
     DirJump {
         DaCapo, DaCapoAlFine, DaCapoAlCoda, DaCapoAlDoubleCoda, DalSegno, DalSegnoAlFine,
         DalSegnoAlCoda, DalSegnoSegno, DaCoda, DaDoubleCoda
     }
 );
 
+/// The direction of a strum or pick stroke.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug, Default)]
 pub enum Stroke {
     #[default]
@@ -183,6 +201,7 @@ pub enum Stroke {
     Up,
 }
 
+/// One note of a beat: where it is played and the marks on it.
 #[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq)]
 #[serde(default)]
 pub struct Note {
@@ -328,6 +347,7 @@ pub struct BeatFx {
 }
 
 impl Note {
+    /// A plain note on a string and fret.
     pub fn new(string: u8, fret: u8) -> Note {
         Note {
             string,
@@ -337,6 +357,7 @@ impl Note {
     }
 }
 
+/// The notes struck together (or a rest), how long they last and the marks over them.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Beat {
@@ -377,6 +398,7 @@ impl Default for Beat {
 }
 
 impl Beat {
+    /// A rest of this length.
     pub fn rest(dur: Dur) -> Beat {
         Beat {
             dur,
@@ -432,9 +454,11 @@ impl Beat {
         out
     }
 
+    /// Whether the beat has no notes.
     pub fn is_rest(&self) -> bool {
         self.notes.is_empty()
     }
+    /// Its length in ticks, with dots and tuplet.
     pub fn ticks(&self) -> u32 {
         let mut t = self.dur.ticks();
         if self.double_dot {
@@ -451,9 +475,11 @@ impl Beat {
             _ => t,
         }
     }
+    /// The note on a string.
     pub fn note_on(&self, string: u8) -> Option<&Note> {
         self.notes.iter().find(|n| n.string == string)
     }
+    /// The note on a string, to change it.
     pub fn note_on_mut(&mut self, string: u8) -> Option<&mut Note> {
         self.notes.iter_mut().find(|n| n.string == string)
     }
@@ -468,12 +494,18 @@ fn voices_unused(v: &[Vec<Beat>]) -> bool {
     v.iter().all(|x| x.iter().all(|b| b.is_rest()))
 }
 
+/// A bar's error: its notes don't add up to its length.
 pub const ERR_LENGTH: u8 = 1;
+/// A bar's error: a note is outside the instrument's range.
 pub const ERR_RANGE: u8 = 2;
+/// A bar's error: a tuplet is incomplete.
 pub const ERR_TUPLET: u8 = 4;
+/// A bar's error: a hammer-on or pull-off with nowhere to go.
 pub const ERR_HOPO: u8 = 8;
+/// A bar's error: a note that can't be reached.
 pub const ERR_UNREACHABLE: u8 = 16;
 
+/// One track's part of a bar. (What all tracks share is in `MasterBar`.)
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 pub struct Bar {
     /// Voice 1.
@@ -497,6 +529,7 @@ pub struct Bar {
 }
 
 impl Bar {
+    /// A bar with these beats in its first voice.
     pub fn new(beats: Vec<Beat>) -> Bar {
         Bar {
             beats,
@@ -507,9 +540,11 @@ impl Bar {
             kept: None,
         }
     }
+    /// A bar holding a whole rest.
     pub fn empty() -> Bar {
         Bar::new(vec![Beat::rest(Dur::Whole)])
     }
+    /// The length of the first voice in ticks.
     pub fn ticks(&self) -> u32 {
         self.beats.iter().map(|b| b.ticks()).sum()
     }
@@ -525,6 +560,7 @@ impl Bar {
             self.voices.get(v - 1).unwrap_or(&NO_BEATS)
         }
     }
+    /// The length of voice `v` in ticks.
     pub fn voice_ticks(&self, v: usize) -> u32 {
         self.voice(v).iter().map(|b| b.ticks()).sum()
     }
@@ -587,6 +623,7 @@ impl Bar {
         }
         e
     }
+    /// Fills the unused voices with a whole rest each.
     pub fn pad_voices(&mut self) {
         while self.voices.len() < VOICES - 1 {
             self.voices.push(vec![]);
@@ -689,6 +726,7 @@ impl Bar {
     }
 }
 
+/// What every track shares in a bar: time and key signatures, repeats, sections and the like.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct MasterBar {
@@ -752,6 +790,7 @@ impl Default for MasterBar {
 }
 
 impl MasterBar {
+    /// The bar's length in ticks by its time signature.
     pub fn ticks(&self) -> u32 {
         self.num as u32 * (QUARTER * 4 / self.den.max(1) as u32)
     }
@@ -770,6 +809,7 @@ pub enum InstrumentType {
 }
 
 impl InstrumentType {
+    /// Every type of instrument.
     pub const ALL: [InstrumentType; 5] = [
         InstrumentType::Stringed,
         InstrumentType::Keyboard,
@@ -777,6 +817,7 @@ impl InstrumentType {
         InstrumentType::Orchestra,
         InstrumentType::Drums,
     ];
+    /// The type's name.
     pub fn name(self) -> &'static str {
         match self {
             InstrumentType::Stringed => "Stringed",
@@ -786,6 +827,7 @@ impl InstrumentType {
             InstrumentType::Drums => "Drums",
         }
     }
+    /// The instruments of this type.
     pub fn instruments(self) -> Vec<Instrument> {
         Instrument::ALL
             .iter()
@@ -822,8 +864,10 @@ pub enum ClefSign {
 }
 
 impl ClefSign {
+    /// Every clef sign.
     pub const ALL: [ClefSign; 4] = [ClefSign::G2, ClefSign::F4, ClefSign::C3, ClefSign::C4];
 
+    /// The sign and its line, such as "G2".
     pub fn name(self) -> &'static str {
         match self {
             ClefSign::G2 => "G2",
@@ -844,6 +888,7 @@ pub struct BarClef {
 
 /// The key signature a part is written in: the song's key moved by the semitones from sounding
 /// to written pitch (whole octaves leave it as it is).
+#[expect(clippy::cast_possible_truncation, reason = "a key is between -11 and 11 here")]
 pub fn written_key(key: i8, shift: i32) -> i8 {
     if shift.rem_euclid(12) == 0 {
         return key;
@@ -880,11 +925,13 @@ impl Clef {
             ClefSign::C4 => 3 * 7 + 1,
         }
     }
+    /// Whether this is a bass (F) clef.
     pub fn is_bass(self) -> bool {
         self.sign() == ClefSign::F4
     }
 }
 
+/// The kinds of instrument a track can be.
 #[derive(Clone, Copy, Serialize, Deserialize, PartialEq, Eq, Debug)]
 pub enum Instrument {
     SteelGuitar,
@@ -912,6 +959,7 @@ pub enum Instrument {
 }
 
 impl Instrument {
+    /// Every instrument.
     pub const ALL: [Instrument; 22] = [
         Instrument::SteelGuitar,
         Instrument::NylonGuitar,
@@ -936,6 +984,7 @@ impl Instrument {
         Instrument::Flute,
         Instrument::Drums,
     ];
+    /// The instrument's name.
     pub fn name(self) -> &'static str {
         match self {
             Instrument::SteelGuitar => "Acoustic Steel Guitar",
@@ -962,6 +1011,7 @@ impl Instrument {
             Instrument::Drums => "Drum Kit",
         }
     }
+    /// The type it belongs to.
     pub fn kind(self) -> InstrumentType {
         use Instrument::*;
         match self {
@@ -973,6 +1023,7 @@ impl Instrument {
             Drums => InstrumentType::Drums,
         }
     }
+    /// Its usual General MIDI program, counted from 0.
     pub fn midi_program(self) -> u8 {
         use Instrument::*;
         match self {
@@ -1001,6 +1052,7 @@ impl Instrument {
             Drums => 0,
         }
     }
+    /// The instrument closest to a General MIDI program.
     pub fn from_midi_program(p: u8) -> Instrument {
         use Instrument::*;
         match p {
@@ -1026,9 +1078,11 @@ impl Instrument {
             _ => SteelGuitar,
         }
     }
+    /// Whether it is a bass.
     pub fn is_bass(self) -> bool {
         matches!(self, Instrument::Bass)
     }
+    /// Whether it is a stringed instrument.
     pub fn has_strings_kind(self) -> bool {
         self.kind() == InstrumentType::Stringed
     }
@@ -1138,6 +1192,7 @@ pub fn tuning_presets(strings: usize) -> Vec<(&'static str, Vec<u8>)> {
     }
 }
 
+/// The name of a tuning, or its notes when it has no name.
 pub fn tuning_name(t: &[u8]) -> String {
     for (name, notes) in tuning_presets(t.len()) {
         if notes == t {
@@ -1152,12 +1207,14 @@ pub fn tuning_name(t: &[u8]) -> String {
 }
 
 /// Seconds as m:ss (rounded down).
+#[expect(clippy::cast_possible_truncation, reason = "whole minutes and seconds are wanted")]
 pub fn fmt_time(s: f32) -> String {
     format!("{}:{:02}", (s / 60.0) as u32, (s % 60.0) as u32)
 }
 
-/// The twelve note names, spelled with sharps and with flats.
+/// The twelve note names, spelled with sharps.
 pub const SHARPS: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+/// The twelve note names, spelled with flats.
 pub const FLATS: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
 
 /// A note's name without its octave, using flats or sharps.
@@ -1166,10 +1223,12 @@ pub fn pitch_name(midi: u8, flat: bool) -> &'static str {
     names[(midi % 12) as usize]
 }
 
+/// A note's name without its octave, spelled with sharps.
 pub fn note_name(midi: u8) -> String {
     SHARPS[(midi % 12) as usize].to_string()
 }
 
+/// A note's name with its octave, such as "E4".
 pub fn note_name_oct(midi: u8) -> String {
     format!("{}{}", note_name(midi), midi as i32 / 12 - 1)
 }
@@ -1220,7 +1279,9 @@ pub const EQ_KNOBS: [(&str, EqUnit, f32, f32); 9] = [
 /// ESTIMATED, not confirmed: the corner frequencies of the Low and High shelves (Guitar Pro
 /// 8 has no Hz knob for them), and the width of the Low Medium and High Medium bands.
 pub const EQ_LOW_SHELF_HZ: f32 = 100.0;
+/// The corner frequency of the High shelf, in Hz (estimated).
 pub const EQ_HIGH_SHELF_HZ: f32 = 8000.0;
+/// The width (Q) of the two Medium bands (estimated).
 pub const EQ_SIDE_Q: f32 = 1.2;
 
 /// Where each knob sits in Guitar Pro's channel strip: the panel read right to left.
@@ -1310,6 +1371,7 @@ pub struct Patch {
 pub struct TrackId(u64);
 
 impl TrackId {
+    /// Whether both are the same track.
     pub fn same(self, other: TrackId) -> bool {
         self.0 == other.0
     }
@@ -1329,6 +1391,7 @@ impl PartialEq for TrackId {
     }
 }
 
+/// One instrument's part: its sound, tuning, mixer settings and bars.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Track {
@@ -1464,6 +1527,7 @@ impl Default for Track {
 }
 
 impl Track {
+    /// The MIDI note of a note's string and fret, with any capo.
     pub fn pitch(&self, n: &Note) -> u8 {
         let base = self.tuning.get(n.string as usize).copied().unwrap_or(40);
         (base as u32 + n.fret as u32 + self.capo_at(n.string as usize) as u32).min(127) as u8
@@ -1494,9 +1558,11 @@ impl Track {
             self.capo
         }
     }
+    /// The number of strings.
     pub fn strings(&self) -> usize {
         self.tuning.len()
     }
+    /// The type of its instrument.
     pub fn kind(&self) -> InstrumentType {
         self.instrument.kind()
     }
@@ -1512,11 +1578,13 @@ impl Track {
     pub fn grand(&self) -> bool {
         self.grand_staff && self.kind() == InstrumentType::Keyboard
     }
+    /// The instrument's own clef.
     pub fn clef(&self) -> Clef {
         self.instrument.clef()
     }
     /// The clef a bar's notes are written in, with the track's transposition. Drums and grand
     /// staves keep their own.
+    #[expect(clippy::cast_possible_truncation, reason = "a clef is shifted a few octaves at most")]
     pub fn clef_at(&self, bar: usize) -> Clef {
         let usual = self.clef();
         if usual == Clef::Percussion || self.grand() {
@@ -1540,6 +1608,7 @@ impl Track {
     pub fn patch(&self) -> Patch {
         self.patch.clone().unwrap_or_else(|| self.usual_patch())
     }
+    /// Sets the track's sound (nothing is kept for the instrument's usual one).
     pub fn set_patch(&mut self, patch: Patch) {
         self.patch = (patch != self.usual_patch()).then_some(patch);
     }
@@ -1549,6 +1618,7 @@ impl Track {
     }
     /// The instrument's usual transposition: a guitar or bass sounds an octave under what is
     /// written.
+    #[expect(clippy::cast_possible_truncation, reason = "a clef is shifted a few octaves at most")]
     pub fn usual_transposition(&self) -> i8 {
         -(self.clef().shift() as i8)
     }
@@ -1557,6 +1627,7 @@ impl Track {
     pub fn transposition(&self) -> i8 {
         self.transpose.unwrap_or_else(|| self.usual_transposition())
     }
+    /// Sets the transposition (nothing is kept for the instrument's usual one).
     pub fn set_transposition(&mut self, semitones: i8) {
         self.transpose = (semitones != self.usual_transposition()).then_some(semitones);
     }
@@ -1624,6 +1695,7 @@ impl Track {
 }
 
 /// Puts every note back on a string that can play its pitch after the tuning changed.
+#[expect(clippy::cast_possible_truncation, reason = "a track has at most 16 strings, and the fret is checked against the track's")]
 pub fn refit_notes(t: &mut Track, old_tuning: &[u8], old_capo: u8) {
     let maxf = t.frets as i32;
     let n = t.tuning.len();
@@ -1655,6 +1727,7 @@ pub fn refit_notes(t: &mut Track, old_tuning: &[u8], old_capo: u8) {
     }
 }
 
+/// The colors new tracks are given in turn.
 pub const TRACK_COLORS: [[u8; 3]; 8] = [
     [236, 110, 110],
     [232, 196, 92],
@@ -1666,6 +1739,7 @@ pub const TRACK_COLORS: [[u8; 3]; 8] = [
     [222, 130, 190],
 ];
 
+/// A song: its information, the bars all tracks share, and the tracks.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Song {
@@ -1695,6 +1769,7 @@ pub struct Tempos(Vec<(usize, u32, bool)>);
 
 impl Tempos {
     /// The tempo of a bar.
+    #[expect(clippy::cast_possible_truncation, reason = "a tempo between two tempos")]
     pub fn at(&self, bar: usize) -> u32 {
         let k = self.0.partition_point(|p| p.0 <= bar).saturating_sub(1);
         let (b0, t0, ramp) = self.0[k];
@@ -1716,6 +1791,7 @@ impl Default for Song {
 }
 
 impl Song {
+    /// The song File > New starts with.
     pub fn new_blank() -> Song {
         let bars = 4;
         let t = Track {
@@ -1742,6 +1818,7 @@ impl Song {
         }
     }
 
+    /// The number of bars.
     pub fn bar_count(&self) -> usize {
         self.master.len()
     }
@@ -1807,6 +1884,7 @@ impl Song {
     }
 
     /// Makes sure every track has as many bars as the master list.
+    #[expect(clippy::cast_possible_truncation, reason = "the tuning has just been cut to at most 16 strings")]
     pub fn normalize(&mut self) {
         if self.master.is_empty() {
             self.master.push(MasterBar::default());
@@ -2051,6 +2129,7 @@ impl Song {
     /// triplet; in bar 3 sixteenths, a sharp and a high note; in bar 5 changes of dynamic; in
     /// bar 6 a second voice; and bar 11 a repeat of bar 10 (every bar keeps its length). Also
     /// turns the numbered lane on for every track.
+    #[expect(clippy::cast_possible_truncation, reason = "a track has at most 16 strings")]
     pub fn numbers_check(&mut self) {
         for t in self.tracks.iter_mut() {
             t.show_num = true;
@@ -2687,6 +2766,7 @@ pub fn note_values_words(ticks: u32) -> String {
 }
 
 /// What to do about a voice that is too short or too long, in words.
+#[expect(clippy::cast_possible_truncation, reason = "the difference is within a bar")]
 pub fn length_advice(voice: usize, diff: i64, den: u8) -> String {
     let t = diff.unsigned_abs() as u32;
     let values = note_values_words(t);

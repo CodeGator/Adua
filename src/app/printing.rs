@@ -83,7 +83,7 @@ fn write_export(doc: &PrintDoc, kind: ExportKind, path: &std::path::Path, pages:
     let (w, h) = doc.mm();
     match kind {
         ExportKind::Pdf => crate::safefile::write(path, render::pdf(&imgs, w, h, doc.title())).map_err(|e| e.to_string()),
-        _ => render::stack(&imgs).and_then(|i| render::save_png(&i, path)),
+        _ => render::stack(&imgs).and_then(|i| render::save_png(&i, path)).map_err(|e| e.to_string()),
     }
 }
 

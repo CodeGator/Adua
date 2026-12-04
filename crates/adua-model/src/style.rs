@@ -72,8 +72,10 @@ pub const FONTS: [(&str, [&str; 4]); 9] = [
 /// The handwritten font standing in for Guitar Pro's own jazz font.
 pub const JAZZ_FONT: &str = "Ink Free";
 
+/// The names of the four font styles, in the order of `FontSpec::style_index`.
 pub const STYLE_NAMES: [&str; 4] = ["Regular", "Bold", "Italic", "Bold Italic"];
 
+/// A font as the stylesheet gives it.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct FontSpec {
@@ -91,6 +93,7 @@ impl Default for FontSpec {
 }
 
 impl FontSpec {
+    /// A font of a family, size and style.
     pub fn new(family: &str, size: f32, bold: bool, italic: bool) -> FontSpec {
         FontSpec {
             family: family.into(),
@@ -99,9 +102,11 @@ impl FontSpec {
             italic,
         }
     }
+    /// The style's place in `STYLE_NAMES`.
     pub fn style_index(&self) -> usize {
         self.bold as usize + 2 * self.italic as usize
     }
+    /// Sets bold and italic from a place in `STYLE_NAMES`.
     pub fn set_style_index(&mut self, k: usize) {
         self.bold = k & 1 != 0;
         self.italic = k & 2 != 0;
@@ -155,14 +160,23 @@ pub struct SymbolLabel {
 
 /// Symbol labels, in the order of `Stylesheet::symbols`.
 pub const SYM_LET_RING: usize = 0;
+/// The place of the palm mute label.
 pub const SYM_PALM_MUTE: usize = 1;
+/// The place of the slide label.
 pub const SYM_SLIDE: usize = 2;
+/// The place of the hammer-on label.
 pub const SYM_HAMMER: usize = 3;
+/// The place of the pull-off label.
 pub const SYM_PULL: usize = 4;
+/// The place of the slap label.
 pub const SYM_SLAP: usize = 5;
+/// The place of the pop label.
 pub const SYM_POP: usize = 6;
+/// The place of the pick scrape label.
 pub const SYM_SCRAPE: usize = 7;
+/// The place of the rasgueado label.
 pub const SYM_RASG: usize = 8;
+/// The place of the whammy bar label.
 pub const SYM_WHAMMY: usize = 9;
 
 /// Page formats: name and size in millimetres (portrait).
@@ -181,6 +195,7 @@ pub const PAGE_FORMATS: [(&str, f32, f32); 12] = [
     ("Quarto", 215.0, 275.0),
 ];
 
+/// How the score looks on the page: its format, spacing, fonts and what is shown.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
 pub struct Stylesheet {
@@ -772,6 +787,7 @@ pub struct Tokens<'a> {
     pub pages: usize,
 }
 
+/// The placeholders a header or footer may hold.
 pub const TOKENS: [&str; 10] = [
     "%TITLE%",
     "%SUBTITLE%",

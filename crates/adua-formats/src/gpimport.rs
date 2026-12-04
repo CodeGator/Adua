@@ -84,6 +84,11 @@ enum V {
     Gp51,
 }
 
+/// Reads a Guitar Pro 3, 4 or 5 file.
+///
+/// # Errors
+///
+/// The data isn't a .gp3, .gp4 or .gp5 file, is cut short or asks for more than Adua will read.
 pub fn import(data: &[u8]) -> Res<Song> {
     let mut r = R { d: data, p: 0 };
     let ver = r.byte_str(30)?;

@@ -6,6 +6,7 @@
 //! A section's text uses inline chords: `[E]Let my heart be a [B]temple`.
 //! A line starting with `|` is a line of bars: `| E /// | B //// |`.
 
+use adua_formats::FormatError;
 use crate::chartnum::ChordsAs;
 use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 use serde::{Deserialize, Serialize};
@@ -575,20 +576,21 @@ impl ChordChart {
         ChordChart { look: ChartLook::on_stage(), ..self.clone() }
     }
 
-    pub fn load(path: &std::path::Path) -> Result<ChordChart, String> {
-        let data = std::fs::read(path).map_err(|e| e.to_string())?;
-        let mut c: ChordChart = serde_json::from_slice(&data).map_err(|e| format!("Not a chord chart: {e}"))?;
+    pub fn load(path: &std::path::Path) -> Result<ChordChart, FormatError> {
+        let data = std::fs::read(path)?;
+        let mut c: ChordChart =
+            serde_json::from_slice(&data).map_err(|e| FormatError::Damaged(format!("Not a chord chart: {e}")))?;
         c.look.fix_kind_colors();
         Ok(c)
     }
 
     /// The chart as its file holds it.
-    pub fn to_json(&self) -> Result<String, String> {
-        serde_json::to_string_pretty(self).map_err(|e| e.to_string())
+    pub fn to_json(&self) -> Result<String, FormatError> {
+        serde_json::to_string_pretty(self).map_err(|e| FormatError::Unsupported(e.to_string()))
     }
 
-    pub fn save(&self, path: &std::path::Path) -> Result<(), String> {
-        crate::safefile::write(path, self.to_json()?).map_err(|e| e.to_string())
+    pub fn save(&self, path: &std::path::Path) -> Result<(), FormatError> {
+        Ok(crate::safefile::write(path, self.to_json()?)?)
     }
 }
 

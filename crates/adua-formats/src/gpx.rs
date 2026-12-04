@@ -163,6 +163,10 @@ pub fn files(song: &Song) -> Vec<(&'static str, Vec<u8>)> {
 
 /// The whole .gpx file. A song too large for the format as Adua writes it is
 /// refused: written, it couldn't be read back whole.
+///
+/// # Errors
+///
+/// The song is too large for a .gpx file.
 pub fn export_gpx(song: &Song) -> Result<Vec<u8>, crate::error::FormatError> {
     let files = files(song);
     if files.iter().any(|(_, data)| data.len() > MAX_FILE) {

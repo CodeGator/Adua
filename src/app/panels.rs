@@ -607,7 +607,7 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             closing = false;
         }
-        if closing && self.demo.screenshot.is_none() && !cfg!(test) {
+        if closing && self.demo.screenshot.is_none() && crate::surroundings::is_the_persons_app() {
             super::prefs::save_session(&self.open_paths());
         }
         if closing && !self.win.quitting && self.any_dirty() && self.demo.screenshot.is_none()

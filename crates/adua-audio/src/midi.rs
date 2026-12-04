@@ -157,6 +157,10 @@ pub struct Midi {
 
 impl Midi {
     /// Opens the named output port (None closes it). Errors say why it could not open.
+    ///
+    /// # Errors
+    ///
+    /// The port can't be found or opened.
     pub fn set_output(&mut self, name: Option<&str>) -> Result<(), String> {
         if let Some(old) = self.output.take() {
             let _ = old.try_send(MidiCmd::Quit);
@@ -181,6 +185,10 @@ impl Midi {
     }
 
     /// Opens the named input port (None closes it).
+    ///
+    /// # Errors
+    ///
+    /// The port can't be found or opened.
     pub fn set_input(&mut self, name: Option<&str>) -> Result<(), String> {
         self.input = None;
         self.heard = None;
@@ -217,10 +225,12 @@ impl Midi {
         Ok(())
     }
 
+    /// Whether an output port is open.
     pub fn output_open(&self) -> bool {
         self.output.is_some()
     }
 
+    /// Whether an input port is open.
     pub fn input_open(&self) -> bool {
         self.input.is_some()
     }

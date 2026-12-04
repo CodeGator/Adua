@@ -48,6 +48,8 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   **The owner's decision (2026-12-04): they are satisfied it's fine** (other apps they know of use
   Claude Code). Don't recheck or raise it before releases unless Adua's use of Claude changes.
   This replaces "Check again before a release" under "The AI features".
+  Later the same day the owner said they had checked: the integration complies with the terms,
+  usage policies and applicable laws.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-12-02, before releasing 0.19.0): `cargo test --workspace` passes in debug and
   release:
@@ -691,8 +693,8 @@ tackle the issues that were found, now."
   there), hand-written, no new dependency. `adua-model`'s `limits` has a `TooLarge` error and
   its readers return `io::Result`. The AI code has `AskError` (`Stopped`, `Setup`, `Unreachable`,
   `Refused`, `Unusable`) instead of comparing for the string "Stopped.". Every message is worded
-  as before; the app still shows them with `to_string()`, so nothing looks different. Not yet
-  typed: the chart, set list, recovery and render code, which still use `String`.
+  as before; the app still shows them with `to_string()`, so nothing looks different. The chart,
+  set list and render code followed (below); recovery already returned `io::Error`.
 
 - **M9, `App` broken up (half done):** the 190-odd fields of `App` are now 78 plus 20 groups in
   `src/app/state.rs` (`self.play.looping`, `self.view.zoom`, `self.layout.dock`, `self.clip.beats`,
@@ -743,7 +745,7 @@ asks the allocator for nothing (`crates/adua-audio/tests/no_allocation.rs`): str
 from a `Pool`, MIDI pitch curves are worked out before playing, and old songs and mixes go back to
 the window's thread to be freed. Past 512 sounding notes or 64 ringing strings it allocates again.
 Renders of the demo song with every instrument are bit for bit as before. The microphone callback
-(`tuner.rs`) still locks. **Heard by the owner** (2026-12-04) with the MIDI output off: a Chords
+(`tuner.rs`) was done the same day (below). **Heard by the owner** (2026-12-04) with the MIDI output off: a Chords
 & Scales chord sounds and the master volume works during playback. With **Microsoft GS Wavetable
 Synth** chosen as the MIDI output, changing it to none left no sound at all, and changing it back
 didn't help. Likely cause, found by reading the code and older than this change: the player kept
@@ -765,11 +767,27 @@ export is bit for bit as before. The owner tried it: "sounds good" (2026-12-04).
 
 The list below is as it stood before that.
 
+**Audit leftovers, done 2026-12-04** (the owner: "Do the rest of the audit leftovers"):
+
+- Microphone (rest of M4): the tuner's ring is atomics (`Ring` in `tuner.rs`), so the input
+  callback never waits. Untried on a real microphone.
+- Rest of M10: chart, ChordPro, set list and render functions answer with `FormatError`, worded as
+  before.
+- L9: what tests are held back from is in `src/surroundings.rs` (settings folder, other programs);
+  it is still `cfg!(test)` there, on purpose, so no test can forget to ask for it. The audit
+  suggested passing devices in; sound already refuses under test in `adua-audio`.
+- L10: `redundant_clone` warns; `cast_possible_truncation` warns in `adua-model` only, each narrowing
+  explained by an `#[expect]`. `adua-formats` (about 90 places), `adua-audio` and the app are not
+  done. The three crates' public functions and types have doc comments, with `# Errors` and
+  `# Panics`; fields and enum variants mostly don't, and `missing_docs` is not turned on.
+
+Converting 31 songs to every format gives the same files as before.
+
 **Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer
 codes and flags): large refactors.
-Also left: opening, exporting and printing still run on the window's thread (rest of M5); the
-audio callback still locks and allocates (rest of M4); `cfg!(test)` branches (L9); doc comments
-and cast lints (rest of L10); `cargo audit` / `cargo deny` (dependencies still unchecked).
+Also left: opening, exporting and printing still run on the window's thread (rest of M5); cast
+lints outside `adua-model` (rest of L10); `cargo audit` / `cargo deny` (dependencies still
+unchecked).
 
 **Not tried by hand:** printing, a real crash and recovery, a network set list, a MIDI input.
 

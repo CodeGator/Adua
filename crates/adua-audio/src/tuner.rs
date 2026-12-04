@@ -13,7 +13,7 @@
 //! eight times a second and leaves the result in `Tuner::readout`.
 
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
@@ -35,27 +35,35 @@ pub struct Readout {
     pub mono: Option<f32>,
 }
 
+/// The last second of sound. The microphone callback writes it and the analysis thread reads
+/// it, neither waiting for the other.
 struct Ring {
-    data: Vec<f32>,
-    pos: usize,
-    filled: bool,
+    /// The samples, as the bits of an `f32`.
+    data: Vec<AtomicU32>,
+    /// How many samples have ever been written.
+    written: AtomicU64,
 }
 
 impl Ring {
-    fn push(&mut self, x: f32) {
-        self.data[self.pos] = x;
-        self.pos = (self.pos + 1) % self.data.len();
-        if self.pos == 0 {
-            self.filled = true;
-        }
+    fn new(len: usize) -> Ring {
+        Ring { data: (0..len.max(1)).map(|_| AtomicU32::new(0)).collect(), written: AtomicU64::new(0) }
     }
 
-    /// The last `n` samples, oldest first (fewer while the ring is filling).
+    /// Only one thread may write.
+    fn push(&self, x: f32) {
+        let at = self.written.load(Ordering::Relaxed);
+        self.data[(at % self.data.len() as u64) as usize].store(x.to_bits(), Ordering::Relaxed);
+        self.written.store(at + 1, Ordering::Release);
+    }
+
+    /// The last `n` samples, oldest first (fewer while the ring is filling). Ask for less than
+    /// the whole ring: what is written meanwhile then lands outside what is being read.
     fn last(&self, n: usize) -> Vec<f32> {
-        let len = if self.filled { self.data.len() } else { self.pos };
-        let n = n.min(len);
-        let start = (self.pos + self.data.len() - n) % self.data.len();
-        (0..n).map(|i| self.data[(start + i) % self.data.len()]).collect()
+        let end = self.written.load(Ordering::Acquire);
+        let n = (n.min(self.data.len()) as u64).min(end);
+        (end - n..end)
+            .map(|i| f32::from_bits(self.data[(i % self.data.len() as u64) as usize].load(Ordering::Relaxed)))
+            .collect()
     }
 }
 
@@ -76,6 +84,7 @@ impl Drop for Tuner {
     }
 }
 
+/// The names of the microphones and line inputs.
 pub fn input_device_names() -> Vec<String> {
     cpal::default_host()
         .input_devices()
@@ -85,6 +94,11 @@ pub fn input_device_names() -> Vec<String> {
 
 impl Tuner {
     /// Starts listening on the named input (None: the system's default input).
+    ///
+    /// # Errors
+    ///
+    /// There is no input device, its sample format isn't supported or it can't be started. Always
+    /// fails under test.
     pub fn start(name: Option<&str>) -> Result<Tuner, String> {
         if !crate::devices_allowed() {
             return Err("Tests don't use the microphone.".into());
@@ -102,21 +116,16 @@ impl Tuner {
         let sr = cfg.sample_rate().0 as f32;
         let step = (sr / WORK_RATE).round().max(1.0) as usize;
         let rate = sr / step as f32;
-        let ring = Arc::new(Mutex::new(Ring {
-            data: vec![0.0; rate as usize],
-            pos: 0,
-            filled: false,
-        }));
+        let ring = Arc::new(Ring::new(rate as usize));
         // Mix the channels to mono, then average `step` samples into one.
-        let make_sink = |ring: Arc<Mutex<Ring>>| {
+        let make_sink = |ring: Arc<Ring>| {
             let (mut acc, mut cnt) = (0.0f32, 0usize);
             move |frames: &mut dyn Iterator<Item = f32>| {
-                let Ok(mut r) = ring.lock() else { return };
                 for x in frames {
                     acc += x;
                     cnt += 1;
                     if cnt == step * channels {
-                        r.push(acc / cnt as f32);
+                        ring.push(acc / cnt as f32);
                         acc = 0.0;
                         cnt = 0;
                     }
@@ -173,10 +182,7 @@ impl Tuner {
                 let mut smooth: Vec<Option<f32>> = vec![];
                 while !stop.load(Ordering::Relaxed) {
                     std::thread::sleep(Duration::from_millis(120));
-                    let x = match ring.lock() {
-                        Ok(r) => r.last((rate * 0.75) as usize),
-                        Err(_) => break,
-                    };
+                    let x = ring.last((rate * 0.75) as usize);
                     let tg = targets.lock().map(|t| t.clone()).unwrap_or_default();
                     let out = analyse(&x, rate, &tg);
                     // Smooth each string's reading a little so the bars don't jitter.
@@ -428,6 +434,20 @@ mod tests {
         let r = analyse(&x, sr, &[note_hz(40.0)]);
         let c = r.strings[0].expect("heard");
         assert!((c + 35.0).abs() < 2.0, "read {c}");
+    }
+
+    #[test]
+    fn the_ring_keeps_the_latest_sound() {
+        let ring = Ring::new(4);
+        assert!(ring.last(3).is_empty());
+        ring.push(1.0);
+        ring.push(2.0);
+        assert_eq!(ring.last(3), [1.0, 2.0]);
+        for x in 3..=6 {
+            ring.push(x as f32);
+        }
+        assert_eq!(ring.last(3), [4.0, 5.0, 6.0]);
+        assert_eq!(ring.last(9), [3.0, 4.0, 5.0, 6.0]);
     }
 
     #[test]

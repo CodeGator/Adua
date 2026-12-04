@@ -21,6 +21,7 @@ fn is_drums(t: &Track) -> bool {
 
 /// Each track's MIDI settings: its own, or for a track without them the next two channels free
 /// (drums take channel 10), going on to the next port when one is full.
+#[expect(clippy::cast_possible_truncation, reason = "channels and ports are both below 16")]
 pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
     let mut taken = [[false; 16]; PORTS];
     let per_string = tracks.iter().any(|t| t.midi.is_some_and(|m| m.per_string));
@@ -85,6 +86,7 @@ impl Playing {
     }
 
     /// Every channel the track uses, each once.
+    #[expect(clippy::cast_possible_truncation, reason = "at most 6")]
     pub fn all(&self, strings: usize) -> Vec<u8> {
         if self.per_string {
             return (0..strings.min(6) as u8).map(|s| self.of(s, false)).collect();
@@ -157,6 +159,7 @@ pub fn note_on_pitch(bytes: &[u8]) -> Option<u8> {
     }
 }
 
+/// The kind of message a MIDI control sends.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, serde::Serialize, serde::Deserialize)]
 pub enum ControlKind {
     Controller,
@@ -174,6 +177,7 @@ pub struct Control {
 }
 
 impl Control {
+    /// The control as the preferences name it.
     pub fn label(self) -> String {
         let kind = match self.kind {
             ControlKind::Controller => "Controller",
@@ -225,6 +229,7 @@ pub fn control_message(bytes: &[u8]) -> Option<(Control, u8)> {
 /// `used` are the strings already carrying a note in the beat, which are avoided when
 /// another will do. Instruments without strings keep their notes on virtual strings that
 /// start at pitch 0, so the fret is the pitch and the string is any free one.
+#[expect(clippy::cast_possible_truncation, reason = "a track has at most 16 strings, and the fret is checked against the track's")]
 pub fn string_and_fret(track: &Track, pitch: u8, prefer: usize, used: &[u8]) -> Option<(usize, u8)> {
     let n = track.strings();
     if n == 0 {
@@ -293,6 +298,7 @@ pub enum MidiCmd {
 pub const BEND_RANGE: f32 = 12.0;
 
 /// The pitch bend message value for a bend in semitones (8192 is no bend).
+#[expect(clippy::cast_possible_truncation, reason = "clamped to the 14 bits first")]
 pub fn bend_value(semis: f32) -> u16 {
     (8192.0 + semis / BEND_RANGE * 8192.0).round().clamp(0.0, 16383.0) as u16
 }

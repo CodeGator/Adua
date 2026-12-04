@@ -3,6 +3,7 @@
 //! (in an egui context of their own), turned into triangles by egui, and
 //! filled in here with a small software rasterizer.
 
+use adua_formats::FormatError;
 use crate::model::Song;
 use crate::score::{self, Notation};
 use egui::epaint::{ClippedPrimitive, Primitive};
@@ -324,11 +325,11 @@ pub fn pdf(pages: &[PageImage], w_mm: f32, h_mm: f32, title: &str) -> Vec<u8> {
 }
 
 /// Pages stacked one under another in a single image (for PNG export).
-pub fn stack(pages: &[PageImage]) -> Result<PageImage, String> {
+pub fn stack(pages: &[PageImage]) -> Result<PageImage, FormatError> {
     let w = pages.iter().map(|p| p.width()).max().unwrap_or(1);
     let h: u64 = pages.iter().map(|p| p.height() as u64).sum::<u64>().max(1);
     if w as u64 * h > MAX_STACK_PIXELS {
-        return Err("The pages are too large for one picture: export fewer pages or a lower resolution.".into());
+        return Err(FormatError::TooLarge("The pages are too large for one picture: export fewer pages or a lower resolution.".into()));
     }
     let h = h as u32;
     let mut out = image::RgbaImage::new(w, h);
@@ -341,10 +342,10 @@ pub fn stack(pages: &[PageImage]) -> Result<PageImage, String> {
 }
 
 /// Writes a picture as a PNG file, whole or not at all.
-pub fn save_png(image: &PageImage, path: &std::path::Path) -> Result<(), String> {
+pub fn save_png(image: &PageImage, path: &std::path::Path) -> Result<(), FormatError> {
     let mut data = std::io::Cursor::new(vec![]);
-    image.write_to(&mut data, image::ImageFormat::Png).map_err(|e| e.to_string())?;
-    crate::safefile::write(path, data.into_inner()).map_err(|e| e.to_string())
+    image.write_to(&mut data, image::ImageFormat::Png).map_err(|e| FormatError::Unsupported(e.to_string()))?;
+    Ok(crate::safefile::write(path, data.into_inner())?)
 }
 
 #[cfg(test)]

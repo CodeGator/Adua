@@ -13,6 +13,11 @@ fn small_entry<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, n
     zip.by_name(name).ok().and_then(|f| crate::limits::read_capped(f, crate::limits::MAX_UNPACKED).ok()).unwrap_or_default()
 }
 
+/// Reads the song of a .gp file.
+///
+/// # Errors
+///
+/// The data isn't a .gp archive with a readable score, or asks for more than Adua will read.
 pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data))
         .map_err(|_| FormatError::Damaged("This .gp file isn't a readable archive.".into()))?;
@@ -77,6 +82,11 @@ pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
     Ok(song)
 }
 
+/// Reads the song of a .gpx file.
+///
+/// # Errors
+///
+/// The data isn't a .gpx file with a readable score, or asks for more than Adua will read.
 pub fn import_gpx(data: &[u8]) -> Result<Song, FormatError> {
     let fs = if data.starts_with(b"BCFZ") {
         decompress_bcfz(&data[4..])?
@@ -276,6 +286,10 @@ fn entry_data(fs: &[u8], at: usize) -> Option<Vec<u8>> {
 
 /// Every file in a .gpx file, by name, in the order its root folder lists
 /// them (or the order of the sectors when there is no folder).
+///
+/// # Errors
+///
+/// The data isn't a .gpx file of the known layout, or unpacks to more than Adua will read.
 pub fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, FormatError> {
     const SECTOR: usize = 0x1000;
     let fs = if data.starts_with(b"BCFZ") {
@@ -432,6 +446,11 @@ pub(crate) fn kit_sounds(track: Node) -> Vec<Option<u8>> {
         .collect()
 }
 
+/// Reads a song from the score XML of a .gp or .gpx file.
+///
+/// # Errors
+///
+/// The XML can't be read, has no track Adua can show or asks for more than Adua will hold.
 pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
     let doc = Document::parse(xml)
         .map_err(|e| FormatError::Damaged(format!("The score inside the file couldn't be read ({e}).")))?;

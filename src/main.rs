@@ -21,6 +21,7 @@ mod recovery;
 mod render;
 mod score;
 mod setlist;
+mod surroundings;
 mod theory;
 
 // What the app is built on, under the names its modules use (see `crates/`).
@@ -68,7 +69,7 @@ fn main() -> eframe::Result {
                 } else {
                     chart::ChordChart::load(std::path::Path::new(&from))
                 };
-                let r = doc.and_then(|doc| {
+                let r = doc.map_err(|e| e.to_string()).and_then(|doc| {
                     let pages: Vec<usize> = (0..render::chart_page_count(&doc)).collect();
                     if to
                         .extension()
@@ -76,7 +77,7 @@ fn main() -> eframe::Result {
                         .unwrap_or(false)
                     {
                         // Saves the chart itself (for making sample files).
-                        return doc.save(&to);
+                        return doc.save(&to).map_err(|e| e.to_string());
                     }
                     if chordpro::is_chordpro_path(&to) {
                         return safefile::write(&to, chordpro::export(&doc)).map_err(|e| e.to_string());
@@ -87,7 +88,7 @@ fn main() -> eframe::Result {
                         .map(|e| e.eq_ignore_ascii_case("png"))
                         .unwrap_or(false)
                     {
-                        render::stack(&imgs).and_then(|i| render::save_png(&i, &to))
+                        render::stack(&imgs).and_then(|i| render::save_png(&i, &to)).map_err(|e| e.to_string())
                     } else {
                         safefile::write(
                             &to,
@@ -120,7 +121,7 @@ fn main() -> eframe::Result {
                     .unwrap_or(false);
                 let imgs = render::render_pages(&spec, &pages, dpi, false);
                 if png {
-                    render::stack(&imgs).and_then(|i| render::save_png(&i, &to))
+                    render::stack(&imgs).and_then(|i| render::save_png(&i, &to)).map_err(|e| e.to_string())
                 } else {
                     let (w, h) = spec.page_mm();
                     safefile::write(&to, render::pdf(&imgs, w, h, &song.title))
@@ -330,7 +331,7 @@ pub fn setup_fonts(ctx: &egui::Context) -> bool {
     let serif_b = add(&mut fonts, "serif-bold", "timesbd.ttf");
     let serif_bi = add(&mut fonts, "serif-bi", "timesbi.ttf");
 
-    let mut prop = base_prop.clone();
+    let mut prop = base_prop;
     if ui_font {
         prop.insert(0, "ui".into());
     }

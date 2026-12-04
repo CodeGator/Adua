@@ -5,6 +5,7 @@ use crate::model::*;
 
 /// Songs are saved as Guitar Pro files: .gp (current) or .gp5 (older).
 pub const GP_EXT: &str = "gp";
+/// The extension of a Guitar Pro 5 file.
 pub const GP5_EXT: &str = "gp5";
 /// Templates: a Guitar Pro file with a song's tracks and empty bars, as Guitar Pro 8 names them.
 pub const GPT_EXT: &str = "gpt";
@@ -20,6 +21,11 @@ fn ext_of(path: &std::path::Path) -> String {
 /// Saves a song as a Guitar Pro file: .gp5 for the older format, .gp (or no
 /// extension) for the current one. Other extensions are refused, so a Guitar Pro
 /// file never ends up named like a MIDI or text file.
+///
+/// # Errors
+///
+/// The extension is another format's, the song is too large for the format or the file can't be
+/// written.
 pub fn save_song(song: &Song, path: &std::path::Path) -> Result<(), FormatError> {
     let data = match ext_of(path).as_str() {
         GP5_EXT => crate::gp5write::export_gp5(song),
@@ -37,6 +43,11 @@ pub fn save_song(song: &Song, path: &std::path::Path) -> Result<(), FormatError>
 /// Writes a song in the format its extension names: Guitar Pro (.gp, .gpx,
 /// .gp5), MIDI (.mid, .midi), MusicXML (.musicxml, .xml) or text tab (.txt,
 /// .tab). Text tab holds one track, so it takes the first.
+///
+/// # Errors
+///
+/// The extension is one Adua doesn't write, the song is too large for the format or the file
+/// can't be written.
 pub fn export_song(song: &Song, path: &std::path::Path) -> Result<(), FormatError> {
     let data = match ext_of(path).as_str() {
         "gpx" => crate::gpx::export_gpx(song)?,
@@ -127,6 +138,12 @@ pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
     out
 }
 
+/// Reads a song in any format Adua opens, chosen by the file's extension.
+///
+/// # Errors
+///
+/// The file can't be read, its extension isn't one Adua opens, or what it holds is damaged,
+/// unsupported, too large or empty.
 pub fn load_song(path: &std::path::Path) -> Result<Song, FormatError> {
     let ext = path
         .extension()

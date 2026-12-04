@@ -9,6 +9,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, AtomicU64, AtomicUsize, Ordering};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
+/// The voice a note is synthesized with: one for each kind of instrument, and the click.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Timbre {
     Steel,
@@ -50,6 +51,7 @@ impl Timbre {
         }
     }
 
+    /// The voice an instrument is played with.
     pub fn of(i: Instrument) -> Timbre {
         match i {
             Instrument::SteelGuitar => Timbre::Steel,
@@ -88,6 +90,7 @@ impl Timbre {
     }
 }
 
+/// One note as the player is given it: when it starts, how long it lasts and how it sounds.
 #[derive(Clone, Debug)]
 pub struct NoteEvent {
     pub start: u64,
@@ -155,6 +158,7 @@ impl MidiNote {
 /// Room made ahead of time for sounding notes; more than this allocates.
 const VOICE_ROOM: usize = 512;
 
+/// What is playing and where it has got to. The sound callback owns it and renders from it.
 pub struct PlayerState {
     pub playing: bool,
     pub pos: u64,
@@ -533,6 +537,7 @@ impl PlayerState {
         std::mem::replace(&mut self.midi, midi)
     }
 
+    /// Stops playback, letting the notes that are sounding die away quickly.
     pub fn stop_all(&mut self) {
         self.playing = false;
         self.midi.send(crate::midi::MidiCmd::AllOff);
@@ -666,6 +671,7 @@ impl Feed {
     }
 }
 
+/// The window's side of the player: sends it commands and reads how far it has got.
 pub struct Audio {
     commands: SyncSender<Command>,
     used: Receiver<Used>,
@@ -760,10 +766,12 @@ impl Audio {
         self.send(Command::Levels(levels));
     }
 
+    /// Stops playback.
     pub fn stop(&self) {
         self.send(Command::Stop);
     }
 
+    /// Sets the master volume.
     pub fn set_master(&self, master: f32) {
         self.send(Command::Master(master));
     }
@@ -881,6 +889,7 @@ impl Audio {
             .unwrap_or_default()
     }
 
+    /// The rate of the output device, in samples a second.
     pub fn sample_rate(&self) -> f32 {
         f32::from_bits(self.shared.sample_rate.load(Ordering::Relaxed))
     }
@@ -895,6 +904,7 @@ pub struct TimelineBar {
     pub samples_per_tick: f64,
 }
 
+/// A song turned into notes to play, with where in them each bar falls.
 pub struct Schedule {
     pub events: Vec<NoteEvent>,
     pub timeline: Vec<TimelineBar>,
@@ -902,6 +912,7 @@ pub struct Schedule {
     pub start_offset: u64,
 }
 
+/// Where to start, how fast to play and which extras to add when a song is scheduled.
 pub struct ScheduleOptions {
     pub from_bar: usize,
     pub metronome: bool,
@@ -914,6 +925,7 @@ fn freq_of(midi: f32) -> f32 {
     440.0 * 2f32.powf((midi - 69.0) / 12.0)
 }
 
+/// A short note for hearing what has just been entered on track `ti`.
 pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
     let p = track.sound(n) as f32;
     NoteEvent {
@@ -1294,7 +1306,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
             fret: g,
             vel: vel * 0.8,
             midi: MidiNote::of(track, gp),
-            ..base.clone()
+            ..base
         });
     }
     let mut total = (len_ticks * spt) as u64;
@@ -1481,7 +1493,7 @@ mod tests {
         // The metronome isn't a track: it plays on when every track is silenced.
         assert!(energy(&vec![0.0; n], &flat, true) > 0.01);
         // An equalizer that cuts every band makes its track quieter.
-        let mut cut = flat.clone();
+        let mut cut = flat;
         cut[0].on = true;
         cut[0].set_gains_db([-15.0; 5]);
         assert!(energy(&one, &cut, false) < first * 0.3);
@@ -1503,7 +1515,7 @@ mod tests {
         // 16 bars played (4 repeated twice + 8).
         assert_eq!(sch.timeline.len(), 16);
         // A second voice adds its notes.
-        let mut s2 = song.clone();
+        let mut s2 = song;
         s2.tracks[0].bars[0].pad_voices();
         s2.tracks[0].bars[0].voices[0] = vec![Beat {
             notes: vec![Note::new(0, 12)],
@@ -1615,7 +1627,7 @@ mod midi_schedule_tests {
         let strings = guitar.tuning.clone();
         let drums = Track::of_instrument(Instrument::Drums, "Drums");
         let bass = Track::of_instrument(Instrument::Bass, "Bass");
-        let s = song_with(vec![guitar.clone(), drums, bass], 5);
+        let s = song_with(vec![guitar, drums, bass], 5);
         let ev = build_schedule(&s, 44100.0, &opts()).events;
         let of = |t: usize| ev.iter().find(|e| e.track == t).and_then(|e| e.midi).unwrap();
         // The guitar's first string at fret 5.

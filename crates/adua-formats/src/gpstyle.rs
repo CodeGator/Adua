@@ -12,6 +12,7 @@ use std::collections::HashMap;
 /// Guitar Pro's usual staff space in millimetres.
 const GP_SPACE: f32 = 1.5;
 
+/// A value of one of the entries in a Guitar Pro stylesheet.
 #[derive(Clone, Debug, PartialEq)]
 pub enum V {
     B(bool),

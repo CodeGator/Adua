@@ -2,6 +2,7 @@
 //! (`.setlist`) that names the chart files. A chart in the set list's folder, or below it,
 //! is named from there, so that the folder can be moved or copied as a whole.
 
+use adua_formats::FormatError;
 use crate::chart::{self, ChartLook, ChordChart};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -53,7 +54,7 @@ pub fn waits_for_leave<'a>(song: &Path, list: &Path, allowed: impl IntoIterator<
 }
 
 /// Reads a song of a set list.
-pub fn load_song(p: &Path) -> Result<ChordChart, String> {
+pub fn load_song(p: &Path) -> Result<ChordChart, FormatError> {
     if crate::chordpro::is_chordpro_path(p) {
         crate::chordpro::load(p, ChartLook::standard())
     } else {
@@ -62,18 +63,19 @@ pub fn load_song(p: &Path) -> Result<ChordChart, String> {
 }
 
 impl SetList {
-    pub fn load(path: &Path) -> Result<SetList, String> {
-        let data = std::fs::read(path).map_err(|e| e.to_string())?;
-        let stored: Stored = serde_json::from_slice(&data).map_err(|e| format!("Not a set list: {e}"))?;
+    pub fn load(path: &Path) -> Result<SetList, FormatError> {
+        let data = std::fs::read(path)?;
+        let stored: Stored =
+            serde_json::from_slice(&data).map_err(|e| FormatError::Damaged(format!("Not a set list: {e}")))?;
         if stored.format != FORMAT {
-            return Err("Not a set list.".into());
+            return Err(FormatError::Unsupported("Not a set list.".into()));
         }
         let folder = path.parent().unwrap_or(Path::new(""));
         // Joining a full path gives that path.
         Ok(SetList { songs: stored.songs.iter().map(|s| folder.join(s).components().collect()).collect() })
     }
 
-    pub fn save(&self, path: &Path) -> Result<(), String> {
+    pub fn save(&self, path: &Path) -> Result<(), FormatError> {
         let folder = path.parent().unwrap_or(Path::new(""));
         let songs = self
             .songs
@@ -85,10 +87,11 @@ impl SetList {
             })
             .collect();
         if !folder.as_os_str().is_empty() {
-            std::fs::create_dir_all(folder).map_err(|e| e.to_string())?;
+            std::fs::create_dir_all(folder)?;
         }
-        let json = serde_json::to_string_pretty(&Stored { format: FORMAT.into(), songs }).map_err(|e| e.to_string())?;
-        crate::safefile::write(path, json).map_err(|e| e.to_string())
+        let json = serde_json::to_string_pretty(&Stored { format: FORMAT.into(), songs })
+            .map_err(|e| FormatError::Unsupported(e.to_string()))?;
+        Ok(crate::safefile::write(path, json)?)
     }
 
     /// Moves song `i` one place earlier (-1) or later (+1); returns where it now is.
@@ -113,7 +116,7 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let near = dir.join("gig").join("charts").join("One.gcx");
         let far = dir.join("elsewhere").join("Two.cho");
-        let list = SetList { songs: vec![near.clone(), far.clone()] };
+        let list = SetList { songs: vec![near, far.clone()] };
         let file = dir.join("gig").join("Friday.setlist");
         list.save(&file).unwrap();
         assert!(std::fs::read_to_string(&file).unwrap().contains("\"charts/One.gcx\""));

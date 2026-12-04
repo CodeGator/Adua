@@ -14,8 +14,8 @@ pub enum Entry {
     Key(i8, bool),
     Octave(i8),
     Clef(ClefSign),
-    Target(u8),
-    Jump(u8),
+    Target(DirTarget),
+    Jump(DirJump),
     Text(String),
 }
 
@@ -144,8 +144,8 @@ pub fn catalog() -> Vec<Entry> {
     for minor in [false, true] {
         out.extend((-7..=7i8).map(|k| Entry::Key(k, minor)));
     }
-    out.extend((1..TARGET_NAMES.len()).map(|k| Entry::Target(k as u8)));
-    out.extend((1..JUMP_NAMES.len()).map(|k| Entry::Jump(k as u8)));
+    out.extend(DirTarget::ALL[1..].iter().map(|t| Entry::Target(*t)));
+    out.extend(DirJump::ALL[1..].iter().map(|j| Entry::Jump(*j)));
     out
 }
 
@@ -228,8 +228,8 @@ mod tests {
     fn octaves_directions_and_text() {
         assert_eq!(entries("8va")[0], Entry::Octave(1));
         assert_eq!(entries("15mb")[0], Entry::Octave(-2));
-        assert!(entries("coda").contains(&Entry::Target(DIR_CODA)));
-        assert!(entries("D.S. al fine").contains(&Entry::Jump(6)));
+        assert!(entries("coda").contains(&Entry::Target(DirTarget::Coda)));
+        assert!(entries("D.S. al fine").contains(&Entry::Jump(DirJump::DalSegnoAlFine)));
         assert_eq!(entries("dolce").last(), Some(&Entry::Text("dolce".into())));
         assert_eq!(entries("  "), catalog(), "nothing typed lists everything");
         assert_eq!(catalog()[0], Entry::Chord("C".into()), "the chord roots come first, as in Guitar Pro 8");

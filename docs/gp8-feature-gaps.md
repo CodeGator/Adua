@@ -54,8 +54,8 @@ exist under another name. Check before starting work on one, and tick items off 
       percussion is written at its own height far off the staff (each line of music makes the
       room it needs), stems reach back to the middle line and follow the height of their
       notes, and the bow and golpe signs are drawn. Added the Tinkle Bell of a GP8 drum track
-      and one sign across the bar line for a two-bar repeat. Not done: the stick/brush stroke types in
-      the guide.
+      and one sign across the bar line for a two-bar repeat. Left out by the owner's choice (2026-12-04):
+      the stick/brush stroke types in the guide.
 - [~] **MIDI capture**: note entry from a MIDI keyboard, beat by beat; choice of MIDI input and
       output devices. Started 2026-11-22, plan in `midi-design.md`: output devices, MIDI
       playback, bends and chords on playback work (tried by hand with Morning Walk.gp); slides

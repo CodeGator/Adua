@@ -89,10 +89,10 @@ impl App {
     /// Opens a popup with a copy of the current bar, beat and note to edit.
     pub(super) fn open_popup(&mut self, kind: Popup) {
         let beat = self.cur_beat().clone();
-        let note = if self.std_cursor.is_some() {
+        let note = if self.cursor.std.is_some() {
             self.note_at_std()
         } else {
-            beat.note_on(self.string as u8).cloned()
+            beat.note_on(self.cursor.string as u8).cloned()
         }
         .or_else(|| beat.notes.first().cloned());
         if kind.needs_note() && note.is_none() {
@@ -112,12 +112,12 @@ impl App {
                 return;
             }
             let t = self.tr();
-            self.pop.clef = t.bars[self.bar].clef.unwrap_or_else(|| t.usual_bar_clef());
+            self.pop.clef = t.bars[self.cursor.bar].clef.unwrap_or_else(|| t.usual_bar_clef());
             self.pop.transpose = true;
         }
-        let mut mb = self.song.master[self.bar].clone();
-        if kind == Popup::Tempo && self.bar == 0 && mb.tempo.is_none() {
-            mb.tempo = Some(self.song.tempo);
+        let mut mb = self.file.song.master[self.cursor.bar].clone();
+        if kind == Popup::Tempo && self.cursor.bar == 0 && mb.tempo.is_none() {
+            mb.tempo = Some(self.file.song.tempo);
         }
         if kind == Popup::Repeat && mb.repeat_close == 0 {
             mb.repeat_close = 2;
@@ -125,7 +125,7 @@ impl App {
         self.pop.text = match kind {
             Popup::Section => mb.marker.clone().unwrap_or_else(|| {
                 let k = self
-                    .song
+                    .file.song
                     .master
                     .iter()
                     .filter(|m| m.marker.is_some())
@@ -158,7 +158,7 @@ impl App {
         let mut ok = false;
         let mut cancel = false;
         let mut remove = false;
-        let bar_no = self.bar + 1;
+        let bar_no = self.cursor.bar + 1;
         egui::Window::new(kind.title())
             .collapsible(false)
             .resizable(false)
@@ -180,7 +180,7 @@ impl App {
                         ui.label(RichText::new("KEY SIGNATURE").strong().size(16.0));
                         ui.label(RichText::new(format!("Bar {bar_no}")).weak());
                         // The key on a staff, as it will look in the score.
-                        let bass = self.song.tracks[self.track].instrument.is_bass();
+                        let bass = self.file.song.tracks[self.cursor.track].instrument.is_bass();
                         key_sig_body(ui, &mut self.pop.bar.key, &mut self.pop.bar.key_minor, bass, self.music_font);
                         ui.checkbox(&mut self.pop.until_next, "Until the next change");
                     }
@@ -213,9 +213,9 @@ impl App {
                         );
                     }
                     Popup::Tempo => {
-                        if self.bar == 0 {
+                        if self.cursor.bar == 0 {
                             ui.label(RichText::new("Tempo of the song").weak());
-                            let mut t = self.pop.bar.tempo.unwrap_or(self.song.tempo);
+                            let mut t = self.pop.bar.tempo.unwrap_or(self.file.song.tempo);
                             ui.add(egui::DragValue::new(&mut t).range(20..=400).suffix(" bpm"));
                             self.pop.bar.tempo = Some(t);
                         } else {
@@ -224,7 +224,7 @@ impl App {
                             ui.horizontal(|ui| {
                                 if ui.checkbox(&mut on, "Change to").changed() {
                                     self.pop.bar.tempo = if on {
-                                        Some(self.song.tempo_at(self.bar))
+                                        Some(self.file.song.tempo_at(self.cursor.bar))
                                     } else {
                                         None
                                     };
@@ -421,7 +421,7 @@ impl App {
 
     fn apply_popup(&mut self, kind: Popup) {
         let mb = self.pop.bar.clone();
-        let bar = self.bar;
+        let bar = self.cursor.bar;
         let until = self.pop.until_next;
         let text = self.pop.text.trim().to_string();
         let note = self.pop.note.clone();

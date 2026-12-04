@@ -478,7 +478,7 @@ mod saved_style_tests {
         // Only the files Guitar Pro itself writes are in the archive.
         let zip = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
         let known = ["VERSION", "Content/score.gpif", "Content/PartConfiguration", "Content/BinaryStylesheet", "Content/LayoutConfiguration"];
-        assert!(zip.file_names().all(|n| known.contains(&n) || n.starts_with("Content/ScoreViews/")));
+        assert!(zip.file_names().map(Result::unwrap).all(|n| known.contains(&&*n) || n.starts_with("Content/ScoreViews/")));
         // The score stays well-formed XML with the stylesheet comment in it.
         let xml = crate::gpifwrite::gpif_xml(&song);
         assert!(roxmltree::Document::parse(&xml).is_ok());

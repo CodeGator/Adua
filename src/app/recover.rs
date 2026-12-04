@@ -65,16 +65,16 @@ impl App {
             let Ok(doc) = ChordChart::load(file) else { return false };
             self.begin_new_doc();
             self.chart = Some(ChartState::new(doc));
-            self.path = None;
+            self.file.path = None;
         } else {
             let Ok(song) = crate::fileio::load_song(file) else { return false };
             self.begin_new_doc();
-            self.song = song;
-            self.path = None;
+            self.file.song = song;
+            self.file.path = None;
             self.reset_after_load();
         }
-        self.save_hint = from.map(|p| p.with_extension(if self.chart.is_some() { chart::EXT } else { crate::fileio::GP_EXT }));
-        self.dirty = true;
+        self.file.save_hint = from.map(|p| p.with_extension(if self.chart.is_some() { chart::EXT } else { crate::fileio::GP_EXT }));
+        self.file.dirty = true;
         self.browse.show = false;
         true
     }
@@ -86,8 +86,8 @@ impl App {
         }
         let mut items = vec![];
         let mut whole = true;
-        let shown = (self.dirty && !self.tabs.is_empty()).then(|| item(&self.song, self.chart.as_ref(), self.path.as_ref()));
-        let parked = self.tabs.iter().flatten().filter(|d| d.dirty).map(|d| item(&d.song, d.chart.as_ref(), d.path.as_ref()));
+        let shown = (self.file.dirty && !self.open.tabs.is_empty()).then(|| item(&self.file.song, self.chart.as_ref(), self.file.path.as_ref()));
+        let parked = self.open.tabs.iter().flatten().filter(|d| d.dirty).map(|d| item(&d.song, d.chart.as_ref(), d.path.as_ref()));
         for made in shown.into_iter().chain(parked) {
             match made {
                 Some(i) => items.push(i),

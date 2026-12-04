@@ -43,15 +43,15 @@ fn beat_marks(b: &Beat) -> String {
         Stroke::None => {}
     }
     match b.pick {
-        1 => c.push('n'),
-        2 => c.push('V'),
-        _ => {}
+        PickStroke::Down => c.push('n'),
+        PickStroke::Up => c.push('V'),
+        PickStroke::None => {}
     }
     match b.technique {
-        1 => c.push('+'),
-        2 => c.push('S'),
-        3 => c.push('P'),
-        _ => {}
+        Technique::Tap => c.push('+'),
+        Technique::Slap => c.push('S'),
+        Technique::Pop => c.push('P'),
+        Technique::None => {}
     }
     if b.notes.iter().any(|n| n.palm_mute) {
         c.push('M');
@@ -747,116 +747,120 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
     crate::limits::check_size(parts.len(), master.len())?;
     song.master = master;
     song.tracks.clear();
-    const GRID: u32 = QUARTER / 4;
     for (k, ((_, ch), (notes, prog, name))) in parts.into_iter().enumerate() {
-        let avg = notes.iter().map(|n| n.pitch as u32).sum::<u32>() / notes.len() as u32;
-        let drum = ch == 9;
-        let other = !drum
-            && !Instrument::from_midi_program(prog).has_strings_kind()
-            && !(32..=39).contains(&prog);
-        let bass = !drum && !other && ((32..=39).contains(&prog) || avg < 45);
-        let mut tr = if drum {
-            Track::of_instrument(Instrument::Drums, "Drums")
-        } else if other {
-            let inst = Instrument::from_midi_program(prog);
-            Track::of_instrument(inst, inst.name())
-        } else if bass {
-            Track {
-                instrument: Instrument::Bass,
-                tuning: STANDARD_BASS.to_vec(),
-                ..Track::default()
-            }
-        } else {
-            Track {
-                instrument: Instrument::from_midi_program(prog),
-                ..Track::default()
-            }
-        };
-        tr.color = TRACK_COLORS[k % TRACK_COLORS.len()];
-        let label = if drum {
-            "Drums"
-        } else if other {
-            tr.instrument.name()
-        } else if bass {
-            "Bass"
-        } else {
-            "Guitar"
-        };
-        tr.name = if name.is_empty() {
-            format!("{} {}", label, k + 1)
-        } else {
-            name
-        };
-        // Quantise and group by onset.
-        let mut by_onset: std::collections::BTreeMap<u32, (Vec<u8>, u32, u8)> = Default::default();
-        for n in &notes {
-            let s = (n.start + GRID / 2) / GRID * GRID;
-            let len = (((n.end - n.start) + GRID / 2) / GRID * GRID).max(GRID);
-            let e = by_onset.entry(s).or_insert((vec![], 0, 0));
-            e.0.push(n.pitch);
-            e.1 = e.1.max(len);
-            e.2 = e.2.max(n.vel);
-        }
-        let onsets: Vec<u32> = by_onset.keys().copied().collect();
-        let mut bars = vec![];
-        for (bi, m) in song.master.iter().enumerate() {
-            let bs = bar_starts[bi];
-            let be = bs + m.ticks();
-            let mut beats: Vec<Beat> = vec![];
-            let mut pos = bs;
-            let push_rest = |beats: &mut Vec<Beat>, len: u32| {
-                for (d, dot) in split_ticks(len) {
-                    let mut r = Beat::rest(d);
-                    r.dotted = dot;
-                    beats.push(r);
-                }
-            };
-            for (i, &o) in onsets
-                .iter()
-                .enumerate()
-                .filter(|&(_, &o)| o >= bs && o < be)
-            {
-                if o > pos {
-                    push_rest(&mut beats, o - pos);
-                }
-                let next = onsets.get(i + 1).copied().unwrap_or(be).min(be);
-                let (pitches, len, vel) = &by_onset[&o];
-                let span = next - o;
-                let sound = (*len).min(span).max(GRID.min(span));
-                let placed = place_pitches(&tr, pitches);
-                for (j, (d, dot)) in split_ticks(sound).into_iter().enumerate() {
-                    let mut b = Beat::rest(d);
-                    b.dotted = dot;
-                    b.dynamic = Dynamic::from_velocity(*vel);
-                    b.notes = placed
-                        .iter()
-                        .map(|n| {
-                            let mut x = n.clone();
-                            x.tie = j > 0;
-                            x
-                        })
-                        .collect();
-                    beats.push(b);
-                }
-                if span > sound {
-                    push_rest(&mut beats, span - sound);
-                }
-                pos = next;
-            }
-            if beats.is_empty() {
-                bars.push(Bar::empty());
-            } else {
-                if pos < be {
-                    push_rest(&mut beats, be - pos);
-                }
-                bars.push(Bar::new(beats));
-            }
-        }
-        tr.bars = bars;
-        song.tracks.push(tr);
+        song.tracks.push(midi_track(&song, &bar_starts, k, ch, notes, prog, name));
     }
     song.normalize();
     Ok(song)
+}
+
+fn midi_track(song: &Song, bar_starts: &[u32], k: usize, ch: u8, notes: Vec<MidiNote>, prog: u8, name: String) -> Track {
+    const GRID: u32 = QUARTER / 4;
+    let avg = notes.iter().map(|n| n.pitch as u32).sum::<u32>() / notes.len() as u32;
+    let drum = ch == 9;
+    let other = !drum
+        && !Instrument::from_midi_program(prog).has_strings_kind()
+        && !(32..=39).contains(&prog);
+    let bass = !drum && !other && ((32..=39).contains(&prog) || avg < 45);
+    let mut tr = if drum {
+        Track::of_instrument(Instrument::Drums, "Drums")
+    } else if other {
+        let inst = Instrument::from_midi_program(prog);
+        Track::of_instrument(inst, inst.name())
+    } else if bass {
+        Track {
+            instrument: Instrument::Bass,
+            tuning: STANDARD_BASS.to_vec(),
+            ..Track::default()
+        }
+    } else {
+        Track {
+            instrument: Instrument::from_midi_program(prog),
+            ..Track::default()
+        }
+    };
+    tr.color = TRACK_COLORS[k % TRACK_COLORS.len()];
+    let label = if drum {
+        "Drums"
+    } else if other {
+        tr.instrument.name()
+    } else if bass {
+        "Bass"
+    } else {
+        "Guitar"
+    };
+    tr.name = if name.is_empty() {
+        format!("{} {}", label, k + 1)
+    } else {
+        name
+    };
+    // Quantise and group by onset.
+    let mut by_onset: std::collections::BTreeMap<u32, (Vec<u8>, u32, u8)> = Default::default();
+    for n in &notes {
+        let s = (n.start + GRID / 2) / GRID * GRID;
+        let len = (((n.end - n.start) + GRID / 2) / GRID * GRID).max(GRID);
+        let e = by_onset.entry(s).or_insert((vec![], 0, 0));
+        e.0.push(n.pitch);
+        e.1 = e.1.max(len);
+        e.2 = e.2.max(n.vel);
+    }
+    let onsets: Vec<u32> = by_onset.keys().copied().collect();
+    let mut bars = vec![];
+    for (bi, m) in song.master.iter().enumerate() {
+        let bs = bar_starts[bi];
+        let be = bs + m.ticks();
+        let mut beats: Vec<Beat> = vec![];
+        let mut pos = bs;
+        let push_rest = |beats: &mut Vec<Beat>, len: u32| {
+            for (d, dot) in split_ticks(len) {
+                let mut r = Beat::rest(d);
+                r.dotted = dot;
+                beats.push(r);
+            }
+        };
+        for (i, &o) in onsets
+            .iter()
+            .enumerate()
+            .filter(|&(_, &o)| o >= bs && o < be)
+        {
+            if o > pos {
+                push_rest(&mut beats, o - pos);
+            }
+            let next = onsets.get(i + 1).copied().unwrap_or(be).min(be);
+            let (pitches, len, vel) = &by_onset[&o];
+            let span = next - o;
+            let sound = (*len).min(span).max(GRID.min(span));
+            let placed = place_pitches(&tr, pitches);
+            for (j, (d, dot)) in split_ticks(sound).into_iter().enumerate() {
+                let mut b = Beat::rest(d);
+                b.dotted = dot;
+                b.dynamic = Dynamic::from_velocity(*vel);
+                b.notes = placed
+                    .iter()
+                    .map(|n| {
+                        let mut x = n.clone();
+                        x.tie = j > 0;
+                        x
+                    })
+                    .collect();
+                beats.push(b);
+            }
+            if span > sound {
+                push_rest(&mut beats, span - sound);
+            }
+            pos = next;
+        }
+        if beats.is_empty() {
+            bars.push(Bar::empty());
+        } else {
+            if pos < be {
+                push_rest(&mut beats, be - pos);
+            }
+            bars.push(Bar::new(beats));
+        }
+    }
+    tr.bars = bars;
+    tr
 }
 
 #[cfg(test)]

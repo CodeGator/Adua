@@ -7,7 +7,7 @@ members = [".", "xtask", "crates/*"]
 name = "adua"
 # The one place the version lives. Change it with `cargo xtask version set X.Y.Z`; the app,
 # the .exe's version info and the installer all read it from here.
-version = "0.20.0"
+version = "0.21.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -29,7 +29,7 @@ license = "GPL-3.0-or-later"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 roxmltree = "0.21"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 cpal = "0.16"
 midir = "0.10"
 adua-model = { path = "crates/adua-model" }

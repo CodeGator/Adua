@@ -55,8 +55,8 @@ impl App {
             return;
         }
         // The cursor's track, or the first with pitches.
-        let tracks = &self.song.tracks;
-        let source = Some(self.track).filter(|&t| pitched(&tracks[t])).or_else(|| tracks.iter().position(pitched));
+        let tracks = &self.file.song.tracks;
+        let source = Some(self.cursor.track).filter(|&t| pitched(&tracks[t])).or_else(|| tracks.iter().position(pitched));
         let Some(source) = source else {
             self.refuse("Drum tracks have no pitches to harmonize.");
             return;
@@ -79,22 +79,22 @@ impl App {
     fn selected_span(&self) -> Option<Span> {
         let ((b0, j0), (b1, j1)) = self.selection()?;
         let bars = &self.tr().bars;
-        let from = bars.get(b0)?.beat_start(self.voice, j0);
+        let from = bars.get(b0)?.beat_start(self.cursor.voice, j0);
         let last = bars.get(b1)?;
-        let to = last.beat_start(self.voice, j1) + last.voice(self.voice).get(j1)?.ticks();
+        let to = last.beat_start(self.cursor.voice, j1) + last.voice(self.cursor.voice).get(j1)?.ticks();
         Some(Span { from: (b0, from), to: (b1, to) })
     }
 
     /// The harmony the window asks for, worked out but not yet written.
     fn harmony_of(&self, d: &HarmonyDlg) -> Harmony {
         let span = if d.selected { self.selected_span() } else { None };
-        let chords = d.chords && harmony::has_chords(&self.song);
+        let chords = d.chords && harmony::has_chords(&self.file.song);
         match d.into {
             Some(track) => {
                 let place = Place { from_voice: d.from_voice, track, voice: d.voice };
-                harmony::add(&self.song, d.source, place, d.interval, span, chords)
+                harmony::add(&self.file.song, d.source, place, d.interval, span, chords)
             }
-            None => harmony::make(&self.song, d.source, d.interval, span, chords),
+            None => harmony::make(&self.file.song, d.source, d.interval, span, chords),
         }
     }
 
@@ -111,11 +111,11 @@ impl App {
             Some(t) => s.tracks[t] = track,
             None => s.tracks.insert(at, track),
         });
-        self.track = at;
+        self.cursor.track = at;
         if into.is_some() {
-            self.voice = d.voice;
+            self.cursor.voice = d.voice;
         }
-        self.sel_anchor = None;
+        self.cursor.sel_anchor = None;
         self.clamp_cursor();
         self.view.scroll_to_cursor = true;
         let mut said = match into {
@@ -139,8 +139,8 @@ impl App {
         let Some(mut dlg) = self.harm.open.take() else { return };
         let span = self.selected_span();
         dlg.selected &= span.is_some();
-        let named = harmony::has_chords(&self.song);
-        let tracks = &self.song.tracks;
+        let named = harmony::has_chords(&self.file.song);
+        let tracks = &self.file.song.tracks;
         let title = |i: usize| format!("{}. {}", i + 1, tracks[i].name);
         // What would be lost, worked out only when writing into a track.
         let replaced = dlg.into.map(|_| self.harmony_of(&dlg).replaced).unwrap_or(0);

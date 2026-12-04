@@ -117,14 +117,14 @@ fn convert(src: &Path, ext: &str, folder: Option<&Path>, replace: bool, kept: &d
 
 impl App {
     pub(super) fn open_batch(&mut self) {
-        if self.batch.is_none() {
-            self.batch = Some(BatchDlg::default());
+        if self.tools.batch.is_none() {
+            self.tools.batch = Some(BatchDlg::default());
         }
     }
 
     /// Takes in what the conversion under way has done.
     fn poll_batch(&mut self) {
-        let Some(dlg) = &mut self.batch else { return };
+        let Some(dlg) = &mut self.tools.batch else { return };
         let Some((rx, total)) = &dlg.job else { return };
         let total = *total;
         loop {
@@ -143,7 +143,7 @@ impl App {
         self.poll_batch();
         let shot = self.demo.screenshot.is_some();
         let start_dir = self.dialog_dir();
-        let Some(dlg) = &mut self.batch else { return };
+        let Some(dlg) = &mut self.tools.batch else { return };
         let mut open = true;
         let mut run = false;
         egui::Window::new("Batch Converter")
@@ -296,7 +296,7 @@ impl App {
             });
         }
         if !open || ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.batch = None;
+            self.tools.batch = None;
         }
     }
 }

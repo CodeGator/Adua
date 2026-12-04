@@ -43,16 +43,16 @@ fn spots(v: &SystemView<'_>, bl: &BarLay, k: usize, tick: f32) -> Vec<Spot> {
     let mut out = vec![];
 
     // A repeat sign, or a multirest, stands for the notes: mark it.
-    if bar.simile > 0 || bl.run > 1 {
+    if bar.simile != Simile::None || bl.run > 1 {
         let first_note = bl.beats_x.get(k).and_then(|x| x.first()).copied().unwrap_or(bl.x + 20.0 * z);
         // The one sign of a two-bar repeat is on the bar line between its bars.
-        let second = bar.simile == 2 && track.bars[..bl.bar].iter().rev().take_while(|b| b.simile == 2).count() % 2 == 1;
+        let second = bar.simile == Simile::Two && track.bars[..bl.bar].iter().rev().take_while(|b| b.simile == Simile::Two).count() % 2 == 1;
         let kbar = v.sys.bars.iter().position(|b| b.bar == bl.bar).unwrap_or(0);
         let x = if bl.run > 1 {
             o.x + bl.x + bl.w * 0.5
         } else if second && kbar > 0 {
             o.x + bl.x
-        } else if bar.simile == 2 && !second && v.sys.bars.get(kbar + 1).is_some() && track.bars.get(bl.bar + 1).is_some_and(|b| b.simile == 2) {
+        } else if bar.simile == Simile::Two && !second && v.sys.bars.get(kbar + 1).is_some() && track.bars.get(bl.bar + 1).is_some_and(|b| b.simile == Simile::Two) {
             o.x + bl.x + bl.w
         } else {
             o.x + (first_note + bl.x + bl.w) * 0.5 - 4.0 * z

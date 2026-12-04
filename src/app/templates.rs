@@ -88,7 +88,7 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        let name = if self.song.title.trim().is_empty() || self.song.title == "Untitled" { "My template".to_string() } else { self.song.title.trim().to_string() };
+        let name = if self.file.song.title.trim().is_empty() || self.file.song.title == "Untitled" { "My template".to_string() } else { self.file.song.title.trim().to_string() };
         let mut d = rfd::FileDialog::new()
             .set_title("Save As Template")
             .add_filter("Adua template", &[fileio::GPT_EXT])
@@ -98,7 +98,7 @@ impl App {
             d = d.set_directory(dir);
         }
         let Some(p) = d.save_file() else { return };
-        self.status = match write_template(&self.song, &p) {
+        self.status = match write_template(&self.file.song, &p) {
             Ok(saved) => {
                 let name = saved.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
                 format!("Saved the template \u{201C}{name}\u{201D}. Find it in File \u{25B8} New from Template.")
@@ -127,8 +127,8 @@ impl App {
             Ok(mut s) => {
                 self.begin_new_doc();
                 s.title = "Untitled".into();
-                self.song = s;
-                self.path = None;
+                self.file.song = s;
+                self.file.path = None;
                 self.reset_after_load();
                 self.browse.show = false;
             }

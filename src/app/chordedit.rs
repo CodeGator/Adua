@@ -432,8 +432,8 @@ impl App {
     pub(super) fn open_chord_tool(&mut self) {
         let pitches: Vec<u8> = self.cur_beat().notes.iter().map(|n| self.tr().pitch(n)).collect();
         let detected = super::tools::detect_chord(&pitches);
-        self.chord_ed = ChordEd::open(self.cur_beat(), detected);
-        self.chord_open = true;
+        self.tools.chord_ed = ChordEd::open(self.cur_beat(), detected);
+        self.tools.chord_open = true;
     }
 
     /// Plays the chosen fingering as a quick strum.
@@ -470,13 +470,13 @@ impl App {
     }
 
     pub(super) fn chord_window(&mut self, ctx: &egui::Context) {
-        if !self.chord_open {
+        if !self.tools.chord_open {
             return;
         }
         let tuning = tuning_of(self.tr());
         let six = self.tr().has_strings() && self.tr().strings() == 6;
         let had = self.cur_beat().chord.is_some();
-        let mut ed = std::mem::take(&mut self.chord_ed);
+        let mut ed = std::mem::take(&mut self.tools.chord_ed);
         let mut open = true;
         let mut close = false;
         let mut apply = false;
@@ -503,245 +503,14 @@ impl App {
                         ui.set_width(270.0);
                         egui::ScrollArea::vertical().id_salt("chord-left").max_height(575.0).auto_shrink([false, false]).show(ui, |ui| {
                             ui.set_width(262.0);
-                            heading(ui, "CHORD");
-                            heading(ui, "NAMING");
-                            egui::Grid::new("naming").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                                ui.label("Tonality:");
-                                ui.horizontal(|ui| {
-                                    egui::ComboBox::from_id_salt("tonality").width(54.0).selected_text(LETTERS[ed.sel.letter].0).show_ui(ui, |ui| {
-                                        for (i, l) in LETTERS.iter().enumerate() {
-                                            ui.selectable_value(&mut ed.sel.letter, i, l.0);
-                                        }
-                                    });
-                                    for (acc, label) in [(-1i8, "\u{266D}"), (1, "\u{266F}")] {
-                                        let on = ed.sel.acc == acc;
-                                        if ui.add(egui::Button::new(RichText::new(label).size(15.0)).selected(on).min_size(Vec2::new(40.0, 22.0))).clicked() {
-                                            ed.sel.acc = if on { 0 } else { acc };
-                                        }
-                                    }
-                                });
-                                ui.end_row();
-                                ui.label("Type:");
-                                egui::ComboBox::from_id_salt("type").width(78.0).selected_text(TYPES[ed.sel.ty].0).show_ui(ui, |ui| {
-                                    for (i, t) in TYPES.iter().enumerate() {
-                                        ui.selectable_value(&mut ed.sel.ty, i, t.0);
-                                    }
-                                });
-                                ui.end_row();
-                                ui.label("Extension:");
-                                let sel = ed.sel.clone();
-                                egui::ComboBox::from_id_salt("extension").width(78.0).selected_text(if ed.sel.ext == 0 { "" } else { EXTS[ed.sel.ext] }).show_ui(ui, |ui| {
-                                    for i in 0..EXTS.len() {
-                                        let ok = Sel { ext: i, a5: 0, a9: 0, a11: 0, a13: 0, ..sel.clone() }.suffix().is_some();
-                                        ui.add_enabled_ui(ok, |ui| ui.selectable_value(&mut ed.sel.ext, i, ext_label(i)));
-                                    }
-                                });
-                                ui.end_row();
-                            });
-                            // A type that doesn't go with the extension takes it off.
-                            if ed.sel.suffix().is_none() {
-                                let s = Sel { ext: 0, a5: 0, a9: 0, a11: 0, a13: 0, ..ed.sel.clone() };
-                                if s.suffix().is_some() {
-                                    ed.sel = s;
-                                }
-                            }
-
-                            heading(ui, "ALTERATIONS");
-                            egui::Grid::new("alterations").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                                for (kind, label, down, up) in [(5u8, "5th:", "/5-", "/5+"), (9, "9th:", "/9-", "/9+"), (11, "11th:", "/11-", "/11+"), (13, "13th:", "/13-", "/13+")] {
-                                    ui.label(label);
-                                    ui.horizontal(|ui| {
-                                        for (value, text) in [(-1i8, down), (1, up)] {
-                                            let cur = match kind {
-                                                5 => ed.sel.a5,
-                                                9 => ed.sel.a9,
-                                                11 => ed.sel.a11,
-                                                _ => ed.sel.a13,
-                                            };
-                                            let can = ed.sel.allows(kind, value) || cur == value;
-                                            let r = ui.add_enabled(can, egui::Button::new(text).selected(cur == value).min_size(Vec2::new(46.0, 22.0)));
-                                            if r.clicked() {
-                                                let v = if cur == value { 0 } else { value };
-                                                match kind {
-                                                    5 => ed.sel.a5 = v,
-                                                    9 => ed.sel.a9 = v,
-                                                    11 => ed.sel.a11 = v,
-                                                    _ => ed.sel.a13 = v,
-                                                }
-                                            }
-                                        }
-                                    });
-                                    ui.end_row();
-                                }
-                            });
-
-                            heading(ui, "INVERSIONS");
-                            let tones = ed.tones();
-                            let order = stacked(&tones);
-                            let flats = theory::flats_for(ed.sel.root_pc() as u8) || ed.sel.acc < 0;
-                            egui::Grid::new("inversions").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                                ui.label("Bass:");
-                                ui.horizontal(|ui| {
-                                    let (bl, ba) = ed.sel.bass.unwrap_or((ed.sel.letter, ed.sel.acc));
-                                    let mut l = bl;
-                                    let mut a = ba;
-                                    egui::ComboBox::from_id_salt("bass-letter").width(48.0).selected_text(LETTERS[l].0).show_ui(ui, |ui| {
-                                        for (i, x) in LETTERS.iter().enumerate() {
-                                            ui.selectable_value(&mut l, i, x.0);
-                                        }
-                                    });
-                                    egui::ComboBox::from_id_salt("bass-acc").width(40.0).selected_text(match a { -1 => "\u{266D}", 1 => "\u{266F}", _ => "" }).show_ui(ui, |ui| {
-                                        ui.selectable_value(&mut a, 0, "\u{266E}");
-                                        ui.selectable_value(&mut a, -1, "\u{266D}");
-                                        ui.selectable_value(&mut a, 1, "\u{266F}");
-                                    });
-                                    if (l, a) != (bl, ba) {
-                                        ed.sel.bass = Some((l, a));
-                                    }
-                                });
-                                ui.end_row();
-                                ui.label("Inversion:");
-                                let bass = ed.sel.bass_pc();
-                                let cur = match bass {
-                                    None => Some(0),
-                                    Some(b) => order.iter().take(4).position(|iv| (ed.sel.root_pc() + iv).rem_euclid(12) == b),
-                                };
-                                let names = ["Root position", "1st inversion", "2nd inversion", "3rd inversion"];
-                                egui::ComboBox::from_id_salt("inversion").width(120.0).selected_text(cur.map(|c| names[c]).unwrap_or("")).show_ui(ui, |ui| {
-                                    for (k, n) in names.iter().enumerate().take(order.len().min(4)) {
-                                        if ui.selectable_label(cur == Some(k), *n).clicked() {
-                                            ed.sel.bass = if k == 0 { None } else { Some(spell(ed.sel.root_pc() + order[k], flats)) };
-                                        }
-                                    }
-                                });
-                                ui.end_row();
-                            });
-
-                            heading(ui, "OMISSIONS");
-                            if tones.is_empty() {
-                                ui.label(RichText::new("Type a chord name Adua knows.").weak());
-                            } else {
-                                let shown: Vec<i32> = order.iter().copied().take(6).collect();
-                                ui.horizontal(|ui| {
-                                    for &iv in &shown {
-                                        let pc = (ed.sel.root_pc() + iv).rem_euclid(12) as u8;
-                                        ui.vertical(|ui| {
-                                            ui.set_width(34.0);
-                                            ui.label(RichText::new(theory::note_name(pc, flats)).size(12.0).weak());
-                                            let omitted = ed.omit.contains(&iv);
-                                            if ui.add(egui::Button::new(tone_label(iv, &tones)).selected(!omitted).min_size(Vec2::new(32.0, 24.0))).clicked() {
-                                                if omitted {
-                                                    ed.omit.retain(|x| *x != iv);
-                                                } else if ed.omit.len() + 1 < tones.len() {
-                                                    ed.omit.push(iv);
-                                                }
-                                            }
-                                        });
-                                    }
-                                });
-                            }
-
-                            heading(ui, "DISPLAY OPTIONS");
-                            egui::Grid::new("display").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
-                                ui.label("Display name:");
-                                ui.horizontal(|ui| {
-                                    switch(ui, &mut ed.show_name);
-                                });
-                                ui.end_row();
-                                ui.label("Display diagram:");
-                                ui.horizontal(|ui| {
-                                    switch(ui, &mut ed.show_diagram);
-                                });
-                                ui.end_row();
-                            });
+                            chord_controls(ui, &mut ed);
                         });
                     });
 
                     // ----- the right column: the name, the fingering and its alternatives
                     ui.vertical(|ui| {
                         ui.set_width(340.0);
-                        ui.add_space(6.0);
-                        ui.horizontal(|ui| {
-                            let w = ui.add(egui::TextEdit::singleline(&mut ed.name).desired_width(250.0).font(FontId::proportional(15.0)).margin(Vec2::new(6.0, 5.0)));
-                            if w.changed() {
-                                ed.read_name();
-                                ed.composed = ed.name.clone();
-                            }
-                            ui.menu_button("\u{22EE}", |ui| {
-                                if ui.add_enabled(detected.is_some(), egui::Button::new("Name from the notes on this beat")).clicked() {
-                                    if let Some(d) = &detected {
-                                        ed.name = d.clone();
-                                        ed.read_name();
-                                        ed.composed = ed.name.clone();
-                                    }
-                                    ui.close();
-                                }
-                                if ui.button("Start again").clicked() {
-                                    ed.name = "C".into();
-                                    ed.sel = Sel::default();
-                                    ed.omit.clear();
-                                    ed.custom = false;
-                                    ed.composed = "C".into();
-                                    ui.close();
-                                }
-                            });
-                            if ui.add_enabled(ed.frets().is_some(), egui::Button::new("\u{25B6}").min_size(Vec2::new(30.0, 26.0))).on_hover_text("Hear the chord").clicked() {
-                                play = true;
-                            }
-                        });
-                        if ed.custom && !ed.name.trim().is_empty() {
-                            ui.label(RichText::new("The controls can't show this name, but it will be used as typed.").small().weak());
-                        }
-                        ui.add_space(4.0);
-                        ed.refresh(&tuning);
-                        let (area, _) = ui.allocate_exact_size(Vec2::new(334.0, 262.0), Sense::hover());
-                        let p = ui.painter();
-                        p.rect_filled(area, 2.0, Color32::WHITE);
-                        let root = ed.sel.root_pc();
-                        if !ed.name.trim().is_empty() {
-                            p.text(Pos2::new(area.center().x, area.top() + 12.0), Align2::CENTER_TOP, &ed.name, FontId::new(32.0, FontFamily::Name("serif-bold".into())), Color32::BLACK);
-                        }
-                        match ed.frets() {
-                            Some(f) => paint_fingering(p, area.center().x - 2.5 * 33.0, area.top() + 86.0, 33.0, 27.0, &f, Color32::BLACK, Some((&tuning, root, ed.highlight_root)), &[]),
-                            None => {
-                                p.text(area.center() + Vec2::new(0.0, 20.0), Align2::CENTER_CENTER, "No fingering for this chord.", FontId::proportional(13.0), Color32::from_gray(120));
-                            }
-                        }
-                        ui.horizontal(|ui| {
-                            ui.add_space(140.0);
-                            ui.label("Highlight root note:");
-                            switch(ui, &mut ed.highlight_root);
-                        });
-                        ui.add_space(4.0);
-                        ui.label(RichText::new("ALTERNATIVES").size(15.0).family(FontFamily::Name("bold".into())).color(Color32::from_gray(240)));
-                        let (box_r, _) = ui.allocate_exact_size(Vec2::new(334.0, 192.0), Sense::hover());
-                        ui.painter().rect_filled(box_r, 2.0, Color32::WHITE);
-                        let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(box_r));
-                        egui::ScrollArea::vertical().id_salt("alts").auto_shrink([false, false]).show(&mut inner, |ui| {
-                            let cols = 4usize;
-                            let (cw, ch) = (83.0, 90.0);
-                            let rows = ed.alts.len().div_ceil(cols).max(1);
-                            let (r, _) = ui.allocate_exact_size(Vec2::new(cols as f32 * cw, rows as f32 * ch), Sense::hover());
-                            for (k, f) in ed.alts.clone().iter().enumerate() {
-                                let cell = Rect::from_min_size(r.min + Vec2::new((k % cols) as f32 * cw, (k / cols) as f32 * ch), Vec2::new(cw, ch)).shrink(2.0);
-                                let resp = ui.interact(cell, ui.id().with(("alt", k)), Sense::click());
-                                let on = k == ed.pick;
-                                let p = ui.painter();
-                                if on {
-                                    p.rect_filled(cell, 2.0, BLUE);
-                                } else if resp.hovered() {
-                                    p.rect_filled(cell, 2.0, Color32::from_gray(235));
-                                }
-                                let ink = if on { Color32::WHITE } else { Color32::BLACK };
-                                paint_fingering(p, cell.center().x - 2.5 * 10.0, cell.top() + 20.0, 10.0, 11.5, f, ink, None, &[]);
-                                if resp.clicked() {
-                                    ed.pick = k;
-                                }
-                            }
-                        });
-                        if !six {
-                            ui.label(RichText::new("Shown on a six-string guitar; only the name is kept on this track.").small().weak());
-                        }
+                        chord_preview(ui, &mut ed, tuning, six, detected.as_deref(), &mut play);
                     });
                 });
                 ui.add_space(6.0);
@@ -784,8 +553,247 @@ impl App {
             self.apply_chord(&ed, delete);
             open = false;
         }
-        self.chord_ed = ed;
-        self.chord_open = open;
+        self.tools.chord_ed = ed;
+        self.tools.chord_open = open;
+    }
+}
+
+fn chord_controls(ui: &mut egui::Ui, ed: &mut ChordEd) {
+    heading(ui, "CHORD");
+    heading(ui, "NAMING");
+    egui::Grid::new("naming").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        ui.label("Tonality:");
+        ui.horizontal(|ui| {
+            egui::ComboBox::from_id_salt("tonality").width(54.0).selected_text(LETTERS[ed.sel.letter].0).show_ui(ui, |ui| {
+                for (i, l) in LETTERS.iter().enumerate() {
+                    ui.selectable_value(&mut ed.sel.letter, i, l.0);
+                }
+            });
+            for (acc, label) in [(-1i8, "\u{266D}"), (1, "\u{266F}")] {
+                let on = ed.sel.acc == acc;
+                if ui.add(egui::Button::new(RichText::new(label).size(15.0)).selected(on).min_size(Vec2::new(40.0, 22.0))).clicked() {
+                    ed.sel.acc = if on { 0 } else { acc };
+                }
+            }
+        });
+        ui.end_row();
+        ui.label("Type:");
+        egui::ComboBox::from_id_salt("type").width(78.0).selected_text(TYPES[ed.sel.ty].0).show_ui(ui, |ui| {
+            for (i, t) in TYPES.iter().enumerate() {
+                ui.selectable_value(&mut ed.sel.ty, i, t.0);
+            }
+        });
+        ui.end_row();
+        ui.label("Extension:");
+        let sel = ed.sel.clone();
+        egui::ComboBox::from_id_salt("extension").width(78.0).selected_text(if ed.sel.ext == 0 { "" } else { EXTS[ed.sel.ext] }).show_ui(ui, |ui| {
+            for i in 0..EXTS.len() {
+                let ok = Sel { ext: i, a5: 0, a9: 0, a11: 0, a13: 0, ..sel.clone() }.suffix().is_some();
+                ui.add_enabled_ui(ok, |ui| ui.selectable_value(&mut ed.sel.ext, i, ext_label(i)));
+            }
+        });
+        ui.end_row();
+    });
+    // A type that doesn't go with the extension takes it off.
+    if ed.sel.suffix().is_none() {
+        let s = Sel { ext: 0, a5: 0, a9: 0, a11: 0, a13: 0, ..ed.sel.clone() };
+        if s.suffix().is_some() {
+            ed.sel = s;
+        }
+    }
+
+    heading(ui, "ALTERATIONS");
+    egui::Grid::new("alterations").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        for (kind, label, down, up) in [(5u8, "5th:", "/5-", "/5+"), (9, "9th:", "/9-", "/9+"), (11, "11th:", "/11-", "/11+"), (13, "13th:", "/13-", "/13+")] {
+            ui.label(label);
+            ui.horizontal(|ui| {
+                for (value, text) in [(-1i8, down), (1, up)] {
+                    let cur = match kind {
+                        5 => ed.sel.a5,
+                        9 => ed.sel.a9,
+                        11 => ed.sel.a11,
+                        _ => ed.sel.a13,
+                    };
+                    let can = ed.sel.allows(kind, value) || cur == value;
+                    let r = ui.add_enabled(can, egui::Button::new(text).selected(cur == value).min_size(Vec2::new(46.0, 22.0)));
+                    if r.clicked() {
+                        let v = if cur == value { 0 } else { value };
+                        match kind {
+                            5 => ed.sel.a5 = v,
+                            9 => ed.sel.a9 = v,
+                            11 => ed.sel.a11 = v,
+                            _ => ed.sel.a13 = v,
+                        }
+                    }
+                }
+            });
+            ui.end_row();
+        }
+    });
+
+    heading(ui, "INVERSIONS");
+    let tones = ed.tones();
+    let order = stacked(&tones);
+    let flats = theory::flats_for(ed.sel.root_pc() as u8) || ed.sel.acc < 0;
+    egui::Grid::new("inversions").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        ui.label("Bass:");
+        ui.horizontal(|ui| {
+            let (bl, ba) = ed.sel.bass.unwrap_or((ed.sel.letter, ed.sel.acc));
+            let mut l = bl;
+            let mut a = ba;
+            egui::ComboBox::from_id_salt("bass-letter").width(48.0).selected_text(LETTERS[l].0).show_ui(ui, |ui| {
+                for (i, x) in LETTERS.iter().enumerate() {
+                    ui.selectable_value(&mut l, i, x.0);
+                }
+            });
+            egui::ComboBox::from_id_salt("bass-acc").width(40.0).selected_text(match a { -1 => "\u{266D}", 1 => "\u{266F}", _ => "" }).show_ui(ui, |ui| {
+                ui.selectable_value(&mut a, 0, "\u{266E}");
+                ui.selectable_value(&mut a, -1, "\u{266D}");
+                ui.selectable_value(&mut a, 1, "\u{266F}");
+            });
+            if (l, a) != (bl, ba) {
+                ed.sel.bass = Some((l, a));
+            }
+        });
+        ui.end_row();
+        ui.label("Inversion:");
+        let bass = ed.sel.bass_pc();
+        let cur = match bass {
+            None => Some(0),
+            Some(b) => order.iter().take(4).position(|iv| (ed.sel.root_pc() + iv).rem_euclid(12) == b),
+        };
+        let names = ["Root position", "1st inversion", "2nd inversion", "3rd inversion"];
+        egui::ComboBox::from_id_salt("inversion").width(120.0).selected_text(cur.map(|c| names[c]).unwrap_or("")).show_ui(ui, |ui| {
+            for (k, n) in names.iter().enumerate().take(order.len().min(4)) {
+                if ui.selectable_label(cur == Some(k), *n).clicked() {
+                    ed.sel.bass = if k == 0 { None } else { Some(spell(ed.sel.root_pc() + order[k], flats)) };
+                }
+            }
+        });
+        ui.end_row();
+    });
+
+    heading(ui, "OMISSIONS");
+    if tones.is_empty() {
+        ui.label(RichText::new("Type a chord name Adua knows.").weak());
+    } else {
+        let shown: Vec<i32> = order.iter().copied().take(6).collect();
+        ui.horizontal(|ui| {
+            for &iv in &shown {
+                let pc = (ed.sel.root_pc() + iv).rem_euclid(12) as u8;
+                ui.vertical(|ui| {
+                    ui.set_width(34.0);
+                    ui.label(RichText::new(theory::note_name(pc, flats)).size(12.0).weak());
+                    let omitted = ed.omit.contains(&iv);
+                    if ui.add(egui::Button::new(tone_label(iv, &tones)).selected(!omitted).min_size(Vec2::new(32.0, 24.0))).clicked() {
+                        if omitted {
+                            ed.omit.retain(|x| *x != iv);
+                        } else if ed.omit.len() + 1 < tones.len() {
+                            ed.omit.push(iv);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    heading(ui, "DISPLAY OPTIONS");
+    egui::Grid::new("display").num_columns(2).spacing([10.0, 6.0]).show(ui, |ui| {
+        ui.label("Display name:");
+        ui.horizontal(|ui| {
+            switch(ui, &mut ed.show_name);
+        });
+        ui.end_row();
+        ui.label("Display diagram:");
+        ui.horizontal(|ui| {
+            switch(ui, &mut ed.show_diagram);
+        });
+        ui.end_row();
+    });
+}
+
+fn chord_preview(ui: &mut egui::Ui, ed: &mut ChordEd, tuning: [i32; 6], six: bool, detected: Option<&str>, play: &mut bool) {
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        let w = ui.add(egui::TextEdit::singleline(&mut ed.name).desired_width(250.0).font(FontId::proportional(15.0)).margin(Vec2::new(6.0, 5.0)));
+        if w.changed() {
+            ed.read_name();
+            ed.composed = ed.name.clone();
+        }
+        ui.menu_button("\u{22EE}", |ui| {
+            if ui.add_enabled(detected.is_some(), egui::Button::new("Name from the notes on this beat")).clicked() {
+                if let Some(d) = detected {
+                    ed.name = d.to_string();
+                    ed.read_name();
+                    ed.composed = ed.name.clone();
+                }
+                ui.close();
+            }
+            if ui.button("Start again").clicked() {
+                ed.name = "C".into();
+                ed.sel = Sel::default();
+                ed.omit.clear();
+                ed.custom = false;
+                ed.composed = "C".into();
+                ui.close();
+            }
+        });
+        if ui.add_enabled(ed.frets().is_some(), egui::Button::new("\u{25B6}").min_size(Vec2::new(30.0, 26.0))).on_hover_text("Hear the chord").clicked() {
+            *play = true;
+        }
+    });
+    if ed.custom && !ed.name.trim().is_empty() {
+        ui.label(RichText::new("The controls can't show this name, but it will be used as typed.").small().weak());
+    }
+    ui.add_space(4.0);
+    ed.refresh(&tuning);
+    let (area, _) = ui.allocate_exact_size(Vec2::new(334.0, 262.0), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(area, 2.0, Color32::WHITE);
+    let root = ed.sel.root_pc();
+    if !ed.name.trim().is_empty() {
+        p.text(Pos2::new(area.center().x, area.top() + 12.0), Align2::CENTER_TOP, &ed.name, FontId::new(32.0, FontFamily::Name("serif-bold".into())), Color32::BLACK);
+    }
+    match ed.frets() {
+        Some(f) => paint_fingering(p, area.center().x - 2.5 * 33.0, area.top() + 86.0, 33.0, 27.0, &f, Color32::BLACK, Some((&tuning, root, ed.highlight_root)), &[]),
+        None => {
+            p.text(area.center() + Vec2::new(0.0, 20.0), Align2::CENTER_CENTER, "No fingering for this chord.", FontId::proportional(13.0), Color32::from_gray(120));
+        }
+    }
+    ui.horizontal(|ui| {
+        ui.add_space(140.0);
+        ui.label("Highlight root note:");
+        switch(ui, &mut ed.highlight_root);
+    });
+    ui.add_space(4.0);
+    ui.label(RichText::new("ALTERNATIVES").size(15.0).family(FontFamily::Name("bold".into())).color(Color32::from_gray(240)));
+    let (box_r, _) = ui.allocate_exact_size(Vec2::new(334.0, 192.0), Sense::hover());
+    ui.painter().rect_filled(box_r, 2.0, Color32::WHITE);
+    let mut inner = ui.new_child(egui::UiBuilder::new().max_rect(box_r));
+    egui::ScrollArea::vertical().id_salt("alts").auto_shrink([false, false]).show(&mut inner, |ui| {
+        let cols = 4usize;
+        let (cw, ch) = (83.0, 90.0);
+        let rows = ed.alts.len().div_ceil(cols).max(1);
+        let (r, _) = ui.allocate_exact_size(Vec2::new(cols as f32 * cw, rows as f32 * ch), Sense::hover());
+        for (k, f) in ed.alts.clone().iter().enumerate() {
+            let cell = Rect::from_min_size(r.min + Vec2::new((k % cols) as f32 * cw, (k / cols) as f32 * ch), Vec2::new(cw, ch)).shrink(2.0);
+            let resp = ui.interact(cell, ui.id().with(("alt", k)), Sense::click());
+            let on = k == ed.pick;
+            let p = ui.painter();
+            if on {
+                p.rect_filled(cell, 2.0, BLUE);
+            } else if resp.hovered() {
+                p.rect_filled(cell, 2.0, Color32::from_gray(235));
+            }
+            let ink = if on { Color32::WHITE } else { Color32::BLACK };
+            paint_fingering(p, cell.center().x - 2.5 * 10.0, cell.top() + 20.0, 10.0, 11.5, f, ink, None, &[]);
+            if resp.clicked() {
+                ed.pick = k;
+            }
+        }
+    });
+    if !six {
+        ui.label(RichText::new("Shown on a six-string guitar; only the name is kept on this track.").small().weak());
     }
 }
 

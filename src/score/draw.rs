@@ -236,8 +236,8 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             p.circle_filled(Pos2::new(c0.x, c0.y - 1.0 * z), 1.3 * z, c.ink);
             my -= 9.0 * z;
         }
-        if beat.pick != 0 {
-            if beat.pick == 1 {
+        if beat.pick != PickStroke::None {
+            if beat.pick == PickStroke::Down {
                 let r = Rect::from_center_size(Pos2::new(x, my), Vec2::new(8.0 * z, 6.0 * z));
                 p.line_segment(
                     [r.left_bottom(), r.left_top()],
@@ -266,10 +266,10 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             }
             my -= 10.0 * z;
         }
-        if beat.technique != 0 {
+        if beat.technique != Technique::None {
             let (lab, f) = match beat.technique {
-                1 => ("T".to_string(), bold(10.5 * fz)),
-                2 => (
+                Technique::Tap => ("T".to_string(), bold(10.5 * fz)),
+                Technique::Slap => (
                     sym_text(st, crate::style::SYM_SLAP),
                     sym_font(st, crate::style::SYM_SLAP, fz),
                 ),
@@ -342,105 +342,15 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         }
         if beat.is_rest() {
             // A 0 in the numbered lane, which shows voice 1.
-            if g.num && c.voice == 0 {
-                draw_num_beat(p, c, beat, bj, x, &groups);
-            }
-            if c.multi && c.voice > 0 && !g.std {
-                continue;
-            }
-            let shift = if c.multi {
-                (if c.voice.is_multiple_of(2) { -2.0 } else { 2.0 }) * g.ls
-            } else {
-                0.0
-            };
-            if g.std {
-                draw_rest(
-                    p,
-                    Pos2::new(x, y0 + g.std_top + 2.0 * g.ls + shift),
-                    beat.dur,
-                    g.ls,
-                    c.music_font,
-                    c.ink,
-                );
-                if beat.dotted || beat.double_dot {
-                    p.circle_filled(
-                        Pos2::new(x + 8.0 * z, y0 + g.std_top + 1.5 * g.ls),
-                        1.5 * z,
-                        c.ink,
-                    );
-                }
-                if beat.double_dot {
-                    p.circle_filled(
-                        Pos2::new(x + 12.0 * z, y0 + g.std_top + 1.5 * g.ls),
-                        1.5 * z,
-                        c.ink,
-                    );
-                }
-            } else if g.tab {
-                let mid = Pos2::new(x, y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5);
-                if st.dash_quarter_rest && beat.dur == Dur::Quarter {
-                    p.line_segment(
-                        [Pos2::new(x - 4.0 * z, mid.y), Pos2::new(x + 4.0 * z, mid.y)],
-                        PStroke::new(1.6 * z, c.ink),
-                    );
-                } else {
-                    draw_rest(p, mid, beat.dur, g.ls, c.music_font, c.ink);
-                }
-            }
+            draw_rest_beat(p, c, beat, bj, x, &groups);
             continue;
         }
-        if beat.hairpin != 0 && (bj == 0 || bar.beats[bj - 1].hairpin != beat.hairpin) {
-            let mut e = bj;
-            while e + 1 < bar.beats.len() && bar.beats[e + 1].hairpin == beat.hairpin {
-                e += 1;
-            }
-            let x0 = x + 12.0 * z;
-            let x1 = (c.o.x
-                + c.xs.get(e).copied().unwrap_or(bx)
-                + c.ws.get(e).copied().unwrap_or(20.0) * 0.55)
-                .max(x0 + 16.0 * z);
-            let hy = if g.std {
-                y0 + g.std_top + 4.0 * g.ls + 22.0 * z
-            } else {
-                y0 + g.rhythm_top + 30.0 * z
-            };
-            let (open_x, tip_x) = if beat.hairpin == 1 {
-                (x1, x0)
-            } else {
-                (x0, x1)
-            };
-            p.line_segment(
-                [Pos2::new(tip_x, hy), Pos2::new(open_x, hy - 4.0 * z)],
-                PStroke::new(1.0 * z, c.ink),
-            );
-            p.line_segment(
-                [Pos2::new(tip_x, hy), Pos2::new(open_x, hy + 4.0 * z)],
-                PStroke::new(1.0 * z, c.ink),
-            );
-        }
+        draw_hairpin(p, c, beat, bj, x);
         if prev_dyn != Some(beat.dynamic)
             && (c.voice == 0 || !c.vbar_main_used)
             && !st.hide_dynamics
         {
-            let lowest = std_positions(track, track.clef_at(c.bi), beat, mb.key, c.song.style.capo_affects_std)
-                .iter()
-                .map(|x| x.0)
-                .min()
-                .unwrap_or(0);
-            let mut dy = y0 + g.std_top + 4.0 * g.ls + 22.0 * z;
-            if lowest < 0 {
-                dy = dy.max(y0 + g.std_top + 4.0 * g.ls - lowest as f32 * g.ls * 0.5 + 10.0 * z);
-            }
-            if !g.std {
-                dy = y0 + g.rhythm_top + 30.0 * z;
-            }
-            p.text(
-                Pos2::new(x - 2.0 * z, dy),
-                Align2::LEFT_CENTER,
-                beat.dynamic.label(),
-                serif_bi(14.0 * z),
-                c.ink,
-            );
+            draw_dynamic(p, c, beat, x);
         }
         prev_dyn = Some(beat.dynamic);
         if beat.fx.slash {
@@ -470,6 +380,122 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
     if !g.num_only() {
         draw_let_ring(p, c, bar);
     }
+}
+
+fn draw_rest_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups: &[Vec<usize>]) {
+    let g = &c.g;
+    let z = c.z;
+    let y0 = c.y0;
+    let st = &c.song.style;
+    if g.num && c.voice == 0 {
+        draw_num_beat(p, c, beat, bj, x, groups);
+    }
+    if c.multi && c.voice > 0 && !g.std {
+        return;
+    }
+    let shift = if c.multi {
+        (if c.voice.is_multiple_of(2) { -2.0 } else { 2.0 }) * g.ls
+    } else {
+        0.0
+    };
+    if g.std {
+        draw_rest(
+            p,
+            Pos2::new(x, y0 + g.std_top + 2.0 * g.ls + shift),
+            beat.dur,
+            g.ls,
+            c.music_font,
+            c.ink,
+        );
+        if beat.dotted || beat.double_dot {
+            p.circle_filled(
+                Pos2::new(x + 8.0 * z, y0 + g.std_top + 1.5 * g.ls),
+                1.5 * z,
+                c.ink,
+            );
+        }
+        if beat.double_dot {
+            p.circle_filled(
+                Pos2::new(x + 12.0 * z, y0 + g.std_top + 1.5 * g.ls),
+                1.5 * z,
+                c.ink,
+            );
+        }
+    } else if g.tab {
+        let mid = Pos2::new(x, y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5);
+        if st.dash_quarter_rest && beat.dur == Dur::Quarter {
+            p.line_segment(
+                [Pos2::new(x - 4.0 * z, mid.y), Pos2::new(x + 4.0 * z, mid.y)],
+                PStroke::new(1.6 * z, c.ink),
+            );
+        } else {
+            draw_rest(p, mid, beat.dur, g.ls, c.music_font, c.ink);
+        }
+    }
+}
+
+fn draw_hairpin(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
+    let g = &c.g;
+    let z = c.z;
+    let y0 = c.y0;
+    let bar = c.vbar;
+    let bx = c.xs.get(bj).copied().unwrap_or_default();
+    if beat.hairpin != Hairpin::None && (bj == 0 || bar.beats[bj - 1].hairpin != beat.hairpin) {
+        let mut e = bj;
+        while e + 1 < bar.beats.len() && bar.beats[e + 1].hairpin == beat.hairpin {
+            e += 1;
+        }
+        let x0 = x + 12.0 * z;
+        let x1 = (c.o.x
+            + c.xs.get(e).copied().unwrap_or(bx)
+            + c.ws.get(e).copied().unwrap_or(20.0) * 0.55)
+            .max(x0 + 16.0 * z);
+        let hy = if g.std {
+            y0 + g.std_top + 4.0 * g.ls + 22.0 * z
+        } else {
+            y0 + g.rhythm_top + 30.0 * z
+        };
+        let (open_x, tip_x) = if beat.hairpin == Hairpin::Crescendo {
+            (x1, x0)
+        } else {
+            (x0, x1)
+        };
+        p.line_segment(
+            [Pos2::new(tip_x, hy), Pos2::new(open_x, hy - 4.0 * z)],
+            PStroke::new(1.0 * z, c.ink),
+        );
+        p.line_segment(
+            [Pos2::new(tip_x, hy), Pos2::new(open_x, hy + 4.0 * z)],
+            PStroke::new(1.0 * z, c.ink),
+        );
+    }
+}
+
+fn draw_dynamic(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
+    let g = &c.g;
+    let z = c.z;
+    let y0 = c.y0;
+    let track = &c.song.tracks[c.ti];
+    let mb = &c.song.master[c.bi];
+    let lowest = std_positions(track, track.clef_at(c.bi), beat, mb.key, c.song.style.capo_affects_std)
+        .iter()
+        .map(|x| x.0)
+        .min()
+        .unwrap_or(0);
+    let mut dy = y0 + g.std_top + 4.0 * g.ls + 22.0 * z;
+    if lowest < 0 {
+        dy = dy.max(y0 + g.std_top + 4.0 * g.ls - lowest as f32 * g.ls * 0.5 + 10.0 * z);
+    }
+    if !g.std {
+        dy = y0 + g.rhythm_top + 30.0 * z;
+    }
+    p.text(
+        Pos2::new(x - 2.0 * z, dy),
+        Align2::LEFT_CENTER,
+        beat.dynamic.label(),
+        serif_bi(14.0 * z),
+        c.ink,
+    );
 }
 
 /// The note numbered 1 in a key (a minor key uses its relative major), such as "G" for one sharp.
@@ -1439,6 +1465,17 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
             ));
         }
     }
+    draw_std_beat_marks(p, c, beat, bj, x, group, up, (from, to), (minp, maxp));
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_std_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, group: Option<&Vec<usize>>, up: bool, (from, to): (f32, f32), (minp, maxp): (i32, i32)) {
+    let g = &c.g;
+    let z = c.z;
+    let bar = c.vbar;
+    let bot = c.y0 + g.std_top + 4.0 * g.ls;
+    let ypos = |pos: i32| bot - pos as f32 * g.ls * 0.5;
+    let sx = if up { x + 4.0 * z } else { x - 4.0 * z };
     if beat.notes.iter().any(|n| n.accent) {
         let ay = if up {
             ypos(minp) + 10.0 * z
@@ -1902,81 +1939,7 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
                 );
             }
         }
-        if n.bend > 0 {
-            let top = y0 + g.lane_top - 2.0 * z;
-            let a = Pos2::new(right, y);
-            let b = Pos2::new(right + 10.0 * z, top + 6.0 * z);
-            let st = PStroke::new(1.1 * z, c.ink);
-            if n.bend_kind >= 2 {
-                // Pre-bend: straight up from the note.
-                p.line_segment([Pos2::new(x, y - 5.0 * z), Pos2::new(x, b.y)], st);
-                let b = Pos2::new(x, b.y);
-                p.add(Shape::convex_polygon(
-                    vec![
-                        Pos2::new(b.x - 3.0 * z, b.y + 1.0 * z),
-                        Pos2::new(b.x + 3.0 * z, b.y + 1.0 * z),
-                        Pos2::new(b.x, b.y - 4.0 * z),
-                    ],
-                    c.ink,
-                    PStroke::NONE,
-                ));
-            } else {
-                p.add(QuadraticBezierShape::from_points_stroke(
-                    [a, Pos2::new(right + 10.0 * z, y), b],
-                    false,
-                    Color32::TRANSPARENT,
-                    st,
-                ));
-                p.add(Shape::convex_polygon(
-                    vec![
-                        Pos2::new(b.x - 3.0 * z, b.y + 1.0 * z),
-                        Pos2::new(b.x + 3.0 * z, b.y + 1.0 * z),
-                        Pos2::new(b.x, b.y - 4.0 * z),
-                    ],
-                    c.ink,
-                    PStroke::NONE,
-                ));
-            }
-            if n.bend_kind == 1 || n.bend_kind == 3 {
-                // Release: curve back down.
-                let sx = if n.bend_kind == 3 { x } else { b.x };
-                let e = Pos2::new(sx + 12.0 * z, y - 6.0 * z);
-                p.add(QuadraticBezierShape::from_points_stroke(
-                    [
-                        Pos2::new(sx, b.y + 2.0 * z),
-                        Pos2::new(e.x, b.y + 2.0 * z),
-                        e,
-                    ],
-                    false,
-                    Color32::TRANSPARENT,
-                    st,
-                ));
-                p.add(Shape::convex_polygon(
-                    vec![
-                        Pos2::new(e.x - 3.0 * z, e.y - 1.0 * z),
-                        Pos2::new(e.x + 3.0 * z, e.y - 1.0 * z),
-                        Pos2::new(e.x, e.y + 4.0 * z),
-                    ],
-                    c.ink,
-                    PStroke::NONE,
-                ));
-            }
-            let lab = match n.bend {
-                1 => "¼".to_string(),
-                2 => "½".to_string(),
-                4 => "full".to_string(),
-                6 => "1½".to_string(),
-                8 => "2".to_string(),
-                q => format!("{}", q as f32 / 4.0),
-            };
-            p.text(
-                Pos2::new(b.x, b.y - 5.0 * z),
-                Align2::CENTER_BOTTOM,
-                lab,
-                fid(9.0 * z),
-                c.ink,
-            );
-        }
+        draw_bend(p, c, n, right, x, y);
     }
     if beat.notes.iter().any(|n| n.vibrato || n.wide_vibrato) {
         let wide = beat.notes.iter().any(|n| n.wide_vibrato);
@@ -2036,6 +1999,87 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
             Align2::CENTER_CENTER,
             ">",
             bold(11.0 * z),
+            c.ink,
+        );
+    }
+}
+
+fn draw_bend(p: &Painter, c: &BarCtx, n: &Note, right: f32, x: f32, y: f32) {
+    let g = &c.g;
+    let z = c.z;
+    let y0 = c.y0;
+    if n.bend > 0 {
+        let top = y0 + g.lane_top - 2.0 * z;
+        let a = Pos2::new(right, y);
+        let b = Pos2::new(right + 10.0 * z, top + 6.0 * z);
+        let st = PStroke::new(1.1 * z, c.ink);
+        if n.bend_kind >= 2 {
+            // Pre-bend: straight up from the note.
+            p.line_segment([Pos2::new(x, y - 5.0 * z), Pos2::new(x, b.y)], st);
+            let b = Pos2::new(x, b.y);
+            p.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(b.x - 3.0 * z, b.y + 1.0 * z),
+                    Pos2::new(b.x + 3.0 * z, b.y + 1.0 * z),
+                    Pos2::new(b.x, b.y - 4.0 * z),
+                ],
+                c.ink,
+                PStroke::NONE,
+            ));
+        } else {
+            p.add(QuadraticBezierShape::from_points_stroke(
+                [a, Pos2::new(right + 10.0 * z, y), b],
+                false,
+                Color32::TRANSPARENT,
+                st,
+            ));
+            p.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(b.x - 3.0 * z, b.y + 1.0 * z),
+                    Pos2::new(b.x + 3.0 * z, b.y + 1.0 * z),
+                    Pos2::new(b.x, b.y - 4.0 * z),
+                ],
+                c.ink,
+                PStroke::NONE,
+            ));
+        }
+        if n.bend_kind == 1 || n.bend_kind == 3 {
+            // Release: curve back down.
+            let sx = if n.bend_kind == 3 { x } else { b.x };
+            let e = Pos2::new(sx + 12.0 * z, y - 6.0 * z);
+            p.add(QuadraticBezierShape::from_points_stroke(
+                [
+                    Pos2::new(sx, b.y + 2.0 * z),
+                    Pos2::new(e.x, b.y + 2.0 * z),
+                    e,
+                ],
+                false,
+                Color32::TRANSPARENT,
+                st,
+            ));
+            p.add(Shape::convex_polygon(
+                vec![
+                    Pos2::new(e.x - 3.0 * z, e.y - 1.0 * z),
+                    Pos2::new(e.x + 3.0 * z, e.y - 1.0 * z),
+                    Pos2::new(e.x, e.y + 4.0 * z),
+                ],
+                c.ink,
+                PStroke::NONE,
+            ));
+        }
+        let lab = match n.bend {
+            1 => "¼".to_string(),
+            2 => "½".to_string(),
+            4 => "full".to_string(),
+            6 => "1½".to_string(),
+            8 => "2".to_string(),
+            q => format!("{}", q as f32 / 4.0),
+        };
+        p.text(
+            Pos2::new(b.x, b.y - 5.0 * z),
+            Align2::CENTER_BOTTOM,
+            lab,
+            fid(9.0 * z),
             c.ink,
         );
     }

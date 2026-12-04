@@ -58,14 +58,14 @@ fn a_new_song_can_be_edited_with_the_keyboard() {
     r.app.request(Pending::New);
     r.frames(2);
     assert!(!r.app.browse.show, "the new song is showing");
-    assert_eq!(r.app.tabs.len(), 1);
-    assert!(r.app.at.open && r.app.at.new_doc, "the Add Track window is up");
+    assert_eq!(r.app.open.tabs.len(), 1);
+    assert!(r.app.tools.add_track.open && r.app.tools.add_track.new_doc, "the Add Track window is up");
     // Skip: keep the default track.
-    r.app.at.open = false;
+    r.app.tools.add_track.open = false;
     r.frames(2);
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 1, "Ctrl+Ins inserts a bar");
+    assert_eq!(r.app.file.song.bar_count(), bars + 1, "Ctrl+Ins inserts a bar");
     // Typing a fret number puts a note on the cursor's beat.
     r.frame(vec![
         Event::Key { key: Key::Num3, physical_key: None, pressed: true, repeat: false, modifiers: Modifiers::NONE },
@@ -73,7 +73,7 @@ fn a_new_song_can_be_edited_with_the_keyboard() {
     ]);
     r.frame(vec![Event::Key { key: Key::Num3, physical_key: None, pressed: false, repeat: false, modifiers: Modifiers::NONE }]);
     r.frames(2);
-    let notes: usize = r.app.song.tracks[0].bars.iter().flat_map(|b| b.beats.iter()).map(|b| b.notes.len()).sum();
+    let notes: usize = r.app.file.song.tracks[0].bars.iter().flat_map(|b| b.beats.iter()).map(|b| b.notes.len()).sum();
     assert!(notes > 0, "a note was added");
 }
 
@@ -83,17 +83,17 @@ fn creating_the_first_track_leaves_nothing_blocking_the_editing() {
     r.app.request(Pending::New);
     r.frames(2);
     // Create: pick a bass.
-    r.app.at.choose(Instrument::Bass);
-    let t = r.app.at.build();
-    r.app.at.open = false;
-    r.app.song.tracks = vec![t];
-    r.app.song.normalize();
+    r.app.tools.add_track.choose(Instrument::Bass);
+    let t = r.app.tools.add_track.build();
+    r.app.tools.add_track.open = false;
+    r.app.file.song.tracks = vec![t];
+    r.app.file.song.normalize();
     r.frames(2);
     assert!(!r.app.dialog_open(), "no window is left open");
     assert!(r.app.pending.is_none());
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 1);
+    assert_eq!(r.app.file.song.bar_count(), bars + 1);
 }
 
 #[test]
@@ -104,10 +104,10 @@ fn the_menus_work_while_a_song_is_showing() {
     assert!(!r.app.browse.show);
     // The menu bar is not greyed out: it is greyed only on the start screen.
     assert!(!r.app.browse.show);
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     // The Bar menu's Insert Bar does what the keyboard shortcut does.
-    r.app.insert_bar(r.app.bar);
-    assert_eq!(r.app.song.bar_count(), bars + 1);
+    r.app.insert_bar(r.app.cursor.bar);
+    assert_eq!(r.app.file.song.bar_count(), bars + 1);
     // Back to the start screen and into the song again through its tab.
     r.app.browse.show = true;
     r.frames(2);
@@ -115,7 +115,7 @@ fn the_menus_work_while_a_song_is_showing() {
     r.frames(2);
     assert!(!r.app.browse.show);
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 2);
+    assert_eq!(r.app.file.song.bar_count(), bars + 2);
 }
 
 #[test]
@@ -127,16 +127,16 @@ fn opening_a_second_song_from_the_start_screen_keeps_both_editable() {
     r.frames(2);
     r.app.request(Pending::Template(3));
     r.frames(2);
-    assert_eq!(r.app.tabs.len(), 2);
+    assert_eq!(r.app.open.tabs.len(), 2);
     assert!(!r.app.browse.show);
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 1, "the new tab is editable");
+    assert_eq!(r.app.file.song.bar_count(), bars + 1, "the new tab is editable");
     r.app.switch_to(0);
     r.frames(2);
-    let first_bars = r.app.song.bar_count();
+    let first_bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), first_bars + 1, "so is the first tab");
+    assert_eq!(r.app.file.song.bar_count(), first_bars + 1, "so is the first tab");
 }
 
 impl Rig {
@@ -159,7 +159,7 @@ fn type_digit(r: &mut Rig, key: Key, text: &str) {
 }
 
 fn note_count(r: &Rig) -> usize {
-    r.app.song.tracks.iter().flat_map(|t| t.bars.iter()).flat_map(|b| b.beats.iter()).map(|b| b.notes.len()).sum()
+    r.app.file.song.tracks.iter().flat_map(|t| t.bars.iter()).flat_map(|b| b.beats.iter()).map(|b| b.notes.len()).sum()
 }
 
 #[test]
@@ -167,17 +167,17 @@ fn clicking_skip_in_the_add_track_window_leaves_the_song_editable() {
     let mut r = Rig::new();
     r.app.request(Pending::New);
     r.frames(3);
-    assert!(r.app.at.open);
+    assert!(r.app.tools.add_track.open);
     r.click(893.0, 693.0);
-    assert!(!r.app.at.open, "Skip closed the window");
+    assert!(!r.app.tools.add_track.open, "Skip closed the window");
     assert!(!r.app.browse.show && r.app.pending.is_none());
     assert!(!r.app.dialog_open(), "nothing else is open");
     let n = note_count(&r);
     type_digit(&mut r, Key::Num3, "3");
     assert!(note_count(&r) > n, "typing a fret number adds a note");
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 1);
+    assert_eq!(r.app.file.song.bar_count(), bars + 1);
 }
 
 #[test]
@@ -187,15 +187,15 @@ fn clicking_create_in_the_add_track_window_adds_that_track_and_leaves_the_song_e
     r.frames(3);
     // Keyboards, then Create.
     r.click(611.0, 288.0);
-    assert_eq!(r.app.at.kind, InstrumentType::Keyboard);
+    assert_eq!(r.app.tools.add_track.kind, InstrumentType::Keyboard);
     r.click(827.0, 693.0 - 18.0);
-    assert!(!r.app.at.open, "Create closed the window");
-    assert_eq!(r.app.song.tracks.len(), 1);
-    assert_eq!(r.app.song.tracks[0].instrument, Instrument::Piano);
+    assert!(!r.app.tools.add_track.open, "Create closed the window");
+    assert_eq!(r.app.file.song.tracks.len(), 1);
+    assert_eq!(r.app.file.song.tracks[0].instrument, Instrument::Piano);
     assert!(!r.app.dialog_open());
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 1);
+    assert_eq!(r.app.file.song.bar_count(), bars + 1);
 }
 
 #[test]
@@ -208,9 +208,9 @@ fn the_bar_menu_opens_with_enabled_items_and_inserts_a_bar() {
     r.click(124.0, 12.0);
     assert!(MENU_ENABLED.get(), "the Bar menu's items are enabled");
     // Click its first item, Insert Bar.
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.click(150.0, 38.0);
-    assert_eq!(r.app.song.bar_count(), bars + 1, "Bar > Insert Bar inserted a bar");
+    assert_eq!(r.app.file.song.bar_count(), bars + 1, "Bar > Insert Bar inserted a bar");
 }
 
 #[test]
@@ -242,14 +242,14 @@ fn the_keyboard_is_free_again_after_typing_in_the_add_track_window() {
     r.frames(2);
     // Create.
     r.click(827.0, 693.0);
-    assert!(!r.app.at.open);
+    assert!(!r.app.tools.add_track.open);
     r.frames(3);
     let n = note_count(&r);
     type_digit(&mut r, Key::Num3, "3");
     assert!(note_count(&r) > n, "typing a fret number adds a note");
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 1);
+    assert_eq!(r.app.file.song.bar_count(), bars + 1);
 }
 
 #[test]
@@ -269,9 +269,9 @@ fn a_score_opened_after_a_chord_chart_is_fully_editable() {
     r.click(124.0, 12.0);
     assert!(MENU_ENABLED.get(), "the score's Bar menu is enabled");
     r.key(Key::Escape, Modifiers::NONE);
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 1);
+    assert_eq!(r.app.file.song.bar_count(), bars + 1);
     let n = note_count(&r);
     type_digit(&mut r, Key::Num3, "3");
     assert!(note_count(&r) > n);
@@ -282,9 +282,9 @@ fn a_score_opened_after_a_chord_chart_is_fully_editable() {
     r.app.switch_to(1);
     r.frames(2);
     assert!(r.app.chart.is_none());
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 1);
+    assert_eq!(r.app.file.song.bar_count(), bars + 1);
 }
 
 #[test]
@@ -315,7 +315,7 @@ fn suggested_chords_are_used_only_when_accepted_and_one_undo_takes_them_back() {
     r.frames(3);
     assert_eq!(text(&r), "[C]Out along the [D]river");
     assert!(r.app.chart.as_ref().unwrap().suggest.is_none(), "the window closes");
-    assert!(r.app.dirty);
+    assert!(r.app.file.dirty);
     assert_eq!(r.app.chart.as_ref().unwrap().undo.len(), steps + 1, "one undo step");
     r.key(Key::Z, Modifiers::COMMAND);
     assert_eq!(text(&r), "[G]Out along the river");
@@ -335,15 +335,15 @@ fn closing_the_add_track_window_with_cancel_leaves_the_other_tabs_editable() {
     r.frames(2);
     r.app.request(Pending::New);
     r.frames(3);
-    assert!(r.app.at.open);
+    assert!(r.app.tools.add_track.open);
     // Cancel: the new document is discarded and the first song is showing again.
     r.click(957.0, 693.0);
-    assert!(!r.app.at.open);
-    assert_eq!(r.app.tabs.len(), 1);
+    assert!(!r.app.tools.add_track.open);
+    assert_eq!(r.app.open.tabs.len(), 1);
     assert!(!r.app.browse.show && r.app.pending.is_none());
-    let bars = r.app.song.bar_count();
+    let bars = r.app.file.song.bar_count();
     r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.song.bar_count(), bars + 1);
+    assert_eq!(r.app.file.song.bar_count(), bars + 1);
 }
 
 fn press(r: &mut Rig, key: Key, modifiers: Modifiers) {
@@ -361,7 +361,7 @@ fn song_with_a_note() -> Rig {
     let mut r = Rig::new();
     r.app.request(Pending::New);
     r.frames(3);
-    r.app.at.open = false;
+    r.app.tools.add_track.open = false;
     r.frames(2);
     type_digit(&mut r, Key::Num3, "3");
     // Back onto the note.
@@ -415,13 +415,13 @@ fn guitar_pro_8_effect_keys_toggle_their_effects() {
 fn guitar_pro_8_bar_keys() {
     let mut r = song_with_a_note();
     press(&mut r, Key::L, AS);
-    assert!(r.app.song.master[r.app.bar].free_time, "Alt+Shift+L is free time");
+    assert!(r.app.file.song.master[r.app.cursor.bar].free_time, "Alt+Shift+L is free time");
     text(&mut r, "%");
-    assert_eq!(r.app.song.tracks[0].bars[r.app.bar].simile, 1, "% repeats the previous bar");
+    assert_eq!(r.app.file.song.tracks[0].bars[r.app.cursor.bar].simile, Simile::One, "% repeats the previous bar");
     press(&mut r, Key::Num5, CS);
-    assert_eq!(r.app.song.tracks[0].bars[r.app.bar].simile, 2, "Ctrl+% repeats the two previous bars");
+    assert_eq!(r.app.file.song.tracks[0].bars[r.app.cursor.bar].simile, Simile::Two, "Ctrl+% repeats the two previous bars");
     // Ctrl+Shift+D / U ask about an arpeggio (the note is on the beat after a few presses: put it back).
-    r.app.song.tracks[0].bars[r.app.bar].simile = 0;
+    r.app.file.song.tracks[0].bars[r.app.cursor.bar].simile = Simile::None;
     press(&mut r, Key::D, CS);
     assert_eq!(r.app.pop.which, Some(popups::Popup::ArpeggioDown));
     r.app.pop.which = None;
@@ -430,7 +430,7 @@ fn guitar_pro_8_bar_keys() {
     r.app.pop.which = None;
     // Shift+S: the scale diagram.
     press(&mut r, Key::S, Modifiers::SHIFT);
-    assert!(r.app.cs.open && r.app.cs.mode == chordscales::Mode::Scales);
+    assert!(r.app.tools.chord_scales.open && r.app.tools.chord_scales.mode == chordscales::Mode::Scales);
 }
 
 #[test]
@@ -450,26 +450,26 @@ fn close_all_asks_about_each_file_with_changes() {
     let mut r = Rig::new();
     r.app.request(Pending::Demo);
     r.frames(2);
-    r.app.dirty = true;
+    r.app.file.dirty = true;
     r.app.browse.show = true;
     r.frames(2);
     r.app.request(Pending::Template(3));
     r.frames(2);
-    r.app.dirty = true;
+    r.app.file.dirty = true;
     r.frames(1);
-    assert_eq!(r.app.tabs.len(), 2);
+    assert_eq!(r.app.open.tabs.len(), 2);
     assert_eq!(r.app.dirty_count(), 2);
     // Ctrl+Shift+W, then Cancel at the first question: nothing is closed.
     super::notice::answer_next(&[super::notice::Unsaved::Cancel]);
     press(&mut r, Key::W, CS);
     r.frames(2);
     assert!(r.app.pending.is_none());
-    assert_eq!(r.app.tabs.len(), 2, "nothing is closed when the question is cancelled");
+    assert_eq!(r.app.open.tabs.len(), 2, "nothing is closed when the question is cancelled");
     // Again, answering Don't save for each of the two files.
     super::notice::answer_next(&[super::notice::Unsaved::DontSave, super::notice::Unsaved::DontSave]);
     press(&mut r, Key::W, CS);
     r.frames(4);
-    assert!(r.app.tabs.is_empty() && r.app.browse.show, "every file is closed and the start screen shows");
+    assert!(r.app.open.tabs.is_empty() && r.app.browse.show, "every file is closed and the start screen shows");
 }
 
 #[test]
@@ -568,7 +568,7 @@ fn back_on_the_start_screen_returns_to_the_open_score_or_chart() {
     // Esc does nothing there.
     press(&mut r, Key::Escape, Modifiers::NONE);
     r.frames(2);
-    assert!(r.app.browse.show && r.app.tabs.is_empty());
+    assert!(r.app.browse.show && r.app.open.tabs.is_empty());
     // A chord chart: Ctrl+B shows the start screen, and the link goes back to the chart.
     r.app.request(Pending::NewChart);
     r.frames(3);
@@ -592,7 +592,7 @@ fn back_on_the_start_screen_returns_to_the_open_score_or_chart() {
     r.click(at.x, at.y);
     r.frames(2);
     assert!(!r.app.browse.show && r.app.chart.is_none());
-    assert_eq!((r.app.tabs.len(), r.app.active_tab), (2, 1));
+    assert_eq!((r.app.open.tabs.len(), r.app.open.active), (2, 1));
 }
 
 #[test]
@@ -600,25 +600,25 @@ fn preferences_record_a_new_shortcut() {
     use super::shortcuts::{Act, sc};
     let mut r = song_with_a_note();
     press(&mut r, Key::Comma, Modifiers::COMMAND);
-    assert!(r.app.prefs_dlg.is_some(), "Ctrl+, opens Preferences");
+    assert!(r.app.tools.prefs_dlg.is_some(), "Ctrl+, opens Preferences");
     // Change, then Ctrl+Alt+B: Bend gets it, and the score doesn't see the key.
-    r.app.prefs_dlg.as_mut().unwrap().tab = 6;
-    r.app.prefs_dlg.as_mut().unwrap().recording = Some((Act::Bend, false));
-    let before = r.app.song.clone();
+    r.app.tools.prefs_dlg.as_mut().unwrap().tab = 6;
+    r.app.tools.prefs_dlg.as_mut().unwrap().recording = Some((Act::Bend, false));
+    let before = r.app.file.song.clone();
     press(&mut r, Key::B, CA);
     assert_eq!(sc(Act::Bend), "Ctrl+Alt+B");
     assert!(r.app.prefs.shortcuts.contains_key("Bend"), "kept in the preferences");
-    assert!(r.app.song == before && r.app.pop.which.is_none(), "the key went to Preferences only");
+    assert!(r.app.file.song == before && r.app.pop.which.is_none(), "the key went to Preferences only");
     // A key another action uses is asked about first: R is Rest.
-    r.app.prefs_dlg.as_mut().unwrap().recording = Some((Act::Bend, false));
+    r.app.tools.prefs_dlg.as_mut().unwrap().recording = Some((Act::Bend, false));
     press(&mut r, Key::R, Modifiers::NONE);
-    assert!(r.app.prefs_dlg.as_ref().unwrap().clash.is_some(), "R is taken by Rest");
+    assert!(r.app.tools.prefs_dlg.as_ref().unwrap().clash.is_some(), "R is taken by Rest");
     assert_eq!(sc(Act::Rest), "R", "nothing changed yet");
     // Esc while recording cancels and keeps the window open.
-    r.app.prefs_dlg.as_mut().unwrap().clash = None;
-    r.app.prefs_dlg.as_mut().unwrap().recording = Some((Act::Bend, false));
+    r.app.tools.prefs_dlg.as_mut().unwrap().clash = None;
+    r.app.tools.prefs_dlg.as_mut().unwrap().recording = Some((Act::Bend, false));
     press(&mut r, Key::Escape, Modifiers::NONE);
-    assert!(r.app.prefs_dlg.as_ref().is_some_and(|d| d.recording.is_none()), "Esc cancels, the window stays");
+    assert!(r.app.tools.prefs_dlg.as_ref().is_some_and(|d| d.recording.is_none()), "Esc cancels, the window stays");
     assert_eq!(sc(Act::Bend), "Ctrl+Alt+B");
 }
 
@@ -630,28 +630,28 @@ fn the_chord_window_names_a_chord_and_shows_its_diagram_on_an_empty_beat() {
     assert!(r.app.cur_beat().is_rest());
     r.app.open_chord_tool();
     r.frames(2);
-    assert!(r.app.chord_open);
+    assert!(r.app.tools.chord_open);
     // Starts on C, with fingerings to choose from.
-    assert_eq!(r.app.chord_ed.name, "C");
-    assert!(r.app.chord_ed.frets().is_some());
+    assert_eq!(r.app.tools.chord_ed.name, "C");
+    assert!(r.app.tools.chord_ed.frets().is_some());
     // Typing a name moves the controls and the fingerings follow.
-    r.app.chord_ed.name = "Am7".into();
-    r.app.chord_ed.read_name();
+    r.app.tools.chord_ed.name = "Am7".into();
+    r.app.tools.chord_ed.read_name();
     r.frames(2);
-    assert_eq!(r.app.chord_ed.sel.name().as_deref(), Some("Am7"));
-    let ed = r.app.chord_ed.clone();
+    assert_eq!(r.app.tools.chord_ed.sel.name().as_deref(), Some("Am7"));
+    let ed = r.app.tools.chord_ed.clone();
     r.app.apply_chord(&ed, false);
     r.frames(2);
     let b = r.app.cur_beat();
     assert_eq!(b.chord.as_deref(), Some("Am7"));
     assert!(b.chord_frets.is_some());
     // The diagram is switched on by the "Display diagram" option, and works without notes.
-    r.app.chord_open = false;
+    r.app.tools.chord_open = false;
     r.app.open_chord_tool();
     r.frames(2);
-    r.app.chord_ed.show_diagram = true;
-    r.app.chord_ed.show_name = false;
-    let ed = r.app.chord_ed.clone();
+    r.app.tools.chord_ed.show_diagram = true;
+    r.app.tools.chord_ed.show_name = false;
+    let ed = r.app.tools.chord_ed.clone();
     r.app.apply_chord(&ed, false);
     r.frames(2);
     let b = r.app.cur_beat();
@@ -660,7 +660,7 @@ fn the_chord_window_names_a_chord_and_shows_its_diagram_on_an_empty_beat() {
     assert!(frets.iter().flatten().count() >= 4, "{frets:?}");
     // Deleting takes it all off.
     r.app.open_chord_tool();
-    let ed = r.app.chord_ed.clone();
+    let ed = r.app.tools.chord_ed.clone();
     r.app.apply_chord(&ed, true);
     r.frames(1);
     let b = r.app.cur_beat();
@@ -670,7 +670,7 @@ fn the_chord_window_names_a_chord_and_shows_its_diagram_on_an_empty_beat() {
 #[test]
 fn sharps_and_flats_change_the_note_and_leave_the_key_signature_alone() {
     let mut r = song_with_a_note();
-    let key = r.app.song.master[r.app.bar].key;
+    let key = r.app.file.song.master[r.app.cursor.bar].key;
     let pitch = |r: &Rig| {
         let b = r.app.cur_beat();
         r.app.tr().pitch(&b.notes[0]) as i32
@@ -697,8 +697,8 @@ fn sharps_and_flats_change_the_note_and_leave_the_key_signature_alone() {
     r.frames(1);
     assert_eq!(pitch(&r), natural);
     assert_eq!(alter(&r), 0);
-    assert_eq!(r.app.song.master[r.app.bar].key, key, "the key signature is never touched");
-    assert!(r.app.song.master.iter().all(|m| m.key == key));
+    assert_eq!(r.app.file.song.master[r.app.cursor.bar].key, key, "the key signature is never touched");
+    assert!(r.app.file.song.master.iter().all(|m| m.key == key));
     // The whole thing can be undone.
     r.app.set_accidental(1);
     r.app.do_undo();
@@ -708,7 +708,7 @@ fn sharps_and_flats_change_the_note_and_leave_the_key_signature_alone() {
 #[test]
 fn swapping_the_accidental_keeps_the_pitch_and_flips_the_sign() {
     let mut r = song_with_a_note();
-    let key = r.app.song.master[r.app.bar].key;
+    let key = r.app.file.song.master[r.app.cursor.bar].key;
     let read = |r: &Rig| {
         let b = r.app.cur_beat().clone();
         let n = &b.notes[0];
@@ -741,7 +741,7 @@ fn swapping_the_accidental_keeps_the_pitch_and_flips_the_sign() {
 #[test]
 fn double_sharps_and_flats_move_the_note_two_semitones_on_the_same_line() {
     let mut r = song_with_a_note();
-    let key = r.app.song.master[r.app.bar].key;
+    let key = r.app.file.song.master[r.app.cursor.bar].key;
     let read = |r: &Rig| {
         let b = r.app.cur_beat().clone();
         let n = &b.notes[0];
@@ -779,7 +779,7 @@ fn a_refusal_is_a_warning_box_and_a_failure_is_an_error_box() {
     let mut r = song_with_a_note();
     super::notice::take_shown();
     // Refusal: the only track can't be removed.
-    r.app.song.tracks.truncate(1);
+    r.app.file.song.tracks.truncate(1);
     r.app.remove_track();
     assert_eq!(
         super::notice::take_shown(),
@@ -796,11 +796,44 @@ fn a_refusal_is_a_warning_box_and_a_failure_is_an_error_box() {
     let bad = std::env::temp_dir().join(format!("gc-bad-{}.gp", std::process::id()));
     std::fs::write(&bad, b"this is not a Guitar Pro file").unwrap();
     r.app.open_path(bad.clone());
+    r.app.finish_job();
     let shown = super::notice::take_shown();
     let _ = std::fs::remove_file(&bad);
     assert_eq!(shown.len(), 1);
     assert_eq!(shown[0].0, "error");
     assert!(shown[0].1.starts_with("Couldn't open the file"), "{}", shown[0].1);
+}
+
+#[test]
+fn a_song_opens_off_the_window_s_thread_and_keys_wait() {
+    let mut r = Rig::new();
+    let file = std::env::temp_dir().join(format!("adua-flow-job-{}.gp", std::process::id()));
+    crate::fileio::save_song(&crate::model::Song::demo(), &file).unwrap();
+    r.app.open_path(file.clone());
+    assert!(r.app.job.is_some() && r.app.browse.show, "not read yet");
+    // A second file waits its turn.
+    r.app.open_path(file.clone());
+    assert_eq!(r.app.status, "Wait for what is under way to finish.");
+    r.app.finish_job();
+    r.frames(2);
+    assert!(!r.app.browse.show);
+    assert_eq!(r.app.file.path.as_ref().and_then(|p| p.file_name()), file.file_name());
+    // While a job runs, keys do nothing, and closing waits for one that is writing.
+    let (go, wait) = std::sync::mpsc::channel::<()>();
+    r.app.start_job("Exporting", super::jobs::Closing::Waits, move || {
+        let _ = wait.recv();
+        Box::new(|app: &mut App| app.status = "done".into())
+    });
+    let beat = r.app.cursor.beat;
+    r.key(Key::ArrowRight, Modifiers::NONE);
+    assert_eq!(r.app.cursor.beat, beat);
+    assert!(r.app.job_holds_close());
+    go.send(()).unwrap();
+    r.app.finish_job();
+    assert_eq!(r.app.status, "done");
+    r.key(Key::ArrowRight, Modifiers::NONE);
+    assert_eq!(r.app.cursor.beat, beat + 1);
+    let _ = std::fs::remove_file(&file);
 }
 
 #[test]
@@ -814,7 +847,7 @@ fn a_chordpro_file_opens_as_an_unsaved_chart_and_is_left_alone() {
     let chart = r.app.chart.as_ref().expect("a chord chart");
     assert_eq!(chart.doc.title, "From Elsewhere");
     // Saving asks where to write, so the ChordPro file is never written over.
-    assert_eq!((r.app.path.clone(), r.app.dirty), (None, false));
+    assert_eq!((r.app.file.path.clone(), r.app.file.dirty), (None, false));
     assert_eq!(std::fs::read_to_string(&file).unwrap(), text);
     let _ = std::fs::remove_file(&file);
 }
@@ -852,36 +885,36 @@ fn midi_switches_are_learned_and_turn_the_pages() {
     // Preferences waits for a switch; a bank select isn't one.
     r.app.midi.pretend(&[0xB0, 0, 0]);
     r.app.open_prefs();
-    let d = r.app.prefs_dlg.as_mut().unwrap();
+    let d = r.app.tools.prefs_dlg.as_mut().unwrap();
     (d.tab, d.learning) = (4, Some(true));
     r.frames(2);
-    assert!(r.app.prefs.midi_next.is_none() && r.app.prefs_dlg.as_ref().unwrap().learning == Some(true));
+    assert!(r.app.prefs.midi_next.is_none() && r.app.tools.prefs_dlg.as_ref().unwrap().learning == Some(true));
     r.app.midi.pretend(&[0xB0, 80, 127]);
     r.app.midi.pretend(&[0xB0, 80, 0]);
     r.frames(2);
     assert_eq!(r.app.prefs.midi_next.map(|s| s.control.number), Some(80));
-    assert!(r.app.prefs_dlg.as_ref().unwrap().learning.is_none());
+    assert!(r.app.tools.prefs_dlg.as_ref().unwrap().learning.is_none());
     // The other way is a pad that sends a note.
-    r.app.prefs_dlg.as_mut().unwrap().learning = Some(false);
+    r.app.tools.prefs_dlg.as_mut().unwrap().learning = Some(false);
     r.app.midi.pretend(&[0x90, 36, 90]);
     r.frames(2);
     assert_eq!(r.app.prefs.midi_previous.map(|s| s.control.number), Some(36));
     // Esc stops waiting and leaves the window open.
-    r.app.prefs_dlg.as_mut().unwrap().learning = Some(false);
+    r.app.tools.prefs_dlg.as_mut().unwrap().learning = Some(false);
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(r.app.prefs_dlg.as_ref().is_some_and(|d| d.learning.is_none()));
+    assert!(r.app.tools.prefs_dlg.as_ref().is_some_and(|d| d.learning.is_none()));
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(r.app.prefs_dlg.is_none());
+    assert!(r.app.tools.prefs_dlg.is_none());
 
     // With a score showing, the pad is not entered as a note.
     r.app.browse.show = false;
-    r.app.song = Song::demo();
+    r.app.file.song = Song::demo();
     r.frames(2);
-    let cursor = (r.app.bar, r.app.beat);
+    let cursor = (r.app.cursor.bar, r.app.cursor.beat);
     r.app.midi.pretend(&[0x90, 36, 90]);
     std::thread::sleep(crate::midi::CHORD_WINDOW * 2);
     r.frames(3);
-    assert_eq!(((r.app.bar, r.app.beat), r.app.dirty), (cursor, false));
+    assert_eq!(((r.app.cursor.bar, r.app.cursor.beat), r.app.file.dirty), (cursor, false));
 
     // In stage mode over that score: one page for each press, and notes played there aren't
     // typed into the score afterwards.
@@ -902,7 +935,7 @@ fn midi_switches_are_learned_and_turn_the_pages() {
     std::thread::sleep(crate::midi::CHORD_WINDOW * 2);
     r.frames(3);
     assert!(r.app.stage.is_none());
-    assert_eq!(((r.app.bar, r.app.beat), r.app.dirty), (cursor, false));
+    assert_eq!(((r.app.cursor.bar, r.app.cursor.beat), r.app.file.dirty), (cursor, false));
 }
 
 #[test]
@@ -922,7 +955,7 @@ fn midi_switches_move_through_a_set_list() {
     for (program, selected) in [(1, 0), (2, 1), (2, 2), (2, 2), (1, 1)] {
         r.app.midi.pretend(&[0xC0, program]);
         r.frames(2);
-        assert_eq!(r.app.set_list.as_ref().map(|w| w.selected), Some(selected), "after program {program}");
+        assert_eq!(r.app.tools.set_list.as_ref().map(|w| w.selected), Some(selected), "after program {program}");
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
@@ -942,7 +975,7 @@ fn a_set_list_plays_its_songs_in_order() {
     r.app.add_to_set_list(vec![one.clone(), two.clone(), dir.join("not a chart.gp")]);
     r.frames(2);
     assert_eq!(crate::setlist::SetList::load(&list).unwrap().songs.len(), 2);
-    r.app.set_list.as_mut().unwrap().selected = 0;
+    r.app.tools.set_list.as_mut().unwrap().selected = 0;
     let ctx = r.ctx.clone();
     r.app.start_set_list(&ctx);
     r.frames(2);
@@ -956,7 +989,7 @@ fn a_set_list_plays_its_songs_in_order() {
     assert_eq!(song(&r), Some(("One".into(), false)));
     // Esc leaves stage mode and keeps the list open.
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(r.app.stage.is_none() && r.app.set_list.is_some());
+    assert!(r.app.stage.is_none() && r.app.tools.set_list.is_some());
     // A song that has gone is reported before playing starts.
     super::notice::take_shown();
     std::fs::remove_file(&two).unwrap();
@@ -972,62 +1005,62 @@ fn ear_training_asks_takes_one_answer_and_keeps_score() {
     let mut r = Rig::new();
     r.app.open_ear_training();
     r.frames(2);
-    assert!(r.app.ear.question.is_none(), "nothing plays until asked");
+    assert!(r.app.tools.ear.question.is_none(), "nothing plays until asked");
     r.app.ear_next();
     r.frames(2);
-    let q = r.app.ear.question.expect("a question");
-    r.app.ear.answer(Given::Choice(q.answer));
+    let q = r.app.tools.ear.question.expect("a question");
+    r.app.tools.ear.answer(Given::Choice(q.answer));
     // A second answer to the same question doesn't count.
-    r.app.ear.answer(Given::OtherNote);
-    assert_eq!((r.app.ear.right, r.app.ear.asked), (1, 1));
+    r.app.tools.ear.answer(Given::OtherNote);
+    assert_eq!((r.app.tools.ear.right, r.app.tools.ear.asked), (1, 1));
     // The next one answered on the fretboard: the first note again is no answer, the
     // second note is the right one.
     r.app.ear_next();
-    let q = r.app.ear.question.unwrap();
-    r.app.ear.answer_note(q.root);
-    assert_eq!(r.app.ear.given, None);
-    r.app.ear.answer_note(q.second());
-    assert_eq!((r.app.ear.right, r.app.ear.asked), (2, 2));
+    let q = r.app.tools.ear.question.unwrap();
+    r.app.tools.ear.answer_note(q.root);
+    assert_eq!(r.app.tools.ear.given, None);
+    r.app.tools.ear.answer_note(q.second());
+    assert_eq!((r.app.tools.ear.right, r.app.tools.ear.asked), (2, 2));
     // A note a half step off is counted as the interval it makes.
     r.app.ear_next();
-    let q = r.app.ear.question.unwrap();
-    r.app.ear.answer_note(q.second() + 1);
-    assert_eq!((r.app.ear.right, r.app.ear.asked), (2, 3));
+    let q = r.app.tools.ear.question.unwrap();
+    r.app.tools.ear.answer_note(q.second() + 1);
+    assert_eq!((r.app.tools.ear.right, r.app.tools.ear.asked), (2, 3));
     // Changing what is practised drops the question; Esc closes.
-    r.app.ear.kind = crate::ear::Kind::Chords;
+    r.app.tools.ear.kind = crate::ear::Kind::Chords;
     r.app.ear_next();
     r.frames(2);
-    assert_eq!(r.app.ear.question.map(|q| q.kind), Some(crate::ear::Kind::Chords));
+    assert_eq!(r.app.tools.ear.question.map(|q| q.kind), Some(crate::ear::Kind::Chords));
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(!r.app.ear.open);
+    assert!(!r.app.tools.ear.open);
 }
 
 #[test]
 fn the_pitch_trainer_asks_takes_one_answer_and_keeps_score() {
     let mut r = Rig::new();
     r.app.open_ear_training();
-    r.app.ear.pitch_tab = true;
+    r.app.tools.ear.pitch_tab = true;
     r.frames(2);
-    assert!(r.app.pitch.question.is_none(), "nothing plays until asked");
+    assert!(r.app.tools.pitch.question.is_none(), "nothing plays until asked");
     r.app.pitch_next();
     r.frames(2);
-    let q = r.app.pitch.question.expect("a note");
+    let q = r.app.tools.pitch.question.expect("a note");
     // The same note an octave higher is right; a second answer doesn't count.
-    r.app.pitch.answer(q + 12);
-    r.app.pitch.answer(q + 1);
-    assert_eq!((r.app.pitch.right, r.app.pitch.asked), (1, 1));
+    r.app.tools.pitch.answer(q + 12);
+    r.app.tools.pitch.answer(q + 1);
+    assert_eq!((r.app.tools.pitch.right, r.app.tools.pitch.asked), (1, 1));
     r.app.pitch_next();
-    let q = r.app.pitch.question.unwrap();
-    assert_eq!(r.app.pitch.given, None);
-    r.app.pitch.answer(q + 1);
-    assert_eq!((r.app.pitch.right, r.app.pitch.asked), (1, 2));
+    let q = r.app.tools.pitch.question.unwrap();
+    assert_eq!(r.app.tools.pitch.given, None);
+    r.app.tools.pitch.answer(q + 1);
+    assert_eq!((r.app.tools.pitch.right, r.app.tools.pitch.asked), (1, 2));
     // Its score is apart from the other tabs', and the window opens on the tab last shown.
-    assert_eq!((r.app.ear.right, r.app.ear.asked), (0, 0));
+    assert_eq!((r.app.tools.ear.right, r.app.tools.ear.asked), (0, 0));
     r.frames(2);
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(!r.app.ear.open);
+    assert!(!r.app.tools.ear.open);
     r.app.open_ear_training();
-    assert!(r.app.ear.pitch_tab);
+    assert!(r.app.tools.ear.pitch_tab);
 }
 
 #[test]
@@ -1049,7 +1082,7 @@ fn the_user_guide_shows_its_pictures() {
 #[test]
 fn the_sound_changes_window_works_with_the_current_track() {
     let mut r = on_the_demo();
-    r.app.sound_changes_open = true;
+    r.app.tools.sound_changes_open = true;
     // With one sound it says what to do first.
     r.frames(2);
     r.app.edit(|s, t, _, _, _| {
@@ -1057,12 +1090,12 @@ fn the_sound_changes_window_works_with_the_current_track() {
         s.tracks[t].bars[4].sound = Some(k);
     });
     r.frames(2);
-    assert!(r.app.sound_changes_open && r.app.song.tracks[0].switches());
+    assert!(r.app.tools.sound_changes_open && r.app.file.song.tracks[0].switches());
     // One undo step takes the whole edit back.
     r.app.do_undo();
-    assert!(!r.app.song.tracks[0].switches());
+    assert!(!r.app.file.song.tracks[0].switches());
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(!r.app.sound_changes_open);
+    assert!(!r.app.tools.sound_changes_open);
 }
 
 #[test]
@@ -1118,11 +1151,11 @@ fn beat_pitches(r: &Rig) -> Vec<u8> {
 fn on_the_drums() -> Rig {
     let mut r = Rig::new();
     r.app.browse.show = false;
-    r.app.song = super::home::band_song();
-    r.app.track = 4;
-    r.app.bar = 0;
-    r.app.beat = 0;
-    r.app.song.tracks[4].bars[0].beats[0].notes.clear();
+    r.app.file.song = super::home::band_song();
+    r.app.cursor.track = 4;
+    r.app.cursor.bar = 0;
+    r.app.cursor.beat = 0;
+    r.app.file.song.tracks[4].bars[0].beats[0].notes.clear();
     r.frames(3);
     r
 }
@@ -1171,9 +1204,9 @@ fn clicking_the_drum_kit_adds_and_removes_a_piece() {
 #[test]
 fn number_keys_choose_among_the_drum_sounds_of_a_line() {
     let mut r = on_the_drums();
-    assert!(r.app.std_cursor.is_some(), "drums are edited in the notation");
+    assert!(r.app.cursor.std.is_some(), "drums are edited in the notation");
     // The top line: 1 ride edge, 2 ride middle, 3 ride bell, 4 cowbell.
-    r.app.std_cursor = Some(8);
+    r.app.cursor.std = Some(8);
     type_digit(&mut r, Key::Num2, "2");
     assert_eq!(beat_pitches(&r), vec![51]);
     // Another key changes the way the same line is played.
@@ -1183,7 +1216,7 @@ fn number_keys_choose_among_the_drum_sounds_of_a_line() {
     assert_eq!(beat_pitches(&r), vec![53]);
     assert_eq!(r.app.status, "Keys 1 to 4 choose the sounds on this line.");
     // Another line adds a sound.
-    r.app.std_cursor = Some(5);
+    r.app.cursor.std = Some(5);
     type_digit(&mut r, Key::Num3, "3");
     assert_eq!(beat_pitches(&r), vec![53, 91]);
 }
@@ -1214,7 +1247,7 @@ fn the_views_list_ticks_views_on_and_off() {
     assert!(!r.app.panel_shown(Pane::Fretboard));
     // The mandolin view waits for a mandolin track.
     assert!(r.app.view_unusable(Pane::Mandolin).is_some());
-    r.app.song.tracks[0].set_instrument(crate::model::Instrument::Mandolin);
+    r.app.file.song.tracks[0].set_instrument(crate::model::Instrument::Mandolin);
     assert!(r.app.view_unusable(Pane::Mandolin).is_none());
 }
 
@@ -1226,7 +1259,7 @@ fn the_view_key_opens_the_view_that_suits_the_track() {
     assert!(r.app.panel_shown(Pane::Drums) && !r.app.panel_shown(Pane::Keyboard));
     r.key(Key::F6, Modifiers::COMMAND);
     assert!(!r.app.panel_shown(Pane::Drums));
-    r.app.track = 1;
+    r.app.cursor.track = 1;
     r.frames(2);
     r.key(Key::F6, Modifiers::COMMAND);
     assert!(r.app.panel_shown(Pane::Keyboard) && !r.app.panel_shown(Pane::Drums));
@@ -1246,19 +1279,20 @@ E|--------|
     let mut r = Rig::new();
     assert!(r.app.browse.show);
     r.app.import_ascii_file(file.clone());
+    r.app.finish_job();
     r.frames(2);
     assert!(!r.app.browse.show, "the imported tab is showing");
-    assert_eq!((r.app.song.tracks.len(), note_count(&r)), (1, 2));
+    assert_eq!((r.app.file.song.tracks.len(), note_count(&r)), (1, 2));
     // With a song showing: another track of it.
     let mut r = Rig::new();
     r.app.browse.show = false;
-    r.app.song = Song::demo();
+    r.app.file.song = Song::demo();
     r.frames(2);
-    let tracks = r.app.song.tracks.len();
+    let tracks = r.app.file.song.tracks.len();
     r.app.import_ascii_file(file.clone());
     r.frames(2);
-    assert_eq!(r.app.song.tracks.len(), tracks + 1);
-    assert_eq!(r.app.track, tracks, "the new track is chosen");
+    assert_eq!(r.app.file.song.tracks.len(), tracks + 1);
+    assert_eq!(r.app.cursor.track, tracks, "the new track is chosen");
     let _ = std::fs::remove_file(&file);
 }
 
@@ -1266,11 +1300,11 @@ E|--------|
 fn on_the_demo() -> Rig {
     let mut r = Rig::new();
     r.app.browse.show = false;
-    r.app.song = Song::demo();
-    r.app.track = 0;
-    r.app.bar = 0;
-    r.app.beat = 0;
-    r.app.string = r.app.song.tracks[0].bars[0].beats[0].notes[0].string as usize;
+    r.app.file.song = Song::demo();
+    r.app.cursor.track = 0;
+    r.app.cursor.bar = 0;
+    r.app.cursor.beat = 0;
+    r.app.cursor.string = r.app.file.song.tracks[0].bars[0].beats[0].notes[0].string as usize;
     r.frames(3);
     r
 }
@@ -1279,8 +1313,8 @@ fn on_the_demo() -> Rig {
 fn audio_note_settings_change_the_note_at_the_cursor_or_the_selection() {
     let mut r = on_the_demo();
     r.key(Key::F, Modifiers::SHIFT);
-    assert!(r.app.audio_notes.is_some(), "Shift+F opens the window");
-    let of = |r: &Rig, beat: usize| r.app.song.tracks[0].bars[0].beats[beat].notes[0].playback;
+    assert!(r.app.tools.audio_notes.is_some(), "Shift+F opens the window");
+    let of = |r: &Rig, beat: usize| r.app.file.song.tracks[0].bars[0].beats[beat].notes[0].playback;
     let steps = r.app.history.undo.len();
     // Dragging a control makes many changes and one undo step.
     for percent in [90, 70, 50] {
@@ -1291,17 +1325,17 @@ fn audio_note_settings_change_the_note_at_the_cursor_or_the_selection() {
     assert_eq!(of(&r, 0), NotePlayback::default());
     // A selection: each note keeps the settings that aren't changed.
     r.app.set_note_playback(|p| p.offset = 5);
-    r.app.sel_anchor = Some((0, 0));
-    r.app.beat = 2;
+    r.app.cursor.sel_anchor = Some((0, 0));
+    r.app.cursor.beat = 2;
     r.app.set_note_playback(|p| p.db = -6);
     assert_eq!([of(&r, 0).offset, of(&r, 1).offset], [5, 0]);
     assert!((0..3).all(|b| of(&r, b).db == -6) && of(&r, 3).db == 0);
     // Reset, and an arpeggio's notes have no settings.
     r.app.set_note_playback(|p| *p = NotePlayback::default());
     assert!((0..3).all(|b| of(&r, b) == NotePlayback::default()));
-    r.app.sel_anchor = None;
-    r.app.beat = 0;
-    r.app.song.tracks[0].bars[0].beats[0].fx.arpeggio = 1;
+    r.app.cursor.sel_anchor = None;
+    r.app.cursor.beat = 0;
+    r.app.file.song.tracks[0].bars[0].beats[0].fx.arpeggio = 1;
     r.app.set_note_playback(|p| p.percent = 200);
     assert_eq!(of(&r, 0).percent, 100);
 }
@@ -1318,7 +1352,7 @@ fn the_audio_note_boxes_work_with_their_arrows_and_by_typing() {
     let mut r = on_the_demo();
     r.app.open_audio_notes();
     r.frames(3);
-    let of = |r: &Rig, beat: usize| r.app.song.tracks[0].bars[0].beats[beat].notes[0].playback;
+    let of = |r: &Rig, beat: usize| r.app.file.song.tracks[0].bars[0].beats[beat].notes[0].playback;
     let click = |r: &mut Rig, label: &str, part: &str| {
         let at = audio_part(r, label, part).center();
         r.click(at.x, at.y);
@@ -1357,14 +1391,14 @@ fn the_audio_note_boxes_work_with_their_arrows_and_by_typing() {
     // Something typed goes to the note it was typed for, though another note is clicked.
     click(&mut r, "Relative Velocity:", "text");
     r.frame(vec![Event::Text("-4".into())]);
-    r.app.beat = 1;
-    r.app.string = r.app.song.tracks[0].bars[0].beats[1].notes[0].string as usize;
+    r.app.cursor.beat = 1;
+    r.app.cursor.string = r.app.file.song.tracks[0].bars[0].beats[1].notes[0].string as usize;
     let at = Pos2::new(5.0, 890.0);
     r.click(at.x, at.y);
     assert_eq!((of(&r, 0).db, of(&r, 1).db), (-4, 0));
     // Close.
     click(&mut r, "close", "");
-    assert!(r.app.audio_notes.is_none());
+    assert!(r.app.tools.audio_notes.is_none());
 }
 
 /// Numbered notation shown alone draws and takes notes, on a stringed track and on one
@@ -1377,13 +1411,13 @@ fn numbered_notation_alone_can_be_shown_and_edited() {
         t.show_std = false;
         t.show_tab = false;
         t.show_num = true;
-        r.app.song.tracks = vec![t];
-        r.app.song.normalize();
-        r.app.track = 0;
-        r.app.bar = 0;
-        r.app.beat = 0;
+        r.app.file.song.tracks = vec![t];
+        r.app.file.song.normalize();
+        r.app.cursor.track = 0;
+        r.app.cursor.bar = 0;
+        r.app.cursor.beat = 0;
         r.frames(3);
-        assert_eq!(crate::score::staves(&r.app.song.tracks[0], r.app.notation), (false, false));
+        assert_eq!(crate::score::staves(&r.app.file.song.tracks[0], r.app.notation), (false, false));
         type_digit(&mut r, Key::Num3, "3");
         r.frames(2);
         assert_eq!(note_count(&r), 1, "{instrument:?}");
@@ -1404,7 +1438,7 @@ fn numbered_notation_alone_can_be_shown_and_edited() {
 fn numbers_typed_in_numbered_notation_make_the_notes_guitar_pro_makes() {
     let mut r = on_the_demo();
     {
-        let t = &mut r.app.song.tracks[0];
+        let t = &mut r.app.file.song.tracks[0];
         (t.show_std, t.show_tab, t.show_num) = (false, false, true);
     }
     r.frames(2);
@@ -1416,35 +1450,35 @@ fn numbers_typed_in_numbered_notation_make_the_notes_guitar_pro_makes() {
         (7, 3, Key::Num3, "3", 59, 1, 0),  // a rest: the octave of the note before
         (9, 0, Key::Num1, "1", 55, 2, 0),  // a low chord becomes one note
     ] {
-        r.app.bar = bar;
-        r.app.beat = beat;
+        r.app.cursor.bar = bar;
+        r.app.cursor.beat = beat;
         r.frames(2);
         type_digit(&mut r, key, text);
-        let t = &r.app.song.tracks[0];
+        let t = &r.app.file.song.tracks[0];
         let notes = &t.bars[bar].beats[beat].notes;
         assert_eq!(notes.len(), 1, "bar {}", bar + 1);
         assert_eq!((t.pitch(&notes[0]), notes[0].string, notes[0].fret), (pitch, string, fret), "bar {}", bar + 1);
     }
     // A rest made after a note two octaves down takes its octave.
-    r.app.bar = 8;
-    r.app.beat = 1;
+    r.app.cursor.bar = 8;
+    r.app.cursor.beat = 1;
     r.frames(2);
     r.app.beat_edit(|b| b.notes.clear());
     type_digit(&mut r, Key::Num5, "5");
-    let t = &r.app.song.tracks[0];
+    let t = &r.app.file.song.tracks[0];
     assert_eq!(t.pitch(&t.bars[8].beats[1].notes[0]), 50);
     // Only voice 1 shows, as in Guitar Pro 8: another voice takes no numbers.
     r.app.set_voice(1);
     r.frames(2);
-    let song = r.app.song.clone();
+    let song = r.app.file.song.clone();
     type_digit(&mut r, Key::Num5, "5");
-    assert!(r.app.song == song);
+    assert!(r.app.file.song == song);
     r.app.set_voice(0);
     r.frames(2);
     // Up and Down do nothing here.
-    let before = r.app.string;
+    let before = r.app.cursor.string;
     r.key(Key::ArrowUp, Modifiers::NONE);
-    assert_eq!(r.app.string, before);
+    assert_eq!(r.app.cursor.string, before);
 }
 
 #[test]
@@ -1505,15 +1539,15 @@ fn the_zoom_fits_the_window_or_takes_a_set_size() {
 #[test]
 fn the_clef_window_changes_the_clef_with_or_without_moving_the_notes() {
     let mut r = on_the_demo();
-    r.app.bar = 2;
-    r.app.beat = 0;
+    r.app.cursor.bar = 2;
+    r.app.cursor.beat = 0;
     let pitches = |r: &Rig, bar: usize| {
-        let t = &r.app.song.tracks[0];
+        let t = &r.app.file.song.tracks[0];
         t.bars[bar].beats.iter().map(|b| b.notes.iter().map(|n| t.pitch(n)).collect::<Vec<_>>()).collect::<Vec<_>>()
     };
     let places = |r: &Rig, bar: usize| {
-        let t = &r.app.song.tracks[0];
-        let key = r.app.song.master[bar].key;
+        let t = &r.app.file.song.tracks[0];
+        let key = r.app.file.song.master[bar].key;
         t.bars[bar].beats.iter().map(|b| b.notes.iter().map(|n| crate::score::note_staff_pos(t, t.clef_at(bar), b, key, n, false)).collect::<Vec<_>>()).collect::<Vec<_>>()
     };
     let (sound, seen) = (pitches(&r, 2), places(&r, 2));
@@ -1525,13 +1559,13 @@ fn the_clef_window_changes_the_clef_with_or_without_moving_the_notes() {
     r.key(Key::Enter, Modifiers::NONE);
     r.frames(2);
     let clef = Some(BarClef { sign: ClefSign::F4, ottava: 0 });
-    assert!(r.app.song.tracks[0].bars[2..].iter().all(|b| b.clef == clef));
-    assert!(r.app.song.tracks[0].bars[..2].iter().all(|b| b.clef.is_none()));
+    assert!(r.app.file.song.tracks[0].bars[2..].iter().all(|b| b.clef == clef));
+    assert!(r.app.file.song.tracks[0].bars[..2].iter().all(|b| b.clef.is_none()));
     assert_eq!(pitches(&r, 2), sound);
     assert_ne!(places(&r, 2), seen);
     // One undo step.
     r.app.do_undo();
-    assert!(r.app.song.tracks[0].bars.iter().all(|b| b.clef.is_none()));
+    assert!(r.app.file.song.tracks[0].bars.iter().all(|b| b.clef.is_none()));
     // Transpose off: the notes stay where they are written and sound different: under an 8va,
     // an octave higher.
     r.app.change_clef(BarClef { sign: ClefSign::G2, ottava: 1 }, false);
@@ -1547,12 +1581,12 @@ fn the_clef_window_changes_the_clef_with_or_without_moving_the_notes() {
     assert!(r.app.status.contains("couldn't be played"), "{}", r.app.status);
     r.app.do_undo();
     // Escape leaves the clef alone.
-    let song = r.app.song.clone();
+    let song = r.app.file.song.clone();
     r.app.open_popup(super::popups::Popup::Clef);
     r.app.pop.clef.sign = ClefSign::C3;
     r.key(Key::Escape, Modifiers::NONE);
     r.frames(2);
-    assert!(r.app.song == song && r.app.pop.which.is_none());
+    assert!(r.app.file.song == song && r.app.pop.which.is_none());
 }
 
 /// The menus on the start screen offer these windows, which need no song on show.
@@ -1582,16 +1616,16 @@ fn the_circle_of_fifths_reads_and_sets_the_key_at_the_cursor() {
     let mut r = Rig::new();
     r.app.open_circle();
     r.frames(3);
-    assert!(shown(&r).is_some() && r.app.circle.key == 0);
+    assert!(shown(&r).is_some() && r.app.tools.circle.key == 0);
     // On a score it opens on the key at the cursor.
     let mut r = on_the_demo();
-    r.app.bar = 4;
-    r.app.beat = 0;
-    let (key, minor) = (r.app.song.master[4].key, r.app.song.master[4].key_minor);
-    r.app.circle.key = -3;
+    r.app.cursor.bar = 4;
+    r.app.cursor.beat = 0;
+    let (key, minor) = (r.app.file.song.master[4].key, r.app.file.song.master[4].key_minor);
+    r.app.tools.circle.key = -3;
     r.app.open_circle();
     r.frames(3);
-    assert_eq!((r.app.circle.key, r.app.circle.minor), (key, minor));
+    assert_eq!((r.app.tools.circle.key, r.app.tools.circle.minor), (key, minor));
     let window = shown(&r).expect("the window shows");
     // Resting the pointer on a chord pops up its diagram.
     let content = window.left_bottom() + Vec2::new((window.width() - 968.0) * 0.5, -(window.width() - 968.0) * 0.5 - 584.0);
@@ -1601,23 +1635,23 @@ fn the_circle_of_fifths_reads_and_sets_the_key_at_the_cursor() {
     r.frames(30);
     assert!(popup(&r), "the chord's diagram shows");
     // A click on the wheel's D, then on Set bar 5.
-    let song = r.app.song.clone();
+    let song = r.app.file.song.clone();
     let wheel = content + Vec2::new(268.0, 270.0);
     r.click(wheel.x + 226.0 * 60f32.to_radians().sin(), wheel.y - 226.0 * 60f32.to_radians().cos());
-    assert_eq!((r.app.circle.key, r.app.circle.minor), (2, false));
+    assert_eq!((r.app.tools.circle.key, r.app.tools.circle.minor), (2, false));
     r.click(content.x + 564.0 + 305.0, content.y + 527.0);
-    assert!(r.app.song.master[4..].iter().all(|m| m.key == 2 && !m.key_minor), "from the cursor's bar on");
-    assert!(r.app.song.master[..4].iter().zip(&song.master[..4]).all(|(a, b)| a.key == b.key));
-    assert!(r.app.song.tracks == song.tracks, "the notes stay as they are");
+    assert!(r.app.file.song.master[4..].iter().all(|m| m.key == 2 && !m.key_minor), "from the cursor's bar on");
+    assert!(r.app.file.song.master[..4].iter().zip(&song.master[..4]).all(|(a, b)| a.key == b.key));
+    assert!(r.app.file.song.tracks == song.tracks, "the notes stay as they are");
     // One undo step.
     r.app.do_undo();
-    assert!(r.app.song == song);
+    assert!(r.app.file.song == song);
     // Put the chosen chord (D) on the beat.
     r.click(content.x + 564.0 + 100.0, content.y + 527.0);
     assert_eq!(r.app.cur_beat().chord.as_deref(), Some("D"));
     r.app.do_undo();
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(!r.app.circle.open);
+    assert!(!r.app.tools.circle.open);
 }
 
 #[test]
@@ -1630,7 +1664,7 @@ fn a_progression_goes_into_a_chord_chart_from_the_circle() {
     // It opens on the chart's key.
     r.app.open_circle();
     r.frames(3);
-    assert_eq!((r.app.circle.key, r.app.circle.minor), (2, false));
+    assert_eq!((r.app.tools.circle.key, r.app.tools.circle.minor), (2, false));
     let window = r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Circle of Fifths")))).expect("the window shows");
     let content = window.left_bottom() + Vec2::new((window.width() - 968.0) * 0.5, -(window.width() - 968.0) * 0.5 - 584.0);
     let click = |r: &mut Rig, x: f32, y: f32| {
@@ -1639,7 +1673,7 @@ fn a_progression_goes_into_a_chord_chart_from_the_circle() {
     };
     // The Progressions view, then the + beside the second one (Pop).
     click(&mut r, 346.0, 59.0);
-    assert!(r.app.circle.progressions);
+    assert!(r.app.tools.circle.progressions);
     click(&mut r, 389.0, 166.0);
     let before = r.app.chart.as_ref().unwrap().doc.clone();
     // Add to chart.
@@ -1648,7 +1682,7 @@ fn a_progression_goes_into_a_chord_chart_from_the_circle() {
     let text = &st.doc.sections[st.sel].text;
     assert!(text.ends_with("
 | D | A | Bm | G |"), "{text}");
-    assert!(r.app.dirty);
+    assert!(r.app.file.dirty);
     // One undo step.
     assert_eq!(st.undo.len(), 1);
     assert!(st.undo[0] == before);
@@ -1672,86 +1706,86 @@ fn key_and_capo_rewrites_a_chart_and_closes_the_microphone() {
     let st = r.app.chart.as_ref().unwrap();
     assert_eq!((st.doc.key.as_str(), st.doc.capo.as_str()), ("C", "3"));
     assert_eq!(st.doc.sounding_key().as_deref(), Some("Eb"));
-    assert!(r.app.dirty);
+    assert!(r.app.file.dirty);
     // One undo step.
     assert_eq!(st.undo.len(), 1);
     assert!(st.undo[0] == before);
     // Escape closes the window.
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(!r.app.keyfit.open);
+    assert!(!r.app.tools.keyfit.open);
     // Fit my voice, then Sing: tests have no microphone, and it says so.
     r.app.chart = Some(super::chartui::ChartState::new(before));
     r.app.show_keyfit();
     r.frames(3);
-    assert!(!r.app.keyfit.listening());
+    assert!(!r.app.tools.keyfit.listening());
     r.click(665.0, 417.0);
     r.frames(2);
-    assert!(r.app.keyfit.listening());
+    assert!(r.app.tools.keyfit.listening());
     // Leaving the chart stops listening.
     r.app.browse.show = true;
     r.frames(3);
-    assert!(!r.app.keyfit.listening());
+    assert!(!r.app.tools.keyfit.listening());
 }
 
 #[test]
 fn a_harmony_track_goes_in_under_the_track_and_undoes() {
     let mut r = on_the_demo();
-    let before = r.app.song.clone();
-    r.app.track = 0;
+    let before = r.app.file.song.clone();
+    r.app.cursor.track = 0;
     r.app.open_harmony();
     r.frames(3);
     assert!(r.app.dialog_open());
     // Escape adds nothing.
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(r.app.harm.open.is_none() && r.app.song == before);
+    assert!(r.app.harm.open.is_none() && r.app.file.song == before);
     // Bars 5 to 8 selected: the window offers them.
-    r.app.sel_anchor = Some((4, 0));
-    r.app.bar = 7;
-    r.app.beat = 0;
+    r.app.cursor.sel_anchor = Some((4, 0));
+    r.app.cursor.bar = 7;
+    r.app.cursor.beat = 0;
     r.app.open_harmony();
     assert!(r.app.harm.open.as_ref().is_some_and(|d| d.selected));
     let dlg = r.app.harm.open.take().unwrap();
     r.app.add_harmony(&dlg);
     r.frames(3);
-    assert_eq!((r.app.song.tracks.len(), r.app.track), (before.tracks.len() + 1, 1));
-    let part = &r.app.song.tracks[1];
+    assert_eq!((r.app.file.song.tracks.len(), r.app.cursor.track), (before.tracks.len() + 1, 1));
+    let part = &r.app.file.song.tracks[1];
     assert_eq!(part.name, format!("{} harmony", before.tracks[0].name));
     assert!(part.bars[..4].iter().all(|b| b.is_empty()) && !part.bars[4].is_empty());
     assert!(part.bars[8..].iter().all(|b| b.is_empty()));
-    assert!(r.app.song.tracks[0] == before.tracks[0], "the part itself stays as it is");
+    assert!(r.app.file.song.tracks[0] == before.tracks[0], "the part itself stays as it is");
     r.app.do_undo();
-    assert!(r.app.song == before);
+    assert!(r.app.file.song == before);
 }
 
 #[test]
 fn transposing_by_steps_of_the_key_counts_the_capo() {
     use crate::model::{Beat, Dur, Note};
     let mut r = on_the_demo();
-    r.app.track = 0;
-    for m in &mut r.app.song.master {
+    r.app.cursor.track = 0;
+    for m in &mut r.app.file.song.master {
         m.key = 0;
     }
-    r.app.song.tracks[0].capo = 2;
+    r.app.file.song.tracks[0].capo = 2;
     // With the capo on 2, the low string's fifth fret sounds B.
-    r.app.song.tracks[0].bars[0].beats[0] = Beat { notes: vec![Note::new(5, 5)], ..Beat::rest(Dur::Quarter) };
+    r.app.file.song.tracks[0].bars[0].beats[0] = Beat { notes: vec![Note::new(5, 5)], ..Beat::rest(Dur::Quarter) };
     r.app.xpose.diatonic = true;
     r.app.xpose.sel_only = false;
     r.app.transpose_song(1, false);
     // A step up the C scale is C, a half step: the sixth fret.
-    let t = &r.app.song.tracks[0];
+    let t = &r.app.file.song.tracks[0];
     let n = &t.bars[0].beats[0].notes[0];
     assert_eq!((n.string, n.fret, t.pitch(n)), (5, 6, 48));
     // By half steps the fret moves as far as the note, capo or not.
     r.app.xpose.diatonic = false;
     r.app.transpose_song(-2, false);
-    assert_eq!(r.app.song.tracks[0].bars[0].beats[0].notes[0].fret, 4);
+    assert_eq!(r.app.file.song.tracks[0].bars[0].beats[0].notes[0].fret, 4);
     // A partial capo raises only its own strings. On the A string with it on 2, the open
     // string sounds B; three half steps down is G sharp, the low string's fourth fret.
-    let t = &mut r.app.song.tracks[0];
+    let t = &mut r.app.file.song.tracks[0];
     (t.capo, t.partial_capo, t.partial_capo_strings) = (0, 2, 1 << 4);
     t.bars[0].beats[0].notes = vec![Note::new(4, 0)];
     r.app.transpose_song(-3, false);
-    let t = &r.app.song.tracks[0];
+    let t = &r.app.file.song.tracks[0];
     let n = &t.bars[0].beats[0].notes[0];
     assert_eq!((n.string, n.fret, t.pitch(n)), (5, 4, 44));
 }
@@ -1760,39 +1794,39 @@ fn transposing_by_steps_of_the_key_counts_the_capo() {
 fn moving_a_note_to_another_string_counts_a_partial_capo() {
     use crate::model::{Beat, Dur, Note};
     let mut r = on_the_demo();
-    (r.app.track, r.app.bar, r.app.beat, r.app.string) = (0, 0, 0, 4);
+    (r.app.cursor.track, r.app.cursor.bar, r.app.cursor.beat, r.app.cursor.string) = (0, 0, 0, 4);
     // A capo on the second fret of the A string only: its third fret sounds D.
-    let t = &mut r.app.song.tracks[0];
+    let t = &mut r.app.file.song.tracks[0];
     (t.partial_capo, t.partial_capo_strings) = (2, 1 << 4);
     t.bars[0].beats[0] = Beat { notes: vec![Note::new(4, 3)], ..Beat::rest(Dur::Quarter) };
     // To the low string, which has none: the tenth fret.
     r.app.move_note_string(1);
-    let t = &r.app.song.tracks[0];
+    let t = &r.app.file.song.tracks[0];
     let n = &t.bars[0].beats[0].notes[0];
     assert_eq!((n.string, n.fret, t.pitch(n)), (5, 10, 50));
     r.app.move_note_string(-1);
-    let n = &r.app.song.tracks[0].bars[0].beats[0].notes[0];
+    let n = &r.app.file.song.tracks[0].bars[0].beats[0].notes[0];
     assert_eq!((n.string, n.fret), (4, 3));
 }
 
 #[test]
 fn transposing_with_the_key_signature_is_one_undo_step() {
     let mut r = on_the_demo();
-    let before = r.app.song.clone();
+    let before = r.app.file.song.clone();
     r.app.xpose.diatonic = false;
     r.app.xpose.sel_only = false;
     r.app.xpose.key = true;
     r.app.transpose_song(2, true);
-    assert!(r.app.song.master[0].key != before.master[0].key && r.app.song.tracks != before.tracks);
+    assert!(r.app.file.song.master[0].key != before.master[0].key && r.app.file.song.tracks != before.tracks);
     r.app.do_undo();
-    assert!(r.app.song == before);
+    assert!(r.app.file.song == before);
 }
 
 #[test]
 fn a_harmony_goes_into_a_voice_of_a_track_and_undoes() {
     let mut r = on_the_demo();
-    let before = r.app.song.clone();
-    r.app.track = 0;
+    let before = r.app.file.song.clone();
+    r.app.cursor.track = 0;
     // Into voice 2 of the same track.
     r.app.open_harmony();
     let dlg = r.app.harm.open.as_mut().unwrap();
@@ -1801,8 +1835,8 @@ fn a_harmony_goes_into_a_voice_of_a_track_and_undoes() {
     let dlg = r.app.harm.open.take().unwrap();
     r.app.add_harmony(&dlg);
     r.frames(3);
-    let t = &r.app.song.tracks[0];
-    assert_eq!((r.app.song.tracks.len(), r.app.track, r.app.voice), (before.tracks.len(), 0, 1));
+    let t = &r.app.file.song.tracks[0];
+    assert_eq!((r.app.file.song.tracks.len(), r.app.cursor.track, r.app.cursor.voice), (before.tracks.len(), 0, 1));
     assert!(t.swapped == 0 && t.bars.iter().any(|b| b.voice_used(1)));
     assert!(t.bars.iter().zip(&before.tracks[0].bars).all(|(a, b)| a.beats == b.beats));
     // Into voice 3 while the cursor is in voice 2.
@@ -1811,12 +1845,12 @@ fn a_harmony_goes_into_a_voice_of_a_track_and_undoes() {
     (dlg.into, dlg.voice) = (Some(0), 2);
     let dlg = r.app.harm.open.take().unwrap();
     r.app.add_harmony(&dlg);
-    let t = &r.app.song.tracks[0];
+    let t = &r.app.file.song.tracks[0];
     assert!(t.swapped == 0 && t.bars.iter().any(|b| b.voice_used(2)));
     assert!(t.bars.iter().zip(&before.tracks[0].bars).all(|(a, b)| a.beats == b.beats));
     r.app.do_undo();
     r.app.do_undo();
-    assert!(r.app.song == before);
+    assert!(r.app.file.song == before);
 }
 
 #[test]
@@ -1826,22 +1860,22 @@ fn unsaved_work_comes_back_after_a_run_that_ended_unexpectedly() {
     let mut r = on_the_demo();
     r.app.start_recovery(&root);
     r.app.ensure_tab();
-    r.app.song.title = "Not saved yet".into();
-    r.app.dirty = true;
+    r.app.file.song.title = "Not saved yet".into();
+    r.app.file.dirty = true;
     // A chart in a second tab.
     r.app.new_chart();
     r.app.chart.as_mut().unwrap().doc.title = "Chart not saved".into();
-    r.app.dirty = true;
+    r.app.file.dirty = true;
     assert!(r.app.keep_unsaved());
     // The run is lost without finishing.
     drop(r);
     let mut next = Rig::new();
     next.app.start_recovery(&root);
     next.frames(3);
-    assert_eq!(next.app.tabs.len(), 2);
+    assert_eq!(next.app.open.tabs.len(), 2);
     assert!(next.app.status.contains("2 unsaved files"), "{}", next.app.status);
     assert_eq!(next.app.dirty_count(), 2);
-    assert!(next.app.path.is_none());
+    assert!(next.app.file.path.is_none());
     let mut titles: Vec<String> = next.app.tab_labels().into_iter().map(|t| t.0).collect();
     titles.sort();
     assert_eq!(titles, ["Chart not saved", "Not saved yet"]);
@@ -1857,7 +1891,7 @@ fn escape_closes_chords_and_scales() {
     r.app.open_chord_scales(chordscales::Mode::Chords);
     r.frames(3);
     r.key(Key::Escape, Modifiers::NONE);
-    assert!(!r.app.cs.open);
+    assert!(!r.app.tools.chord_scales.open);
 }
 
 #[test]

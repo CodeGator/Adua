@@ -11,7 +11,7 @@
 //! in the chord, longer than a quarter, or on a strong beat. Short notes
 //! passing between keep to the key.
 
-use crate::model::{split_ticks, Bar, Beat, Note, Song, Track, QUARTER, TRACK_COLORS, VOICES};
+use crate::model::{split_ticks, Bar, Beat, Note, Simile, Song, Track, QUARTER, TRACK_COLORS, VOICES};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -303,8 +303,8 @@ fn harmonize(from: &Track, t: &Track, beat: &mut Beat, moment: Moment, interval:
 fn played(t: &Track, mut bi: usize) -> usize {
     loop {
         match t.bars[bi].simile {
-            1 if bi >= 1 => bi -= 1,
-            2 if bi >= 2 => bi -= 2,
+            Simile::One if bi >= 1 => bi -= 1,
+            Simile::Two if bi >= 2 => bi -= 2,
             _ => return bi,
         }
     }
@@ -395,7 +395,7 @@ fn build(song: &Song, ti: usize, on: &Track, only: Option<usize>, interval: Inte
         if sign.is_some() {
             bar.beats = source.bars[from].beats.clone();
             bar.voices = source.bars[from].voices.clone();
-            bar.simile = 0;
+            bar.simile = Simile::None;
         }
         let mut here = Count::default();
         for (v, held) in held.iter_mut().enumerate() {
@@ -603,7 +603,7 @@ pub fn add(song: &Song, ti: usize, to: Place, interval: Interval, span: Option<S
         if origin != bi && changes {
             out.bars[bi].beats = dest.bars[origin].beats.clone();
             out.bars[bi].voices = dest.bars[origin].voices.clone();
-            out.bars[bi].simile = 0;
+            out.bars[bi].simile = Simile::None;
         }
     }
     let mut sung = HashSet::new();
@@ -754,15 +754,15 @@ mod tests {
     #[test]
     fn a_repeat_sign_is_written_out_when_the_key_changes() {
         let mut s = song(&[&[60, 62, 64, 65], &[60]]);
-        s.tracks[0].bars[1] = Bar { simile: 1, ..Bar::empty() };
-        assert_eq!(make(&s, 0, Interval::ThirdAbove, None, false).track.bars[1].simile, 1);
+        s.tracks[0].bars[1] = Bar { simile: Simile::One, ..Bar::empty() };
+        assert_eq!(make(&s, 0, Interval::ThirdAbove, None, false).track.bars[1].simile, Simile::One);
         // A change of key that makes no difference to these notes leaves the sign.
         s.master[1].key = -1;
-        assert_eq!(make(&s, 0, Interval::ThirdAbove, None, false).track.bars[1].simile, 1);
+        assert_eq!(make(&s, 0, Interval::ThirdAbove, None, false).track.bars[1].simile, Simile::One);
         // G major's F sharp does.
         s.master[1].key = 1;
         let h = make(&s, 0, Interval::ThirdAbove, None, false);
-        assert_eq!(h.track.bars[1].simile, 0);
+        assert_eq!(h.track.bars[1].simile, Simile::None);
         assert_eq!(pitches(&h.track, 1), [64, 66, 67, 69].map(Some));
     }
 
@@ -818,12 +818,12 @@ mod tests {
     #[test]
     fn a_repeat_sign_is_written_out_when_the_chord_changes() {
         let mut s = song(&[&[60, 62, 64, 67], &[60]]);
-        s.tracks[0].bars[1] = Bar { simile: 1, ..Bar::empty() };
+        s.tracks[0].bars[1] = Bar { simile: Simile::One, ..Bar::empty() };
         s.tracks[0].bars[0].beats[0].chord = Some("C".into());
-        assert_eq!(make(&s, 0, Interval::ThirdAbove, None, true).track.bars[1].simile, 1);
+        assert_eq!(make(&s, 0, Interval::ThirdAbove, None, true).track.bars[1].simile, Simile::One);
         s.tracks[0].bars[1].beats[0].chord = Some("G".into());
         let h = make(&s, 0, Interval::ThirdAbove, None, true);
-        assert_eq!(h.track.bars[1].simile, 0);
+        assert_eq!(h.track.bars[1].simile, Simile::None);
         assert!(pitches(&h.track, 1) != pitches(&h.track, 0));
     }
 
@@ -901,10 +901,10 @@ mod tests {
         let mut s = song(&[&[60], &[60]]);
         s.tracks[0].bars[1] = Bar::empty();
         add_track(&mut s, "Other", &[&[48], &[48]]);
-        s.tracks[1].bars[1] = Bar { simile: 1, ..Bar::empty() };
+        s.tracks[1].bars[1] = Bar { simile: Simile::One, ..Bar::empty() };
         let h = add(&s, 0, into(1, 0), Interval::ThirdAbove, None, false);
         // The second bar still plays what it did before.
-        assert_eq!(h.track.bars[1].simile, 0);
+        assert_eq!(h.track.bars[1].simile, Simile::None);
         assert_eq!(pitches(&h.track, 1), [Some(48)]);
     }
 

@@ -302,19 +302,19 @@ impl App {
     /// Opens Key & Capo on the chord chart showing.
     pub(super) fn open_keyfit(&mut self) {
         if self.chart.is_some() {
-            self.keyfit.open = true;
+            self.tools.keyfit.open = true;
         }
     }
 
     pub(super) fn keyfit_window(&mut self, ctx: &egui::Context) {
-        if !self.keyfit.open {
-            self.keyfit.listen = None;
+        if !self.tools.keyfit.open {
+            self.tools.keyfit.listen = None;
             return;
         }
         let Some(st) = &mut self.chart else { return };
-        self.keyfit.drawn = true;
+        self.tools.keyfit.drawn = true;
         let now = ctx.input(|i| i.time);
-        if let Some(l) = &mut self.keyfit.listen
+        if let Some(l) = &mut self.tools.keyfit.listen
             && let Some(engine) = &l.engine
         {
             let (level, pitch) = engine.readout.lock().map(|r| (r.level, r.mono)).unwrap_or_default();
@@ -329,7 +329,7 @@ impl App {
         let mut voice = (self.prefs.voice_low, self.prefs.voice_high);
         let mut melody = st.melody.at(root);
         let before = (voice, melody);
-        let fit = &mut self.keyfit;
+        let fit = &mut self.tools.keyfit;
         let mut act: Option<Act> = None;
         let mut open = true;
         egui::Window::new("Key & Capo")
@@ -510,25 +510,25 @@ impl App {
             Some(Act::Hear(n)) => self.play_training_notes(&[(0.0, 1.5, n)]),
             Some(Act::Sing(slot)) => {
                 // The old microphone closes before the next opens.
-                self.keyfit.listen = None;
-                self.keyfit.listen = Some(Listen::new(slot, Tuner::start(self.tuner.device.as_deref())));
+                self.tools.keyfit.listen = None;
+                self.tools.keyfit.listen = Some(Listen::new(slot, Tuner::start(self.tools.tuner.device.as_deref())));
             }
-            Some(Act::Take(..) | Act::StopListening) => self.keyfit.listen = None,
+            Some(Act::Take(..) | Act::StopListening) => self.tools.keyfit.listen = None,
             Some(Act::Settings(page)) if !open_settings(page) => {
                 self.status = super::notice::failed("Couldn't open Windows Settings.".to_string());
             }
             Some(Act::Settings(_)) | None => {}
         }
         if !open || super::widgets::escape_pressed(ctx) {
-            self.keyfit.open = false;
-            self.keyfit.listen = None;
+            self.tools.keyfit.open = false;
+            self.tools.keyfit.listen = None;
         }
     }
 
     /// The window with made-up notes, for pictures.
     pub(super) fn show_keyfit(&mut self) {
         self.open_keyfit();
-        self.keyfit.voice = true;
+        self.tools.keyfit.voice = true;
         (self.prefs.voice_low, self.prefs.voice_high) = (Some(45), Some(64));
         if let Some(st) = &mut self.chart {
             let root = sounding_root(&st.doc);

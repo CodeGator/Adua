@@ -911,15 +911,15 @@ pub(super) fn chord_notes_to_play(f: &[i8; 6]) -> Vec<(f32, u8, u8)> {
 impl App {
     /// Opens the Chords & Scales tool on one of its tabs.
     pub(super) fn open_chord_scales(&mut self, mode: Mode) {
-        self.cs.open = true;
-        self.cs.mode = mode;
-        self.cs.identify = false;
-        self.cs.related = false;
-        self.cs.scroll = true;
+        self.tools.chord_scales.open = true;
+        self.tools.chord_scales.mode = mode;
+        self.tools.chord_scales.identify = false;
+        self.tools.chord_scales.related = false;
+        self.tools.chord_scales.scroll = true;
     }
 
     pub(super) fn chord_scales_window(&mut self, ctx: &egui::Context) {
-        if !self.cs.open {
+        if !self.tools.chord_scales.open {
             return;
         }
         let tr = self.tr();
@@ -930,7 +930,7 @@ impl App {
         let can_put = song && self.chart.is_none();
         let (song_pcs, song_label) = if can_put { self.song_notes() } else { (vec![], String::new()) };
         let env = Env { track_tuning, can_put, song_pcs, song_label };
-        let mut cs = std::mem::take(&mut self.cs);
+        let mut cs = std::mem::take(&mut self.tools.chord_scales);
         let mut act: Option<Act> = None;
         let mut open = true;
         let screen = ctx.content_rect();
@@ -945,7 +945,7 @@ impl App {
             .constrain(true)
             .show(ctx, |ui| cs.ui(ui, &env, &mut act));
         cs.open = open && !super::widgets::escape_pressed(ctx);
-        self.cs = cs;
+        self.tools.chord_scales = cs;
         match act {
             Some(Act::Play(notes, tuning)) => self.play_cs(&notes, &tuning),
             Some(Act::Put { name, frets }) => self.put_chord(name, frets),
@@ -957,7 +957,7 @@ impl App {
     fn song_notes(&self) -> (Vec<u8>, String) {
         let (a, b, label) = match self.selection() {
             Some((a, b)) => (a.0, b.0, "selection"),
-            None => (self.bar, self.bar, "bar"),
+            None => (self.cursor.bar, self.cursor.bar, "bar"),
         };
         let tr = self.tr();
         let mut pcs: Vec<u8> = (a..=b.min(tr.bars.len().saturating_sub(1)))
@@ -982,15 +982,14 @@ impl App {
         let mut tr: Track = if self.tr().has_strings() { self.tr().clone() } else { Track::default() };
         tr.tuning = tuning.iter().rev().map(|&m| m as u8).collect();
         tr.capo = 0;
-        let ti = self.track;
-        if let Ok(mut st) = a.state.lock() {
-            for &(t, s, f) in notes {
-                let mut ev = crate::audio::note_preview(&tr, ti, &Note::new(s, f), sr);
-                ev.start = (t * sr) as u64;
-                ev.len = (sr * preview_secs(notes, t)) as u64;
-                st.preview.push(ev);
-            }
-        }
+        let ti = self.cursor.track;
+        let events = notes.iter().map(|&(t, s, f)| {
+            let mut ev = crate::audio::note_preview(&tr, ti, &Note::new(s, f), sr);
+            ev.start = (t * sr) as u64;
+            ev.len = (sr * preview_secs(notes, t)) as u64;
+            ev
+        });
+        a.preview(events.collect());
     }
 
     /// Puts a chord on the beat under the cursor: its name and diagram, and its notes on an empty beat.

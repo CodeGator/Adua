@@ -807,27 +807,27 @@ impl App {
     /// Opens the Circle of Fifths, on the key at the cursor when a score is showing,
     /// or on a chord chart's key.
     pub(super) fn open_circle(&mut self) {
-        if !self.circle.open && self.circle_has_score() {
-            let m = &self.song.master[self.bar];
+        if !self.tools.circle.open && self.circle_has_score() {
+            let m = &self.file.song.master[self.cursor.bar];
             let (key, minor) = (m.key, m.key_minor);
-            self.circle.choose(key, minor);
-        } else if !self.circle.open
+            self.tools.circle.choose(key, minor);
+        } else if !self.tools.circle.open
             && !self.browse.show
             && let Some((key, minor)) = self.chart.as_ref().and_then(|st| super::chartui::chart_key(&st.doc.key))
         {
-            self.circle.choose(key, minor);
+            self.tools.circle.choose(key, minor);
         }
-        self.circle.open = true;
+        self.tools.circle.open = true;
     }
 
     pub(super) fn circle_window(&mut self, ctx: &egui::Context) {
-        if !self.circle.open {
+        if !self.tools.circle.open {
             return;
         }
         let tr = self.tr();
         let cursor = self.circle_has_score().then(|| {
-            let m = &self.song.master[self.bar];
-            Cursor { bar: self.bar, key: m.key, minor: m.key_minor }
+            let m = &self.file.song.master[self.cursor.bar];
+            Cursor { bar: self.cursor.bar, key: m.key, minor: m.key_minor }
         });
         // The current track's tuning when it is a six-string, else standard.
         let tuning: [i32; 6] = if !self.browse.show && tr.has_strings() && tr.strings() == 6 {
@@ -837,7 +837,7 @@ impl App {
         };
         let section = self.chart.as_ref().filter(|_| !self.browse.show).and_then(|st| st.doc.sections.get(st.sel)).map(|s| s.name.clone());
         let env = Env { cursor, tuning, music_font: self.music_font, section };
-        let mut circle = std::mem::take(&mut self.circle);
+        let mut circle = std::mem::take(&mut self.tools.circle);
         let mut act: Option<Act> = None;
         let mut open = true;
         let screen = ctx.content_rect();
@@ -866,19 +866,19 @@ impl App {
         if !circle.open {
             circle.run = None;
         }
-        self.circle = circle;
+        self.tools.circle = circle;
         match act {
             Some(Act::Play(notes)) => self.play_cs(&notes, &env.tuning),
             Some(Act::Put { name, frets }) => self.put_chord(name, frets),
             Some(Act::SetKey { key, minor }) => self.set_key_here(key, minor),
             Some(Act::ScaleOnNeck { root, scale }) => {
                 self.open_chord_scales(Mode::Scales);
-                self.cs.goto_scale(root, scale);
+                self.tools.chord_scales.goto_scale(root, scale);
                 raise_chord_scales(ctx);
             }
             Some(Act::ChordOnNeck { root, kind }) => {
                 self.open_chord_scales(Mode::Chords);
-                self.cs.goto_chord(root, kind);
+                self.tools.chord_scales.goto_chord(root, kind);
                 raise_chord_scales(ctx);
             }
             Some(Act::AddToChart(line)) => self.add_bar_line(line),
@@ -903,13 +903,13 @@ impl App {
         // This window is drawn after the chart's screen has looked for changes.
         st.undo.push(before);
         st.redo.clear();
-        self.dirty = true;
+        self.file.dirty = true;
         self.status = format!("Added the progression to {name}. Edit > Undo takes it back.");
     }
 
     /// Sets the key signature from the cursor's bar to the next change.
     fn set_key_here(&mut self, key: i8, minor: bool) {
-        let bar = self.bar;
+        let bar = self.cursor.bar;
         self.edit(move |s, _, _, _, _| super::popups::set_key(s, bar, key, minor, true));
         self.status = format!("Set the key to {} from bar {}.", key_title(key, minor), bar + 1);
     }

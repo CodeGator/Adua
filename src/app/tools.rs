@@ -79,9 +79,9 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
     vec![
         ("ai: Show or hide the AI assistant", |a| a.toggle_panel(super::dock::Pane::Ai)),
         ("add-bar: Insert a bar after this one", |a| {
-            a.insert_bar(a.bar + 1)
+            a.insert_bar(a.cursor.bar + 1)
         }),
-        ("delete-bar: Delete this bar", |a| a.delete_bar(a.bar)),
+        ("delete-bar: Delete this bar", |a| a.delete_bar(a.cursor.bar)),
         ("palm-mute: Palm mute", |a| {
             a.toggle_note_flag("Palm mute", |n| &mut n.palm_mute)
         }),
@@ -114,10 +114,10 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.beat_edit(|b| b.fermata = !b.fermata)
         }),
         ("crescendo: Crescendo", |a| {
-            a.beat_edit(|b| b.hairpin = if b.hairpin == 1 { 0 } else { 1 })
+            a.beat_edit(|b| b.hairpin = if b.hairpin == Hairpin::Crescendo { Hairpin::None } else { Hairpin::Crescendo })
         }),
         ("decrescendo: Decrescendo", |a| {
-            a.beat_edit(|b| b.hairpin = if b.hairpin == 2 { 0 } else { 2 })
+            a.beat_edit(|b| b.hairpin = if b.hairpin == Hairpin::Diminuendo { Hairpin::None } else { Hairpin::Diminuendo })
         }),
         ("fade-in: Fade in", |a| {
             a.beat_edit(|b| b.fade_in = !b.fade_in)
@@ -141,7 +141,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.bar_edit(|m| m.triplet_feel = !m.triplet_feel)
         }),
         ("direction: Directions (Segno, Coda, D.C., D.S.)", |a| {
-            a.dir_open = true
+            a.tools.directions_open = true
         }),
         ("chord: Chord name and diagram", |a| a.open_chord_tool()),
         ("lyrics: Lyrics editor", |a| a.lyrics.open = true),
@@ -157,7 +157,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         }),
         ("add-track: Add a track", |a| a.open_add_track(false)),
         ("tempo: Edit the tempo (automations)", |a| {
-            a.open_automations(a.bar)
+            a.open_automations(a.cursor.bar)
         }),
         ("move-voice: Move the note(s) to voice 2", |a| {
             a.move_to_voice(1)
@@ -291,7 +291,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Tracks and the mixer",
-        "Add a track with {AddTrack}, Track \u{25B8} Add or the + in the tracks list: stringed instruments, keyboards, vocals, orchestra instruments or drums. The Track menu duplicates, moves and deletes tracks, and right-clicking a track does too. Each row has show or hide (the eye, in multitrack view), mute, solo, volume, pan and an equalizer (EQ), with a master row below. The TRACK settings set the colour, icon, names, notation (standard, tablature, numbered with the 2 button, one staff or a grand staff; switch the others off to show numbered notation alone, where 1 to 7 types that note of the key and 0 a rest; .gc and .gp files keep the choice), tuning and capo, the transposition (under More: what a written C sounds as, and in which octave; it changes the notation, not the sound), the sound (any General MIDI sound, with its bank and score label under the row below it; the Instrument list under the name changes the instrument itself), the interpretation (playing style, palm mute, accentuation, auto let ring, auto brush and Stringed: on, a note stops when another starts on its string; off, it rings on) and the MIDI settings (port, a first channel, a second channel for bends, slides and vibrato, and Force 11-16 for a channel per string).",
+        "Add a track with {AddTrack}, Track \u{25B8} Add or the + in the tracks list: stringed instruments, keyboards, vocals, orchestra instruments or drums. The Track menu duplicates, moves and deletes tracks, and right-clicking a track does too. Each row has show or hide (the eye, in multitrack view), mute, solo, volume, pan and an equalizer (EQ), with a master row below. All of these are heard at once while the song plays. With a MIDI output, volume, mute and solo apply from the next note, and the master volume has no effect on the device. The TRACK settings set the colour, icon, names, notation (standard, tablature, numbered with the 2 button, one staff or a grand staff; switch the others off to show numbered notation alone, where 1 to 7 types that note of the key and 0 a rest; .gc and .gp files keep the choice), tuning and capo, the transposition (under More: what a written C sounds as, and in which octave; it changes the notation, not the sound), the sound (any General MIDI sound, with its bank and score label under the row below it; the Instrument list under the name changes the instrument itself), the interpretation (playing style, palm mute, accentuation, auto let ring, auto brush and Stringed: on, a note stops when another starts on its string; off, it rings on) and the MIDI settings (port, a first channel, a second channel for bends, slides and vibrato, and Force 11-16 for a channel per string).",
     ),
     (
         "Changing instruments during a song",
@@ -327,11 +327,11 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Import and export",
-        "File \u{25B8} Import opens a MIDI file or a MusicXML file (.musicxml, .xml or .mxl) as a song, and ASCII (text tab) adds a new track to the song, or opens as a song if none is showing. ChordPro opens as a new chord chart, and a chord chart's own File menu exports ChordPro, PDF and PNG. TablEdit and Power Tab files can't be imported. File \u{25B8} Export writes GPX (Guitar Pro 6), GP5, MIDI, ASCII tab of the selected track, MusicXML, PDF, SVG, PNG or Audio (a WAV recording). For PDF, SVG and PNG choose the file name and folder, and all pages, some pages or the selected beats; PDF and PNG also have a resolution, and PNG a transparent background. If a file of that name is there, the window says so and its button reads Replace. File \u{25B8} Batch Converter converts many files, or a whole folder, to .gp, GPX, GP5, MIDI, MusicXML, ASCII tab or PDF, saved beside each file or in one folder. A file already there is left alone unless you tick Replace files that are already there, and the files being converted are never replaced. A very long song may be too large for a .gpx file; save it as .gp.",
+        "File \u{25B8} Import opens a MIDI file or a MusicXML file (.musicxml, .xml or .mxl) as a song, and ASCII (text tab) adds a new track to the song, or opens as a song if none is showing. ChordPro opens as a new chord chart, and a chord chart's own File menu exports ChordPro, PDF and PNG. TablEdit and Power Tab files can't be imported. File \u{25B8} Export writes GPX (Guitar Pro 6), GP5, MIDI, ASCII tab of the selected track, MusicXML, PDF, SVG, PNG or Audio (a WAV recording). For PDF, SVG and PNG choose the file name and folder, and all pages, some pages or the selected beats; PDF and PNG also have a resolution, and PNG a transparent background. If a file of that name is there, the window says so and its button reads Replace. File \u{25B8} Batch Converter converts many files, or a whole folder, to .gp, GPX, GP5, MIDI, MusicXML, ASCII tab or PDF, saved beside each file or in one folder. A file already there is left alone unless you tick Replace files that are already there, and the files being converted are never replaced. While a song opens or a file is written here, the window takes no clicks or keys until it is done, and a message shows if it takes a moment. Closing Adua waits for an export to finish. A very long song may be too large for a .gpx file; save it as .gp.",
     ),
     (
         "Printing and the stylesheet",
-        "Print ({Print}) shows a preview: fit the page or its width, zoom and turn the pages, then press Print to choose the printer. File \u{25B8} Stylesheet ({Stylesheet}) sets how the score looks: page format, systems and staves, header and footer, texts and styles, and notation, with ready-made Rock, Classic and Jazz styles, and you can save and load your own. Changes reach the song when you press Apply or OK.",
+        "Print ({Print}) shows a preview: fit the page or its width, zoom and turn the pages, then press Print to choose the printer. The window waits while the pages go to the printer. File \u{25B8} Stylesheet ({Stylesheet}) sets how the score looks: page format, systems and staves, header and footer, texts and styles, and notation, with ready-made Rock, Classic and Jazz styles, and you can save and load your own. Changes reach the song when you press Apply or OK.",
     ),
     (
         "Views",
@@ -408,7 +408,7 @@ impl App {
         let Some(p) = self.export_path("WAV audio", "wav") else {
             return;
         };
-        let samples = crate::audio::render_song(&self.song, 44100.0, self.play.speed / 100.0);
+        let samples = crate::audio::render_song(&self.file.song, 44100.0, self.play.speed / 100.0);
         self.write_export(&p, crate::fileio::wav_bytes(&samples, 44100));
     }
 
@@ -447,7 +447,7 @@ impl App {
                     .file_stem()
                     .map(|s| s.to_string_lossy().to_string())
                     .unwrap_or(t.name);
-                t.color = TRACK_COLORS[self.song.tracks.len() % TRACK_COLORS.len()];
+                t.color = TRACK_COLORS[self.file.song.tracks.len() % TRACK_COLORS.len()];
                 let n = t.bars.len();
                 self.edit(move |s, _, _, _, _| {
                     while s.master.len() < n {
@@ -455,7 +455,7 @@ impl App {
                     }
                     s.tracks.push(t);
                 });
-                self.track = self.song.tracks.len() - 1;
+                self.cursor.track = self.file.song.tracks.len() - 1;
                 self.clamp_cursor();
                 self.status = "Imported the tab. Tools \u{25B8} Check Bar Duration finds bars whose rhythm needs fixing.".into();
             }
@@ -505,25 +505,25 @@ impl App {
     }
 
     fn directions_window(&mut self, ctx: &egui::Context) {
-        if !self.dir_open {
+        if !self.tools.directions_open {
             return;
         }
         let mut open = true;
-        let b = self.bar;
-        let mut mb = self.song.master[b].clone();
+        let b = self.cursor.bar;
+        let mut mb = self.file.song.master[b].clone();
         egui::Window::new(format!("Directions \u{2013} bar {}", b + 1)).open(&mut open).resizable(false).collapsible(false).show(ctx, |ui| {
             ui.set_min_width(super::widgets::DIALOG_W);
             ui.label(RichText::new("Target at the start of the bar").strong());
             ui.horizontal_wrapped(|ui| {
                 for (k, name) in TARGET_NAMES.iter().enumerate() {
-                    ui.radio_value(&mut mb.direction_target, k as u8, *name);
+                    ui.radio_value(&mut mb.direction_target, DirTarget::ALL[k], *name);
                 }
             });
             ui.add_space(6.0);
             ui.label(RichText::new("Jump at the end of the bar").strong());
             egui::Grid::new("jumps").num_columns(2).show(ui, |ui| {
                 for (k, name) in JUMP_NAMES.iter().enumerate() {
-                    ui.radio_value(&mut mb.direction_jump, k as u8, *name);
+                    ui.radio_value(&mut mb.direction_jump, DirJump::ALL[k], *name);
                     if k % 2 == 1 {
                         ui.end_row();
                     }
@@ -532,10 +532,10 @@ impl App {
             ui.add_space(4.0);
             ui.label(RichText::new("D.C. goes back to the start, D.S. to the Segno; \u{201C}al Fine\u{201D} stops at Fine, \u{201C}al Coda\u{201D} jumps from To Coda to the Coda.").small().weak());
         });
-        if mb != self.song.master[b] {
+        if mb != self.file.song.master[b] {
             self.bar_edit(move |m| *m = mb);
         }
-        self.dir_open = open;
+        self.tools.directions_open = open;
     }
 
     fn lyrics_window(&mut self, ctx: &egui::Context) {
@@ -543,27 +543,27 @@ impl App {
             return;
         }
         let mut open = true;
-        let ti = self.track;
-        let mut text = self.song.tracks[ti].lyrics.clone();
-        let mut start = self.song.tracks[ti].lyrics_bar + 1;
-        egui::Window::new(format!("Lyrics \u{2013} {}", self.song.tracks[ti].name)).open(&mut open).default_width(420.0).show(ctx, |ui| {
+        let ti = self.cursor.track;
+        let mut text = self.file.song.tracks[ti].lyrics.clone();
+        let mut start = self.file.song.tracks[ti].lyrics_bar + 1;
+        egui::Window::new(format!("Lyrics \u{2013} {}", self.file.song.tracks[ti].name)).open(&mut open).default_width(420.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Starts at bar");
-                ui.add(egui::DragValue::new(&mut start).range(1..=self.song.bar_count()));
+                ui.add(egui::DragValue::new(&mut start).range(1..=self.file.song.bar_count()));
             });
             ui.add(egui::TextEdit::multiline(&mut text).desired_rows(8).desired_width(f32::INFINITY).hint_text("Hel-lo ev-ery-bo-dy"));
             ui.label(RichText::new("Each syllable goes on the next beat with notes. Separate syllables with a space or a hyphen; two spaces leave a beat empty; + keeps words together; [text in brackets] isn't shown.").small().weak());
         });
-        let t = &self.song.tracks[ti];
+        let t = &self.file.song.tracks[ti];
         if text != t.lyrics || start - 1 != t.lyrics_bar {
             // One undo step for the whole time the editor is open.
             if !self.lyrics.snap {
                 self.snapshot();
                 self.lyrics.snap = true;
             }
-            self.song.tracks[ti].lyrics = text;
-            self.song.tracks[ti].lyrics_bar = start - 1;
-            self.dirty = true;
+            self.file.song.tracks[ti].lyrics = text;
+            self.file.song.tracks[ti].lyrics_bar = start - 1;
+            self.file.dirty = true;
         }
         if !open {
             self.lyrics.snap = false;

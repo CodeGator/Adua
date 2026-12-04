@@ -285,7 +285,7 @@ impl App {
         let shown: Vec<(u8, Color32, f32)> = match (self.play.playing, self.play.tick) {
             (true, Some((bar, tick))) => {
                 let hits = strokes(self.tr(), bar);
-                self.kit.follow(self.track, bar, tick, &hits, now);
+                self.kit.follow(self.cursor.track, bar, tick, &hits, now);
                 let lit = self.kit.bright(now);
                 if !lit.is_empty() {
                     ui.ctx().request_repaint();
@@ -294,7 +294,7 @@ impl App {
             }
             _ => {
                 self.kit.stop();
-                let colour = VOICE_COLORS[self.voice];
+                let colour = VOICE_COLORS[self.cursor.voice];
                 self.cur_beat().notes.iter().map(|n| (self.tr().pitch(n), colour, 0.85)).collect()
             }
         };
@@ -368,7 +368,7 @@ mod tests {
         written.beats = vec![beat];
         let sign = |n| Bar { simile: n, ..Bar::empty() };
         let mut track = Track::of_instrument(Instrument::Drums, "Drums");
-        track.bars = vec![written, sign(1), sign(1)];
+        track.bars = vec![written, sign(Simile::One), sign(Simile::One)];
         let first = strokes(&track, 0);
         assert_eq!(first.len(), 1);
         assert_eq!(strokes(&track, 1), first);

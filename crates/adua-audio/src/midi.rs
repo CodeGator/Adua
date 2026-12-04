@@ -90,7 +90,7 @@ fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
                 for d in due.iter_mut().filter(|d| d.rank == Rank::Off && d.bytes[0] & 15 == ch && d.bytes[1] == pitch) {
                     d.at = d.at.min(on);
                 }
-                if !bend.is_empty() {
+                if let Some(bend) = bend.filter(|b| !b.is_empty()) {
                     // The pitch wheel follows the curve every 10 ms, then goes back to rest.
                     let end = bend.last().map(|p| p.0).unwrap_or(0.0).max(0.0).min(dur);
                     let mut t = 0.0f32;
@@ -276,8 +276,20 @@ impl Midi {
             vel: velocity.clamp(1, 127),
             delay: 0.0,
             dur: ms as f32 / 1000.0,
-            bend: vec![],
+            bend: None,
         });
+    }
+
+    /// Each track's pan, on its channels, for when it is moved during playback.
+    pub fn set_pans(&self, tracks: &[Track]) {
+        let Some(tx) = &self.output else {
+            return;
+        };
+        for (t, p) in tracks.iter().zip(&playing(tracks)) {
+            for ch in p.all(t.tuning.len()) {
+                let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, t.pan)));
+            }
+        }
     }
 
     /// Before playback: each track's instrument, volume and pan, on its channel.
@@ -296,8 +308,7 @@ impl Midi {
             // The note velocities already carry each track's volume, so the channel volume
             // stays at a fixed, comfortable level.
             let _ = tx.try_send(MidiCmd::Raw(vec![0xB0 | ch, 7, 100]));
-            let pan = ((t.pan.clamp(-1.0, 1.0) + 1.0) * 63.5).round() as u8;
-            let _ = tx.try_send(MidiCmd::Raw(vec![0xB0 | ch, 10, pan]));
+            let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, t.pan)));
             // The pitch wheel reaches BEND_RANGE semitones each way (RPN 0), so a bend of any
             // size fits.
             for b in [[101u8, 0], [100, 0], [6, BEND_RANGE as u8], [38, 0], [101, 127], [100, 127]] {
@@ -306,6 +317,11 @@ impl Midi {
           }
         }
     }
+}
+
+/// The controller that places a channel between left and right (`pan` -1 to 1).
+fn pan_message(channel: u8, pan: f32) -> Vec<u8> {
+    vec![0xB0 | channel, 10, ((pan.clamp(-1.0, 1.0) + 1.0) * 63.5).round() as u8]
 }
 
 #[cfg(test)]

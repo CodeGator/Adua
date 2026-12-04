@@ -1,32 +1,36 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-02, after releasing 0.19.0 and starting
-`version-0.20.0`.
+Written 2026-11-27; last updated 2026-12-02, after releasing 0.20.0 and starting
+`version-0.21.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.19.0, published 2026-12-02
-  (https://github.com/CodeGator/Adua/releases/tag/v0.19.0), from PR #30: what "The instrument
-  views" and "Playing note highlight" below describe. MSI and portable zip, unsigned, with GitHub's
-  generated notes. The public downloads matched their checksums; the MSI wasn't installed by hand.
-  Before it, v0.18.0 (2026-12-01, PR #29): the audit fixes, four crates, typed errors, App grouped,
-  long functions split.
-- **Working branch:** `version-0.20.0`, made from `main` after 0.19.0 was published; version bumped
-  to 0.20.0. No features chosen for it yet. It holds the installer fix below, not yet released.
-- **Installer fix** (2026-12-02): the owner's updates failed with "Error writing file". Cause: up
-  to 0.19.0, **Only for me** in the wizard ran elevated and gave the files to SYSTEM. Now the
+- **Released:** v0.20.0, published 2026-12-02
+  (https://github.com/CodeGator/Adua/releases/tag/v0.20.0), from PR #31: the installer fix below.
+  MSI and portable zip, unsigned, with GitHub's generated notes under one added line about the
+  fix. The downloads matched their checksums; **tested:** the owner installed the released MSI and it
+  worked. Before it, the same day, v0.19.0 (PR #30: what "The instrument views"
+  and "Playing note highlight" below describe).
+- **Installer fix** (0.20.0): the owner's updates failed with "Error writing file". Cause: up to
+  0.19.0, **Only for me** in the wizard ran elevated and gave the files to SYSTEM. Now the
   package says it is for either scope (`Scope="perUserOrMachine"`), and the wizard runs the
   search for older versions itself (without that, an update left two copies). The step of
   `package.ps1` that changed the MSI after WiX is gone. See "What the installer does" in
   `docs/releasing.md`. Tested with renamed copies of the installer ("Adua Test"), clicked through
   by script: fresh installs, updates, and an update over a SYSTEM-owned copy with an emptied exe
-  on D: (as the owner's was) all left one copy owned by the user. **Not tested:** Everyone on
-  this computer (needs an administrator; `shots/installer-test/everyone-test.msi` is for that),
-  and the real installer by hand. The owner's installed 0.18.0 was left as found, with an empty
-  `adua.exe`.
-- **Branches on GitHub:** `main`, `release` and `version-0.20.0`.
+  on D: (as the owner's was) all left one copy owned by the user. **Tested for real**
+  (2026-12-02): the owner's broken 0.18.0 took the local 0.20.0 build, then the released MSI over
+  it; both succeeded and `adua.exe` belongs to the user. The owner said to mark it all as tested.
+  Everyone on this computer was never run (it needs an administrator), should it ever misbehave.
+  Left over in the owner's install folder from the failed updates: three SYSTEM-owned `*.rbf`
+  files.
+- **A write-up of the installer problem** for the owner's other repositories is a Claude Doc:
+  https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
+- **Working branch:** `version-0.21.0`, made from `main` after 0.20.0 was published; version bumped
+  to 0.21.0. No features chosen for it yet.
+- **Branches on GitHub:** `main`, `release` and `version-0.21.0`.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-12-02, before releasing 0.19.0): `cargo test --workspace` passes in debug and
   release:
@@ -381,9 +385,9 @@ like the Jingle Bell, and its element's name tells them apart); it lacks our orc
 **Checked in GP8
 (2026-11-28):** a file of ours with the added bell opened without a warning, and the copy GP8
 saved kept all 96 sounds, every note and both bells apart (it renamed only the six bongo
-articulations, as before). Its drum view lights both rows for either bell. Open: the
-stick/brush stroke type (proposed to leave out with RSE; the owner hasn't said), and own sounds
-for the percussion that shares one noise.
+articulations, as before). Its drum view lights both rows for either bell. The stick/brush
+stroke type and own sounds for the percussion that shares one noise were dropped (owner,
+2026-12-04).
 
 **Drum sound fixed (2026-11-27):** we wrote the kit's sound as "Midi/Drum Kit", which GP8 replaced
 with an Acoustic Piano when it saved our file. It is now `Drums/Drums/Drumkit` with MSB 0 and the
@@ -602,16 +606,24 @@ still doesn't say whether starting the user's own program counts. Still unclear 
 
 First see "Open after 0.17.0" near the top.
 
-1. **Chord names in GP8** (the owner agreed 2026-11-28, then put the release first). Nothing
-   changed yet. Have the owner open a copy of `samples/Morning Walk.gp` in GP8
-   (`shots/Chord check.gp` was made for it), picture bars 5-8 (ours has G, D, Em there), click the
-   first note of bar 1, press A, picture the chord window as it opens, add a C, picture bars 1-3
-   and save. Compare its chord encoding with ours (`diagram_xml` in `gpifwrite.rs`).
+1. **Chord names in GP8: shown now** (fixed 2026-12-04 on `version-0.21.0`; the owner saw G, D,
+   Em and C in a file of ours). GP8 needed a file that requires revision 12024, each chord in
+   `DiagramWorkingSet` as well as `DiagramCollection`, and the beat's number as CDATA (which of
+   the last two matters wasn't separated). **Transposing:** GP8
+   renames only chords with a `<Chord>` description after the diagram, so we write one
+   (`chord_description` in `gpifwrite.rs`) for major, minor, dim, 7, maj7, m7, m(maj7), m7b5 and
+   7b5, with or without a bass note, from the kinds the owner saved from GP8 8.1.5 (files not kept).
+   **Checked by the owner** (2026-12-04): GP8's Transpose renamed G, D, Em and C in a file of
+   ours (the other kinds listed weren't tried there). Other kinds (sus, aug,
+   5, 6, 9, add9, dim7 and more) have none, as GP8's wording for them hasn't been seen. By reading
+   the code, not tried: a `.gp` file from GP8 loses its chords' descriptions and fingerings when
+   saved here (a description is made again from the name, for the kinds above).
 2. **Still missing from Guitar Pro 8** (see the gap list): Design mode, and importing TablEdit and
    Power Tab; of instrument changes, those within a bar and drum kits. File password protection
    was decided against.
-3. **Waiting on the owner:** the drum stick/brush stroke types (proposed to leave out) and own
-   sounds for the percussion that shares one noise; Suggest Chords in real use.
+3. **Dropped by the owner** (2026-12-04; don't raise them again): the drum stick/brush stroke
+   types, own sounds for the percussion that shares one noise, and asking them to try Suggest
+   Chords.
 4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
    "rit." over bar 12 in GP8's numbers-only picture.
 
@@ -680,6 +692,61 @@ tackle the issues that were found, now."
   `draw_bar_content`, `layout_ex`, `home_ui`, `chord_window`, `inspector_track`, the Guitar Pro 3-5
   importer, `import_midi`, `build_voice_schedule`, `export_gp5`; `run_act` is one `match` over
   every command and is better left whole.
+
+**The long functions, finished 2026-12-04** (the owner asked for the audit's leftovers): none is
+over 300 lines now but `run_act` (left whole). Converted files in every format, exported pages and
+window pictures (367 files) were byte for byte the same before and after, as were the playback
+events of every sample. Not covered: GP3 and GP4 importing (no sample files) and most `--show`
+setups. Then the rest of `App` was grouped: `self.file` (song, path, dirty), `self.cursor` (`std_cursor`
+is now `self.cursor.std`), `self.open` (the tabs) and `self.tools` (tool windows; `at`, `cs` and
+`dir_open` are now `add_track`, `chord_scales`, `directions_open`). Renames only; tests, lint and
+the same output comparison pass.
+**Dependency checks, run 2026-12-04** (`cargo audit`, `cargo deny`, both installed on the owner's
+machine): `url`, `pin-project-lite` and `zip` (2 to 9) were updated, which leaves only
+"unmaintained" warnings; no license clash with GPL-3 was seen. The owner said no to running the
+checks on GitHub. With the new `zip`, what is inside our `.gp` files is unchanged but their
+packing differs (about 3% larger); the owner opened one in GP8 and it looks good.
+**Enums, done 2026-12-04** (L2/L3): hairpin, pick stroke, technique, bar repeat sign and the
+direction target and jump are enums in `model.rs` (`code_enum!`), saved as the same numbers; a
+number with no meaning now reads as none. The page export takes `Background` and `AfterExport`.
+Left as numbers or flags: tuplet and 8va (they are counts), and `Note`'s on/off marks. Checked with
+a song using every value: playback, the saved data and every export are unchanged.
+**Off the window's thread, done 2026-12-04** (rest of M5): opening a
+song, exporting and printing run as one job at a time (`src/app/jobs.rs`); the window takes no
+clicks or keys meanwhile, and closing waits for an export or print. Opening at startup, charts and
+set lists stay as they were (Batch Converter already had its own thread). The print dialog stays on
+the window's thread, and the pages are drawn and sent from the job. The owner was asked to open a song, export
+a PDF, and print to "Microsoft Print to PDF" (its save box now comes from the job's thread), then said to commit. The
+non-Windows print path was changed too and has not been compiled.
+
+**The sound callback, done 2026-12-04** (rest of M4): the callback
+owns the player (`Feed` in `audio.rs`) and the window sends it commands (`Audio::play`, `stop`,
+`preview`, ...) and reads where it is from atomics, so neither waits for the other. Playing a song
+asks the allocator for nothing (`crates/adua-audio/tests/no_allocation.rs`): string buffers come
+from a `Pool`, MIDI pitch curves are worked out before playing, and old songs and mixes go back to
+the window's thread to be freed. Past 512 sounding notes or 64 ringing strings it allocates again.
+Renders of the demo song with every instrument are bit for bit as before. The microphone callback
+(`tuner.rs`) still locks. **Heard by the owner** (2026-12-04) with the MIDI output off: a Chords
+& Scales chord sounds and the master volume works during playback. With **Microsoft GS Wavetable
+Synth** chosen as the MIDI output, changing it to none left no sound at all, and changing it back
+didn't help. Likely cause, found by reading the code and older than this change: the player kept
+the old link (muted, to a closed connection) until the next Play. Fixed: it is told at once
+(`send_midi_link`), and a MIDI output mutes only the song, not notes played by themselves (Chords &
+Scales, test sound). The owner tried the build with the fix: "works good" (2026-12-04).
+Older behaviour seen, not changed: a track's volume only applies from the next Play; with a MIDI
+output, Volume does nothing to the song; the menu's Volume slider isn't sent to a song already
+playing.
+
+**Live track controls, done 2026-12-04** (the owner asked): volume,
+pan, mute, solo and both master volume sliders now reach a song that is playing. Playback schedules
+every track (`for_live_play`), and the player applies each one's `Level` against the volume it was
+scheduled at, gliding over about 5 ms; muted tracks cost as much to play as the others. With a MIDI
+output, volume, mute and solo apply from the next note (a long note rings to its end), pan at once,
+and the master volume does nothing. Tracks added or removed during playback are only heard from the
+next Play; moving a track during playback would mix up the levels until then (not handled). Audio
+export is bit for bit as before. The owner tried it: "sounds good" (2026-12-04).
+
+The list below is as it stood before that.
 
 **Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer
 codes and flags): large refactors.

@@ -146,7 +146,7 @@ impl App {
         {
             if self.numbers_only() {
                 self.num_digit(d);
-            } else if self.std_cursor.is_some() {
+            } else if self.cursor.std.is_some() {
                 self.std_digit(d);
             } else {
                 self.type_digit(d, now);
@@ -202,9 +202,9 @@ impl App {
             }
             SpecialPaste => self.open_special_paste(),
             SelectAll => {
-                self.sel_anchor = Some((0, 0));
-                self.bar = self.song.bar_count() - 1;
-                self.beat = self.last_beat();
+                self.cursor.sel_anchor = Some((0, 0));
+                self.cursor.bar = self.file.song.bar_count() - 1;
+                self.cursor.beat = self.last_beat();
             }
             CommandPalette => {
                 self.cmdbar.open = !self.cmdbar.open;
@@ -214,7 +214,7 @@ impl App {
             ExpressionText => self.open_palette_with(">"),
             GoTo => self.goto.open = true,
             CheckBars => self.check_bar_duration(),
-            DeleteNote if self.std_cursor.is_some() => self.std_delete(),
+            DeleteNote if self.cursor.std.is_some() => self.std_delete(),
             DeleteNote => self.delete_at_cursor(),
             DeleteBeats => self.delete_beats(),
             InsertBeat => self.insert_beat(),
@@ -224,24 +224,24 @@ impl App {
             MoveLeft => self.move_left(false),
             // Numbered notation alone: nothing to move up or down, as in Guitar Pro 8.
             StringUp | StringDown if self.numbers_only() => {}
-            StringUp if self.std_cursor.is_some() => self.std_step(1),
-            StringDown if self.std_cursor.is_some() => self.std_step(-1),
-            StringUp => self.string = self.string.saturating_sub(1),
-            StringDown => self.string = (self.string + 1).min(self.tr().strings() - 1),
-            BarStart => self.beat = 0,
-            BarEnd => self.beat = self.last_beat(),
-            NextBar => self.goto_bar(self.bar + 1),
-            PrevBar => self.goto_bar(self.bar.saturating_sub(1)),
+            StringUp if self.cursor.std.is_some() => self.std_step(1),
+            StringDown if self.cursor.std.is_some() => self.std_step(-1),
+            StringUp => self.cursor.string = self.cursor.string.saturating_sub(1),
+            StringDown => self.cursor.string = (self.cursor.string + 1).min(self.tr().strings() - 1),
+            BarStart => self.cursor.beat = 0,
+            BarEnd => self.cursor.beat = self.last_beat(),
+            NextBar => self.goto_bar(self.cursor.bar + 1),
+            PrevBar => self.goto_bar(self.cursor.bar.saturating_sub(1)),
             FirstBar => {
                 self.stop();
                 self.goto_bar(0);
             }
             LastBar => {
                 self.stop();
-                self.goto_bar(self.song.bar_count() - 1);
+                self.goto_bar(self.file.song.bar_count() - 1);
             }
-            ForwardFourBars => self.goto_bar(self.bar + 4),
-            BackFourBars => self.goto_bar(self.bar.saturating_sub(4)),
+            ForwardFourBars => self.goto_bar(self.cursor.bar + 4),
+            BackFourBars => self.goto_bar(self.cursor.bar.saturating_sub(4)),
             NextStaff => self.tab_key(1),
             PrevStaff => self.tab_key(-1),
             NextSection => self.goto_section(1),
@@ -255,31 +255,31 @@ impl App {
             SelectPrevBeat => self.move_left(true),
             SelectToBarStart => {
                 self.update_anchor(true);
-                self.beat = 0;
+                self.cursor.beat = 0;
             }
             SelectToBarEnd => {
                 self.update_anchor(true);
-                self.beat = self.last_beat();
+                self.cursor.beat = self.last_beat();
             }
             SelectNextBar => {
                 self.update_anchor(true);
-                self.bar = (self.bar + 1).min(self.song.bar_count() - 1);
-                self.beat = self.last_beat();
+                self.cursor.bar = (self.cursor.bar + 1).min(self.file.song.bar_count() - 1);
+                self.cursor.beat = self.last_beat();
             }
             SelectPrevBar => {
                 self.update_anchor(true);
-                self.bar = self.bar.saturating_sub(1);
-                self.beat = 0;
+                self.cursor.bar = self.cursor.bar.saturating_sub(1);
+                self.cursor.beat = 0;
             }
             SelectToStart => {
                 self.update_anchor(true);
-                self.bar = 0;
-                self.beat = 0;
+                self.cursor.bar = 0;
+                self.cursor.beat = 0;
             }
             SelectToEnd => {
                 self.update_anchor(true);
-                self.bar = self.song.bar_count() - 1;
-                self.beat = self.last_beat();
+                self.cursor.bar = self.file.song.bar_count() - 1;
+                self.cursor.beat = self.last_beat();
             }
             // ----- Notes and rhythm -----
             Shorter => self.shorter_longer(true),
@@ -351,11 +351,11 @@ impl App {
             LetRing => self.toggle_note_flag("Let ring", |n| &mut n.let_ring),
             NaturalHarmonic => self.toggle_note_flag("Natural harmonic", |n| &mut n.harmonic),
             ArtificialHarmonic => self.toggle_note_flag("Artificial harmonic", |n| &mut n.pinch_harmonic),
-            Tapping => self.beat_edit(|b| b.technique = if b.technique == 1 { 0 } else { 1 }),
+            Tapping => self.beat_edit(|b| b.technique = if b.technique == Technique::Tap { Technique::None } else { Technique::Tap }),
             LhTapping => self.toggle_note_flag("Left-hand tapping", |n| &mut n.fx.lh_tap),
-            Slap => self.beat_edit(|b| b.technique = if b.technique == 2 { 0 } else { 2 }),
-            PickDown => self.beat_edit(|b| b.pick = if b.pick == 1 { 0 } else { 1 }),
-            PickUp => self.beat_edit(|b| b.pick = if b.pick == 2 { 0 } else { 2 }),
+            Slap => self.beat_edit(|b| b.technique = if b.technique == Technique::Slap { Technique::None } else { Technique::Slap }),
+            PickDown => self.beat_edit(|b| b.pick = if b.pick == PickStroke::Down { PickStroke::None } else { PickStroke::Down }),
+            PickUp => self.beat_edit(|b| b.pick = if b.pick == PickStroke::Up { PickStroke::None } else { PickStroke::Up }),
             BrushDown => self.beat_edit(|b| b.stroke = if b.stroke == Stroke::Down { Stroke::None } else { Stroke::Down }),
             BrushUp => self.beat_edit(|b| b.stroke = if b.stroke == Stroke::Up { Stroke::None } else { Stroke::Up }),
             ArpeggioDown => self.open_popup(Popup::ArpeggioDown),
@@ -389,8 +389,8 @@ impl App {
             Timer => self.beat_edit(|b| b.fx.timer = !b.fx.timer),
             ScaleDiagram => self.open_chord_scales(super::chordscales::Mode::Scales),
             // ----- Bars and sections -----
-            InsertBar => self.insert_bar(self.bar),
-            DeleteBar => self.delete_bar(self.bar),
+            InsertBar => self.insert_bar(self.cursor.bar),
+            DeleteBar => self.delete_bar(self.cursor.bar),
             Multirest => self.toggle_multirest(),
             KeySig => self.open_popup(Popup::KeySig),
             TimeSig => self.open_popup(Popup::TimeSig),
@@ -400,17 +400,17 @@ impl App {
             RepeatClose => self.bar_edit(|m| m.repeat_close = if m.repeat_close > 0 { 0 } else { 2 }),
             RepeatBar => self.edit(|s, t, b, _, _| {
                 let bar = &mut s.tracks[t].bars[b];
-                bar.simile = if bar.simile == 1 { 0 } else { 1 };
+                bar.simile = if bar.simile == Simile::One { Simile::None } else { Simile::One };
             }),
             RepeatTwoBars => self.edit(|s, t, b, _, _| {
                 let bar = &mut s.tracks[t].bars[b];
-                bar.simile = if bar.simile == 2 { 0 } else { 2 };
+                bar.simile = if bar.simile == Simile::Two { Simile::None } else { Simile::Two };
             }),
             ForceBreak => self.bar_edit(|mb| mb.line_break = !mb.line_break),
-            Directions => self.dir_open = true,
+            Directions => self.tools.directions_open = true,
             AudioNoteSettings => self.open_audio_notes(),
             Section => self.edit_section(),
-            Automations => self.open_automations(self.bar),
+            Automations => self.open_automations(self.cursor.bar),
             // ----- Voices -----
             Voice1 => self.set_voice(0),
             Voice2 => self.set_voice(1),
@@ -421,8 +421,8 @@ impl App {
             MoveToVoice3 => self.move_to_voice(2),
             MoveToVoice4 => self.move_to_voice(3),
             MoveVoices => {
-                self.voice_ui.from = self.voice;
-                self.voice_ui.to = if self.voice == 0 { 1 } else { 0 };
+                self.voice_ui.from = self.cursor.voice;
+                self.voice_ui.to = if self.cursor.voice == 0 { 1 } else { 0 };
                 self.voice_ui.range = if self.selection().is_some() {
                     super::voices::VoiceRange::Selection
                 } else {
@@ -433,8 +433,8 @@ impl App {
             // ----- Tracks -----
             AddTrack => self.open_add_track(false),
             DeleteTrack => self.remove_track(),
-            NextTrack => self.track = (self.track + 1).min(self.song.tracks.len() - 1),
-            PrevTrack => self.track = self.track.saturating_sub(1),
+            NextTrack => self.cursor.track = (self.cursor.track + 1).min(self.file.song.tracks.len() - 1),
+            PrevTrack => self.cursor.track = self.cursor.track.saturating_sub(1),
             // ----- Playback -----
             PlayPause => self.toggle_play(),
             PlayFromStart => self.play_from_start(),
@@ -442,7 +442,7 @@ impl App {
                 if self.play.playing {
                     self.stop();
                 }
-                self.sel_anchor = None;
+                self.cursor.sel_anchor = None;
             }
             Loop => self.play.looping = !self.play.looping,
             // ----- Windows and view -----
@@ -468,7 +468,7 @@ impl App {
 
     /// The last beat of the current bar in the voice being edited.
     fn last_beat(&self) -> usize {
-        self.song.tracks[self.track].bars[self.bar].voice(self.voice).len() - 1
+        self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].voice(self.cursor.voice).len() - 1
     }
 
     /// F5 / F6: shows the song or track settings, or hides them if they are showing.

@@ -84,6 +84,23 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
         b: Vec::with_capacity(64 * 1024),
     };
     w.byte_str("FICHIER GUITAR PRO v5.10", 30);
+    write_song_info(&mut w, song);
+    let chans = channels(song);
+    write_settings(&mut w, song, &chans);
+    w.i32(0);
+    let nbars = song.bar_count();
+    w.i32(nbars as i32);
+    w.i32(song.tracks.len() as i32);
+
+    write_bar_headers(&mut w, song);
+
+    write_tracks(&mut w, song, &chans);
+
+    write_bars(&mut w, song, nbars);
+    w.b
+}
+
+fn write_song_info(w: &mut W, song: &Song) {
     // Song information.
     for s in [
         &song.title,
@@ -123,6 +140,9 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
             }
         }
     }
+}
+
+fn write_settings(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
     // Master effect: volume, reverb, equalizer (10 bands and gain).
     w.i32(100);
     w.i32(0);
@@ -151,8 +171,6 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
     w.u8(0); // tempo shown
     w.i8(song.master.first().map(|m| m.key).unwrap_or(0));
     w.i32(0);
-    // The 64 MIDI channels.
-    let chans = channels(song);
     let mut table = vec![(25i32, 13u8, 8u8); 64];
     for (k, t) in song.tracks.iter().enumerate() {
         let vol = (t.volume.clamp(0.0, 1.0) * 16.0).round() as u8;
@@ -179,8 +197,8 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
     let mut dirs = [-1i16; 19];
     for (i, mb) in song.master.iter().enumerate() {
         for slot in [
-            gp5_direction_slot(mb.direction_target, 0),
-            gp5_direction_slot(0, mb.direction_jump),
+            gp5_direction_slot(mb.direction_target, DirJump::None),
+            gp5_direction_slot(DirTarget::None, mb.direction_jump),
         ]
         .into_iter()
         .flatten()
@@ -193,11 +211,9 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
     for d in dirs {
         w.i16(d);
     }
-    w.i32(0);
-    let nbars = song.bar_count();
-    w.i32(nbars as i32);
-    w.i32(song.tracks.len() as i32);
+}
 
+fn write_bar_headers(w: &mut W, song: &Song) {
     // Bar headers.
     for (i, mb) in song.master.iter().enumerate() {
         let prev = if i > 0 {
@@ -271,7 +287,9 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
         }
         w.u8(if mb.triplet_feel { 1 } else { 0 });
     }
+}
 
+fn write_tracks(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
     // Tracks.
     for (k, t) in song.tracks.iter().enumerate() {
         if k == 0 {
@@ -344,7 +362,9 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
         w.int_byte_str("");
     }
     w.u8(0);
+}
 
+fn write_bars(w: &mut W, song: &Song, nbars: usize) {
     // Bars: two voices per track.
     for bi in 0..nbars {
         for (ti, t) in song.tracks.iter().enumerate() {
@@ -370,13 +390,12 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
                     } else {
                         None
                     };
-                    write_beat(&mut w, t, beat, tempo);
+                    write_beat(w, t, beat, tempo);
                 }
             }
             w.u8(if song.master[bi].line_break { 1 } else { 0 });
         }
     }
-    w.b
 }
 
 fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
@@ -391,7 +410,7 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
         flags |= 0x04;
     }
     let effects =
-        beat.fade_in || beat.technique != 0 || beat.stroke != Stroke::None || beat.pick != 0;
+        beat.fade_in || beat.technique != Technique::None || beat.stroke != Stroke::None || beat.pick != PickStroke::None;
     if effects {
         flags |= 0x08;
     }
@@ -436,19 +455,19 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
         if beat.fade_in {
             f1 |= 0x10;
         }
-        if beat.technique != 0 {
+        if beat.technique != Technique::None {
             f1 |= 0x20;
         }
         if beat.stroke != Stroke::None {
             f1 |= 0x40;
         }
-        if beat.pick != 0 {
+        if beat.pick != PickStroke::None {
             f2 |= 0x02;
         }
         w.u8(f1);
         w.u8(f2);
-        if beat.technique != 0 {
-            w.u8(beat.technique);
+        if beat.technique != Technique::None {
+            w.u8(beat.technique.into());
         }
         if beat.stroke != Stroke::None {
             let (down, up) = if beat.stroke == Stroke::Down {
@@ -459,8 +478,8 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
             w.u8(down);
             w.u8(up);
         }
-        if beat.pick != 0 {
-            w.u8(if beat.pick == 1 { 2 } else { 1 });
+        if beat.pick != PickStroke::None {
+            w.u8(if beat.pick == PickStroke::Down { 2 } else { 1 });
         }
     }
     if let Some(bpm) = tempo {
@@ -678,13 +697,13 @@ mod tests {
             }
         }
         let mut song2 = song.clone();
-        song2.master[2].direction_target = DIR_SEGNO;
-        song2.master[5].direction_jump = 7;
-        song2.master[9].direction_target = DIR_CODA;
+        song2.master[2].direction_target = DirTarget::Segno;
+        song2.master[5].direction_jump = DirJump::DalSegnoAlCoda;
+        song2.master[9].direction_target = DirTarget::Coda;
         let back2 = crate::gpimport::import(&export_gp5(&song2)).expect("reads back");
-        assert_eq!(back2.master[2].direction_target, DIR_SEGNO);
-        assert_eq!(back2.master[5].direction_jump, 7);
-        assert_eq!(back2.master[9].direction_target, DIR_CODA);
+        assert_eq!(back2.master[2].direction_target, DirTarget::Segno);
+        assert_eq!(back2.master[5].direction_jump, DirJump::DalSegnoAlCoda);
+        assert_eq!(back2.master[9].direction_target, DirTarget::Coda);
         let mut song3 = song.clone();
         song3.tracks[0].equalizer.on = true;
         song3.tracks[0].equalizer.set_gains_db([3.5, 0.0, -12.0, 0.0, 6.0]);

@@ -73,11 +73,11 @@ impl App {
             self.refuse("Copy something first.");
             return;
         }
-        self.special_paste = Some(SpecialPaste { times: 1, chords: true, texts: true, timers: true, sections: true, tempo: true });
+        self.tools.special_paste = Some(SpecialPaste { times: 1, chords: true, texts: true, timers: true, sections: true, tempo: true });
     }
 
     pub(super) fn special_paste_window(&mut self, ctx: &egui::Context) {
-        let Some(mut sp) = self.special_paste.take() else { return };
+        let Some(mut sp) = self.tools.special_paste.take() else { return };
         let all_track = self.clip.last_copy_all && !self.clip.bars.is_empty();
         let (mut ok, mut cancel) = (false, false);
         let mut open = true;
@@ -122,7 +122,7 @@ impl App {
             return;
         }
         if open && !cancel && !ctx.input(|i| i.key_pressed(egui::Key::Escape)) {
-            self.special_paste = Some(sp);
+            self.tools.special_paste = Some(sp);
         }
     }
 

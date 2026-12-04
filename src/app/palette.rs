@@ -123,7 +123,7 @@ fn level_bars(p: &Painter, r: Rect, col: Color32, master: bool, pan: bool) {
 struct PaletteCtx {
     cur: Beat,
     mb: MasterBar,
-    simile: u8,
+    simile: Simile,
     n: Note,
     has: bool,
     alter: i8,
@@ -150,14 +150,14 @@ fn serif(s: f32) -> FontId {
 impl App {
     pub(super) fn palette(&mut self, ui: &mut Ui) {
         let cur = self.cur_beat().clone();
-        let mb = self.song.master[self.bar].clone();
-        let simile = self.song.tracks[self.track].bars[self.bar].simile;
-        let n = cur.note_on(self.string as u8).or(cur.notes.first()).cloned().unwrap_or_default();
+        let mb = self.file.song.master[self.cursor.bar].clone();
+        let simile = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].simile;
+        let n = cur.note_on(self.cursor.string as u8).or(cur.notes.first()).cloned().unwrap_or_default();
         let has = !cur.is_rest();
         // The sign the note is written with (whatever the key signature says).
-        let alter = if has { crate::score::written_alter(self.tr(), self.tr().clef_at(self.bar), &cur, mb.key, &n).unwrap_or(0) } else { 0 };
-        let lh_names: [&str; 5] = if self.song.style.lh_type == 1 { ["P", "1", "2", "3", "4"] } else { ["T", "1", "2", "3", "4"] };
-        let rh_names: [&str; 5] = match self.song.style.rh_type {
+        let alter = if has { crate::score::written_alter(self.tr(), self.tr().clef_at(self.cursor.bar), &cur, mb.key, &n).unwrap_or(0) } else { 0 };
+        let lh_names: [&str; 5] = if self.file.song.style.lh_type == 1 { ["P", "1", "2", "3", "4"] } else { ["T", "1", "2", "3", "4"] };
+        let rh_names: [&str; 5] = match self.file.song.style.rh_type {
             1 => ["p", "i", "m", "a", "x"],
             2 => ["p", "i", "m", "a", "e"],
             3 => ["t", "i", "m", "a", "o"],
@@ -180,8 +180,8 @@ impl App {
         row(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             for (v, &dot) in super::side::VOICE_COLORS.iter().enumerate() {
-                let used = self.song.tracks[self.track].bars[self.bar].voice_used(v);
-                let on = self.voice == v;
+                let used = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].voice_used(v);
+                let on = self.cursor.voice == v;
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(24.0, 24.0), Sense::click());
                 let fill = if on {
                     Color32::from_rgb(240, 160, 50)
@@ -219,8 +219,8 @@ impl App {
             if ui.add(egui::Button::new(RichText::new("\u{1F3A4} Lyrics").size(12.0)).min_size(Vec2::new(74.0, 22.0))).on_hover_text("Lyrics editor").clicked() {
                 self.lyrics.open = true;
             }
-            if ui.add(egui::Button::selectable(self.chord_lib_open, RichText::new("\u{25A6} Chords").size(12.0)).frame_when_inactive(true).min_size(Vec2::new(78.0, 22.0))).on_hover_text("The song's chord diagram library").clicked() {
-                self.chord_lib_open = !self.chord_lib_open;
+            if ui.add(egui::Button::selectable(self.tools.chord_lib_open, RichText::new("\u{25A6} Chords").size(12.0)).frame_when_inactive(true).min_size(Vec2::new(78.0, 22.0))).on_hover_text("The song's chord diagram library").clicked() {
+                self.tools.chord_lib_open = !self.tools.chord_lib_open;
             }
         });
         divider(ui);
@@ -232,7 +232,7 @@ impl App {
         let simile = c.simile;
         // ---- Bars.
         row(ui, |ui| {
-            let own = self.tr().bars[self.bar].clef.is_some();
+            let own = self.tr().bars[self.cursor.bar].clef.is_some();
             let refusal = self.clef_refusal();
             ui.add_enabled_ui(refusal.is_none(), |ui| {
                 if glyph_button(ui, own, "\u{1D11E}", sym(17.0), refusal.unwrap_or("Clef\u{2026}")).clicked() {
@@ -268,11 +268,11 @@ impl App {
             if glyph_button(ui, mb.double_bar, "\u{2016}", FontId::proportional(18.0), "Double bar line").clicked() {
                 self.bar_edit(|m| m.double_bar = !m.double_bar);
             }
-            for (v, tip) in [(1u8, "Repeat the previous bar"), (2, "Repeat the previous two bars")] {
+            for (v, tip) in [(Simile::One, "Repeat the previous bar"), (Simile::Two, "Repeat the previous two bars")] {
                 if paint_button(ui, simile == v, tip, |p, r, c| {
                     let cy = r.center().y;
-                    for k in 0..v {
-                        let dx = k as f32 * 5.0 - (v as f32 - 1.0) * 2.5;
+                    for k in 0..v as u8 {
+                        let dx = k as f32 * 5.0 - (f32::from(v as u8) - 1.0) * 2.5;
                         p.line_segment([Pos2::new(r.center().x - 4.0 + dx, cy + 5.0), Pos2::new(r.center().x + 4.0 + dx, cy - 5.0)], st(c, 2.2));
                     }
                     p.circle_filled(Pos2::new(r.left() + 2.5, cy - 2.5), 1.3, c);
@@ -282,7 +282,7 @@ impl App {
                 {
                     self.edit(move |s, t, b, _, _| {
                         let bar = &mut s.tracks[t].bars[b];
-                        bar.simile = if bar.simile == v { 0 } else { v };
+                        bar.simile = if bar.simile == v { Simile::None } else { v };
                     });
                 }
             }
@@ -307,7 +307,7 @@ impl App {
             if glyph_button(ui, mb.repeat_close > 0, "\u{1D107}", sym(20.0), "Repeat close (plays twice)").clicked() {
                 self.bar_edit(|m| m.repeat_close = if m.repeat_close > 0 { 0 } else { 2 });
             }
-            if paint_button(ui, mb.direction_target != 0 || mb.direction_jump != 0, "Directions\u{2026} (Coda, Segno, Fine and jumps)", |p, r, c| {
+            if paint_button(ui, mb.direction_target != DirTarget::None || mb.direction_jump != DirJump::None, "Directions\u{2026} (Coda, Segno, Fine and jumps)", |p, r, c| {
                 let ctr = r.center();
                 p.circle_stroke(ctr, 5.0, st(c, 1.6));
                 p.line_segment([Pos2::new(ctr.x, r.top()), Pos2::new(ctr.x, r.bottom())], st(c, 1.4));
@@ -315,7 +315,7 @@ impl App {
             })
             .clicked()
             {
-                self.dir_open = true;
+                self.tools.directions_open = true;
             }
             for (v, lab, tip) in [
                 (1i8, "8va", "8va: play an octave higher"),
@@ -464,16 +464,16 @@ impl App {
             }
         });
         row(ui, |ui| {
-            for (v, tip) in [(1u8, "Crescendo (getting louder)"), (2, "Decrescendo (getting softer)")] {
+            for (v, tip) in [(Hairpin::Crescendo, "Crescendo (getting louder)"), (Hairpin::Diminuendo, "Decrescendo (getting softer)")] {
                 if paint_button(ui, cur.hairpin == v, tip, |p, r, c| {
-                    let (open, tip_x) = if v == 1 { (r.right(), r.left()) } else { (r.left(), r.right()) };
+                    let (open, tip_x) = if v == Hairpin::Crescendo { (r.right(), r.left()) } else { (r.left(), r.right()) };
                     let y = r.center().y;
                     p.line_segment([Pos2::new(tip_x, y), Pos2::new(open, y - 4.0)], st(c, 1.2));
                     p.line_segment([Pos2::new(tip_x, y), Pos2::new(open, y + 4.0)], st(c, 1.2));
                 })
                 .clicked()
                 {
-                    self.beat_edit(|b| b.hairpin = if b.hairpin == v { 0 } else { v });
+                    self.beat_edit(|b| b.hairpin = if b.hairpin == v { Hairpin::None } else { v });
                 }
             }
         });
@@ -700,9 +700,9 @@ impl App {
                 {
                     self.toggle_note_flag("Hammer-on / pull-off", |n| &mut n.hammer);
                 }
-                for (v, lab, tip) in [(1u8, "tap", "Tapping"), (2, "slap", "Slap"), (3, "pop", "Pop")] {
+                for (v, lab, tip) in [(Technique::Tap, "tap", "Tapping"), (Technique::Slap, "slap", "Slap"), (Technique::Pop, "pop", "Pop")] {
                     if glyph_button(ui, cur.technique == v, lab, ital(11.0), tip).clicked() {
-                        self.beat_edit(|b| b.technique = if b.technique == v { 0 } else { v });
+                        self.beat_edit(|b| b.technique = if b.technique == v { Technique::None } else { v });
                     }
                 }
                 for (v, lab, tip) in [(1u8, "\u{270B}", "Finger golpe: strike the body with a finger"), (2, "\u{270B}T", "Thumb golpe: strike the body with the thumb")] {
@@ -742,9 +742,9 @@ impl App {
                 if glyph_button(ui, cur.fx.rasgueado, "rasg.", ital(10.0), "Rasgueado").clicked() {
                     self.beat_edit(|b| b.fx.rasgueado = !b.fx.rasgueado);
                 }
-                for (v, lab, tip) in [(1u8, "\u{2293}", "Downward pickstroke"), (2, "V", "Upward pickstroke")] {
-                    if glyph_button(ui, cur.pick == v, lab, if v == 1 { sym(16.0) } else { FontId::proportional(14.0) }, tip).clicked() {
-                        self.beat_edit(|b| b.pick = if b.pick == v { 0 } else { v });
+                for (v, lab, tip) in [(PickStroke::Down, "\u{2293}", "Downward pickstroke"), (PickStroke::Up, "V", "Upward pickstroke")] {
+                    if glyph_button(ui, cur.pick == v, lab, if v == PickStroke::Down { sym(16.0) } else { FontId::proportional(14.0) }, tip).clicked() {
+                        self.beat_edit(|b| b.pick = if b.pick == v { PickStroke::None } else { v });
                     }
                 }
             });
@@ -906,7 +906,7 @@ impl App {
             {
                 self.open_chord_tool();
             }
-            if paint_button(ui, self.cs.open, "Chords & Scales\u{2026}", |p, r, c| {
+            if paint_button(ui, self.tools.chord_scales.open, "Chords & Scales\u{2026}", |p, r, c| {
                 for i in 0..6 {
                     let y = r.top() + 1.0 + i as f32 * 3.2;
                     p.line_segment([Pos2::new(r.left(), y), Pos2::new(r.right(), y)], st(c, 0.8));
@@ -1017,7 +1017,7 @@ impl App {
         // ---- Automations.
         row(ui, |ui| {
             if glyph_button(ui, mb.tempo.is_some(), "\u{2669}=", sym(13.0), &super::shortcuts::tip("Tempo automation\u{2026}", super::shortcuts::Act::Automations)).clicked() {
-                self.open_automations(self.bar);
+                self.open_automations(self.cursor.bar);
             }
             ui.add_enabled_ui(false, |ui| {
                 for (master, pan, tip) in [

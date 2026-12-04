@@ -18,16 +18,16 @@ enum Act {
 
 impl App {
     pub(super) fn sound_changes_window(&mut self, ctx: &Context) {
-        if !self.sound_changes_open {
+        if !self.tools.sound_changes_open {
             return;
         }
-        let Some(t) = self.song.tracks.get(self.track).filter(|t| t.kind() != InstrumentType::Drums) else {
-            self.sound_changes_open = false;
+        let Some(t) = self.file.song.tracks.get(self.cursor.track).filter(|t| t.kind() != InstrumentType::Drums) else {
+            self.tools.sound_changes_open = false;
             return;
         };
         let names: Vec<String> = (0..t.sound_count()).map(|k| format!("{}. {}", k + 1, crate::gm::name(t.sound_patch(k).program))).collect();
         let changes: Vec<(usize, usize)> = t.bars.iter().enumerate().skip(1).filter_map(|(i, b)| b.sound.map(|k| (i, k as usize))).filter(|c| c.1 < names.len()).collect();
-        let (track, first, bars, cursor) = (t.name.clone(), t.first_sound(), t.bars.len(), self.bar);
+        let (track, first, bars, cursor) = (t.name.clone(), t.first_sound(), t.bars.len(), self.cursor.bar);
         // A new change goes to the sound after the one playing there.
         let next = (t.sound_at(cursor) + 1) % names.len();
         let (mut open, mut act) = (true, None);
@@ -89,7 +89,7 @@ impl App {
                 }
                 ui.label(RichText::new("Click a bar in the score to choose where.").size(12.0).weak());
             });
-        self.sound_changes_open = open && !super::widgets::escape_pressed(ctx);
+        self.tools.sound_changes_open = open && !super::widgets::escape_pressed(ctx);
         let Some(act) = act else { return };
         // A change moved onto another's bar would swallow it.
         if let Act::Move(_, to) = act

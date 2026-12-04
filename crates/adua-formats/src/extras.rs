@@ -30,8 +30,8 @@ pub fn collect(song: &Song) -> Extras {
     let mut x = Extras::default();
     for (ti, t) in song.tracks.iter().enumerate() {
         for (bi, bar) in t.bars.iter().enumerate() {
-            if bar.simile != 0 {
-                x.similes.push((ti, bi, bar.simile));
+            if bar.simile != Simile::None {
+                x.similes.push((ti, bi, bar.simile.into()));
             }
             for v in 0..VOICES {
                 for (j, b) in bar.voice(v).iter().enumerate() {
@@ -59,7 +59,7 @@ pub fn collect(song: &Song) -> Extras {
 pub fn apply(song: &mut Song, x: &Extras) {
     for &(ti, bi, s) in &x.similes {
         if let Some(bar) = song.tracks.get_mut(ti).and_then(|t| t.bars.get_mut(bi)) {
-            bar.simile = s.min(2);
+            bar.simile = Simile::from(s.min(2));
         }
     }
     for (ti, bi, v, j, fx) in &x.beats {
@@ -150,7 +150,7 @@ mod tests {
         let s = song.tracks[0].bars[0].beats[0].notes[0].string;
         song.tracks[0].bars[0].beats[0].notes[0].fx.legato = true;
         song.tracks[0].bars[0].beats[0].notes[0].fx.lh_finger = 3;
-        song.tracks[1].bars[2].simile = 1;
+        song.tracks[1].bars[2].simile = Simile::One;
         song.master[3].free_time = true;
         let data = crate::gpifwrite::export_gp(&song).unwrap();
         let back = crate::gpif::import_gp(&data).unwrap();
@@ -159,7 +159,7 @@ mod tests {
         let n = back.tracks[0].bars[0].beats[0].note_on(s).unwrap();
         assert!(n.fx.legato);
         assert_eq!(n.fx.lh_finger, 3);
-        assert_eq!(back.tracks[1].bars[2].simile, 1);
+        assert_eq!(back.tracks[1].bars[2].simile, Simile::One);
         assert!(back.master[3].free_time);
         // The score stays well-formed XML.
         assert!(roxmltree::Document::parse(&crate::gpifwrite::gpif_xml(&song)).is_ok());

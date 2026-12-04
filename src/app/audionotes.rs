@@ -214,27 +214,27 @@ impl Setting {
 
 impl App {
     pub(super) fn open_audio_notes(&mut self) {
-        if self.audio_notes.is_none() {
-            self.audio_notes = Some(AudioNotes::default());
+        if self.tools.audio_notes.is_none() {
+            self.tools.audio_notes = Some(AudioNotes::default());
         }
     }
 
     /// The notes the settings apply to: those of the selection, or else the note at the cursor
     /// (every note of the beat when the cursor isn't on one). An arpeggio's notes have none.
     fn audio_targets(&self) -> Vec<Target> {
-        let (track, voice) = (self.track, self.voice);
-        let bars = &self.song.tracks[track].bars;
-        let (from, to) = self.selection().unwrap_or(((self.bar, self.beat), (self.bar, self.beat)));
+        let (track, voice) = (self.cursor.track, self.cursor.voice);
+        let bars = &self.file.song.tracks[track].bars;
+        let (from, to) = self.selection().unwrap_or(((self.cursor.bar, self.cursor.beat), (self.cursor.bar, self.cursor.beat)));
         let at_cursor = self.selection().is_none()
-            && self.cur_beat().note_on(self.string as u8).is_some()
-            && (self.std_cursor.is_none() || self.note_at_std().is_some());
+            && self.cur_beat().note_on(self.cursor.string as u8).is_some()
+            && (self.cursor.std.is_none() || self.note_at_std().is_some());
         let mut out = vec![];
         for (bi, bar) in bars.iter().enumerate().take(to.0 + 1).skip(from.0) {
             for (j, beat) in bar.voice(voice).iter().enumerate() {
                 if (bi == from.0 && j < from.1) || (bi == to.0 && j > to.1) || beat.fx.arpeggio != 0 {
                     continue;
                 }
-                let notes = beat.notes.iter().filter(|n| !at_cursor || n.string as usize == self.string);
+                let notes = beat.notes.iter().filter(|n| !at_cursor || n.string as usize == self.cursor.string);
                 out.extend(notes.map(|n| (track, bi, voice, j, n.string)));
             }
         }
@@ -242,7 +242,7 @@ impl App {
     }
 
     fn playback_of(&self, (track, bar, voice, beat, string): Target) -> NotePlayback {
-        let note = self.song.tracks[track].bars.get(bar).and_then(|b| b.voice(voice).get(beat)).and_then(|b| b.note_on(string));
+        let note = self.file.song.tracks[track].bars.get(bar).and_then(|b| b.voice(voice).get(beat)).and_then(|b| b.note_on(string));
         note.map(|n: &Note| n.playback).unwrap_or_default()
     }
 
@@ -254,12 +254,12 @@ impl App {
     /// Changes settings of `targets` (notes of the track and voice being edited), as one undo
     /// step with the changes just before to the same notes.
     fn set_playback_of(&mut self, targets: Vec<Target>, change: impl Fn(&mut NotePlayback)) {
-        let here = |t: &Target| t.0 == self.track && t.2 == self.voice;
+        let here = |t: &Target| t.0 == self.cursor.track && t.2 == self.cursor.voice;
         if targets.is_empty() || !targets.iter().all(here) {
             return;
         }
         let steps = self.history.undo.len();
-        let joins = self.audio_notes.as_ref().and_then(|w| w.last.as_ref()).is_some_and(|(t, n)| *t == targets && *n == steps);
+        let joins = self.tools.audio_notes.as_ref().and_then(|w| w.last.as_ref()).is_some_and(|(t, n)| *t == targets && *n == steps);
         let apply = targets.clone();
         self.edit(move |song, _, _, _, _| {
             // During an edit the voice being edited stands where voice 1 is.
@@ -274,13 +274,13 @@ impl App {
             self.history.undo.pop();
         }
         let steps = self.history.undo.len();
-        if let Some(w) = self.audio_notes.as_mut() {
+        if let Some(w) = self.tools.audio_notes.as_mut() {
             w.last = Some((targets, steps));
         }
     }
 
     pub(super) fn audio_notes_window(&mut self, ctx: &egui::Context) {
-        if self.audio_notes.is_none() || self.browse.show || self.chart.is_some() {
+        if self.tools.audio_notes.is_none() || self.browse.show || self.chart.is_some() {
             return;
         }
         let targets = self.audio_targets();
@@ -352,13 +352,13 @@ impl App {
         // Only the setting that changed is applied, so the others keep each note's own value.
         // Something typed goes to the notes there were when the typing began.
         if let Some((setting, value, typed)) = changed {
-            let typing = self.audio_notes.as_ref().and_then(|w| w.typing.clone()).filter(|_| typed);
+            let typing = self.tools.audio_notes.as_ref().and_then(|w| w.typing.clone()).filter(|_| typed);
             self.set_playback_of(typing.unwrap_or_else(|| targets.clone()), move |p| setting.set(p, value));
         } else if reset {
             self.set_note_playback(|p| *p = NotePlayback::default());
         }
         let in_box = ctx.memory(|m| m.focused()).is_some_and(|f| Setting::ALL.iter().any(|s| field_id(s.label()).with("text") == f));
-        if let Some(w) = self.audio_notes.as_mut() {
+        if let Some(w) = self.tools.audio_notes.as_mut() {
             if began {
                 w.typing = Some(targets);
             } else if !in_box {
@@ -366,7 +366,7 @@ impl App {
             }
         }
         if close {
-            self.audio_notes = None;
+            self.tools.audio_notes = None;
         }
     }
 }

@@ -171,8 +171,61 @@ pub struct PlayerState {
     /// Voices currently sounding (track, string, fret) for the fretboard.
     sounding: Vec<(usize, u8, u8)>,
     mix: Mix,
+    /// The volume each track's events were scheduled at, and where its mixer is now; empty
+    /// when the events are to be played as they are.
+    scheduled_at: Vec<f32>,
+    levels: Vec<Level>,
     /// Where notes go when a MIDI output is playing too.
     pub midi: MidiLink,
+}
+
+/// A track's place in the mixer while a song plays.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Level {
+    /// Zero for a track that is muted, or not soloed while another is.
+    pub volume: f32,
+    pub pan: f32,
+}
+
+/// Every track's level, in track order.
+pub fn levels(tracks: &[Track]) -> Vec<Level> {
+    let any_solo = tracks.iter().any(|t| t.solo);
+    tracks
+        .iter()
+        .map(|t| {
+            let heard = !t.mute && (!any_solo || t.solo);
+            Level { volume: if heard { t.volume } else { 0.0 }, pan: t.pan }
+        })
+        .collect()
+}
+
+/// The song as it is scheduled for playing with a mixer that can still be moved: every track
+/// is there, muted or not, and one turned right down is scheduled at full volume, so that it
+/// can be turned up. With it, the volume each track's notes were scheduled at.
+pub fn for_live_play(song: &Song) -> (Song, Vec<f32>) {
+    let mut song = song.clone();
+    for t in &mut song.tracks {
+        (t.mute, t.solo) = (false, false);
+        if t.volume < 0.05 {
+            t.volume = 1.0;
+        }
+    }
+    let at = song.tracks.iter().map(|t| t.volume).collect();
+    (song, at)
+}
+
+/// What to play, for `Audio::play`.
+pub struct Playback {
+    /// In order of start.
+    pub events: Vec<NoteEvent>,
+    pub pos: u64,
+    pub end: u64,
+    pub loop_range: Option<(u64, u64)>,
+    pub master: f32,
+    pub midi: MidiLink,
+    /// The volume each track's events were scheduled at (see `for_live_play`).
+    pub scheduled_at: Vec<f32>,
+    pub levels: Vec<Level>,
 }
 
 /// A song ready to be played: its events, with what the MIDI output needs for them.
@@ -216,6 +269,14 @@ impl Mix {
             gain: if any_gain { gains.to_vec() } else { vec![] },
             bus: vec![(0.0, 0.0); n],
         }
+    }
+}
+
+/// How much louder than scheduled a track's notes are played now, and its pan.
+fn level_of(levels: &[Level], scheduled_at: &[f32], track: usize) -> (f32, Option<f32>) {
+    match (levels.get(track), scheduled_at.get(track)) {
+        (Some(l), Some(&at)) if at > 0.0 => (l.volume / at, Some(l.pan)),
+        _ => (1.0, None),
     }
 }
 
@@ -296,6 +357,8 @@ impl PlayerState {
             loop_range: None,
             sounding: Vec::with_capacity(VOICE_ROOM),
             mix: Mix::default(),
+            scheduled_at: vec![],
+            levels: vec![],
             midi: Default::default(),
         }
     }
@@ -326,6 +389,23 @@ impl PlayerState {
         self.voices.push(v);
     }
 
+    /// Takes the volumes the song's events were scheduled at, and gives back the old ones.
+    pub fn set_scheduled_at(&mut self, volumes: Vec<f32>) -> Vec<f32> {
+        std::mem::replace(&mut self.scheduled_at, volumes)
+    }
+
+    /// Moves the tracks' volume and pan, for sounding notes too, and gives back the old ones.
+    pub fn set_levels(&mut self, levels: Vec<Level>) -> Vec<Level> {
+        let old = std::mem::replace(&mut self.levels, levels);
+        for v in &mut self.voices {
+            if !v.preview && !v.click {
+                let (gain, pan) = level_of(&self.levels, &self.scheduled_at, v.track);
+                v.place(gain, pan);
+            }
+        }
+        old
+    }
+
     /// Fills `out` with the next stretch of sound. It neither waits nor asks for memory, so
     /// that the sound callback can call it.
     pub fn render(&mut self, out: &mut [f32], channels: usize) {
@@ -348,16 +428,21 @@ impl PlayerState {
                             }
                         }
                     }
-                    self.voices.push(Voice::new(&e, sr, &mut self.pool));
+                    let (gain, pan) = level_of(&self.levels, &self.scheduled_at, e.track);
+                    let mut voice = Voice::new(&e, sr, &mut self.pool);
+                    voice.place(gain, pan);
+                    voice.settle();
+                    self.voices.push(voice);
                     if let Some(m) = e.midi
                         && !e.dead
+                        && gain > 0.0
                     {
                         self.midi.send(crate::midi::MidiCmd::Note {
                             sound: m.bank.map(|(msb, lsb)| (msb, lsb, m.program)),
                             bend: self.bends.get(self.next_ev).cloned().flatten(),
                             ch: m.channel,
                             pitch: m.pitch,
-                            vel: (e.vel.clamp(0.05, 1.0) * 127.0) as u8,
+                            vel: ((e.vel * gain).clamp(0.05, 1.0) * 127.0) as u8,
                             // Where in this buffer the note falls, so a run keeps its rhythm.
                             delay: i as f32 / sr,
                             dur: e.len as f32 / sr,
@@ -431,10 +516,12 @@ impl PlayerState {
             }
         }
         self.sounding.clear();
+        let (levels, scheduled_at) = (&self.levels, &self.scheduled_at);
         self.sounding.extend(
             self.voices
                 .iter()
                 .filter(|v| !v.click && v.t < v.len)
+                .filter(|v| v.preview || level_of(levels, scheduled_at, v.track).0 > 0.0)
                 .map(|v| (v.track, v.string, v.fret)),
         );
     }
@@ -464,19 +551,13 @@ const QUEUE: usize = 256;
 
 /// What the window asks of the player.
 enum Command {
-    Play {
-        program: Program,
-        pos: u64,
-        end: u64,
-        loop_range: Option<(u64, u64)>,
-        master: f32,
-        midi: MidiLink,
-        run: u16,
-    },
+    /// `what.events` are in `program`.
+    Play { program: Program, what: Playback, run: u16 },
     Stop,
     Master(f32),
     Midi(MidiLink),
     Mix(Mix),
+    Levels(Vec<Level>),
     Preview(Vec<NoteEvent>),
 }
 
@@ -486,6 +567,8 @@ enum Used {
     Program(Program),
     Midi(MidiLink),
     Mix(Mix),
+    Volumes(Vec<f32>),
+    Levels(Vec<Level>),
     Notes(Vec<NoteEvent>),
 }
 
@@ -522,17 +605,24 @@ impl Feed {
     fn take_commands(&mut self) {
         while let Ok(c) = self.commands.try_recv() {
             match c {
-                Command::Play { program, pos, end, loop_range, master, midi, run } => {
-                    let old = std::mem::replace(&mut self.state.midi, midi);
+                Command::Play { program, what, run } => {
+                    let old = std::mem::replace(&mut self.state.midi, what.midi);
                     self.give_back(Used::Midi(old));
                     self.state.stop_all();
-                    let old = self.state.load(program, pos);
+                    let old = self.state.load(program, what.pos);
                     self.give_back(Used::Program(old));
-                    self.state.end = end;
-                    self.state.master = master;
-                    self.state.loop_range = loop_range;
+                    // The notes still dying away keep the level they have.
+                    let old = self.state.set_scheduled_at(what.scheduled_at);
+                    self.give_back(Used::Volumes(old));
+                    let old = std::mem::replace(&mut self.state.levels, what.levels);
+                    self.give_back(Used::Levels(old));
+                    self.state.end = what.end;
+                    self.state.master = what.master;
+                    self.state.loop_range = what.loop_range;
                     self.state.playing = true;
                     self.run = run;
+                    // The list the events came in, emptied into `program`.
+                    self.give_back(Used::Notes(what.events));
                 }
                 Command::Stop => self.state.stop_all(),
                 Command::Master(m) => self.state.master = m,
@@ -543,6 +633,10 @@ impl Feed {
                 Command::Mix(mix) => {
                     let old = self.state.set_mix(mix);
                     self.give_back(Used::Mix(old));
+                }
+                Command::Levels(levels) => {
+                    let old = self.state.set_levels(levels);
+                    self.give_back(Used::Levels(old));
                 }
                 Command::Preview(notes) => {
                     for e in &notes {
@@ -652,21 +746,18 @@ impl Audio {
         let _ = self.commands.try_send(c);
     }
 
-    /// Plays a song's events (in order of start) from `pos`, in place of whatever was playing.
-    pub fn play(
-        &self,
-        events: Vec<NoteEvent>,
-        pos: u64,
-        end: u64,
-        loop_range: Option<(u64, u64)>,
-        master: f32,
-        midi: MidiLink,
-    ) {
+    /// Plays a song, in place of whatever was playing.
+    pub fn play(&self, mut what: Playback) {
         let run = self.run.get().wrapping_add(1);
         self.run.set(run);
-        self.from.set(pos);
-        let program = Program::new(events, self.sample_rate());
-        self.send(Command::Play { program, pos, end, loop_range, master, midi, run });
+        self.from.set(what.pos);
+        let program = Program::new(std::mem::take(&mut what.events), self.sample_rate());
+        self.send(Command::Play { program, what, run });
+    }
+
+    /// The tracks' volume, pan, mute and solo, for the song that is playing.
+    pub fn set_levels(&self, levels: Vec<Level>) {
+        self.send(Command::Levels(levels));
     }
 
     pub fn stop(&self) {
@@ -1653,13 +1744,63 @@ mod feed_tests {
         (sch.events, sch.end)
     }
 
+    fn plain(events: Vec<NoteEvent>, pos: u64, end: u64, midi: MidiLink) -> Playback {
+        Playback { events, pos, end, loop_range: None, master: 0.9, midi, scheduled_at: vec![], levels: vec![] }
+    }
+
+    /// The loudest sample in each ear over the next stretch.
+    fn ears(feed: &mut Feed) -> (f32, f32) {
+        let mut buf = vec![0.0f32; 4096];
+        feed.fill(&mut buf, 2);
+        buf.chunks(2).fold((0.0, 0.0), |(l, r), s| (f32::max(l, s[0].abs()), f32::max(r, s[1].abs())))
+    }
+
+    /// Volume, pan, mute and solo moved while the song plays are heard without starting again.
+    #[test]
+    fn the_mixer_moves_a_song_that_is_playing() {
+        let mut song = Song::demo();
+        song.tracks.truncate(1);
+        song.tracks[0].mute = true;
+        let (live, scheduled_at) = for_live_play(&song);
+        let options = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None };
+        let sch = build_schedule(&live, 44100.0, &options);
+        let (audio, mut feed) = Audio::unconnected();
+        audio.play(Playback { scheduled_at, levels: levels(&song.tracks), ..plain(sch.events, 0, sch.end, MidiLink::default()) });
+        assert_eq!(ears(&mut feed), (0.0, 0.0), "muted from the start");
+        assert!(audio.sounding().is_empty(), "nothing on the fretboard either");
+        let set = |song: &Song, feed: &mut Feed| {
+            audio.set_levels(levels(&song.tracks));
+            ears(feed); // The glide.
+            ears(feed)
+        };
+        song.tracks[0].mute = false;
+        let (l, r) = set(&song, &mut feed);
+        assert!(l > 0.01 && r > 0.01, "{l} {r}");
+        song.tracks[0].pan = -1.0;
+        let (l, r) = set(&song, &mut feed);
+        assert!(l > 0.01 && r < 0.001, "{l} {r}");
+        song.tracks[0].volume = 0.0;
+        let (l, r) = set(&song, &mut feed);
+        assert!(l < 0.001 && r < 0.001, "{l} {r}");
+    }
+
+    #[test]
+    fn solo_and_mute_decide_the_levels() {
+        let mut song = Song::demo();
+        let volumes = |s: &Song| levels(&s.tracks).iter().map(|l| l.volume > 0.0).collect::<Vec<_>>();
+        song.tracks[1].solo = true;
+        assert_eq!(volumes(&song)[..2], [false, true]);
+        song.tracks[1].mute = true;
+        assert_eq!(volumes(&song)[..2], [false, false], "mute wins over solo");
+    }
+
     /// The window's commands reach the player, and its reports come back.
     #[test]
     fn the_window_and_the_player_talk_without_a_device() {
         let (audio, mut feed) = Audio::unconnected();
         let mut buf = vec![0.0f32; 4096];
         let (events, end) = demo_events(44100.0);
-        audio.play(events.clone(), 0, end, None, 0.9, MidiLink::default());
+        audio.play(plain(events.clone(), 0, end, MidiLink::default()));
         assert_eq!(audio.status(), (0, true), "before the player has seen it");
         feed.fill(&mut buf, 2);
         assert_eq!(audio.status(), (2048, true));
@@ -1669,7 +1810,7 @@ mod feed_tests {
         feed.fill(&mut buf, 2);
         assert!(!audio.status().1);
         // A new start is not mistaken for the report of the stop before it.
-        audio.play(events, 100, end, None, 0.9, MidiLink::default());
+        audio.play(plain(events, 100, end, MidiLink::default()));
         assert_eq!(audio.status(), (100, true));
         feed.fill(&mut buf, 2);
         assert_eq!(audio.status(), (2148, true));
@@ -1684,7 +1825,7 @@ mod feed_tests {
         let loud = |buf: &[f32]| buf.iter().any(|x| x.abs() > 0.01);
         let (events, end) = demo_events(44100.0);
         let muting = MidiLink { tx: None, mute_builtin: true };
-        audio.play(events, 0, end, None, 0.9, muting);
+        audio.play(plain(events, 0, end, muting));
         feed.fill(&mut buf, 2);
         assert!(!loud(&buf), "the device plays the song");
         audio.set_midi(MidiLink::default());

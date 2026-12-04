@@ -39,6 +39,8 @@ pub(super) struct Mixer {
     pub(super) focus: f32,
     /// The equalizers and track gains last sent to the player.
     pub(super) sent: (Vec<crate::model::Equalizer>, Vec<f32>),
+    /// The tracks' levels and the master volume last sent to the player.
+    pub(super) sent_levels: (Vec<crate::audio::Level>, f32),
 }
 
 /// The speed trainer.

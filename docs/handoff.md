@@ -737,6 +737,15 @@ Older behaviour seen, not changed: a track's volume only applies from the next P
 output, Volume does nothing to the song; the menu's Volume slider isn't sent to a song already
 playing.
 
+**Live track controls, done 2026-12-04** (the owner asked): volume,
+pan, mute, solo and both master volume sliders now reach a song that is playing. Playback schedules
+every track (`for_live_play`), and the player applies each one's `Level` against the volume it was
+scheduled at, gliding over about 5 ms; muted tracks cost as much to play as the others. With a MIDI
+output, volume, mute and solo apply from the next note (a long note rings to its end), pan at once,
+and the master volume does nothing. Tracks added or removed during playback are only heard from the
+next Play; moving a track during playback would mix up the levels until then (not handled). Audio
+export is bit for bit as before. The owner tried it: "sounds good" (2026-12-04).
+
 The list below is as it stood before that.
 
 **Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer

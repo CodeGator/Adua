@@ -49,9 +49,6 @@ impl App {
         self.eq_window(ui.ctx());
         if (ev.master - self.play.master_volume).abs() > 1e-6 {
             self.play.master_volume = ev.master;
-            if let Some(a) = &self.play.audio {
-                a.set_master(ev.master);
-            }
         }
         self.tracks_grid(ui, full, n, bars, &mut ev);
         self.tracks_apply(ev);

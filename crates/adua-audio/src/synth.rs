@@ -1206,8 +1206,15 @@ pub struct Voice {
     /// Played by itself, not part of the song: heard even while a MIDI device plays the song.
     pub preview: bool,
     start_pitch: f32,
+    /// How loud it is in each ear, gliding to `to_l` and `to_r` when the mixer is moved.
     gl: f32,
     gr: f32,
+    to_l: f32,
+    to_r: f32,
+    glide: f32,
+    /// Its loudness before it is placed between the ears, and the pan it was started with.
+    vol: f32,
+    pan: f32,
     release: f32,
     rel_k: f32,
     attack: u64,
@@ -1324,6 +1331,11 @@ impl Voice {
             start_pitch: e.freq,
             gl: vol * ang.cos(),
             gr: vol * ang.sin(),
+            to_l: vol * ang.cos(),
+            to_r: vol * ang.sin(),
+            glide: (1.0 / (0.005 * sr)).min(1.0),
+            vol,
+            pan,
             release: 1.0,
             rel_k: (-1.0 / (release_s * sr)).exp(),
             attack,
@@ -1345,6 +1357,20 @@ impl Voice {
             rng,
             eng,
         }
+    }
+
+    /// Moves the note to its track's place in the mixer: `gain` times its own loudness, at
+    /// `pan` (None: where it was started).
+    pub fn place(&mut self, gain: f32, pan: Option<f32>) {
+        let pan = pan.unwrap_or(self.pan).clamp(-1.0, 1.0);
+        let ang = (pan + 1.0) * std::f32::consts::FRAC_PI_4;
+        let vol = self.vol * gain;
+        (self.to_l, self.to_r) = (vol * ang.cos(), vol * ang.sin());
+    }
+
+    /// Takes its place at once, for a note that hasn't sounded yet.
+    pub fn settle(&mut self) {
+        (self.gl, self.gr) = (self.to_l, self.to_r);
     }
 
     /// Hands the buffer of a finished note back for another to use.
@@ -1420,6 +1446,9 @@ impl Voice {
         }
         amp *= self.release;
         self.t += 1;
+        // A moved mixer is reached over a few milliseconds, so that it doesn't click.
+        self.gl += (self.to_l - self.gl) * self.glide;
+        self.gr += (self.to_r - self.gr) * self.glide;
         (s * amp * self.gl, s * amp * self.gr, alive)
     }
 }

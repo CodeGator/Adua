@@ -283,6 +283,7 @@ impl App {
                 eq_track: None,
                 focus: 0.0,
                 sent: (vec![], vec![]),
+                sent_levels: (vec![], -1.0),
             },
             trainer: state::Trainer {
                 open: false,
@@ -1133,8 +1134,9 @@ impl App {
             if let Some(e) = self.play.audio.as_ref().and_then(|a| a.error.clone()) {
                 self.status = notice::failed(format!("Sound unavailable: {e}"));
             }
-            // A new player starts with a plain mix: send the equalizers and Focus again.
+            // A new player starts with a plain mix: send it all again.
             self.mixer.sent = (vec![], vec![]);
+            self.mixer.sent_levels = (vec![], -1.0);
             self.sync_track_mix();
         }
     }
@@ -1949,7 +1951,9 @@ impl App {
             speed: self.play.speed / 100.0,
             only_bars: sel.map(|(x, y)| (x.0, y.0)),
         };
-        let mut sch = audio::build_schedule(&self.file.song, sr, &opt);
+        // Every track is scheduled, so that the mixer can still be moved while it plays.
+        let (live, scheduled_at) = audio::for_live_play(&self.file.song);
+        let mut sch = audio::build_schedule(&live, sr, &opt);
         let at_tick =
             |t: &audio::TimelineBar, tick: u32| t.start + (tick as f64 * t.samples_per_tick) as u64;
         let song_end = sch
@@ -2004,7 +2008,18 @@ impl App {
         // A chosen MIDI output plays along (and, unless Preferences says otherwise, instead).
         self.midi.setup_tracks(&self.file.song.tracks);
         let link = audio::MidiLink { tx: self.midi.sender(), mute_builtin: self.mute_builtin() };
-        a.play(sch.events, start_pos, sch.end, loop_range, self.play.master_volume, link);
+        let levels = audio::levels(&self.file.song.tracks);
+        self.mixer.sent_levels = (levels.clone(), self.play.master_volume);
+        a.play(audio::Playback {
+            events: sch.events,
+            pos: start_pos,
+            end: sch.end,
+            loop_range,
+            master: self.play.master_volume,
+            midi: link,
+            scheduled_at,
+            levels,
+        });
         self.play.timeline = sch.timeline;
         self.play.start_offset = sch.start_offset;
         self.play.start_bar = self.cursor.bar;
@@ -2026,9 +2041,39 @@ impl App {
             .collect()
     }
 
-    /// Sends the tracks' equalizers and Focus gains to the player when they have changed
-    /// (a knob turned, another track selected, another tab shown). Called every frame.
+    /// Sends the volumes, pans, mutes and solos to the player when they have changed.
+    fn sync_levels(&mut self) {
+        let levels = audio::levels(&self.file.song.tracks);
+        let master = self.play.master_volume;
+        let (sent, sent_master) = &self.mixer.sent_levels;
+        if *sent == levels && *sent_master == master {
+            return;
+        }
+        if let Some(a) = &self.play.audio {
+            if *sent_master != master {
+                a.set_master(master);
+            }
+            if *sent != levels {
+                // A track added or taken away is only heard from the next Play: until then
+                // the playing notes belong to the tracks as they were.
+                if sent.len() == levels.len() {
+                    if sent.iter().zip(&levels).any(|(a, b)| a.pan != b.pan) {
+                        self.midi.set_pans(&self.file.song.tracks);
+                    }
+                    a.set_levels(levels.clone());
+                } else if self.play.playing {
+                    return;
+                }
+            }
+        }
+        self.mixer.sent_levels = (levels, master);
+    }
+
+    /// Sends the tracks' mixer settings, equalizers and Focus gains to the player when they
+    /// have changed (a control moved, another track selected, another tab shown). Called
+    /// every frame.
     pub(super) fn sync_track_mix(&mut self) {
+        self.sync_levels();
         let eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
         let gains = self.focus_gains();
         if self.mixer.sent.0 == eqs && self.mixer.sent.1 == gains {

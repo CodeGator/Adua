@@ -727,7 +727,7 @@ fn map_bar_chords(line: &str, change: impl Fn(&str) -> String) -> String {
     out
 }
 
-/// A section's text with every chord moved: the [chords] above words and the
+/// A section's text with every chord moved: the `[chords]` above words and the
 /// chords in lines of bars. Words are left alone.
 pub fn transpose_text(text: &str, semis: i32, flats: bool) -> String {
     let mut out = String::new();

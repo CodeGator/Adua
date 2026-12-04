@@ -779,8 +779,8 @@ The list below is as it stood before that.
 - L10: `redundant_clone` warns.
 - L10, doc comments (finished after the casts): everything public has one, fields and enum variants
   included, with `# Errors` and `# Panics` on functions, and `missing_docs` warns across the
-  workspace. L10 is done. (`cargo doc` still warns of a few older comments with `<Tags>` or
-  `[brackets]` that it reads as HTML or links.)
+  workspace. L10 is done. `cargo doc` runs without warnings (put `<Tags>` and
+  `[brackets]` in backticks).
 - L10, narrowing casts (done after the above was committed): `cast_possible_truncation` warns
   across the workspace. **Narrow with `adua_model::num`, not `as`:** `num::fit::<u8>(n)` for an
   integer (stops at the type's limit where `as` would wrap), `num::whole::<usize>(x)` for a float

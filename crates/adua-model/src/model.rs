@@ -2690,7 +2690,7 @@ pub fn jump_label(jump: DirJump) -> &'static str {
 }
 
 /// Splits lyrics into syllables: a space or hyphen ends a syllable, extra
-/// spaces or hyphens leave a beat empty, "+" joins words, [text] is ignored.
+/// spaces or hyphens leave a beat empty, "+" joins words, `[text]` is ignored.
 pub fn split_lyrics(text: &str) -> Vec<String> {
     let mut clean = String::new();
     let mut depth = 0;

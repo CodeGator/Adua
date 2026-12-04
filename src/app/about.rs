@@ -162,12 +162,12 @@ struct Credit<'a> {
     role: &'a str,
 }
 
-/// "[text](url)" as its text and address.
+/// `[text](url)` as its text and address.
 fn link(s: &str) -> Option<(&str, &str)> {
     s.strip_prefix('[')?.strip_suffix(')')?.split_once("](")
 }
 
-/// One line of the list, as "- **Name** ([@handle](url)): role" (the name may be a link, the
+/// One line of the list, as `- **Name** ([@handle](url)): role` (the name may be a link, the
 /// handle may be left out). None for a line that isn't in that form.
 fn credit(line: &str) -> Option<Credit<'_>> {
     let (name, rest) = line.strip_prefix("- **")?.split_once("**")?;

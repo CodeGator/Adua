@@ -47,13 +47,13 @@ fn shape(song: &Song) -> Shape {
 /// The views of the file.
 #[derive(Debug, PartialEq, Default)]
 struct Views {
-    /// <ScoreViews> in the score (empty if the file had none).
+    /// `<ScoreViews>` in the score (empty if the file had none).
     element: String,
     files: Vec<(String, Vec<u8>)>,
     opened: Shape,
 }
 
-/// A change over time (<Automation>): its text before and after the number of its bar.
+/// A change over time (`<Automation>`): its text before and after the number of its bar.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Change {
     /// Which list of changes it belongs to, and its place among those of one bar.
@@ -154,7 +154,7 @@ impl Template {
 /// What a master bar of a .gp file holds that this app doesn't use.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct KeptMasterBar {
-    /// How its key is spelled (<TransposeAs>), with the key it was read with.
+    /// How its key is spelled (`<TransposeAs>`), with the key it was read with.
     transpose_as: Option<(String, i8)>,
     /// Changes of the master effects at this bar.
     effects: Vec<Change>,
@@ -170,7 +170,7 @@ impl KeptMasterBar {
 /// What a bar of one track holds that this app doesn't use.
 #[derive(Clone, Debug, PartialEq, Default)]
 pub struct KeptBar {
-    /// The bar's further settings (<XProperties>), on each staff.
+    /// The bar's further settings (`<XProperties>`), on each staff.
     settings: [Option<String>; 2],
     /// Changes of the mixer and of the sound at this bar.
     mixer: Vec<Change>,
@@ -247,7 +247,7 @@ pub struct TrackChanges {
     sounds: Vec<(usize, Change)>,
 }
 
-/// The page header and footer texts, elements of <Score>.
+/// The page header and footer texts, elements of `<Score>`.
 const PAGE_TEXTS: [&str; 4] = ["FirstPageHeader", "FirstPageFooter", "PageHeader", "PageFooter"];
 
 /// What was kept of the song as a whole from its Guitar Pro file.
@@ -259,19 +259,19 @@ pub struct KeptSong {
     stylesheet: Vec<Raw>,
     /// This app's stylesheet settings as they were when the file was read.
     opened_style: Vec<(String, V)>,
-    /// Whole elements of <Score>.
+    /// Whole elements of `<Score>`.
     page_texts: Vec<(&'static str, String)>,
     opened_headers: [Vec<HeaderItem>; 4],
     multi_voice: Option<String>,
-    /// <MasterTrack>'s effects, without their changes over time (those on bars are on the
+    /// `<MasterTrack>`'s effects, without their changes over time (those on bars are on the
     /// master bars), and the changes at the very start.
     master_effects: Option<(Template, Vec<Change>)>,
     opened_bars: usize,
     /// The file had no title: the song was given a name to show, which isn't written back.
     untitled: Option<String>,
-    /// How many bars Guitar Pro puts on each line: elements of <Score>.
+    /// How many bars Guitar Pro puts on each line: elements of `<Score>`.
     bars_per_line: Option<String>,
-    /// The zoom, elements of <Score>.
+    /// The zoom, elements of `<Score>`.
     zoom: Option<String>,
     views: Views,
 }
@@ -393,7 +393,7 @@ impl KeptSong {
         !self.views.files.is_empty() && shape(song) == self.views.opened
     }
 
-    /// <ScoreViews> to write in the score; None when the app's own views are to be written.
+    /// `<ScoreViews>` to write in the score; None when the app's own views are to be written.
     pub fn views_element(&self, song: &Song) -> Option<&str> {
         self.views_fit(song).then_some(&self.views.element)
     }
@@ -434,7 +434,7 @@ fn modelled(place: usize) -> bool {
     crate::model::EQ_GPIF_INDEX.contains(&place) || matches!(place, 9 | 11 | 12)
 }
 
-/// A track's mixer: <RSE> as read, without its changes over time, and the changes at the very
+/// A track's mixer: `<RSE>` as read, without its changes over time, and the changes at the very
 /// start.
 #[derive(Debug, PartialEq)]
 struct Mixer {

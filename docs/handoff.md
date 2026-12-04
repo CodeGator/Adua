@@ -372,7 +372,7 @@ files; on a correct file GP8 probably shows one dot fewer under guitar notes tha
 showed one dot on notes it wrote itself, where ours showed two). **Confirmed and fixed the same
 day:** the owner's GP8 drew the corrected sample in the right place with one dot under its first
 number, so numbers and dots now come from the written pitch. GP8 also shows **mf** at the start
-of that file now that dynamics aren't hidden; we show no default mf (not yet changed).
+of that file now that dynamics aren't hidden; we show it too since 2026-12-04.
 
 ## Drumkit view (2026-11-27, in 0.11.0)
 
@@ -597,8 +597,8 @@ still doesn't say whether starting the user's own program counts. Still unclear 
   16th notes or two-digit frets; if it looks cramped, raise the `11.0` in `col_width`.
 - **Comparison with GP8 (2026-11-23, owner opened `samples/Morning Walk.gp` in both):** layout,
   notation pitches, tab and marks agree. Fixed: the numbered lane now sits between the staff and
-  the tab with "1=G"; the default dynamic (mf) is no longer shown at the start of a track (GP8
-  stores MF on every beat and shows none). Open: GP8 shows **no chord names** (G, D, ...) though
+  the tab with "1=G"; the default dynamic (mf) was hidden at the start of a track, as GP8 showed
+  none then (undone later: our files didn't say that dynamics aren't hidden). Open: GP8 shows **no chord names** (G, D, ...) though
   the file defines them with ShowName on; no file saved by GP8 has chord names, so we have never
   checked our encoding (see "What to do next"). Same for the numbered lane (a GP8 file with it on shows
   where GP8 stores it). Also open: the owner's running window showed a `*` (file modified) right
@@ -647,8 +647,9 @@ First see "Open after 0.17.0" near the top.
 3. **Dropped by the owner** (2026-12-04; don't raise them again): the drum stick/brush stroke
    types, own sounds for the percussion that shares one noise, and asking them to try Suggest
    Chords.
-4. **Smaller things seen:** GP8 shows "mf" at the start of our file (we show no default mf); no
-   "rit." over bar 12 in GP8's numbers-only picture.
+4. **Smaller things seen:** no "rit." over bar 12 in GP8's numbers-only picture. (The "mf" GP8
+   shows at the start of a track is shown here too since 2026-12-04: `dynamic_before` in
+   `score/draw.rs`, which also stops the mark repeating after a bar of rests.)
 
 ## The audit of 2026-11-30, and the fixes (2026-12-01)
 

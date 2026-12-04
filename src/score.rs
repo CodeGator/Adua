@@ -197,7 +197,10 @@ impl Geom {
             y + 16.0 * z
         } else {
             let low = if num && std { lowest_below_staff(track, st) } else { 0 };
-            y - 18.0 * z + (low as f32 * ls * 0.5 - 8.0 * z).clamp(0.0, 40.0 * z)
+            // A lane with tuplets starts its digits low enough to clear a dynamic; another is
+            // moved down for it.
+            let dynamic = if std && !st.hide_dynamics && !num_has_tuplets(track) { 8.0 * z } else { 0.0 };
+            y - 18.0 * z + (low as f32 * ls * 0.5 - 8.0 * z).clamp(0.0, 40.0 * z) + dynamic
         };
         let (mut num_lane, mut num_base) = (34.0 * z, 13.0 * z);
         if num {

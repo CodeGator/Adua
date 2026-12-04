@@ -145,6 +145,13 @@ fn run_flags(bar: &Bar, n: usize, extend: bool, has: impl Fn(&Beat) -> bool) -> 
     f
 }
 
+/// The dynamic of the last note voice `voice` played before bar `bi`, however many bars of rests
+/// lie between. None before the first note.
+fn dynamic_before(track: &Track, bi: usize, voice: usize) -> Option<Dynamic> {
+    // A repeat sign plays the bar it repeats.
+    (0..bi).rev().find_map(|b| track.played_bar(b).voice(voice).iter().rev().find(|b| !b.is_rest()).map(|b| b.dynamic))
+}
+
 pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
     let track = &c.song.tracks[c.ti];
     let bar = c.vbar;
@@ -161,19 +168,8 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         st.font_chord.id(fz)
     };
     let dk = st.chords_in_score_size / 9.0;
-    let mut prev_dyn: Option<Dynamic> = if c.bi > 0 {
-        // After a repeat sign, what was last played is in the bar it repeats.
-        track
-            .played_bar(c.bi - 1)
-            .voice(c.voice)
-            .iter()
-            .rev()
-            .find(|b| !b.is_rest())
-            .map(|b| b.dynamic)
-    } else {
-        // Guitar Pro 8 doesn't mark the default dynamic (mf) at the start of a track, only a change.
-        Some(Dynamic::default())
-    };
+    // The first note of a track is always marked, as in Guitar Pro 8, and later ones on a change.
+    let mut prev_dyn = dynamic_before(track, c.bi, c.voice);
     for (bj, beat) in bar.beats.iter().enumerate() {
         let Some(&bx) = c.xs.get(bj) else { continue };
         let x = c.o.x + bx;
@@ -2611,5 +2607,22 @@ fn draw_arpeggio(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
             .collect();
         let (t, b) = span(&ys, g.ls * 2.0);
         line(t, b);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn dynamics_carry_over_bars_of_rests() {
+        let mut loud = Beat::rest(crate::model::Dur::Quarter);
+        loud.notes = vec![Note::new(0, 0)];
+        loud.dynamic = Dynamic::F;
+        let bars = vec![Bar::new(vec![loud]), Bar::empty(), Bar::empty()];
+        let track = Track { bars, ..Track::default() };
+        assert_eq!(dynamic_before(&track, 0, 0), None); // so the first note is marked
+        assert_eq!(dynamic_before(&track, 2, 0), Some(Dynamic::F));
+        assert_eq!(dynamic_before(&track, 2, 1), None);
     }
 }

@@ -1,13 +1,18 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-02, after releasing 0.20.0 and starting
-`version-0.21.0`.
+Written 2026-11-27; last updated 2026-12-04, after releasing 0.21.0 and starting
+`version-0.22.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.20.0, published 2026-12-02
+- **Released:** v0.21.0, published 2026-12-04
+  (https://github.com/CodeGator/Adua/releases/tag/v0.21.0), from PR #32: chord names in Guitar
+  Pro 8, the audit's remaining fixes, dependency updates, the sound callback and the live mixer
+  controls. MSI and portable zip, unsigned, with GitHub's generated notes. The downloads matched
+  their checksums; the MSI wasn't installed by hand.
+- **Before it:** v0.20.0, published 2026-12-02
   (https://github.com/CodeGator/Adua/releases/tag/v0.20.0), from PR #31: the installer fix below.
   MSI and portable zip, unsigned, with GitHub's generated notes under one added line about the
   fix. The downloads matched their checksums; **tested:** the owner installed the released MSI and it
@@ -28,9 +33,14 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   files.
 - **A write-up of the installer problem** for the owner's other repositories is a Claude Doc:
   https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
-- **Working branch:** `version-0.21.0`, made from `main` after 0.20.0 was published; version bumped
-  to 0.21.0. No features chosen for it yet.
-- **Branches on GitHub:** `main`, `release` and `version-0.21.0`.
+- **Working branch:** `version-0.22.0`, made from `main` after 0.21.0 was published; version bumped
+  to 0.22.0. No features chosen for it yet.
+- **Branches on GitHub:** `main`, `release` and `version-0.22.0`.
+- **Open from 0.21.0:** moving a track during playback sends the levels to the wrong tracks until
+  the next Play (offered as a small fix); with a MIDI output the master volume does nothing.
+- **Claude Code terms, rechecked before 0.21.0** (2026-12-04): the page now allows an end user to
+  sign in to the unmodified program with their own subscription, but still doesn't say whether an
+  app starting the user's own copy counts as routing requests. Still unclear for us.
 - **Drafts:** releases 0.1.0 to 0.15.0 are all unpublished drafts.
 - **Tests** (2026-12-02, before releasing 0.19.0): `cargo test --workspace` passes in debug and
   release:

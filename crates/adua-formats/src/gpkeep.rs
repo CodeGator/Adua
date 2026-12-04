@@ -492,28 +492,31 @@ pub struct KeptChord {
     pub name: String,
     /// What the file's `<Item>` holds.
     pub inner: String,
-    /// The diagram's frets as we would have written them on opening.
-    pub shape: String,
+    /// The diagram's frets, the strings counted from the lowest.
+    pub frets: Vec<(usize, u8)>,
+    /// For a diagram the song doesn't hold as the file has it: what we would have written for
+    /// the name on opening.
+    pub shape: Option<String>,
 }
 
 impl KeptChord {
-    /// The `<Chord>` description, empty when the file had none.
-    pub fn description(&self) -> &str {
-        let from = self.inner.find("<Chord>");
-        let to = self.inner.rfind("</Chord>").map(|i| i + "</Chord>".len());
-        from.zip(to).and_then(|(a, b)| self.inner.get(a..b)).unwrap_or("")
+    /// The `<Chord>` description, if the file had one.
+    fn description(&self) -> Option<&str> {
+        let from = self.inner.find("<Chord>")?;
+        let to = self.inner.rfind("</Chord>")? + "</Chord>".len();
+        self.inner.get(from..to)
     }
 }
 
 /// Keeps a track's chords, once its bars have been read.
-pub fn keep_chords(track: &mut Track, items: Vec<(String, String)>) {
-    let chords: Vec<KeptChord> = items
-        .into_iter()
-        .map(|(name, inner)| {
-            let shape = crate::gpifwrite::diagram_shape(track, &name);
-            KeptChord { name, inner, shape }
-        })
-        .collect();
+pub fn keep_chords(track: &mut Track, mut chords: Vec<KeptChord>) {
+    for entry in crate::gpifwrite::track_chords(track) {
+        let shape = crate::gpifwrite::diagram_shape(track, &entry);
+        // The first of the name stands for it where no frets match.
+        if let Some(c) = chords.iter_mut().find(|c| c.name == entry.name() && c.shape.is_none()) {
+            c.shape = Some(shape);
+        }
+    }
     if let Some(kept) = track.kept.as_mut().and_then(|k| k.make_mut::<KeptTrack>()) {
         kept.chords = chords;
     }
@@ -563,9 +566,16 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
 }
 
 impl KeptTrack {
-    /// The file's description of the chord of this name.
-    pub fn chord(&self, name: &str) -> Option<&KeptChord> {
-        self.chords.iter().find(|c| c.name == name)
+    /// The file's entry for this chord and diagram.
+    pub fn chord(&self, name: &str, frets: &[(usize, u8)], shape: &str) -> Option<&KeptChord> {
+        let named = || self.chords.iter().filter(|c| c.name == name);
+        let same = named().find(|c| !frets.is_empty() && c.frets == frets);
+        same.or_else(|| named().find(|c| c.shape.as_deref() == Some(shape)))
+    }
+
+    /// The file's description of what the chord of this name is made of.
+    pub fn description(&self, name: &str) -> Option<&str> {
+        self.chords.iter().filter(|c| c.name == name).find_map(KeptChord::description)
     }
 
     /// Whether the track still has the instrument its settings belong to.

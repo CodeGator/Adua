@@ -407,6 +407,10 @@ struct ChordItem {
     show_name: bool,
     /// The diagram's frets of a six-string chord, low string first, -1 not played.
     frets: Option<[i8; 6]>,
+    /// The diagram's frets whatever the strings, counted from the lowest.
+    placed: Vec<(usize, u8)>,
+    /// The collection has another diagram under this name.
+    shared: bool,
     /// What the item holds, as written in the file.
     inner: String,
 }
@@ -431,16 +435,27 @@ fn read_chord_item(item: Node, name: &str, xml: &str) -> ChordItem {
         }
         out.iter().any(|&f| f >= 0).then_some(out)
     });
+    let mut placed: Vec<(usize, u8)> = diagram.map_or_else(Vec::new, |d| {
+        let base = number(d, "baseFret").unwrap_or(0).clamp(0, 96);
+        let at = |f: Node| {
+            let (s, fret) = (usize::try_from(number(f, "string")?).ok()?, number(f, "fret")?.clamp(0, 96));
+            Some((s, u8::try_from(if fret == 0 { 0 } else { base + fret }).ok()?))
+        };
+        d.children().filter(|c| c.has_tag_name("Fret")).filter_map(at).collect()
+    });
+    placed.sort_unstable();
     let elements: Vec<Node> = item.children().filter(Node::is_element).collect();
     let inner = elements.first().zip(elements.last()).map_or("", |(a, b)| &xml[a.range().start..b.range().end]);
-    ChordItem { name: name.to_string(), show_diagram: shown("ShowDiagram", false), show_name: shown("ShowName", true), frets, inner: inner.to_string() }
+    ChordItem { name: name.to_string(), show_diagram: shown("ShowDiagram", false), show_name: shown("ShowName", true), frets, placed, shared: false, inner: inner.to_string() }
 }
 
 /// Gives a beat the frets of its chord's diagram, where they aren't simply its notes.
 fn diagram_of(beat: &mut Beat, item: Option<&ChordItem>) {
     let Some(frets) = item.and_then(|c| c.frets).filter(|_| beat.chord.is_some()) else { return };
     let from_notes = beat.diagram_frets(6);
-    if (0..6).any(|i| from_notes[5 - i] != u8::try_from(frets[i]).ok()) {
+    // With two diagrams under the name, each beat holds its own, so they stay apart.
+    let shared = item.is_some_and(|c| c.shared);
+    if shared || (0..6).any(|i| from_notes[5 - i] != u8::try_from(frets[i]).ok()) {
         beat.chord_frets = Some(frets);
     }
 }
@@ -736,16 +751,11 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
     }
     for (track, info) in tracks.iter_mut().zip(&mut infos) {
         crate::gpkeep::place_changes(&mut track.bars, std::mem::take(&mut info.changes));
-        // One of each name, the first in the collection.
+        // In the order of the collection.
         let mut items: Vec<(&String, &ChordItem)> = info.chords.iter().collect();
         items.sort_by_key(|(id, _)| (id.len(), id.as_str()));
-        let mut chords: Vec<(String, String)> = vec![];
-        for (_, c) in items {
-            if !chords.iter().any(|k| k.0 == c.name) {
-                chords.push((c.name.clone(), c.inner.clone()));
-            }
-        }
-        crate::gpkeep::keep_chords(track, chords);
+        let chords = items.into_iter().map(|(_, c)| crate::gpkeep::KeptChord { name: c.name.clone(), inner: c.inner.clone(), frets: c.placed.clone(), shape: None });
+        crate::gpkeep::keep_chords(track, chords.collect());
         crate::sounds::place(track, &info.switches);
     }
     if let Some(&(_, t)) = tempos.iter().find(|(b, _)| *b == 0) {
@@ -826,6 +836,14 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                     }
                     _ => {}
                 }
+            }
+            let twice: Vec<String> = chords
+                .values()
+                .filter(|c| chords.values().any(|o| o.name == c.name && o.placed != c.placed))
+                .map(|c| c.name.clone())
+                .collect();
+            for c in chords.values_mut() {
+                c.shared = twice.contains(&c.name);
             }
             let name = text(child(t, "Name"));
             let inst_type = t

@@ -653,8 +653,9 @@ First see "Open after 0.17.0" near the top.
    **Checked by the owner:** GP8 still shows the fingers in a copy of that file saved here.
    In GP8 the "Display fingering" switch is greyed until "Display diagram" is on. Also fixed then:
    the diagram settings and frets were never read back from `.gp` files, so diagrams switched
-   on here were off after reopening. Adua shows no fingerings on its diagrams. Still: two
-   different diagrams under one chord name are written as one.
+   on here were off after reopening. Adua shows no fingerings on its diagrams. Two different diagrams under one chord name are
+   both written, one collection entry each (2026-12-04, `track_chords`; the owner's GP8 showed both). On other than six strings a
+   beat can't hold frets of its own, so there only differing notes give differing diagrams.
 2. **Still missing from Guitar Pro 8** (see the gap list): Design mode, and importing TablEdit and
    Power Tab; of instrument changes, those within a bar and drum kits. File password protection
    was decided against.

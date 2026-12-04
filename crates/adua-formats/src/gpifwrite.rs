@@ -322,9 +322,69 @@ impl Ids {
     }
 }
 
-/// The frets part of a chord's diagram: what a kept fingering depends on.
-pub(crate) fn diagram_shape(t: &Track, name: &str) -> String {
-    let x = diagram_xml(t, name);
+/// One entry of a track's diagram collection: a chord's name and the beat whose diagram it
+/// shows. A name has an entry for each different diagram it is used with.
+pub(crate) struct Chord<'a> {
+    name: &'a str,
+    beat: Option<&'a Beat>,
+}
+
+impl Chord<'_> {
+    pub(crate) fn name(&self) -> &str {
+        self.name
+    }
+}
+
+/// What a beat's diagram holds, the strings counted from the lowest.
+fn diagram_frets(t: &Track, beat: &Beat) -> Vec<(usize, u8)> {
+    let n = t.strings().max(1);
+    let mut out: Vec<(usize, u8)> = beat.diagram_frets(n).iter().enumerate().filter_map(|(s, f)| f.map(|f| (n - 1 - s, f))).collect();
+    out.sort_unstable();
+    out
+}
+
+/// Whether a beat says what its chord's diagram is: it shows one, or has frets chosen for it.
+fn own_diagram(t: &Track, beat: &Beat) -> bool {
+    beat.has_diagram() || (t.strings() == 6 && beat.chord_frets.is_some())
+}
+
+/// The entries of a track's collection, by name; their positions are the ids beats refer to.
+pub(crate) fn track_chords(t: &Track) -> Vec<Chord<'_>> {
+    let beats = || t.bars.iter().flat_map(|b| b.beats.iter());
+    let mut names: Vec<&str> = beats().filter_map(|b| b.chord.as_deref()).collect();
+    names.sort_unstable();
+    names.dedup();
+    let mut out = vec![];
+    for name in names {
+        let named = || beats().filter(|b| b.chord.as_deref() == Some(name));
+        let mut seen: Vec<Vec<(usize, u8)>> = vec![];
+        for beat in named().filter(|b| own_diagram(t, b)) {
+            let frets = diagram_frets(t, beat);
+            if !seen.contains(&frets) {
+                seen.push(frets);
+                out.push(Chord { name, beat: Some(beat) });
+            }
+        }
+        if seen.is_empty() {
+            // No beat says: the notes of the first one that has any.
+            let beat = named().find(|b| !b.is_rest() || b.chord_frets.is_some());
+            out.push(Chord { name, beat });
+        }
+    }
+    out
+}
+
+/// The entry a beat with a chord refers to: the one with its diagram, or the name's first.
+fn chord_id(t: &Track, chords: &[Chord], beat: &Beat) -> Option<usize> {
+    let name = beat.chord.as_deref()?;
+    let same = |c: &Chord| c.beat.is_some_and(|b| diagram_frets(t, b) == diagram_frets(t, beat));
+    let exact = chords.iter().position(|c| c.name == name && own_diagram(t, beat) && same(c));
+    exact.or_else(|| chords.iter().position(|c| c.name == name))
+}
+
+/// The frets part of an entry's diagram, as XML.
+pub(crate) fn diagram_shape(t: &Track, chord: &Chord) -> String {
+    let x = diagram_xml(t, chord);
     x.split("<Property").next().unwrap_or_default().to_string()
 }
 
@@ -338,20 +398,21 @@ fn set_shown(xml: &mut String, property: &str, value: bool) {
 
 /// What a chord's `<Item>` holds. A file's own, with its fingering, is written back while the
 /// diagram's frets are as they were; its description of the chord as long as the name is used.
-fn chord_item(t: &Track, name: &str) -> String {
-    let kept = crate::gpkeep::of_track(t).and_then(|k| k.chord(name));
-    let ours = diagram_xml(t, name);
-    match kept {
-        Some(k) if k.shape == diagram_shape(t, name) => {
+fn chord_item(t: &Track, chord: &Chord) -> String {
+    let kept = crate::gpkeep::of_track(t);
+    let frets = chord.beat.map(|b| diagram_frets(t, b)).unwrap_or_default();
+    let ours = diagram_xml(t, chord);
+    match kept.and_then(|k| k.chord(chord.name, &frets, &diagram_shape(t, chord))) {
+        Some(k) => {
             let mut x = k.inner.clone();
             for property in ["ShowName", "ShowDiagram"] {
                 set_shown(&mut x, property, ours.contains(&format!("name=\"{property}\" type=\"bool\" value=\"true\"")));
             }
             x
         }
-        _ => {
-            let description = kept.map(|k| k.description().to_string()).filter(|d| !d.is_empty());
-            ours + &description.unwrap_or_else(|| chord_description(name))
+        None => {
+            let description = kept.and_then(|k| k.description(chord.name));
+            ours + &description.map_or_else(|| chord_description(chord.name), String::from)
         }
     }
 }
@@ -377,19 +438,13 @@ impl GpOptions {
     }
 }
 
-/// The chord diagram of a chord name: the frets of the first beat that uses it
-/// (strings counted from the lowest, frets from the diagram's first fret).
-fn diagram_xml(t: &Track, name: &str) -> String {
+/// An entry's chord diagram (strings counted from the lowest, frets from the diagram's first
+/// fret).
+fn diagram_xml(t: &Track, chord: &Chord) -> String {
     let n = t.strings().max(1);
-    let beat = t
-        .bars
-        .iter()
-        .flat_map(|b| b.beats.iter())
-        .find(|b| b.chord.as_deref() == Some(name) && (!b.is_rest() || b.chord_frets.is_some()));
+    let beat = chord.beat;
     // Strings counted from the lowest.
-    let notes: Vec<(usize, u8)> = beat
-        .map(|b| b.diagram_frets(n).iter().enumerate().filter_map(|(s, f)| f.map(|f| (n - 1 - s, f))).collect())
-        .unwrap_or_default();
+    let notes: Vec<(usize, u8)> = beat.map(|b| diagram_frets(t, b)).unwrap_or_default();
     let fretted: Vec<u8> = notes.iter().map(|x| x.1).filter(|&f| f > 0).collect();
     let max = fretted.iter().copied().max().unwrap_or(0);
     let base = if max <= 5 { 0 } else { fretted.iter().copied().min().unwrap_or(1).saturating_sub(1) };
@@ -457,20 +512,9 @@ fn chord_description(name: &str) -> String {
     )
 }
 
-/// The chord names a track uses, sorted, each once. Their positions are the ids
-/// beats refer to. Empty when chord names are left out.
-fn chord_names(t: &Track, o: GpOptions) -> Vec<&String> {
-    if !o.chords {
-        return vec![];
-    }
-    let mut names: Vec<&String> = t
-        .bars
-        .iter()
-        .flat_map(|b| b.beats.iter().filter_map(|x| x.chord.as_ref()))
-        .collect();
-    names.sort();
-    names.dedup();
-    names
+/// The chords written for a track: none when chord names are left out.
+fn chords_written(t: &Track, o: GpOptions) -> Vec<Chord<'_>> {
+    if o.chords { track_chords(t) } else { vec![] }
 }
 
 /// The score as Guitar Pro XML.
@@ -487,7 +531,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     // them).
     let revision = if song.tracks.iter().any(crate::notation::has_numbered) {
         "<GPRevision required=\"12026\" recommended=\"12026\">12026</GPRevision>"
-    } else if song.tracks.iter().any(|t| !chord_names(t, o).is_empty()) {
+    } else if song.tracks.iter().any(|t| !chords_written(t, o).is_empty()) {
         "<GPRevision required=\"12024\" recommended=\"12024\">12025</GPRevision>"
     } else {
         "<GPRevision required=\"12021\" recommended=\"12023\">12025</GPRevision>"
@@ -531,7 +575,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         beat_secs: 0,
     };
     let mut master = String::from("<MasterBars>\n");
-    let track_chords: Vec<Vec<&String>> = song.tracks.iter().map(|t| chord_names(t, o)).collect();
+    let track_chords: Vec<Vec<Chord>> = song.tracks.iter().map(|t| chords_written(t, o)).collect();
     // For each track, the drum kit kept from its file.
     let from_file: Vec<Option<Kit>> = song
         .tracks
@@ -804,12 +848,11 @@ fn write_staves(x: &mut String, t: &Track, o: GpOptions, pitched: &Option<crate:
         }
         // Chord names used by the track. Guitar Pro 8 shows them only if they are listed in
         // the working set too (there without ids).
-        let names = chord_names(t, o);
-        let diagrams: Vec<(String, String)> = names
+        let diagrams: Vec<(String, String)> = chords_written(t, o)
             .iter()
-            .map(|n| {
-                let name = n.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
-                (name, chord_item(t, n))
+            .map(|c| {
+                let name = c.name.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+                (name, chord_item(t, c))
             })
             .collect();
         x.push_str("<Property name=\"ChordCollection\"><Items/></Property><Property name=\"ChordWorkingSet\"><Items/></Property><Property name=\"DiagramCollection\"><Items>");
@@ -862,7 +905,7 @@ fn write_automations(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::Kep
 }
 
 #[allow(clippy::too_many_arguments)]
-fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: usize, from_file: &[Option<Kit>], track_chords: &[Vec<&String>], tunings: &[Vec<Vec<u8>>]) {
+fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: usize, from_file: &[Option<Kit>], track_chords: &[Vec<Chord>], tunings: &[Vec<Vec<u8>>]) {
     let mb = &song.master[bi];
     for (ti, ((t, chords), tunings)) in song.tracks.iter().zip(track_chords).zip(tunings).enumerate() {
         let key = mb.key;
@@ -1199,7 +1242,7 @@ fn write_beat_ex(
     t: &Track,
     beat: &Beat,
     notes: &[&Note],
-    chords: &[&String],
+    chords: &[Chord],
     key: i8,
     marks: bool,
     grace: bool,
@@ -1216,11 +1259,7 @@ fn write_beat_ex(
         x.push_str("<GraceNotes>BeforeBeat</GraceNotes>");
     }
     if marks {
-        if let Some(c) = beat
-            .chord
-            .as_ref()
-            .and_then(|c| chords.iter().position(|n| *n == c))
-        {
+        if let Some(c) = chord_id(t, chords, beat) {
             let _ = write!(x, "<Chord><![CDATA[{c}]]></Chord>");
         }
         if let Some(text) = &beat.text {
@@ -2394,10 +2433,39 @@ mod tests {
         back.tracks[0].bars[bi].beats[0].chord_diagram = false;
         let saved = gpif_xml(&back);
         assert!(saved.contains(theirs) && !saved.contains("name=\"ShowDiagram\" type=\"bool\" value=\"true\""));
-        // Other frets: the fingering no longer fits, the chord is still what it was.
-        back.tracks[0].bars[bi].beats[0].chord_frets = Some([3, 2, 0, 0, 3, 3]);
+        // Other frets for every beat of the name: the fingering no longer fits, the chord is
+        // still what it was.
+        for beat in back.tracks[0].bars.iter_mut().flat_map(|b| &mut b.beats).filter(|b| b.chord.as_deref() == Some(name.as_str())) {
+            beat.chord_frets = Some([3, 2, 0, 0, 3, 3]);
+        }
         let saved = gpif_xml(&back);
         assert!(!saved.contains(theirs) && saved.contains(described));
+    }
+
+    #[test]
+    fn two_diagrams_under_one_chord_name_are_both_kept() {
+        let mut song = Song::demo();
+        let (open, barre) = (Some([3, 2, 0, 0, 0, 3]), Some([3, 5, 5, 4, 3, 3]));
+        for (bi, frets) in [(4, open), (5, barre), (6, open)] {
+            let beat = &mut song.tracks[0].bars[bi].beats[0];
+            (beat.chord, beat.chord_diagram, beat.chord_frets) = (Some("G".into()), true, frets);
+        }
+        let mut at = song;
+        for pass in 1..=3 {
+            let xml = gpif_xml(&at);
+            // Two entries for the name, in the collection and in the working set.
+            assert_eq!(xml.matches(" name=\"G\">").count(), 4, "pass {pass}");
+            at = crate::gpif::parse_gpif(&xml).expect("reads back");
+            let shown = |bi: usize| {
+                let beat = &at.tracks[0].bars[bi].beats[0];
+                assert_eq!(beat.chord.as_deref(), Some("G"));
+                beat.diagram_frets(6)
+            };
+            let frets = |f: [i8; 6]| f.iter().rev().map(|&f| u8::try_from(f).ok()).collect::<Vec<_>>();
+            assert_eq!(shown(4), frets(open.expect("frets")), "pass {pass}");
+            assert_eq!(shown(5), frets(barre.expect("frets")), "pass {pass}");
+            assert_eq!(shown(6), shown(4), "pass {pass}");
+        }
     }
 
     #[test]

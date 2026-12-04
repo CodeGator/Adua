@@ -367,7 +367,7 @@ GP8 saved from ours kept the wrong values. Found when a new guitar file made in 
 open high E in the top space. Fixed in `gpifwrite.rs`; files saved by older versions are put
 right by opening and saving them here. Both sample `.gp` files were remade. **This undermines
 earlier staff comparisons with GP8**, and explains what had been put down to GP8 showing sounding
-pitch, and probably the triplet stems below. 
+pitch, and the triplet stems (checked 2026-12-04).
 **Likely also wrong: numbered notation's octave dots.** They were matched to GP8 reading our low
 files; on a correct file GP8 probably shows one dot fewer under guitar notes than we do (GP8
 showed one dot on notes it wrote itself, where ours showed two). **Confirmed and fixed the same
@@ -615,11 +615,10 @@ still doesn't say whether starting the user's own program counts. Still unclear 
   score, dynamics under the staff touching the lane, repeat bars. Still open: drums (GP8 has none
   either), and `.gpx`/`.gp5` files don't carry the setting (`.gp` does since 2026-11-28, see
   "Numbered notation, finishing it"). No drawing tests yet.
-- **Stem direction on a triplet (open, 2026-11-23):** in measure 2 of the numbered check file the
-  triplet group (staff positions 6, 3, 6; middle line is 4) has stems DOWN in ours (average above
-  the middle, `stem_up_of` in `score/draw.rs`) and UP in GP8. A "farthest note" rule also says
-  down, so GP8 uses something else. Everything else in bars 1-6 agrees. Needs a larger GP8 crop
-  of the staff, or a second example (other pitches), before changing the rule.
+- **Stem direction on a triplet (closed 2026-12-04, no change needed):** the owner pictured
+  bar 2 of a freshly made numbered check file in GP8: the triplet's stems are DOWN, as ours.
+  The earlier "up" was GP8 drawing our file with every note an octave low (see "Guitar Pro
+  files had every pitch an octave low").
 - **MIDI:** input has never been tried with a real keyboard; real-time recording isn't built.
   (The sample's slide that couldn't be heard now plays on its track's second channel; not yet
   heard by the owner.) The owner has no MIDI device; GP8 plays through Windows' own synthesizer.

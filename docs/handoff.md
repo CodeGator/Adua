@@ -42,9 +42,9 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
 - **Working branch:** `version-0.23.0`, made from `main` after 0.22.0 was published; version bumped
   to 0.23.0. No features chosen for it yet.
 - **Branches on GitHub:** `main`, `release` and `version-0.23.0`.
-- **Lint with CI's Rust before pushing:** CI uses 1.100.1 (`ci.yml`), the owner's default is older
-  and passes things CI refuses (it did before 0.22.0):
-  `cargo +1.100.1 clippy --workspace --all-targets --locked -- -D warnings` (installed).
+- **Rust here matches CI's:** the owner had the default set to 1.100.1 (2026-12-04), as `ci.yml`,
+  after the older default let through lints that CI refused. When raising CI's version, change
+  the default with it (`rustup default X`). `release.yml` still builds with the newest stable.
 - **Moving tracks during playback, fixed** (2026-12-04, on `version-0.22.0`): the mixer,
   equalizers, Focus, MIDI pan and fretboard views follow each track (`TrackId` in `model.rs`, kept
   by clones and not saved; `Slot` in `state.rs`). A copy of a track made by new code needs a new

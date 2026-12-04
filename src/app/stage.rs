@@ -4,6 +4,7 @@
 //! forward.
 
 use super::App;
+use crate::awake::Awake;
 use crate::chart::{self, ChordChart, Item};
 use egui::{Align2, Color32, Context, FontFamily, FontId, Key, Pos2, Sense, Ui, Vec2};
 
@@ -25,6 +26,8 @@ pub struct Stage {
     pub page: usize,
     /// A turn was asked for past the last page of the last song.
     pub ended: bool,
+    /// Keeps the screen on until stage mode is left (None under test and for pictures).
+    _awake: Option<Awake>,
 }
 
 /// Where a page turn from (`song`, `page`) goes, in a song of `pages` pages out of `songs`.
@@ -52,7 +55,8 @@ impl App {
             return;
         }
         self.stop();
-        self.stage = Some(Stage { songs, song: 0, page: 0, ended: false });
+        let awake = (crate::surroundings::is_the_persons_app() && self.demo.screenshot.is_none()).then(Awake::new);
+        self.stage = Some(Stage { songs, song: 0, page: 0, ended: false, _awake: awake });
         if self.demo.screenshot.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }

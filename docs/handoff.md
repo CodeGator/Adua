@@ -842,8 +842,9 @@ or the selected beats.
   lyrics are merged only for voice 1; from an instrument without strings onto one with them, the
   lowest fret is used. A new track still gets every voice.
 - **Not built or asked for:** warnings outside a singing range (the rest of step 3).
-- Checked: tests (414 pass, 7 ignored) and pictures (`--show harmony`). **Not heard or tried by
-  the owner yet.** Not tried: opening a harmony track in Guitar Pro.
+- Checked: tests (414 pass, 7 ignored) and pictures (`--show harmony`). Tried by the owner 2026-12-04: a
+  harmony track (`make`, a third above the demo's guitar) opens in GP8 without a warning and sounds
+  in harmony with it.
 - Seen while reading and then fixed (the owner: "yes fix that bug"): **Tools > Transpose**
   worked out pitches without the capo (`transpose_song` in `src/app/actions.rs`), so **Steps of
   the key's scale** gave wrong notes on a track with a capo, and a partial capo could change a
@@ -950,7 +951,8 @@ All asked for by the owner.
   View > Panels (right-click a panel's tab instead), and items in menus with ticks line up.
 - **Mandolin in files:** no Guitar Pro file has shown us its name for a mandolin, so `.gp` writes a
   steel guitar with the mandolin icon and the sound "Midi/Mandolin", and reading turns that back
-  (`gpif.rs`, `gpifwrite.rs`). **Not tried in Guitar Pro.**
+  (`gpif.rs`, `gpifwrite.rs`). Tried by the owner 2026-12-04:
+  such a file opens in GP8 without a warning and sounds like a mandolin.
 - **Documentation:** the user guide and README cover the new views (`docs/readme/necks.png`,
   `kit.png`; `drums.png` and `editing.png` retaken). `necks.png` is three screenshots' bottom
   panels stacked, taken with a temporary `--show` hook that was removed. `--show` takes

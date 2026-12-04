@@ -41,7 +41,11 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   by clones and not saved; `Slot` in `state.rs`). A copy of a track made by new code needs a new
   `id`. A track added during playback is heard from the next Play; a removed one plays on until
   then. The owner said it sounds good (2026-12-04).
-- **Open from 0.21.0:** with a MIDI output the master volume does nothing.
+- **Master volume with a MIDI output, fixed** (2026-12-04, on `version-0.22.0`): both sliders send
+  channel volume (controller 7) to all 16 channels, at once (`set_master` in `midi.rs`); the
+  default still sends 100. The controller tops out at 127, so the slider's last bit adds nothing.
+  Left over: a device keeps a lowered volume if Adua is closed with it. The owner tried it: "sounds
+  good" (2026-12-04).
 - **Claude Code terms, rechecked before 0.21.0** (2026-12-04): the page now allows an end user to
   sign in to the unmodified program with their own subscription, but still doesn't say whether an
   app starting the user's own copy counts as routing requests. Still unclear for us.
@@ -760,12 +764,10 @@ playing.
 pan, mute, solo and both master volume sliders now reach a song that is playing. Playback schedules
 every track (`for_live_play`), and the player applies each one's `Level` against the volume it was
 scheduled at, gliding over about 5 ms; muted tracks cost as much to play as the others. With a MIDI
-output, volume, mute and solo apply from the next note (a long note rings to its end), pan at once,
-and the master volume does nothing. Tracks added or removed during playback are only heard from the
+output, volume, mute and solo apply from the next note (a long note rings to its end) and pan at
+once (the master volume was fixed later, see "Where things stand"). Tracks added or removed during playback are only heard from the
 next Play; moving a track during playback would mix up the levels until then (not handled). Audio
 export is bit for bit as before. The owner tried it: "sounds good" (2026-12-04).
-
-The list below is as it stood before that.
 
 **Audit leftovers, done 2026-12-04** (the owner: "Do the rest of the audit leftovers"):
 
@@ -788,11 +790,6 @@ The list below is as it stood before that.
   `to_le_bytes` or a mask. Pages (PDF, PNG) and the demo song's audio are bit for bit as before.
 
 Converting 31 songs to every format gives the same files as before.
-
-**Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer
-codes and flags): large refactors.
-Also left: opening, exporting and printing still run on the window's thread (rest of M5);
-`cargo audit` / `cargo deny` (dependencies still unchecked).
 
 **Not tried by hand:** printing, a real crash and recovery, a network set list, a MIDI input.
 

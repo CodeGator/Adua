@@ -2076,6 +2076,7 @@ impl App {
     /// to the player when they have changed. A track added is only heard from the next Play.
     fn sync_levels(&mut self) {
         let master = self.play.master_volume;
+        self.midi.set_master(master);
         if self.mixer.sent_levels.1 != master {
             if let Some(a) = &self.play.audio {
                 a.set_master(master);

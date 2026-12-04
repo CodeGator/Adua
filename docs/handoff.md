@@ -693,6 +693,17 @@ tackle the issues that were found, now."
   importer, `import_midi`, `build_voice_schedule`, `export_gp5`; `run_act` is one `match` over
   every command and is better left whole.
 
+**The long functions, finished 2026-12-04** (the owner asked for the audit's leftovers): none is
+over 300 lines now but `run_act` (left whole). Converted files in every format, exported pages and
+window pictures (367 files) were byte for byte the same before and after, as were the playback
+events of every sample. Not covered: GP3 and GP4 importing (no sample files) and most `--show`
+setups. **Still asked for and not started:** the rest of `App`'s groups, L2/L3 (enums), opening,
+exporting and printing off the window's thread, and `cargo audit` / `cargo deny` (installing them
+was blocked by Claude Code's permission check; the owner has to allow or run it:
+`cargo install --locked cargo-audit cargo-deny`).
+
+The list below is as it stood before that.
+
 **Not done, to be put to the owner:** the rest of M9 (above), and L2 and L3 (enums for integer
 codes and flags): large refactors.
 Also left: opening, exporting and printing still run on the window's thread (rest of M5); the

@@ -1038,39 +1038,7 @@ pub fn layout_ex(
                 cw.push(w * k);
                 bx += w * k;
             }
-            let mut beats_x = vec![];
-            let mut beats_w = vec![];
-            for blk in &line_blocks {
-                let beats = &song.tracks[blk.ti].bars[p.bi].beats;
-                let mut t = 0u32;
-                let mut xs = vec![];
-                let mut ws = vec![];
-                let mut idxs = vec![];
-                for b in beats {
-                    let idx = p
-                        .onsets
-                        .binary_search(&t)
-                        .unwrap_or_else(|e| e.min(p.onsets.len().saturating_sub(1)));
-                    idxs.push(idx);
-                    t += b.ticks();
-                }
-                for (j, &idx) in idxs.iter().enumerate() {
-                    let end = idxs
-                        .get(j + 1)
-                        .copied()
-                        .unwrap_or(p.onsets.len())
-                        .max(idx + 1)
-                        .min(cw.len());
-                    let w: f32 = cw[idx..end].iter().sum();
-                    xs.push(
-                        cx.get(idx).copied().unwrap_or(bx)
-                            + cw.get(idx).copied().unwrap_or(20.0) * 0.35,
-                    );
-                    ws.push(w.max(cw.get(idx).copied().unwrap_or(20.0)));
-                }
-                beats_x.push(xs);
-                beats_w.push(ws);
-            }
+            let (beats_x, beats_w) = beat_places(song, &line_blocks, p.bi, &p.onsets, &cx, &cw, bx);
             let end = bx + 8.0 * z;
             bar_pos[p.bi] = (systems.len(), bars.len());
             for hidden in p.bi + 1..p.bi + p.run {
@@ -1125,6 +1093,43 @@ pub fn layout_ex(
             page_h
         },
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn beat_places(song: &Song, blocks: &[Block], bi: usize, onsets: &[u32], cx: &[f32], cw: &[f32], bx: f32) -> (Vec<Vec<f32>>, Vec<Vec<f32>>) {
+    let mut beats_x = vec![];
+    let mut beats_w = vec![];
+    for blk in blocks {
+        let beats = &song.tracks[blk.ti].bars[bi].beats;
+        let mut t = 0u32;
+        let mut xs = vec![];
+        let mut ws = vec![];
+        let mut idxs = vec![];
+        for b in beats {
+            let idx = onsets
+                .binary_search(&t)
+                .unwrap_or_else(|e| e.min(onsets.len().saturating_sub(1)));
+            idxs.push(idx);
+            t += b.ticks();
+        }
+        for (j, &idx) in idxs.iter().enumerate() {
+            let end = idxs
+                .get(j + 1)
+                .copied()
+                .unwrap_or(onsets.len())
+                .max(idx + 1)
+                .min(cw.len());
+            let w: f32 = cw[idx..end].iter().sum();
+            xs.push(
+                cx.get(idx).copied().unwrap_or(bx)
+                    + cw.get(idx).copied().unwrap_or(20.0) * 0.35,
+            );
+            ws.push(w.max(cw.get(idx).copied().unwrap_or(20.0)));
+        }
+        beats_x.push(xs);
+        beats_w.push(ws);
+    }
+    (beats_x, beats_w)
 }
 
 /// How the playback cursor moves (Preferences > Interface > Playing cursor style).

@@ -101,6 +101,73 @@ pub fn import(data: &[u8]) -> Res<Song> {
         )));
     };
     let mut song = Song::new_blank();
+    let lyrics = read_information(&mut r, v, &mut song)?;
+    song.tempo = r.i32()?.clamp(20, 400) as u32;
+    if v == V::Gp51 {
+        r.u8()?;
+    }
+    if v >= V::Gp50 {
+        r.i8()?;
+        r.i32()?;
+    } else if v == V::Gp4 {
+        r.i32()?;
+        r.i8()?;
+    } else {
+        r.i32()?;
+    }
+    // MIDI channels.
+    let mut channels = vec![];
+    for _ in 0..64 {
+        let inst = r.i32()?;
+        let vol = r.u8()?;
+        let bal = r.u8()?;
+        r.skip(4 + 2)?;
+        channels.push((inst, vol, bal));
+    }
+    let mut dirs = [-1i16; 19];
+    if v >= V::Gp50 {
+        for d in dirs.iter_mut() {
+            *d = r.i16()?;
+        }
+        r.i32()?; // master reverb
+    }
+    let measures = r.i32()?;
+    let ntracks = r.i32()?;
+    if !(0..=4096).contains(&measures) || !(1..=128).contains(&ntracks) {
+        return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
+    }
+    let measures = measures as usize;
+    let ntracks = ntracks as usize;
+    crate::limits::check_size(ntracks, measures)?;
+
+    let mut master = read_measure_headers(&mut r, v, measures)?;
+
+    place_directions(&mut master, &dirs);
+
+    // Tracks.
+    let mut tracks = read_tracks(&mut r, v, ntracks, &channels)?;
+    if v >= V::Gp50 {
+        r.skip(if v == V::Gp50 { 2 } else { 1 })?;
+    }
+
+    // Measures.
+    read_measures(&mut r, v, &mut master, &mut tracks)?;
+    song.master = master;
+    if let Some((k, from, text)) = lyrics
+        && let Some(t) = tracks.get_mut(k)
+    {
+        t.lyrics = text;
+        t.lyrics_bar = from;
+    }
+    song.tracks = tracks;
+    if song.tracks.is_empty() {
+        return Err(FormatError::Empty("This file only has drum tracks, which this app can't show yet.".into()));
+    }
+    song.normalize();
+    Ok(song)
+}
+
+fn read_information(r: &mut R, v: V, song: &mut Song) -> Res<Option<(usize, usize, String)>> {
     song.title = r.int_byte_str()?;
     song.subtitle = r.int_byte_str()?;
     song.artist = r.int_byte_str()?;
@@ -145,44 +212,10 @@ pub fn import(data: &[u8]) -> Res<Song> {
         }
         r.int_byte_str()?; // tempo name
     }
-    song.tempo = r.i32()?.clamp(20, 400) as u32;
-    if v == V::Gp51 {
-        r.u8()?;
-    }
-    if v >= V::Gp50 {
-        r.i8()?;
-        r.i32()?;
-    } else if v == V::Gp4 {
-        r.i32()?;
-        r.i8()?;
-    } else {
-        r.i32()?;
-    }
-    // MIDI channels.
-    let mut channels = vec![];
-    for _ in 0..64 {
-        let inst = r.i32()?;
-        let vol = r.u8()?;
-        let bal = r.u8()?;
-        r.skip(4 + 2)?;
-        channels.push((inst, vol, bal));
-    }
-    let mut dirs = [-1i16; 19];
-    if v >= V::Gp50 {
-        for d in dirs.iter_mut() {
-            *d = r.i16()?;
-        }
-        r.i32()?; // master reverb
-    }
-    let measures = r.i32()?;
-    let ntracks = r.i32()?;
-    if !(0..=4096).contains(&measures) || !(1..=128).contains(&ntracks) {
-        return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
-    }
-    let measures = measures as usize;
-    let ntracks = ntracks as usize;
-    crate::limits::check_size(ntracks, measures)?;
+    Ok(lyrics)
+}
 
+fn read_measure_headers(r: &mut R, v: V, measures: usize) -> Res<Vec<MasterBar>> {
     // Measure headers.
     let mut master = vec![];
     let mut num = 4u8;
@@ -252,7 +285,10 @@ pub fn import(data: &[u8]) -> Res<Song> {
         }
         master.push(mb);
     }
+    Ok(master)
+}
 
+fn place_directions(master: &mut [MasterBar], dirs: &[i16; 19]) {
     // Directions (Segno, Coda, Fine and the jumps to them).
     for (slot, &bar) in dirs.iter().enumerate() {
         if bar >= 1 && (bar as usize) <= master.len() {
@@ -266,10 +302,10 @@ pub fn import(data: &[u8]) -> Res<Song> {
             }
         }
     }
+}
 
-    // Tracks.
+fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> Res<Vec<Track>> {
     let mut tracks = vec![];
-    let mut drums = vec![];
     for i in 0..ntracks {
         if v >= V::Gp50 && (i == 0 || v == V::Gp50) {
             r.skip(1)?;
@@ -316,7 +352,6 @@ pub fn import(data: &[u8]) -> Res<Song> {
         let idx = (port.saturating_sub(1).max(0).saturating_mul(16).saturating_add(ch.saturating_sub(1).max(0)) as usize).min(63);
         let (inst, vol, bal) = channels[idx];
         let is_drum = flags & 0x01 != 0 || ch == 10;
-        drums.push(is_drum);
         let instrument = Instrument::from_midi_program(inst.clamp(0, 127) as u8);
         let mut t = Track {
             name: if name.trim().is_empty() {
@@ -366,11 +401,11 @@ pub fn import(data: &[u8]) -> Res<Song> {
         }
         tracks.push(t);
     }
-    if v >= V::Gp50 {
-        r.skip(if v == V::Gp50 { 2 } else { 1 })?;
-    }
+    Ok(tracks)
+}
 
-    // Measures.
+fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]) -> Res<()> {
+    let ntracks = tracks.len();
     let mut last_fret = vec![[0u8; 8]; ntracks];
     for mb in master.iter_mut() {
         for ti in 0..ntracks {
@@ -382,7 +417,7 @@ pub fn import(data: &[u8]) -> Res<Song> {
                     return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
                 }
                 for _ in 0..nb {
-                    let beat = read_beat(&mut r, v, &tracks[ti], &mut last_fret[ti], mb)?;
+                    let beat = read_beat(r, v, &tracks[ti], &mut last_fret[ti], mb)?;
                     if voice == 0 {
                         bar.beats.push(beat);
                     } else {
@@ -411,20 +446,7 @@ pub fn import(data: &[u8]) -> Res<Song> {
             tracks[ti].bars.push(bar);
         }
     }
-    song.master = master;
-    let _ = drums;
-    if let Some((k, from, text)) = lyrics
-        && let Some(t) = tracks.get_mut(k)
-    {
-        t.lyrics = text;
-        t.lyrics_bar = from;
-    }
-    song.tracks = tracks;
-    if song.tracks.is_empty() {
-        return Err(FormatError::Empty("This file only has drum tracks, which this app can't show yet.".into()));
-    }
-    song.normalize();
-    Ok(song)
+    Ok(())
 }
 
 fn read_bend(r: &mut R) -> Res<u8> {

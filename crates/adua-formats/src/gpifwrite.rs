@@ -449,6 +449,68 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         "<GPRevision required=\"12021\" recommended=\"12023\">12025</GPRevision>"
     };
     let _ = write!(x, "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<GPIF>\n<GPVersion>7</GPVersion>\n{revision}\n<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>\n");
+    write_head(&mut x, song);
+
+    // The string tuning of each staff of the instruments without strings.
+    let tunings: Vec<Vec<Vec<u8>>> = song.tracks.iter().map(staff_tunings).collect();
+
+    // Tracks.
+    let connections = crate::midi::connections(&song.tracks);
+    for (k, t) in song.tracks.iter().enumerate() {
+        // What was read with the track goes back in its place (see `gpkeep.rs`).
+        let kept = crate::gpkeep::of_track(t);
+        // "Stringed", which only stringed instruments show here; others keep what their file had.
+        write_track_look(&mut x, k, t, kept);
+        let pitched = crate::gpinstr::pitched(t.instrument);
+        let sound_changes = write_sounds(&mut x, t, kept, &pitched);
+        write_playback(&mut x, t, kept, connections[k]);
+        write_staves(&mut x, t, o, &pitched, &tunings[k]);
+        write_automations(&mut x, t, kept, sound_changes);
+    }
+    x.push_str("</Tracks>\n");
+
+    // Bars, voices, beats and notes.
+    let mut ids = Ids {
+        variation: 0,
+        beats: String::new(),
+        notes: String::new(),
+        rhythms: vec![],
+        voices: String::new(),
+        bars: String::new(),
+        nbeats: 0,
+        nnotes: 0,
+        nvoices: 0,
+        nbars: 0,
+        legato_dest: false,
+        tie_origins: vec![],
+        kit: None,
+        beat_secs: 0,
+    };
+    let mut master = String::from("<MasterBars>\n");
+    let track_chords: Vec<Vec<&String>> = song.tracks.iter().map(|t| chord_names(t, o)).collect();
+    // For each track, the drum kit kept from its file.
+    let from_file: Vec<Option<Kit>> = song
+        .tracks
+        .iter()
+        .map(|t| {
+            let kept = crate::gpkeep::of_track(t);
+            kept.and_then(|k| k.kit(t)).map(<[_]>::to_vec)
+        })
+        .collect();
+    for bi in 0..song.master.len() {
+        let mut bar_ids = vec![];
+        write_track_bars(&mut ids, &mut bar_ids, song, bi, &from_file, &track_chords, &tunings);
+        write_master_bar(&mut master, song, bi, &bar_ids);
+    }
+    master.push_str("</MasterBars>\n");
+    x.push_str(&master);
+    write_pools(&mut x, &ids);
+    write_tail(&mut x, song, o);
+    x.push_str("</GPIF>\n");
+    x
+}
+
+fn write_head(x: &mut String, song: &Song) {
     // Song information. What was kept from an opened file goes back in its place.
     let kept = crate::gpkeep::of_song(song);
     let page_text = |tag: &str| match kept.and_then(|k| k.page_text(tag, song)) {
@@ -508,493 +570,475 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         x.push_str(&effects);
     }
     x.push_str("</MasterTrack>\n<Tracks>\n");
+}
 
-    // The string tuning of each staff of the instruments without strings.
-    let tunings: Vec<Vec<Vec<u8>>> = song.tracks.iter().map(staff_tunings).collect();
-
-    // Tracks.
-    let connections = crate::midi::connections(&song.tracks);
-    for (k, t) in song.tracks.iter().enumerate() {
-        let (ty, label) = inst_type(t.instrument);
-        let drum = t.instrument == Instrument::Drums;
-        // What was read with the track goes back in its place (see `gpkeep.rs`).
-        let kept = crate::gpkeep::of_track(t);
-        // "Stringed", which only stringed instruments show here; others keep what their file had.
-        let stringed = match t.has_strings() {
-            true if t.stringed => "<UseOneChannelPerString />",
-            true => "",
-            false => kept.and_then(|k| k.one_channel(t)).unwrap_or(""),
-        };
-        let track_lines = kept
-            .and_then(|k| k.bars_per_line(t))
-            .unwrap_or("<SystemsDefautLayout>3</SystemsDefautLayout><SystemsLayout>1</SystemsLayout>");
-        let _ = write!(
-            x,
-            "<Track id=\"{k}\"><Name>{}</Name><ShortName>{}</ShortName><Color>{} {} {}</Color>{track_lines}<PalmMute>{}</PalmMute><AutoAccentuation>{}</AutoAccentuation>{}{}<PlayingStyle>{}</PlayingStyle>{stringed}<IconId>{}</IconId>",
-            cdata(&t.name),
-            cdata(&t.short_name),
-            t.color[0],
-            t.color[1],
-            t.color[2],
-            t.palm_mute,
-            t.accentuation,
-            if t.auto_let_ring {
-                "<LetRingThroughout />"
-            } else {
-                ""
-            },
-            if t.auto_brush { "<AutoBrush />" } else { "" },
-            // Only the style names seen in Guitar Pro's own files; the others are written as Default.
-            match t.playing_style {
-                1 | 2 => PLAYING_STYLES[t.playing_style as usize].1,
-                _ => "Default",
-            },
-            crate::trackicon::icon_of(t)
-        );
-        // The instrument: its family and how notes are shown.
-        if let Some(set) = kept.and_then(|k| k.instrument_set(t)) {
-            x.push_str(set);
-        } else if drum {
-            write_drum_kit(&mut x);
-        } else {
-            let _ = write!(
-                x,
-                "<InstrumentSet><Name>{label}</Name><Type>{ty}</Type><LineCount>5</LineCount><Elements>"
-            );
-            x.push_str("<Element><Name>Pitched</Name><Type>pitched</Type><SoundbankName/><Articulations><Articulation><Name/><StaffLine>0</StaffLine><Noteheads>noteheadBlack noteheadHalf noteheadWhole</Noteheads><TechniquePlacement>outside</TechniquePlacement><TechniqueSymbol></TechniqueSymbol><InputMidiNumbers/><OutputRSESound/><OutputMidiNumber>0</OutputMidiNumber></Articulation></Articulations></Element>");
-            x.push_str("</Elements></InstrumentSet>");
-        }
-        // Whole octaves and the rest, as Guitar Pro 8 splits them (both rounding to zero).
-        let semitones = t.transposition() as i32;
-        let _ = write!(
-            x,
-            "<Transpose><Chromatic>{}</Chromatic><Octave>{}</Octave></Transpose>",
-            semitones % 12,
-            semitones / 12
-        );
-        match kept.and_then(|k| k.mixer(t)) {
-            Some(element) => x.push_str(&element),
-            None => {
-                let params: Vec<String> = strip_values(t).iter().map(|v| format!("{v:.6}")).collect();
-                let _ = write!(
-                    x,
-                    "<RSE><ChannelStrip version=\"E56\"><Parameters>{}</Parameters></ChannelStrip></RSE>",
-                    params.join(" ")
-                );
-            }
-        }
-        x.push_str(kept.and_then(|k| k.forced_sound(t)).unwrap_or("<ForcedSound>-1</ForcedSound>"));
-        // Keyboards, voices and orchestra take Guitar Pro's sounds too; Guitar Pro 8 finds the
-        // right one for a stringed instrument from our name.
-        let pitched = crate::gpinstr::pitched(t.instrument);
-        let (sound, sound_name, patch) = match &pitched {
-            _ if drum => (DRUM_SOUND.to_string(), label, "Drumkit-Master"),
-            Some(g) => (g.path.to_string(), g.sound, g.patch),
-            None if t.instrument == Instrument::Mandolin => ("Midi/Mandolin".to_string(), "Mandolin", ""),
-            None => (format!("Midi/{label}"), label, ""),
-        };
-        let patch = if patch.is_empty() {
-            String::new()
-        } else {
-            format!("<RSE><SoundbankPatch>{patch}</SoundbankPatch><Pickups><OverloudPosition>0</OverloudPosition><Volumes>1 1</Volumes><Tones>1 1</Tones></Pickups></RSE>")
-        };
-        let element = match kept.and_then(|k| k.sounds(t)) {
-            Some(element) => with_sound(element, &t.patch()),
-            None => {
-                let chosen = t.patch();
-                let program = if drum { 0 } else { chosen.program };
-                let shown = if chosen.label.is_empty() && sound.starts_with("Midi/") { sound_name.to_string() } else { chosen.label.clone() };
-                let (msb, lsb, shown) = (chosen.msb, chosen.lsb, cdata(&shown));
-                format!("<Sounds><Sound><Name>{sound_name}</Name><Label>{shown}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>{lsb}</LSB><MSB>{msb}</MSB><Program>{program}</Program></MIDI>{patch}</Sound></Sounds>")
-            }
-        };
-        // A drum track's kit is written as it is.
-        let (element, names) = if drum {
-            let first = with_further_sounds(&element, t).1.into_iter().take(1).collect();
-            (element, first)
-        } else {
-            with_further_sounds(&element, t)
-        };
-        x.push_str(&element);
-        // How the changes name the sounds: at the start, then on the bars that change.
-        let first_name = names.first().cloned().unwrap_or_else(|| format!("{sound};{sound_name};Factory"));
-        let name_of = |k: usize| names.get(k).cloned().unwrap_or_else(|| first_name.clone());
-        let mut wanted = vec![(0, name_of(t.first_sound()))];
-        wanted.extend(t.bars.iter().enumerate().skip(1).filter_map(|(i, b)| b.sound.map(usize::from).filter(|&k| k < names.len()).map(|k| (i, name_of(k)))));
-        let sound_changes = (wanted, names);
-        let m = connections[k];
-        let _ = write!(
-            x,
-            "<MidiConnection><Port>{}</Port><PrimaryChannel>{}</PrimaryChannel><SecondaryChannel>{}</SecondaryChannel><ForeOneChannelPerString>{}</ForeOneChannelPerString></MidiConnection>",
-            m.port, m.channel, m.effects, m.per_string
-        );
-        let state = if t.solo {
-            "Solo"
-        } else if t.mute {
-            "Mute"
-        } else {
-            "Default"
-        };
-        let engine = kept.and_then(|k| k.engine(t)).unwrap_or("<AudioEngineState>MIDI</AudioEngineState>");
-        let _ = write!(x, "<PlaybackState>{state}</PlaybackState>{engine}");
-        // Lyrics: the first of five lines.
-        x.push_str("<Lyrics dispatched=\"true\">");
-        for line in 0..5 {
-            let (text, from) = if line == 0 {
-                (t.lyrics.as_str(), t.lyrics_bar)
-            } else {
-                ("", 0)
-            };
-            let _ = write!(
-                x,
-                "<Line><Text>{}</Text><Offset>{from}</Offset></Line>",
-                cdata(text)
-            );
-        }
-        x.push_str("</Lyrics><Staves>");
-        let staves = if t.grand() { 2 } else { 1 };
-        for staff in 0..staves {
-            x.push_str("<Staff><Properties>");
-            if let (Some(g), Some(tuning)) = (&pitched, tunings[k].get(staff)) {
-                let pitches: Vec<String> = tuning.iter().map(|p| p.to_string()).collect();
-                let _ = write!(
-                    x,
-                    "<Property name=\"CapoFret\"><Fret>0</Fret></Property><Property name=\"FretCount\"><Number>{}</Number></Property><Property name=\"PartialCapoFret\"><Fret>0</Fret></Property><Property name=\"PartialCapoStringFlags\"><Bitset>{}</Bitset></Property><Property name=\"Tuning\"><Pitches>{}</Pitches><Flat></Flat><Instrument>{}</Instrument><Label></Label><LabelVisible>true</LabelVisible></Property>",
-                    crate::gpinstr::FRETS,
-                    "0".repeat(tuning.len()),
-                    pitches.join(" "),
-                    if staff == 1 { "Bass" } else { g.tuned_as },
-                );
-            }
-            if t.has_strings() {
-                let pitches: Vec<String> = t.tuning.iter().rev().map(|p| p.to_string()).collect();
-                let _ = write!(
-                    x,
-                    "<Property name=\"CapoFret\"><Fret>{}</Fret></Property><Property name=\"FretCount\"><Number>{}</Number></Property><Property name=\"PartialCapoFret\"><Fret>{}</Fret></Property><Property name=\"PartialCapoStringFlags\"><Bitset>{}</Bitset></Property><Property name=\"Tuning\"><Pitches>{}</Pitches>{}<Instrument>{}</Instrument><Label>{}</Label><LabelVisible>{}</LabelVisible></Property>",
-                    t.capo,
-                    t.frets,
-                    t.partial_capo,
-                    // One digit per string, the lowest string first.
-                    (0..t.strings())
-                        .rev()
-                        .map(|k| if t.partial_capo_strings & (1 << k) != 0 {
-                            '1'
-                        } else {
-                            '0'
-                        })
-                        .collect::<String>(),
-                    pitches.join(" "),
-                    if t.tuning_flat { "<Flat></Flat>" } else { "" },
-                    if t.instrument == Instrument::Bass {
-                        "Bass"
-                    } else {
-                        "Guitar"
-                    },
-                    cdata(&t.tuning_label),
-                    t.tuning_label_visible
-                );
-            }
-            // Chord names used by the track. Guitar Pro 8 shows them only if they are listed in
-            // the working set too (there without ids).
-            let names = chord_names(t, o);
-            let diagrams: Vec<(String, String)> = names
-                .iter()
-                .map(|n| {
-                    let name = n.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
-                    (name, diagram_xml(t, n) + &chord_description(n))
-                })
-                .collect();
-            x.push_str("<Property name=\"ChordCollection\"><Items/></Property><Property name=\"ChordWorkingSet\"><Items/></Property><Property name=\"DiagramCollection\"><Items>");
-            for (i, (name, diagram)) in diagrams.iter().enumerate() {
-                let _ = write!(x, "<Item id=\"{i}\" name=\"{name}\">{diagram}</Item>");
-            }
-            x.push_str("</Items></Property><Property name=\"DiagramWorkingSet\"><Items>");
-            for (name, diagram) in &diagrams {
-                let _ = write!(x, "<Item name=\"{name}\">{diagram}</Item>");
-            }
-            x.push_str("</Items></Property>");
-            if pitched.is_some() {
-                let _ = write!(x, "<Property name=\"TuningFlat\"><Enable /></Property><Name>{}</Name>", cdata("Standard"));
-            }
-            if t.has_strings() {
-                if t.tuning_flat {
-                    x.push_str("<Property name=\"TuningFlat\"><Enable /></Property>");
-                }
-                let _ = write!(
-                    x,
-                    "<Name>{}</Name>",
-                    cdata(if tuning_name(&t.tuning).contains('(') {
-                        "Standard"
-                    } else {
-                        ""
-                    })
-                );
-            }
-            x.push_str("</Properties></Staff>");
-        }
-        let (mut wanted, names) = sound_changes;
-        // A file that listed no changes is given none, until the song has some.
-        if kept.is_some_and(|k| k.sounds(t).is_some() && !k.has_automations()) && !t.switches() {
-            wanted.clear();
-        }
-        let has = |sound: &str| names.is_empty() || names.iter().any(|n| n == sound);
-        let mut list = match kept {
-            // A drum track's changes stay as the file had them.
-            Some(k) if drum && k.sounds(t).is_some() => k.changes_as_read(t),
-            Some(k) => k.automations(t, &wanted, has),
-            None => wanted.iter().map(|(bar, sound)| (*bar, sound_change(*bar, sound))).collect(),
-        };
-        list.sort_by_key(|c| c.0);
-        let automations = if list.is_empty() { String::new() } else { format!("<Automations>\n{}</Automations>", list.into_iter().map(|c| c.1).collect::<String>()) };
-        let _ = writeln!(x, "</Staves>{automations}</Track>");
-    }
-    x.push_str("</Tracks>\n");
-
-    // Bars, voices, beats and notes.
-    let mut ids = Ids {
-        variation: 0,
-        beats: String::new(),
-        notes: String::new(),
-        rhythms: vec![],
-        voices: String::new(),
-        bars: String::new(),
-        nbeats: 0,
-        nnotes: 0,
-        nvoices: 0,
-        nbars: 0,
-        legato_dest: false,
-        tie_origins: vec![],
-        kit: None,
-        beat_secs: 0,
+fn write_track_look(x: &mut String, k: usize, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>) {
+    let (ty, label) = inst_type(t.instrument);
+    let drum = t.instrument == Instrument::Drums;
+    let stringed = match t.has_strings() {
+        true if t.stringed => "<UseOneChannelPerString />",
+        true => "",
+        false => kept.and_then(|k| k.one_channel(t)).unwrap_or(""),
     };
-    let mut master = String::from("<MasterBars>\n");
-    let track_chords: Vec<Vec<&String>> = song.tracks.iter().map(|t| chord_names(t, o)).collect();
-    // For each track, the drum kit kept from its file.
-    let from_file: Vec<Option<Kit>> = song
-        .tracks
-        .iter()
-        .map(|t| {
-            let kept = crate::gpkeep::of_track(t);
-            kept.and_then(|k| k.kit(t)).map(<[_]>::to_vec)
-        })
-        .collect();
-    for (bi, mb) in song.master.iter().enumerate() {
-        let mut bar_ids = vec![];
-        for (ti, ((t, chords), tunings)) in song.tracks.iter().zip(&track_chords).zip(&tunings).enumerate() {
-            let key = mb.key;
-            let staves: Vec<(Option<bool>, &str)> = if t.grand() {
-                vec![(Some(false), "G2"), (Some(true), "F4")]
-            } else {
-                let clef = match t.clef() {
-                    Clef::Percussion => "Neutral",
-                    c if c.is_bass() => "F4",
-                    _ => "G2",
-                };
-                vec![(None, clef)]
-            };
-            ids.kit = from_file[ti].clone();
-            // Guitar Pro also notes on every beat which of the track's sounds plays it.
-            ids.variation = if t.instrument == Instrument::Drums { 0 } else { t.sound_at(bi) };
-            for (low, clef) in staves {
-                let strings = tunings.get((low == Some(true)) as usize).map(Vec::as_slice);
-                let bar = &t.bars[bi];
-                // A repeat sign: two-bar repeats come in pairs, a first and a second.
-                let paired = || t.bars[..bi].iter().rev().take_while(|b| b.simile == 2).count() % 2 == 1;
-                let simile = match bar.simile {
-                    0 => "",
-                    1 => "<SimileMark>Simple</SimileMark>",
-                    _ if paired() => "<SimileMark>SecondOfDouble</SimileMark>",
-                    _ => "<SimileMark>FirstOfDouble</SimileMark>",
-                };
-                // Guitar Pro writes no voices under a repeat sign. Anything hidden under one
-                // here is still written, so that it isn't lost.
-                let bare = bar.simile != 0
-                    && (0..VOICES).all(|v| bar.voice(v).iter().all(|b| b.is_rest() && b.chord.is_none() && b.text.is_none() && b.lyric.is_none()));
-                let mut vids = vec![];
-                for v in staff_voices(t, bar, low) {
-                    let Some(v) = v.filter(|_| !bare) else {
-                        vids.push("-1".to_string());
-                        continue;
-                    };
-                    let mut beat_ids = vec![];
-                    for (j, beat) in bar.voice(v).iter().enumerate() {
-                        // On a grand staff each staff keeps the notes on its side of middle C.
-                        let mut notes: Vec<&Note> = beat
-                            .notes
-                            .iter()
-                            .filter(|n| on_staff(t.pitch(n), low))
-                            .collect();
-                        // Low string first, as Guitar Pro 8 lists a chord (it shows the first one in the numbered lane).
-                        notes.sort_by_key(|n| std::cmp::Reverse(n.string));
-                        let graced: Vec<Note> = notes
-                            .iter()
-                            .filter_map(|n| {
-                                let g = n.grace?;
-                                let mut m = Note::new(n.string, g);
-                                m.tie = false;
-                                Some(m)
-                            })
-                            .collect();
-                        if !graced.is_empty() {
-                            let gb = Beat {
-                                notes: graced.clone(),
-                                dynamic: beat.dynamic,
-                                ..Beat::rest(Dur::ThirtySecond)
-                            };
-                            let refs: Vec<&Note> = graced.iter().collect();
-                            beat_ids.push(write_beat_ex(
-                                &mut ids, t, &gb, &refs, chords, key, false, true, strings,
-                            ));
-                        }
-                        // Legato from the previous beat of this voice (maybe in the previous bar).
-                        let prev = if j > 0 {
-                            bar.voice(v).get(j - 1)
-                        } else if bi > 0 {
-                            t.bars[bi - 1].voice(v).last()
-                        } else {
-                            None
-                        };
-                        ids.legato_dest = prev.map(|p| p.notes.iter().any(|n| n.fx.legato)).unwrap_or(false);
-                        if beat.fx.timer {
-                            let before = bar.beat_start(v, j);
-                            ids.beat_secs = seconds_at(song, bi, before);
-                        }
-                        // The strings tied on from this beat: Guitar Pro marks both ends of a tie.
-                        let next = bar.voice(v).get(j + 1).or_else(|| t.bars.get(bi + 1).and_then(|b| b.voice(v).first()));
-                        ids.tie_origins = next.map(|b| b.notes.iter().filter(|n| n.tie).map(|n| n.string).collect()).unwrap_or_default();
-                        beat_ids.push(write_beat_ex(
-                            &mut ids,
-                            t,
-                            beat,
-                            &notes,
-                            chords,
-                            key,
-                            v == 0 && low != Some(true),
-                            false,
-                            strings,
-                        ));
-                        ids.tie_origins.clear();
-                    }
-                    let vid = ids.nvoices;
-                    ids.nvoices += 1;
-                    let list: Vec<String> = beat_ids.iter().map(|b| b.to_string()).collect();
-                    let _ = writeln!(
-                        ids.voices,
-                        "<Voice id=\"{vid}\"><Beats>{}</Beats></Voice>",
-                        list.join(" ")
-                    );
-                    vids.push(vid.to_string());
-                }
-                let settings = crate::gpkeep::of_bar(bar).and_then(|k| k.settings((low == Some(true)) as usize)).unwrap_or("");
-                let id = ids.nbars;
-                ids.nbars += 1;
-                // The bar's own clef and its octave sign (drums and grand staves keep theirs).
-                let own = bar.clef.filter(|_| low.is_none() && t.clef() != Clef::Percussion);
-                let clef = own.map_or(clef, |c| c.sign.name());
-                let ottavia = match own.map_or(0, |c| c.ottava) {
-                    1 => "<Ottavia>8va</Ottavia>",
-                    2 => "<Ottavia>15ma</Ottavia>",
-                    -1 => "<Ottavia>8vb</Ottavia>",
-                    -2 => "<Ottavia>15mb</Ottavia>",
-                    _ => "",
-                };
-                let _ = writeln!(
-                    ids.bars,
-                    "<Bar id=\"{id}\"><Clef>{clef}</Clef>{ottavia}{simile}<Voices>{}</Voices>{settings}</Bar>",
-                    vids.join(" ")
-                );
-                bar_ids.push(id.to_string());
-            }
+    let track_lines = kept
+        .and_then(|k| k.bars_per_line(t))
+        .unwrap_or("<SystemsDefautLayout>3</SystemsDefautLayout><SystemsLayout>1</SystemsLayout>");
+    let _ = write!(
+        x,
+        "<Track id=\"{k}\"><Name>{}</Name><ShortName>{}</ShortName><Color>{} {} {}</Color>{track_lines}<PalmMute>{}</PalmMute><AutoAccentuation>{}</AutoAccentuation>{}{}<PlayingStyle>{}</PlayingStyle>{stringed}<IconId>{}</IconId>",
+        cdata(&t.name),
+        cdata(&t.short_name),
+        t.color[0],
+        t.color[1],
+        t.color[2],
+        t.palm_mute,
+        t.accentuation,
+        if t.auto_let_ring {
+            "<LetRingThroughout />"
+        } else {
+            ""
+        },
+        if t.auto_brush { "<AutoBrush />" } else { "" },
+        // Only the style names seen in Guitar Pro's own files; the others are written as Default.
+        match t.playing_style {
+            1 | 2 => PLAYING_STYLES[t.playing_style as usize].1,
+            _ => "Default",
+        },
+        crate::trackicon::icon_of(t)
+    );
+    // The instrument: its family and how notes are shown.
+    if let Some(set) = kept.and_then(|k| k.instrument_set(t)) {
+        x.push_str(set);
+    } else if drum {
+        write_drum_kit(x);
+    } else {
+        let _ = write!(
+            x,
+            "<InstrumentSet><Name>{label}</Name><Type>{ty}</Type><LineCount>5</LineCount><Elements>"
+        );
+        x.push_str("<Element><Name>Pitched</Name><Type>pitched</Type><SoundbankName/><Articulations><Articulation><Name/><StaffLine>0</StaffLine><Noteheads>noteheadBlack noteheadHalf noteheadWhole</Noteheads><TechniquePlacement>outside</TechniquePlacement><TechniqueSymbol></TechniqueSymbol><InputMidiNumbers/><OutputRSESound/><OutputMidiNumber>0</OutputMidiNumber></Articulation></Articulations></Element>");
+        x.push_str("</Elements></InstrumentSet>");
+    }
+    // Whole octaves and the rest, as Guitar Pro 8 splits them (both rounding to zero).
+    let semitones = t.transposition() as i32;
+    let _ = write!(
+        x,
+        "<Transpose><Chromatic>{}</Chromatic><Octave>{}</Octave></Transpose>",
+        semitones % 12,
+        semitones / 12
+    );
+    match kept.and_then(|k| k.mixer(t)) {
+        Some(element) => x.push_str(&element),
+        None => {
+            let params: Vec<String> = strip_values(t).iter().map(|v| format!("{v:.6}")).collect();
+            let _ = write!(
+                x,
+                "<RSE><ChannelStrip version=\"E56\"><Parameters>{}</Parameters></ChannelStrip></RSE>",
+                params.join(" ")
+            );
         }
-        // The bar's settings shared by all tracks.
-        let spelling = crate::gpkeep::of_master_bar(mb).and_then(|k| k.transpose_as(mb)).map(String::from).unwrap_or_else(|| {
-            format!("<TransposeAs>{}</TransposeAs>", if mb.key < 0 { "Flats" } else { "Sharps" })
-        });
+    }
+    x.push_str(kept.and_then(|k| k.forced_sound(t)).unwrap_or("<ForcedSound>-1</ForcedSound>"));
+}
+
+fn write_sounds(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>, pitched: &Option<crate::gpinstr::GpInstrument>) -> (Vec<(usize, String)>, Vec<String>) {
+    let (_, label) = inst_type(t.instrument);
+    let drum = t.instrument == Instrument::Drums;
+    // Keyboards, voices and orchestra take Guitar Pro's sounds too; Guitar Pro 8 finds the
+    // right one for a stringed instrument from our name.
+    let (sound, sound_name, patch) = match &pitched {
+        _ if drum => (DRUM_SOUND.to_string(), label, "Drumkit-Master"),
+        Some(g) => (g.path.to_string(), g.sound, g.patch),
+        None if t.instrument == Instrument::Mandolin => ("Midi/Mandolin".to_string(), "Mandolin", ""),
+        None => (format!("Midi/{label}"), label, ""),
+    };
+    let patch = if patch.is_empty() {
+        String::new()
+    } else {
+        format!("<RSE><SoundbankPatch>{patch}</SoundbankPatch><Pickups><OverloudPosition>0</OverloudPosition><Volumes>1 1</Volumes><Tones>1 1</Tones></Pickups></RSE>")
+    };
+    let element = match kept.and_then(|k| k.sounds(t)) {
+        Some(element) => with_sound(element, &t.patch()),
+        None => {
+            let chosen = t.patch();
+            let program = if drum { 0 } else { chosen.program };
+            let shown = if chosen.label.is_empty() && sound.starts_with("Midi/") { sound_name.to_string() } else { chosen.label.clone() };
+            let (msb, lsb, shown) = (chosen.msb, chosen.lsb, cdata(&shown));
+            format!("<Sounds><Sound><Name>{sound_name}</Name><Label>{shown}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>{lsb}</LSB><MSB>{msb}</MSB><Program>{program}</Program></MIDI>{patch}</Sound></Sounds>")
+        }
+    };
+    // A drum track's kit is written as it is.
+    let (element, names) = if drum {
+        let first = with_further_sounds(&element, t).1.into_iter().take(1).collect();
+        (element, first)
+    } else {
+        with_further_sounds(&element, t)
+    };
+    x.push_str(&element);
+    // How the changes name the sounds: at the start, then on the bars that change.
+    let first_name = names.first().cloned().unwrap_or_else(|| format!("{sound};{sound_name};Factory"));
+    let name_of = |k: usize| names.get(k).cloned().unwrap_or_else(|| first_name.clone());
+    let mut wanted = vec![(0, name_of(t.first_sound()))];
+    wanted.extend(t.bars.iter().enumerate().skip(1).filter_map(|(i, b)| b.sound.map(usize::from).filter(|&k| k < names.len()).map(|k| (i, name_of(k)))));
+    (wanted, names)
+}
+
+fn write_playback(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>, m: crate::model::MidiSetup) {
+    let _ = write!(
+        x,
+        "<MidiConnection><Port>{}</Port><PrimaryChannel>{}</PrimaryChannel><SecondaryChannel>{}</SecondaryChannel><ForeOneChannelPerString>{}</ForeOneChannelPerString></MidiConnection>",
+        m.port, m.channel, m.effects, m.per_string
+    );
+    let state = if t.solo {
+        "Solo"
+    } else if t.mute {
+        "Mute"
+    } else {
+        "Default"
+    };
+    let engine = kept.and_then(|k| k.engine(t)).unwrap_or("<AudioEngineState>MIDI</AudioEngineState>");
+    let _ = write!(x, "<PlaybackState>{state}</PlaybackState>{engine}");
+    // Lyrics: the first of five lines.
+    x.push_str("<Lyrics dispatched=\"true\">");
+    for line in 0..5 {
+        let (text, from) = if line == 0 {
+            (t.lyrics.as_str(), t.lyrics_bar)
+        } else {
+            ("", 0)
+        };
+        let _ = write!(
+            x,
+            "<Line><Text>{}</Text><Offset>{from}</Offset></Line>",
+            cdata(text)
+        );
+    }
+    x.push_str("</Lyrics><Staves>");
+}
+
+fn write_staves(x: &mut String, t: &Track, o: GpOptions, pitched: &Option<crate::gpinstr::GpInstrument>, tunings: &[Vec<u8>]) {
+    let staves = if t.grand() { 2 } else { 1 };
+    for staff in 0..staves {
+        x.push_str("<Staff><Properties>");
+        if let (Some(g), Some(tuning)) = (&pitched, tunings.get(staff)) {
+            let pitches: Vec<String> = tuning.iter().map(|p| p.to_string()).collect();
+            let _ = write!(
+                x,
+                "<Property name=\"CapoFret\"><Fret>0</Fret></Property><Property name=\"FretCount\"><Number>{}</Number></Property><Property name=\"PartialCapoFret\"><Fret>0</Fret></Property><Property name=\"PartialCapoStringFlags\"><Bitset>{}</Bitset></Property><Property name=\"Tuning\"><Pitches>{}</Pitches><Flat></Flat><Instrument>{}</Instrument><Label></Label><LabelVisible>true</LabelVisible></Property>",
+                crate::gpinstr::FRETS,
+                "0".repeat(tuning.len()),
+                pitches.join(" "),
+                if staff == 1 { "Bass" } else { g.tuned_as },
+            );
+        }
+        if t.has_strings() {
+            let pitches: Vec<String> = t.tuning.iter().rev().map(|p| p.to_string()).collect();
+            let _ = write!(
+                x,
+                "<Property name=\"CapoFret\"><Fret>{}</Fret></Property><Property name=\"FretCount\"><Number>{}</Number></Property><Property name=\"PartialCapoFret\"><Fret>{}</Fret></Property><Property name=\"PartialCapoStringFlags\"><Bitset>{}</Bitset></Property><Property name=\"Tuning\"><Pitches>{}</Pitches>{}<Instrument>{}</Instrument><Label>{}</Label><LabelVisible>{}</LabelVisible></Property>",
+                t.capo,
+                t.frets,
+                t.partial_capo,
+                // One digit per string, the lowest string first.
+                (0..t.strings())
+                    .rev()
+                    .map(|k| if t.partial_capo_strings & (1 << k) != 0 {
+                        '1'
+                    } else {
+                        '0'
+                    })
+                    .collect::<String>(),
+                pitches.join(" "),
+                if t.tuning_flat { "<Flat></Flat>" } else { "" },
+                if t.instrument == Instrument::Bass {
+                    "Bass"
+                } else {
+                    "Guitar"
+                },
+                cdata(&t.tuning_label),
+                t.tuning_label_visible
+            );
+        }
+        // Chord names used by the track. Guitar Pro 8 shows them only if they are listed in
+        // the working set too (there without ids).
+        let names = chord_names(t, o);
+        let diagrams: Vec<(String, String)> = names
+            .iter()
+            .map(|n| {
+                let name = n.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
+                (name, diagram_xml(t, n) + &chord_description(n))
+            })
+            .collect();
+        x.push_str("<Property name=\"ChordCollection\"><Items/></Property><Property name=\"ChordWorkingSet\"><Items/></Property><Property name=\"DiagramCollection\"><Items>");
+        for (i, (name, diagram)) in diagrams.iter().enumerate() {
+            let _ = write!(x, "<Item id=\"{i}\" name=\"{name}\">{diagram}</Item>");
+        }
+        x.push_str("</Items></Property><Property name=\"DiagramWorkingSet\"><Items>");
+        for (name, diagram) in &diagrams {
+            let _ = write!(x, "<Item name=\"{name}\">{diagram}</Item>");
+        }
+        x.push_str("</Items></Property>");
+        if pitched.is_some() {
+            let _ = write!(x, "<Property name=\"TuningFlat\"><Enable /></Property><Name>{}</Name>", cdata("Standard"));
+        }
+        if t.has_strings() {
+            if t.tuning_flat {
+                x.push_str("<Property name=\"TuningFlat\"><Enable /></Property>");
+            }
+            let _ = write!(
+                x,
+                "<Name>{}</Name>",
+                cdata(if tuning_name(&t.tuning).contains('(') {
+                    "Standard"
+                } else {
+                    ""
+                })
+            );
+        }
+        x.push_str("</Properties></Staff>");
+    }
+}
+
+fn write_automations(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>, sound_changes: (Vec<(usize, String)>, Vec<String>)) {
+    let drum = t.instrument == Instrument::Drums;
+    let (mut wanted, names) = sound_changes;
+    // A file that listed no changes is given none, until the song has some.
+    if kept.is_some_and(|k| k.sounds(t).is_some() && !k.has_automations()) && !t.switches() {
+        wanted.clear();
+    }
+    let has = |sound: &str| names.is_empty() || names.iter().any(|n| n == sound);
+    let mut list = match kept {
+        // A drum track's changes stay as the file had them.
+        Some(k) if drum && k.sounds(t).is_some() => k.changes_as_read(t),
+        Some(k) => k.automations(t, &wanted, has),
+        None => wanted.iter().map(|(bar, sound)| (*bar, sound_change(*bar, sound))).collect(),
+    };
+    list.sort_by_key(|c| c.0);
+    let automations = if list.is_empty() { String::new() } else { format!("<Automations>\n{}</Automations>", list.into_iter().map(|c| c.1).collect::<String>()) };
+    let _ = writeln!(x, "</Staves>{automations}</Track>");
+}
+
+#[allow(clippy::too_many_arguments)]
+fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: usize, from_file: &[Option<Kit>], track_chords: &[Vec<&String>], tunings: &[Vec<Vec<u8>>]) {
+    let mb = &song.master[bi];
+    for (ti, ((t, chords), tunings)) in song.tracks.iter().zip(track_chords).zip(tunings).enumerate() {
+        let key = mb.key;
+        let staves: Vec<(Option<bool>, &str)> = if t.grand() {
+            vec![(Some(false), "G2"), (Some(true), "F4")]
+        } else {
+            let clef = match t.clef() {
+                Clef::Percussion => "Neutral",
+                c if c.is_bass() => "F4",
+                _ => "G2",
+            };
+            vec![(None, clef)]
+        };
+        ids.kit = from_file[ti].clone();
+        // Guitar Pro also notes on every beat which of the track's sounds plays it.
+        ids.variation = if t.instrument == Instrument::Drums { 0 } else { t.sound_at(bi) };
+        for (low, clef) in staves {
+            let strings = tunings.get((low == Some(true)) as usize).map(Vec::as_slice);
+            let bar = &t.bars[bi];
+            // A repeat sign: two-bar repeats come in pairs, a first and a second.
+            let paired = || t.bars[..bi].iter().rev().take_while(|b| b.simile == 2).count() % 2 == 1;
+            let simile = match bar.simile {
+                0 => "",
+                1 => "<SimileMark>Simple</SimileMark>",
+                _ if paired() => "<SimileMark>SecondOfDouble</SimileMark>",
+                _ => "<SimileMark>FirstOfDouble</SimileMark>",
+            };
+            // Guitar Pro writes no voices under a repeat sign. Anything hidden under one
+            // here is still written, so that it isn't lost.
+            let bare = bar.simile != 0
+                && (0..VOICES).all(|v| bar.voice(v).iter().all(|b| b.is_rest() && b.chord.is_none() && b.text.is_none() && b.lyric.is_none()));
+            let mut vids = vec![];
+            for v in staff_voices(t, bar, low) {
+                let Some(v) = v.filter(|_| !bare) else {
+                    vids.push("-1".to_string());
+                    continue;
+                };
+                let mut beat_ids = vec![];
+                for (j, beat) in bar.voice(v).iter().enumerate() {
+                    // On a grand staff each staff keeps the notes on its side of middle C.
+                    let mut notes: Vec<&Note> = beat
+                        .notes
+                        .iter()
+                        .filter(|n| on_staff(t.pitch(n), low))
+                        .collect();
+                    // Low string first, as Guitar Pro 8 lists a chord (it shows the first one in the numbered lane).
+                    notes.sort_by_key(|n| std::cmp::Reverse(n.string));
+                    let graced: Vec<Note> = notes
+                        .iter()
+                        .filter_map(|n| {
+                            let g = n.grace?;
+                            let mut m = Note::new(n.string, g);
+                            m.tie = false;
+                            Some(m)
+                        })
+                        .collect();
+                    if !graced.is_empty() {
+                        let gb = Beat {
+                            notes: graced.clone(),
+                            dynamic: beat.dynamic,
+                            ..Beat::rest(Dur::ThirtySecond)
+                        };
+                        let refs: Vec<&Note> = graced.iter().collect();
+                        beat_ids.push(write_beat_ex(
+                            ids, t, &gb, &refs, chords, key, false, true, strings,
+                        ));
+                    }
+                    // Legato from the previous beat of this voice (maybe in the previous bar).
+                    let prev = if j > 0 {
+                        bar.voice(v).get(j - 1)
+                    } else if bi > 0 {
+                        t.bars[bi - 1].voice(v).last()
+                    } else {
+                        None
+                    };
+                    ids.legato_dest = prev.map(|p| p.notes.iter().any(|n| n.fx.legato)).unwrap_or(false);
+                    if beat.fx.timer {
+                        let before = bar.beat_start(v, j);
+                        ids.beat_secs = seconds_at(song, bi, before);
+                    }
+                    // The strings tied on from this beat: Guitar Pro marks both ends of a tie.
+                    let next = bar.voice(v).get(j + 1).or_else(|| t.bars.get(bi + 1).and_then(|b| b.voice(v).first()));
+                    ids.tie_origins = next.map(|b| b.notes.iter().filter(|n| n.tie).map(|n| n.string).collect()).unwrap_or_default();
+                    beat_ids.push(write_beat_ex(
+                        ids,
+                        t,
+                        beat,
+                        &notes,
+                        chords,
+                        key,
+                        v == 0 && low != Some(true),
+                        false,
+                        strings,
+                    ));
+                    ids.tie_origins.clear();
+                }
+                let vid = ids.nvoices;
+                ids.nvoices += 1;
+                let list: Vec<String> = beat_ids.iter().map(|b| b.to_string()).collect();
+                let _ = writeln!(
+                    ids.voices,
+                    "<Voice id=\"{vid}\"><Beats>{}</Beats></Voice>",
+                    list.join(" ")
+                );
+                vids.push(vid.to_string());
+            }
+            let settings = crate::gpkeep::of_bar(bar).and_then(|k| k.settings((low == Some(true)) as usize)).unwrap_or("");
+            let id = ids.nbars;
+            ids.nbars += 1;
+            // The bar's own clef and its octave sign (drums and grand staves keep theirs).
+            let own = bar.clef.filter(|_| low.is_none() && t.clef() != Clef::Percussion);
+            let clef = own.map_or(clef, |c| c.sign.name());
+            let ottavia = match own.map_or(0, |c| c.ottava) {
+                1 => "<Ottavia>8va</Ottavia>",
+                2 => "<Ottavia>15ma</Ottavia>",
+                -1 => "<Ottavia>8vb</Ottavia>",
+                -2 => "<Ottavia>15mb</Ottavia>",
+                _ => "",
+            };
+            let _ = writeln!(
+                ids.bars,
+                "<Bar id=\"{id}\"><Clef>{clef}</Clef>{ottavia}{simile}<Voices>{}</Voices>{settings}</Bar>",
+                vids.join(" ")
+            );
+            bar_ids.push(id.to_string());
+        }
+    }
+}
+
+fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[String]) {
+    let mb = &song.master[bi];
+    // The bar's settings shared by all tracks.
+    let spelling = crate::gpkeep::of_master_bar(mb).and_then(|k| k.transpose_as(mb)).map(String::from).unwrap_or_else(|| {
+        format!("<TransposeAs>{}</TransposeAs>", if mb.key < 0 { "Flats" } else { "Sharps" })
+    });
+    let _ = write!(
+        master,
+        "<MasterBar><Key><AccidentalCount>{}</AccidentalCount><Mode>{}</Mode>{spelling}</Key><Time>{}/{}</Time>",
+        mb.key,
+        if mb.key_minor { "Minor" } else { "Major" },
+        mb.num,
+        mb.den
+    );
+    if mb.double_bar {
+        master.push_str("<DoubleBar/>");
+    }
+    if let Some(m) = &mb.marker {
         let _ = write!(
             master,
-            "<MasterBar><Key><AccidentalCount>{}</AccidentalCount><Mode>{}</Mode>{spelling}</Key><Time>{}/{}</Time>",
-            mb.key,
-            if mb.key_minor { "Minor" } else { "Major" },
-            mb.num,
-            mb.den
+            "<Section><Letter>{}</Letter><Text>{}</Text></Section>",
+            cdata(""),
+            cdata(m)
         );
-        if mb.double_bar {
-            master.push_str("<DoubleBar/>");
-        }
-        if let Some(m) = &mb.marker {
-            let _ = write!(
-                master,
-                "<Section><Letter>{}</Letter><Text>{}</Text></Section>",
-                cdata(""),
-                cdata(m)
-            );
-        }
-        if mb.repeat_open || mb.repeat_close > 0 {
-            let _ = write!(
-                master,
-                "<Repeat start=\"{}\" end=\"{}\" count=\"{}\"/>",
-                mb.repeat_open,
-                mb.repeat_close > 0,
-                mb.repeat_close.max(if mb.repeat_close > 0 { 2 } else { 0 })
-            );
-        }
-        if mb.endings != 0 {
-            let list: Vec<String> = (0..8)
-                .filter(|k| mb.endings & (1 << k) != 0)
-                .map(|k| (k + 1).to_string())
-                .collect();
-            let _ = write!(
-                master,
-                "<AlternateEndings>{}</AlternateEndings>",
-                list.join(" ")
-            );
-        }
-        if mb.direction_target != 0 || mb.direction_jump != 0 {
-            master.push_str("<Directions>");
-            if let Some(t) = direction_target_name(mb.direction_target) {
-                let _ = write!(master, "<Target>{t}</Target>");
-            }
-            if let Some(j) = direction_jump_name(mb.direction_jump) {
-                let _ = write!(master, "<Jump>{j}</Jump>");
-            }
-            master.push_str("</Directions>");
-        }
-        if mb.triplet_feel {
-            master.push_str("<TripletFeel>Triplet8th</TripletFeel>");
-        }
-        let _ = write!(master, "<Bars>{}</Bars>", bar_ids.join(" "));
-        // Fermatas over the beats of the first track that has them.
-        let fermatas: Vec<u32> = song
-            .tracks
-            .first()
-            .map(|t| {
-                let mut tick = 0;
-                let mut v = vec![];
-                for b in &t.bars[bi].beats {
-                    if b.fermata {
-                        v.push(tick);
-                    }
-                    tick += b.ticks();
-                }
-                v
-            })
-            .unwrap_or_default();
-        if !fermatas.is_empty() {
-            master.push_str("<Fermatas>");
-            for tk in fermatas {
-                let _ = write!(
-                    master,
-                    "<Fermata><Type>Medium</Type><Offset>{}/{}</Offset><Length>0.5</Length></Fermata>",
-                    tk,
-                    QUARTER * 4
-                );
-            }
-            master.push_str("</Fermatas>");
-        }
-        master.push_str("</MasterBar>\n");
     }
-    master.push_str("</MasterBars>\n");
-    x.push_str(&master);
+    if mb.repeat_open || mb.repeat_close > 0 {
+        let _ = write!(
+            master,
+            "<Repeat start=\"{}\" end=\"{}\" count=\"{}\"/>",
+            mb.repeat_open,
+            mb.repeat_close > 0,
+            mb.repeat_close.max(if mb.repeat_close > 0 { 2 } else { 0 })
+        );
+    }
+    if mb.endings != 0 {
+        let list: Vec<String> = (0..8)
+            .filter(|k| mb.endings & (1 << k) != 0)
+            .map(|k| (k + 1).to_string())
+            .collect();
+        let _ = write!(
+            master,
+            "<AlternateEndings>{}</AlternateEndings>",
+            list.join(" ")
+        );
+    }
+    if mb.direction_target != 0 || mb.direction_jump != 0 {
+        master.push_str("<Directions>");
+        if let Some(t) = direction_target_name(mb.direction_target) {
+            let _ = write!(master, "<Target>{t}</Target>");
+        }
+        if let Some(j) = direction_jump_name(mb.direction_jump) {
+            let _ = write!(master, "<Jump>{j}</Jump>");
+        }
+        master.push_str("</Directions>");
+    }
+    if mb.triplet_feel {
+        master.push_str("<TripletFeel>Triplet8th</TripletFeel>");
+    }
+    let _ = write!(master, "<Bars>{}</Bars>", bar_ids.join(" "));
+    // Fermatas over the beats of the first track that has them.
+    let fermatas: Vec<u32> = song
+        .tracks
+        .first()
+        .map(|t| {
+            let mut tick = 0;
+            let mut v = vec![];
+            for b in &t.bars[bi].beats {
+                if b.fermata {
+                    v.push(tick);
+                }
+                tick += b.ticks();
+            }
+            v
+        })
+        .unwrap_or_default();
+    if !fermatas.is_empty() {
+        master.push_str("<Fermatas>");
+        for tk in fermatas {
+            let _ = write!(
+                master,
+                "<Fermata><Type>Medium</Type><Offset>{}/{}</Offset><Length>0.5</Length></Fermata>",
+                tk,
+                QUARTER * 4
+            );
+        }
+        master.push_str("</Fermatas>");
+    }
+    master.push_str("</MasterBar>\n");
+}
+
+fn write_pools(x: &mut String, ids: &Ids) {
     let _ = write!(
         x,
         "<Bars>\n{}</Bars>\n<Voices>\n{}</Voices>\n<Beats>\n{}</Beats>\n<Notes>\n{}</Notes>\n<Rhythms>\n",
@@ -1022,6 +1066,9 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         x.push_str("</Rhythm>\n");
     }
     x.push_str("</Rhythms>\n");
+}
+
+fn write_tail(x: &mut String, song: &Song, o: GpOptions) {
     if let Some(element) = crate::gpkeep::of_song(song).and_then(|k| k.views_element(song)) {
         x.push_str(element);
     } else if o.views {
@@ -1042,8 +1089,6 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     if let Some(c) = crate::extras::comment(song) {
         x.push_str(&c);
     }
-    x.push_str("</GPIF>\n");
-    x
 }
 
 /// Marks the stylesheet comment in score.gpif; the JSON follows in hexadecimal

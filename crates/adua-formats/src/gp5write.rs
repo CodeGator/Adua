@@ -84,6 +84,23 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
         b: Vec::with_capacity(64 * 1024),
     };
     w.byte_str("FICHIER GUITAR PRO v5.10", 30);
+    write_song_info(&mut w, song);
+    let chans = channels(song);
+    write_settings(&mut w, song, &chans);
+    w.i32(0);
+    let nbars = song.bar_count();
+    w.i32(nbars as i32);
+    w.i32(song.tracks.len() as i32);
+
+    write_bar_headers(&mut w, song);
+
+    write_tracks(&mut w, song, &chans);
+
+    write_bars(&mut w, song, nbars);
+    w.b
+}
+
+fn write_song_info(w: &mut W, song: &Song) {
     // Song information.
     for s in [
         &song.title,
@@ -123,6 +140,9 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
             }
         }
     }
+}
+
+fn write_settings(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
     // Master effect: volume, reverb, equalizer (10 bands and gain).
     w.i32(100);
     w.i32(0);
@@ -151,8 +171,6 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
     w.u8(0); // tempo shown
     w.i8(song.master.first().map(|m| m.key).unwrap_or(0));
     w.i32(0);
-    // The 64 MIDI channels.
-    let chans = channels(song);
     let mut table = vec![(25i32, 13u8, 8u8); 64];
     for (k, t) in song.tracks.iter().enumerate() {
         let vol = (t.volume.clamp(0.0, 1.0) * 16.0).round() as u8;
@@ -193,11 +211,9 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
     for d in dirs {
         w.i16(d);
     }
-    w.i32(0);
-    let nbars = song.bar_count();
-    w.i32(nbars as i32);
-    w.i32(song.tracks.len() as i32);
+}
 
+fn write_bar_headers(w: &mut W, song: &Song) {
     // Bar headers.
     for (i, mb) in song.master.iter().enumerate() {
         let prev = if i > 0 {
@@ -271,7 +287,9 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
         }
         w.u8(if mb.triplet_feel { 1 } else { 0 });
     }
+}
 
+fn write_tracks(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
     // Tracks.
     for (k, t) in song.tracks.iter().enumerate() {
         if k == 0 {
@@ -344,7 +362,9 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
         w.int_byte_str("");
     }
     w.u8(0);
+}
 
+fn write_bars(w: &mut W, song: &Song, nbars: usize) {
     // Bars: two voices per track.
     for bi in 0..nbars {
         for (ti, t) in song.tracks.iter().enumerate() {
@@ -370,13 +390,12 @@ pub fn export_gp5(song: &Song) -> Vec<u8> {
                     } else {
                         None
                     };
-                    write_beat(&mut w, t, beat, tempo);
+                    write_beat(w, t, beat, tempo);
                 }
             }
             w.u8(if song.master[bi].line_break { 1 } else { 0 });
         }
     }
-    w.b
 }
 
 fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {

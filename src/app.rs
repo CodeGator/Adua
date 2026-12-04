@@ -502,8 +502,31 @@ impl App {
             app.clamp_cursor();
             app.view.scroll_to_cursor = true;
         }
+        Self::apply_show(&mut app, ctx, &show);
+        if home {
+            app.browse.show = true;
+        }
+        if let Some(z) = zoom {
+            app.set_zoom(z);
+        }
+        if let Some(t) = track {
+            app.track = t.saturating_sub(1);
+            app.clamp_cursor();
+        }
+        app.play.total_secs = app.song_seconds();
+        if own_settings && no_file_asked {
+            app.prefs_at_start(ctx);
+        }
+        // Last, so that anything recovered is what shows.
+        if own_settings && let Some(dir) = home::app_dir() {
+            app.start_recovery(&dir.join("recovery"));
+        }
+        app
+    }
+
+    fn apply_show(app: &mut App, ctx: &egui::Context, show: &[String]) {
         // Extra views for checking pictures: --show keyboard,fretboard,track,screen
-        for part in &show {
+        for part in show {
             match part.as_str() {
                 "keyboard" => app.show_panel(dock::Pane::Keyboard),
                 "ai" => app.show_panel(dock::Pane::Ai),
@@ -730,309 +753,297 @@ impl App {
                     app.beat = 0;
                 }
                 "batch" => app.open_batch(),
-                "tabs" | "tabshome" | "tabschart" | "quitprompt" => {
-                    // Several files open at once: the demo song, a chord chart and a new song.
-                    app.begin_new_doc();
-                    app.song = Song::demo();
-                    app.reset_after_load();
-                    app.browse.show = false;
-                    app.new_chart();
-                    if let Some(c) = app.chart.as_mut() {
-                        c.doc = crate::chart::ChordChart::sample();
-                    }
-                    app.request(Pending::Template(0));
-                    app.song.title = "Waltz in Three".into();
-                    // Show the first tab, or the chart, or the start screen.
-                    match part.as_str() {
-                        "tabschart" => app.switch_to(1),
-                        "tabshome" => app.switch_to(2),
-                        _ => app.switch_to(0),
-                    }
-                    if part == "tabshome" {
-                        app.browse.show = true;
-                    }
-                    if part == "quitprompt" {
-                        // Closing the window with two files that have unsaved changes.
-                        app.dirty = true;
-                        if let Some(Some(d)) = app.tabs.get_mut(2) {
-                            d.dirty = true;
-                        }
-                        app.pending = Some(Pending::Quit);
-                    }
-                }
-                "importmenu" | "exportmenu" => app.demo.file_menu = Some(part == "exportmenu"),
-                "chartmoved" => {
-                    let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
-                    // Verse 2 one place earlier, as with the Sections list's up button.
-                    st.sel = st.doc.move_section(2, -1);
-                    app.chart = Some(st);
-                    app.browse.show = false;
-                    app.status =
-                        "Verse 2 moved before Verse 1: the map and the chart follow.".into();
-                }
-                "transpose" => {
-                    app.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
-                    app.browse.show = false;
-                    app.open_transpose(None);
-                    app.status = "Transpose: by half steps or to a key; the preview shows each chord's new name.".into();
-                }
-                "chartstyle" | "chartstyle2" | "chartstyle3" | "chartstage" => {
-                    let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
-                    if part == "chartstage" {
-                        st.doc.look = crate::chart::ChartLook::stage();
-                    }
-                    app.chart = Some(st);
-                    app.browse.show = false;
-                    match part.as_str() {
-                        "chartstyle" => app.open_chart_style(0),
-                        "chartstyle2" => app.open_chart_style(2),
-                        "chartstyle3" => app.open_chart_style(3),
-                        _ => {}
-                    }
-                    app.status =
-                        "The chart's stylesheet sets its fonts, colours and columns (F7).".into();
-                }
-                "chart" => {
-                    app.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
-                    app.browse.show = false;
-                    app.status =
-                        "Click a section on the page to edit it; rearrange the song in the map."
-                            .into();
-                }
-                "barhover" => app.demo.bar_hover = Some(2),
-                // Playback part way through bar 9 (no sound), for checking that the view follows.
-                "playlate" => {
-                    app.play.playing = true;
-                    app.play.beat = Some((8, 1));
-                    app.play.tick = Some((8, 0.6 * crate::model::QUARTER as f32));
-                }
-                // A muted and a soloed track, for checking the header buttons.
-                "mutesolo" => {
-                    app.song.tracks[0].mute = true;
-                    if let Some(t) = app.song.tracks.get_mut(1) {
-                        t.solo = true;
-                    }
-                }
-                "specialpaste" => {
-                    app.copy();
-                    app.open_special_paste();
-                }
-                "exportpng" => app.open_export(printing::ExportKind::Png),
-                "arpup" => app.open_popup(popups::Popup::ArpeggioUp),
-                "arpdown" => app.open_popup(popups::Popup::ArpeggioDown),
-                // A sample of the palette's newer marks on the demo, for checking pictures.
-                "newmarks" => {
-                    let t = &mut app.song.tracks[0];
-                    t.bars[0].beats[0].fx.timer = true;
-                    t.bars[0].beats[1].fx.wah = 1;
-                    t.bars[0].beats[2]
-                        .notes
-                        .iter_mut()
-                        .for_each(|n| n.fx.ornament = 1);
-                    t.bars[0].beats[3].fx.stem = 2;
-                    t.bars[0].beats[4].fx.barre = 5;
-                    t.bars[0].beats[5].fx.slash = true;
-                    t.bars[0].beats[6].fx.pedal = 1;
-                    t.bars[0].beats[6]
-                        .notes
-                        .iter_mut()
-                        .for_each(|n| n.fx.lh_finger = 3);
-                    t.bars[0].beats[7].notes.iter_mut().for_each(|n| {
-                        n.fx.string_number = true;
-                        n.fx.legato = true;
-                    });
-                    t.bars[1].simile = 1;
-                    app.song.tracks[1].bars[1].simile = 1;
-                    app.song.master[2].free_time = true;
-                }
-                // The Circle of Fifths, on D major with its V chord chosen.
-                // An interval answered wrongly.
-                "ear" => {
-                    app.open_ear_training();
-                    app.ear.question = Some(crate::ear::Question { kind: crate::ear::Kind::Intervals, root: 57, answer: 6, direction: crate::ear::Direction::Up });
-                    app.ear.answer(earui::Given::Choice(4));
-                    app.status.clear();
-                }
-                // A note named wrongly.
-                "pitch" => {
-                    app.open_ear_training();
-                    app.ear.pitch_tab = true;
-                    app.pitch.question = Some(55);
-                    app.pitch.answer(9);
-                    app.status.clear();
-                }
-                // The guitar with a second sound, changed to and back.
-                "soundchanges" => {
-                    let t = &mut app.song.tracks[0];
-                    let trombone = t.add_sound(57) as u8;
-                    t.bars[4].sound = Some(trombone);
-                    t.bars[8].sound = Some(0);
-                    app.sound_changes_open = true;
-                    app.status.clear();
-                }
-                // No status message across the picture. Named after what it is to clear.
-                "quiet" => app.status.clear(),
-                // The sample chart in Nashville numbers, with the setting showing.
-                "numberchart" => {
-                    let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
-                    st.doc.chords_as = crate::chartnum::ChordsAs::Numbers;
-                    st.tab = 0;
-                    app.chart = Some(st);
-                    app.browse.show = false;
-                    app.status.clear();
-                }
-                // The open chart on stage.
-                "stage" => app.stage_open_chart(ctx),
-                // A list of made-up songs, written to the temporary folder.
-                "setlist" => {
-                    let dir = std::env::temp_dir().join("adua-pictures");
-                    let _ = std::fs::create_dir_all(&dir);
-                    let songs = ["Morning Walk", "River Road", "Lantern Square", "Open Sky"].map(|title| {
-                        let file = dir.join(format!("{title}.{}", crate::chart::EXT));
-                        let mut chart = crate::chart::ChordChart::sample();
-                        chart.title = title.into();
-                        let _ = chart.save(&file);
-                        file
-                    });
-                    let list = dir.join(format!("Friday night.{}", crate::setlist::EXT));
-                    let _ = std::fs::remove_file(&list);
-                    app.open_set_list(Some(list));
-                    app.add_to_set_list(songs.to_vec());
-                    app.status.clear();
-                }
-                "progressions" => {
-                    app.open_circle();
-                    app.circle.key = 2;
-                    app.circle.minor = false;
-                    app.circle.show_progression();
-                    app.status.clear();
-                }
-                "circle" => {
-                    app.open_circle();
-                    app.circle.key = 2;
-                    app.circle.minor = false;
-                    app.circle.chord = 4;
-                    // The status message would cover part of the wheel in the picture.
-                    app.status.clear();
-                }
-                "scales" => app.open_chord_scales(chordscales::Mode::Scales),
-                "arpeggios" => {
-                    app.open_chord_scales(chordscales::Mode::Arpeggios);
-                    app.cs.root = 2;
-                    app.cs.arp = 1;
-                }
-                "chords" | "chordscales" => {
-                    app.open_chord_scales(chordscales::Mode::Chords);
-                    app.cs.root = 4;
-                    app.cs.chord = 18;
-                    app.cs.label = 2;
-                }
-                "identify" => {
-                    app.open_chord_scales(chordscales::Mode::Chords);
-                    app.cs.identify = true;
-                    app.cs.picks = [None, None, Some(4), Some(4), Some(2), None];
-                }
-                "scalesrelated" => {
-                    app.open_chord_scales(chordscales::Mode::Scales);
-                    app.cs.root = 2;
-                    app.cs.scale = 0;
-                    app.cs.related = true;
-                }
-                "lyrics" => app.lyrics.open = true,
-                "addtrack" => app.open_add_track(false),
-                "newdoc" => app.open_add_track(true),
-                "std" => {
-                    // Cursor on the lowest note of the beat, in the notation.
-                    if let Some(n) = app
-                        .cur_beat()
-                        .notes
-                        .iter()
-                        .max_by_key(|n| n.string)
-                        .cloned()
-                    {
-                        app.string = n.string as usize;
-                    }
-                    app.enter_std();
-                }
-                "tab1" => app.string = 1,
-                "voicetool" => app.voice_ui.open = true,
-                // Add Harmony over the demo, with bars 5 to 8 selected.
-                "harmony" => {
-                    app.sel_anchor = Some((4, 0));
-                    app.bar = 7;
-                    app.beat = 0;
-                    app.open_harmony();
-                    app.status.clear();
-                }
-                "tempo" => {
-                    app.song.master[4].tempo = Some(112);
-                    app.song.master[8].tempo_ramp = false;
-                    app.song.master[4].tempo_ramp = true;
-                    app.song.master[8].tempo = Some(84);
-                    app.open_automations(4);
-                }
-                "move2" => {
-                    // Move the cursor's note (bar 1, low string) to voice 2, for checking.
-                    app.string = 5;
-                    app.move_to_voice(1);
-                }
-                "voice2" => {
-                    // A second voice in bar 1 (bass in half notes) for checking pictures.
-                    let b = &mut app.song.tracks[0].bars[0];
-                    b.pad_voices();
-                    b.voices[0] = vec![
-                        Beat {
-                            notes: vec![Note::new(5, 3)],
-                            ..Beat::rest(Dur::Half)
-                        },
-                        Beat {
-                            notes: vec![Note::new(4, 2)],
-                            ..Beat::rest(Dur::Half)
-                        },
-                    ];
-                    app.voice = 1;
-                    app.string = 5;
-                }
-                "help" => app.help.show_help = true,
-                // The Stylesheet window on one of its tabs, for checking pictures.
-                "stylesheet" | "stylesheet1" | "stylesheet2" | "stylesheet3" | "stylesheet4"
-                | "stylesheet5" => {
-                    app.open_stylesheet();
-                    if let Some(d) = app.style_dlg.as_mut() {
-                        d.tab = part
-                            .trim()
-                            .trim_start_matches("stylesheet")
-                            .parse::<usize>()
-                            .unwrap_or(1)
-                            .clamp(1, 5)
-                            - 1;
-                    }
-                }
-                "style-rock" => app.song.style = crate::style::Stylesheet::rock(),
-                "style-classic" => app.song.style = crate::style::Stylesheet::classic(),
-                "style-jazz" => app.song.style = crate::style::Stylesheet::jazz(),
-                _ => {}
+                _ => Self::apply_show_more(app, ctx, part),
             }
         }
-        if home {
-            app.browse.show = true;
+    }
+
+    /// The rest of the names `--show` takes.
+    fn apply_show_more(app: &mut App, ctx: &egui::Context, part: &str) {
+        match part {
+            "tabs" | "tabshome" | "tabschart" | "quitprompt" => {
+                // Several files open at once: the demo song, a chord chart and a new song.
+                app.begin_new_doc();
+                app.song = Song::demo();
+                app.reset_after_load();
+                app.browse.show = false;
+                app.new_chart();
+                if let Some(c) = app.chart.as_mut() {
+                    c.doc = crate::chart::ChordChart::sample();
+                }
+                app.request(Pending::Template(0));
+                app.song.title = "Waltz in Three".into();
+                // Show the first tab, or the chart, or the start screen.
+                match part {
+                    "tabschart" => app.switch_to(1),
+                    "tabshome" => app.switch_to(2),
+                    _ => app.switch_to(0),
+                }
+                if part == "tabshome" {
+                    app.browse.show = true;
+                }
+                if part == "quitprompt" {
+                    // Closing the window with two files that have unsaved changes.
+                    app.dirty = true;
+                    if let Some(Some(d)) = app.tabs.get_mut(2) {
+                        d.dirty = true;
+                    }
+                    app.pending = Some(Pending::Quit);
+                }
+            }
+            "importmenu" | "exportmenu" => app.demo.file_menu = Some(part == "exportmenu"),
+            "chartmoved" => {
+                let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
+                // Verse 2 one place earlier, as with the Sections list's up button.
+                st.sel = st.doc.move_section(2, -1);
+                app.chart = Some(st);
+                app.browse.show = false;
+                app.status =
+                    "Verse 2 moved before Verse 1: the map and the chart follow.".into();
+            }
+            "transpose" => {
+                app.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
+                app.browse.show = false;
+                app.open_transpose(None);
+                app.status = "Transpose: by half steps or to a key; the preview shows each chord's new name.".into();
+            }
+            "chartstyle" | "chartstyle2" | "chartstyle3" | "chartstage" => {
+                let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
+                if part == "chartstage" {
+                    st.doc.look = crate::chart::ChartLook::stage();
+                }
+                app.chart = Some(st);
+                app.browse.show = false;
+                match part {
+                    "chartstyle" => app.open_chart_style(0),
+                    "chartstyle2" => app.open_chart_style(2),
+                    "chartstyle3" => app.open_chart_style(3),
+                    _ => {}
+                }
+                app.status =
+                    "The chart's stylesheet sets its fonts, colours and columns (F7).".into();
+            }
+            "chart" => {
+                app.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
+                app.browse.show = false;
+                app.status =
+                    "Click a section on the page to edit it; rearrange the song in the map."
+                        .into();
+            }
+            "barhover" => app.demo.bar_hover = Some(2),
+            // Playback part way through bar 9 (no sound), for checking that the view follows.
+            "playlate" => {
+                app.play.playing = true;
+                app.play.beat = Some((8, 1));
+                app.play.tick = Some((8, 0.6 * crate::model::QUARTER as f32));
+            }
+            // A muted and a soloed track, for checking the header buttons.
+            "mutesolo" => {
+                app.song.tracks[0].mute = true;
+                if let Some(t) = app.song.tracks.get_mut(1) {
+                    t.solo = true;
+                }
+            }
+            "specialpaste" => {
+                app.copy();
+                app.open_special_paste();
+            }
+            "exportpng" => app.open_export(printing::ExportKind::Png),
+            "arpup" => app.open_popup(popups::Popup::ArpeggioUp),
+            "arpdown" => app.open_popup(popups::Popup::ArpeggioDown),
+            // A sample of the palette's newer marks on the demo, for checking pictures.
+            "newmarks" => {
+                let t = &mut app.song.tracks[0];
+                t.bars[0].beats[0].fx.timer = true;
+                t.bars[0].beats[1].fx.wah = 1;
+                t.bars[0].beats[2]
+                    .notes
+                    .iter_mut()
+                    .for_each(|n| n.fx.ornament = 1);
+                t.bars[0].beats[3].fx.stem = 2;
+                t.bars[0].beats[4].fx.barre = 5;
+                t.bars[0].beats[5].fx.slash = true;
+                t.bars[0].beats[6].fx.pedal = 1;
+                t.bars[0].beats[6]
+                    .notes
+                    .iter_mut()
+                    .for_each(|n| n.fx.lh_finger = 3);
+                t.bars[0].beats[7].notes.iter_mut().for_each(|n| {
+                    n.fx.string_number = true;
+                    n.fx.legato = true;
+                });
+                t.bars[1].simile = 1;
+                app.song.tracks[1].bars[1].simile = 1;
+                app.song.master[2].free_time = true;
+            }
+            // The Circle of Fifths, on D major with its V chord chosen.
+            // An interval answered wrongly.
+            "ear" => {
+                app.open_ear_training();
+                app.ear.question = Some(crate::ear::Question { kind: crate::ear::Kind::Intervals, root: 57, answer: 6, direction: crate::ear::Direction::Up });
+                app.ear.answer(earui::Given::Choice(4));
+                app.status.clear();
+            }
+            // A note named wrongly.
+            "pitch" => {
+                app.open_ear_training();
+                app.ear.pitch_tab = true;
+                app.pitch.question = Some(55);
+                app.pitch.answer(9);
+                app.status.clear();
+            }
+            // The guitar with a second sound, changed to and back.
+            "soundchanges" => {
+                let t = &mut app.song.tracks[0];
+                let trombone = t.add_sound(57) as u8;
+                t.bars[4].sound = Some(trombone);
+                t.bars[8].sound = Some(0);
+                app.sound_changes_open = true;
+                app.status.clear();
+            }
+            // No status message across the picture. Named after what it is to clear.
+            "quiet" => app.status.clear(),
+            // The sample chart in Nashville numbers, with the setting showing.
+            "numberchart" => {
+                let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
+                st.doc.chords_as = crate::chartnum::ChordsAs::Numbers;
+                st.tab = 0;
+                app.chart = Some(st);
+                app.browse.show = false;
+                app.status.clear();
+            }
+            // The open chart on stage.
+            "stage" => app.stage_open_chart(ctx),
+            // A list of made-up songs, written to the temporary folder.
+            "setlist" => {
+                let dir = std::env::temp_dir().join("adua-pictures");
+                let _ = std::fs::create_dir_all(&dir);
+                let songs = ["Morning Walk", "River Road", "Lantern Square", "Open Sky"].map(|title| {
+                    let file = dir.join(format!("{title}.{}", crate::chart::EXT));
+                    let mut chart = crate::chart::ChordChart::sample();
+                    chart.title = title.into();
+                    let _ = chart.save(&file);
+                    file
+                });
+                let list = dir.join(format!("Friday night.{}", crate::setlist::EXT));
+                let _ = std::fs::remove_file(&list);
+                app.open_set_list(Some(list));
+                app.add_to_set_list(songs.to_vec());
+                app.status.clear();
+            }
+            "progressions" => {
+                app.open_circle();
+                app.circle.key = 2;
+                app.circle.minor = false;
+                app.circle.show_progression();
+                app.status.clear();
+            }
+            "circle" => {
+                app.open_circle();
+                app.circle.key = 2;
+                app.circle.minor = false;
+                app.circle.chord = 4;
+                // The status message would cover part of the wheel in the picture.
+                app.status.clear();
+            }
+            "scales" => app.open_chord_scales(chordscales::Mode::Scales),
+            "arpeggios" => {
+                app.open_chord_scales(chordscales::Mode::Arpeggios);
+                app.cs.root = 2;
+                app.cs.arp = 1;
+            }
+            "chords" | "chordscales" => {
+                app.open_chord_scales(chordscales::Mode::Chords);
+                app.cs.root = 4;
+                app.cs.chord = 18;
+                app.cs.label = 2;
+            }
+            "identify" => {
+                app.open_chord_scales(chordscales::Mode::Chords);
+                app.cs.identify = true;
+                app.cs.picks = [None, None, Some(4), Some(4), Some(2), None];
+            }
+            "scalesrelated" => {
+                app.open_chord_scales(chordscales::Mode::Scales);
+                app.cs.root = 2;
+                app.cs.scale = 0;
+                app.cs.related = true;
+            }
+            "lyrics" => app.lyrics.open = true,
+            "addtrack" => app.open_add_track(false),
+            "newdoc" => app.open_add_track(true),
+            "std" => {
+                // Cursor on the lowest note of the beat, in the notation.
+                if let Some(n) = app
+                    .cur_beat()
+                    .notes
+                    .iter()
+                    .max_by_key(|n| n.string)
+                    .cloned()
+                {
+                    app.string = n.string as usize;
+                }
+                app.enter_std();
+            }
+            "tab1" => app.string = 1,
+            "voicetool" => app.voice_ui.open = true,
+            // Add Harmony over the demo, with bars 5 to 8 selected.
+            "harmony" => {
+                app.sel_anchor = Some((4, 0));
+                app.bar = 7;
+                app.beat = 0;
+                app.open_harmony();
+                app.status.clear();
+            }
+            "tempo" => {
+                app.song.master[4].tempo = Some(112);
+                app.song.master[8].tempo_ramp = false;
+                app.song.master[4].tempo_ramp = true;
+                app.song.master[8].tempo = Some(84);
+                app.open_automations(4);
+            }
+            "move2" => {
+                // Move the cursor's note (bar 1, low string) to voice 2, for checking.
+                app.string = 5;
+                app.move_to_voice(1);
+            }
+            "voice2" => {
+                // A second voice in bar 1 (bass in half notes) for checking pictures.
+                let b = &mut app.song.tracks[0].bars[0];
+                b.pad_voices();
+                b.voices[0] = vec![
+                    Beat {
+                        notes: vec![Note::new(5, 3)],
+                        ..Beat::rest(Dur::Half)
+                    },
+                    Beat {
+                        notes: vec![Note::new(4, 2)],
+                        ..Beat::rest(Dur::Half)
+                    },
+                ];
+                app.voice = 1;
+                app.string = 5;
+            }
+            "help" => app.help.show_help = true,
+            // The Stylesheet window on one of its tabs, for checking pictures.
+            "stylesheet" | "stylesheet1" | "stylesheet2" | "stylesheet3" | "stylesheet4"
+            | "stylesheet5" => {
+                app.open_stylesheet();
+                if let Some(d) = app.style_dlg.as_mut() {
+                    d.tab = part
+                        .trim()
+                        .trim_start_matches("stylesheet")
+                        .parse::<usize>()
+                        .unwrap_or(1)
+                        .clamp(1, 5)
+                        - 1;
+                }
+            }
+            "style-rock" => app.song.style = crate::style::Stylesheet::rock(),
+            "style-classic" => app.song.style = crate::style::Stylesheet::classic(),
+            "style-jazz" => app.song.style = crate::style::Stylesheet::jazz(),
+            _ => {}
         }
-        if let Some(z) = zoom {
-            app.set_zoom(z);
-        }
-        if let Some(t) = track {
-            app.track = t.saturating_sub(1);
-            app.clamp_cursor();
-        }
-        app.play.total_secs = app.song_seconds();
-        if own_settings && no_file_asked {
-            app.prefs_at_start(ctx);
-        }
-        // Last, so that anything recovered is what shows.
-        if own_settings && let Some(dir) = home::app_dir() {
-            app.start_recovery(&dir.join("recovery"));
-        }
-        app
     }
 
     // ----- helpers -----

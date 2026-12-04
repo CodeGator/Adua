@@ -165,107 +165,7 @@ impl App {
         let mut play_tune = false;
         let t = &mut self.song.tracks[ti];
         let (old_tuning, old_capo) = (t.tuning.clone(), t.capo);
-        heading(ui, "INFORMATION");
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
-            // Colour swatch: click to pick the next colour.
-            let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
-            ui.painter().rect_filled(
-                r,
-                3.0,
-                Color32::from_rgb(t.color[0], t.color[1], t.color[2]),
-            );
-            if resp
-                .on_hover_text("Track colour (click to change)")
-                .clicked()
-            {
-                let i = TRACK_COLORS
-                    .iter()
-                    .position(|c| *c == t.color)
-                    .map(|i| (i + 1) % TRACK_COLORS.len())
-                    .unwrap_or(0);
-                t.color = TRACK_COLORS[i];
-                changed = true;
-            }
-            let (ir, iresp) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::click());
-            ui.painter().rect_filled(
-                ir,
-                3.0,
-                if iresp.hovered() {
-                    Color32::from_gray(80)
-                } else {
-                    Color32::from_gray(62)
-                },
-            );
-            super::trackicons::draw(
-                ui.painter(),
-                Rect::from_center_size(ir.center(), Vec2::new(10.0, 15.0)),
-                Color32::from_gray(225),
-                super::trackicons::icon_of(t),
-            );
-            let iresp = iresp.on_hover_text("Track icon");
-            let mut pop = egui::Popup::menu(&iresp)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
-            if self.demo.icon_menu_open {
-                pop = pop.open(true);
-            }
-            pop.show(|ui| {
-                let cur = super::trackicons::icon_of(t);
-                for (group, list) in super::trackicons::GROUPS {
-                    ui.label(
-                        RichText::new(group)
-                            .strong()
-                            .size(14.0)
-                            .color(Color32::WHITE),
-                    );
-                    for row in list.chunks(7) {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 4.0;
-                            for (id, name) in row {
-                                let (r, resp) = ui
-                                    .allocate_exact_size(Vec2::splat(24.0), Sense::click());
-                                let on = *id == cur;
-                                if on {
-                                    ui.painter().rect_filled(r, 4.0, BLUE);
-                                } else if resp.hovered() {
-                                    ui.painter().rect_filled(
-                                        r,
-                                        4.0,
-                                        Color32::from_gray(70),
-                                    );
-                                }
-                                super::trackicons::draw(
-                                    ui.painter(),
-                                    Rect::from_center_size(
-                                        r.center(),
-                                        Vec2::new(13.0, 18.0),
-                                    ),
-                                    Color32::from_gray(235),
-                                    *id,
-                                );
-                                if resp.on_hover_text(*name).clicked() {
-                                    t.icon = *id;
-                                    changed = true;
-                                }
-                            }
-                        });
-                    }
-                }
-            });
-            changed |= ui
-                .add(egui::TextEdit::singleline(&mut t.name).desired_width(fw - 112.0))
-                .on_hover_text("Track name")
-                .changed();
-            let auto = crate::score::short_name(&t.name);
-            changed |= ui
-                .add(
-                    egui::TextEdit::singleline(&mut t.short_name)
-                        .hint_text(auto)
-                        .desired_width(52.0),
-                )
-                .on_hover_text("Short name beside the staves")
-                .changed();
-        });
+        changed |= Self::track_information(t, ui, fw, self.demo.icon_menu_open);
         ui.horizontal(|ui| {
             field_label(ui, "Instrument:");
             egui::ComboBox::from_id_salt("inst")
@@ -490,6 +390,112 @@ impl App {
         if open_tuning {
             self.open_tuning();
         }
+        changed
+    }
+
+    fn track_information(t: &mut Track, ui: &mut Ui, fw: f32, icon_menu_open: bool) -> bool {
+        let mut changed = false;
+        heading(ui, "INFORMATION");
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            // Colour swatch: click to pick the next colour.
+            let (r, resp) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+            ui.painter().rect_filled(
+                r,
+                3.0,
+                Color32::from_rgb(t.color[0], t.color[1], t.color[2]),
+            );
+            if resp
+                .on_hover_text("Track colour (click to change)")
+                .clicked()
+            {
+                let i = TRACK_COLORS
+                    .iter()
+                    .position(|c| *c == t.color)
+                    .map(|i| (i + 1) % TRACK_COLORS.len())
+                    .unwrap_or(0);
+                t.color = TRACK_COLORS[i];
+                changed = true;
+            }
+            let (ir, iresp) = ui.allocate_exact_size(Vec2::new(22.0, 22.0), Sense::click());
+            ui.painter().rect_filled(
+                ir,
+                3.0,
+                if iresp.hovered() {
+                    Color32::from_gray(80)
+                } else {
+                    Color32::from_gray(62)
+                },
+            );
+            super::trackicons::draw(
+                ui.painter(),
+                Rect::from_center_size(ir.center(), Vec2::new(10.0, 15.0)),
+                Color32::from_gray(225),
+                super::trackicons::icon_of(t),
+            );
+            let iresp = iresp.on_hover_text("Track icon");
+            let mut pop = egui::Popup::menu(&iresp)
+                .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+            if icon_menu_open {
+                pop = pop.open(true);
+            }
+            pop.show(|ui| {
+                let cur = super::trackicons::icon_of(t);
+                for (group, list) in super::trackicons::GROUPS {
+                    ui.label(
+                        RichText::new(group)
+                            .strong()
+                            .size(14.0)
+                            .color(Color32::WHITE),
+                    );
+                    for row in list.chunks(7) {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            for (id, name) in row {
+                                let (r, resp) = ui
+                                    .allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                                let on = *id == cur;
+                                if on {
+                                    ui.painter().rect_filled(r, 4.0, BLUE);
+                                } else if resp.hovered() {
+                                    ui.painter().rect_filled(
+                                        r,
+                                        4.0,
+                                        Color32::from_gray(70),
+                                    );
+                                }
+                                super::trackicons::draw(
+                                    ui.painter(),
+                                    Rect::from_center_size(
+                                        r.center(),
+                                        Vec2::new(13.0, 18.0),
+                                    ),
+                                    Color32::from_gray(235),
+                                    *id,
+                                );
+                                if resp.on_hover_text(*name).clicked() {
+                                    t.icon = *id;
+                                    changed = true;
+                                }
+                            }
+                        });
+                    }
+                }
+            });
+            changed |= ui
+                .add(egui::TextEdit::singleline(&mut t.name).desired_width(fw - 112.0))
+                .on_hover_text("Track name")
+                .changed();
+            let auto = crate::score::short_name(&t.name);
+            changed |= ui
+                .add(
+                    egui::TextEdit::singleline(&mut t.short_name)
+                        .hint_text(auto)
+                        .desired_width(52.0),
+                )
+                .on_hover_text("Short name beside the staves")
+                .changed();
+        });
         changed
     }
 

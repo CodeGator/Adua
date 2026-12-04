@@ -707,83 +707,9 @@ impl App {
                 Color32::from_gray(140),
             );
         }
-        // Preview of the selected file's first page.
-        if let Some((_, it)) = items.get(self.browse.sel) {
-            let key = match it {
-                Item::Recent(p) => p.display().to_string(),
-                Item::Template(k) => format!("template-{k}"),
-                Item::UserTemplate(p) => format!("my-template-{}", p.display()),
-                Item::Example => "example".into(),
-            };
-            if self
-                .browse
-                .preview
-                .as_ref()
-                .map(|(k, _)| k != &key)
-                .unwrap_or(true)
-            {
-                let shown = match it {
-                    Item::Recent(p) | Item::UserTemplate(p) => preview_of(p),
-                    Item::Template(k) => Preview::Song(Box::new(template(*k))),
-                    Item::Example => Preview::Song(Box::new(Song::demo())),
-                };
-                self.browse.preview = Some((key, shown));
-            }
-            let avail = prev_r.shrink(14.0);
-            let painter = ui.painter().with_clip_rect(prev_r);
-            if let Some((_, Preview::Chart(doc))) = &self.browse.preview {
-                let zoom = (avail.height() / chart::PAGE_H).min(avail.width() / chart::PAGE_W);
-                let pages = chart::layout(doc, &chart::painter_measure(&painter));
-                let o = Pos2::new(avail.center().x - chart::PAGE_W * zoom * 0.5, avail.top());
-                chart::draw_page(&painter, doc, &pages, 0, o, zoom, None, false);
-            }
-            if let Some((_, Preview::Unreadable)) = &self.browse.preview {
-                painter.text(prev_r.center(), Align2::CENTER_CENTER, "This file can't be previewed.", FontId::proportional(15.0), Color32::from_gray(170));
-            }
-            if let Some((_, Preview::Song(song))) = &self.browse.preview {
-                let (pw, ph) = song.style.page_mm();
-                let zoom = (avail.height() / (ph * crate::style::MM)).min(avail.width() / (pw * crate::style::MM));
-                let shown: Vec<usize> = (0..song.tracks.len()).collect();
-                let lay = score::layout(song, &shown, 0, zoom, Notation::Both);
-                let o = Pos2::new(
-                    avail.center().x - lay.page_w() * 0.5,
-                    avail.top() - score::PAGE_GAP,
-                );
-                let dc = score::DrawCtx {
-                    song,
-                    ti: 0,
-                    cursor: (0, 0, 0),
-                    selection: None,
-                    play_tick: None,
-                    music_font: self.music_font,
-                    show_cursor: false,
-                    voice: 0,
-                    cursor_std: None,
-                    ring_playback: false,
-                    printing: false,
-                    transparent: false,
-                    play_cursor: crate::score::PlayCursor::Smooth,
-                    play_bar: true,
-                    play_note: Default::default(),
-                    play_color: crate::score::PLAY,
-                    bar_errors: 0,
- unreached: &[],
-                };
-                score::draw_page(&painter, &lay, &dc, 0, lay.page_origin(0, o.x, o.y));
-            }
-            let br = Rect::from_center_size(
-                Pos2::new(prev_r.center().x, prev_r.bottom() + 22.0),
-                Vec2::new(150.0, 28.0),
-            );
-            let resp = ui.put(
-                br,
-                egui::Button::new(RichText::new("Open").strong())
-                    .fill(Color32::from_rgb(70, 130, 230)),
-            );
-            if resp.clicked() {
-                open_idx = Some(self.browse.sel);
-            }
-        }
+ if let Some(i) = self.home_preview(ui, prev_r, &items) {
+     open_idx = Some(i);
+ }
         if self.browse.tab == 0 && !self.recent.is_empty() {
             let r = Rect::from_min_size(Pos2::new(left, bottom + 8.0), Vec2::new(150.0, 26.0));
             if ui.put(r, egui::Button::new("Clear recent files")).clicked() {
@@ -822,6 +748,88 @@ impl App {
         if open_chart {
             self.request(Pending::NewChart);
         }
+    }
+
+    fn home_preview(&mut self, ui: &mut Ui, prev_r: Rect, items: &[(String, Item)]) -> Option<usize> {
+        let mut open_idx = None;
+               // Preview of the selected file's first page.
+               if let Some((_, it)) = items.get(self.browse.sel) {
+                   let key = match it {
+                       Item::Recent(p) => p.display().to_string(),
+                       Item::Template(k) => format!("template-{k}"),
+                       Item::UserTemplate(p) => format!("my-template-{}", p.display()),
+                       Item::Example => "example".into(),
+                   };
+                   if self
+                       .browse
+                       .preview
+                       .as_ref()
+                       .map(|(k, _)| k != &key)
+                       .unwrap_or(true)
+                   {
+                       let shown = match it {
+                           Item::Recent(p) | Item::UserTemplate(p) => preview_of(p),
+                           Item::Template(k) => Preview::Song(Box::new(template(*k))),
+                           Item::Example => Preview::Song(Box::new(Song::demo())),
+                       };
+                       self.browse.preview = Some((key, shown));
+                   }
+                   let avail = prev_r.shrink(14.0);
+                   let painter = ui.painter().with_clip_rect(prev_r);
+                   if let Some((_, Preview::Chart(doc))) = &self.browse.preview {
+                       let zoom = (avail.height() / chart::PAGE_H).min(avail.width() / chart::PAGE_W);
+                       let pages = chart::layout(doc, &chart::painter_measure(&painter));
+                       let o = Pos2::new(avail.center().x - chart::PAGE_W * zoom * 0.5, avail.top());
+                       chart::draw_page(&painter, doc, &pages, 0, o, zoom, None, false);
+                   }
+                   if let Some((_, Preview::Unreadable)) = &self.browse.preview {
+                       painter.text(prev_r.center(), Align2::CENTER_CENTER, "This file can't be previewed.", FontId::proportional(15.0), Color32::from_gray(170));
+                   }
+                   if let Some((_, Preview::Song(song))) = &self.browse.preview {
+                       let (pw, ph) = song.style.page_mm();
+                       let zoom = (avail.height() / (ph * crate::style::MM)).min(avail.width() / (pw * crate::style::MM));
+                       let shown: Vec<usize> = (0..song.tracks.len()).collect();
+                       let lay = score::layout(song, &shown, 0, zoom, Notation::Both);
+                       let o = Pos2::new(
+                           avail.center().x - lay.page_w() * 0.5,
+                           avail.top() - score::PAGE_GAP,
+                       );
+                       let dc = score::DrawCtx {
+                           song,
+                           ti: 0,
+                           cursor: (0, 0, 0),
+                           selection: None,
+                           play_tick: None,
+                           music_font: self.music_font,
+                           show_cursor: false,
+                           voice: 0,
+                           cursor_std: None,
+                           ring_playback: false,
+                           printing: false,
+                           transparent: false,
+                           play_cursor: crate::score::PlayCursor::Smooth,
+                           play_bar: true,
+                           play_note: Default::default(),
+                           play_color: crate::score::PLAY,
+                           bar_errors: 0,
+        unreached: &[],
+                       };
+                       score::draw_page(&painter, &lay, &dc, 0, lay.page_origin(0, o.x, o.y));
+                   }
+                   let br = Rect::from_center_size(
+                       Pos2::new(prev_r.center().x, prev_r.bottom() + 22.0),
+                       Vec2::new(150.0, 28.0),
+                   );
+                   let resp = ui.put(
+                       br,
+                       egui::Button::new(RichText::new("Open").strong())
+                           .fill(Color32::from_rgb(70, 130, 230)),
+                   );
+                   if resp.clicked() {
+                       open_idx = Some(self.browse.sel);
+                   }
+               }
+        open_idx
     }
 }
 

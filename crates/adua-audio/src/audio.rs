@@ -651,6 +651,24 @@ fn end_at_the_next_on_the_string(song: &Song, events: &mut [NoteEvent]) {
     }
 }
 
+/// Where a beat falls, for the notes on it.
+struct BeatAt {
+    ti: usize,
+    bi: usize,
+    bj: usize,
+    /// Ticks from the start of the bar, and the beat's length in them.
+    tick: u32,
+    bt: u32,
+    on_tick: f64,
+    swing_len: f64,
+    /// The gain of a crescendo or decrescendo here.
+    hair: f32,
+    /// The bar's first sample, and samples per tick in it.
+    bar_start: u64,
+    spt: f64,
+    sr: f32,
+}
+
 fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
     let mut events = vec![];
     let mut timeline = vec![];
@@ -715,7 +733,6 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             let mut tick: u32 = 0;
             for (bj, beat) in bar.beats.iter().enumerate() {
                 let bt = beat.ticks();
-                let nstr = beat.notes.len();
                 // Swing (triplet feel) for plain eighth notes.
                 let (mut on_tick, mut swing_len) = (tick as f64, 0.0f64);
                 if mb.triplet_feel && beat.dur == Dur::Eighth && beat.tuplet == 0 && !beat.dotted {
@@ -727,218 +744,10 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                     }
                 }
                 // Crescendo / decrescendo across a run of beats.
-                let mut hair = 1.0f32;
-                if beat.hairpin != 0 {
-                    let mut a = bj;
-                    while a > 0 && bar.beats[a - 1].hairpin == beat.hairpin {
-                        a -= 1;
-                    }
-                    let mut b = bj;
-                    while b + 1 < bar.beats.len() && bar.beats[b + 1].hairpin == beat.hairpin {
-                        b += 1;
-                    }
-                    let pos = if b > a {
-                        (bj - a) as f32 / (b - a) as f32
-                    } else {
-                        0.5
-                    };
-                    hair = if beat.hairpin == 1 {
-                        0.75 + 0.5 * pos
-                    } else {
-                        1.25 - 0.5 * pos
-                    };
-                }
+                let hair = hairpin_gain(bar, bj);
+                let at = BeatAt { ti, bi, bj, tick, bt, on_tick, swing_len, hair, bar_start: t, spt, sr };
                 for (k, n) in beat.notes.iter().enumerate() {
-                    if n.tie {
-                        continue;
-                    }
-                    let mut len_ticks = bt as f64 + swing_len;
-                    // Extend through tied notes in following beats.
-                    let mut nb = bj + 1;
-                    let mut cur_bar = bi;
-                    loop {
-                        let beats = &song.tracks[ti].bars[cur_bar].beats;
-                        if nb >= beats.len() {
-                            if cur_bar + 1 < song.bar_count() {
-                                cur_bar += 1;
-                                nb = 0;
-                                continue;
-                            }
-                            break;
-                        }
-                        match beats[nb].note_on(n.string) {
-                            Some(x) if x.tie => {
-                                len_ticks += beats[nb].ticks() as f64;
-                                nb += 1;
-                            }
-                            _ => break,
-                        }
-                    }
-                    let next = next_note_on_string(song, ti, bi, bj, n.string);
-                    let mut slide = 0.0;
-                    if n.slide
-                        && let Some(nx) = &next
-                    {
-                        slide = track.pitch(nx) as f32 - track.pitch(n) as f32;
-                    }
-                    if n.slide_out && slide == 0.0 {
-                        slide = -5.0;
-                    }
-                    let soft = prev_hammer(song, ti, bi, bj, n.string) || n.fx.lh_tap;
-                    if n.let_ring || track.auto_let_ring {
-                        len_ticks = len_ticks.max(QUARTER as f64 * 4.0);
-                    }
-                    if beat.fermata {
-                        len_ticks *= 1.6;
-                    }
-                    let stroke = if beat.stroke == Stroke::None
-                        && track.auto_brush
-                        && beat.notes.len() > 2
-                    {
-                        Stroke::Down
-                    } else {
-                        beat.stroke
-                    };
-                    // An arpeggio spreads the notes over its duration (480 to the
-                    // quarter note), starting on the beat or ending on it.
-                    let arp_total = if beat.fx.arp_len == 0 { 480.0 } else { beat.fx.arp_len as f64 } * 2.0 * spt;
-                    let arp_step = if nstr > 1 { arp_total / (nstr - 1) as f64 } else { 0.0 };
-                    let arp_shift = -(beat.fx.arp_falls as f64) * arp_total;
-                    let stroke_off = match beat.fx.arpeggio {
-                        1 => (nstr - 1 - k.min(nstr - 1)) as f64 * arp_step + arp_shift,
-                        2 => k as f64 * arp_step + arp_shift,
-                        _ => {
-                            (match stroke {
-                                Stroke::None => 0.0,
-                                Stroke::Down => (nstr - 1 - k.min(nstr - 1)) as f64,
-                                Stroke::Up => k as f64,
-                            }) * sr as f64
-                                * 0.012
-                        }
-                    };
-                    let mut p = track.sound(n) as f32;
-                    if n.harmonic {
-                        p += 12.0;
-                    }
-                    if n.pinch_harmonic {
-                        p += 19.0;
-                    }
-                    let mut vel = beat.dynamic.velocity() as f32 / 100.0 * track.volume * hair;
-                    if n.ghost {
-                        vel *= 0.5;
-                    }
-                    if n.accent {
-                        vel *= 1.3;
-                    }
-                    if n.heavy_accent {
-                        vel *= 1.45;
-                    }
-                    if beat.technique >= 2 {
-                        vel *= 1.15;
-                    }
-                    if tick == 0 && track.accentuation > 0.0 {
-                        vel *= 1.0 + 0.4 * track.accentuation;
-                    }
-                    if soft {
-                        vel *= 0.8;
-                    }
-                    // The note's own playback settings (not on an arpeggio's notes). Grace notes
-                    // go where their note goes.
-                    let own = if beat.fx.arpeggio == 0 { n.playback } else { NotePlayback::default() };
-                    if own.db != 0 {
-                        vel = (vel * own.gain()).min(2.0);
-                    }
-                    let start = (t as f64 + (on_tick + own.offset_ticks() as f64) * spt + stroke_off).max(0.0) as u64;
-                    let base = NoteEvent {
-                        start,
-                        len: 1,
-                        freq: freq_of(p),
-                        bend: n.bend as f32 / 2.0,
-                        slide,
-                        vibrato: n.vibrato || n.wide_vibrato,
-                        vel,
-                        pan: track.pan,
-                        timbre: Timbre::of_track(track),
-                        muted: n.palm_mute || track.palm_mute >= 0.5,
-                        dead: n.dead,
-                        harmonic: n.harmonic || n.pinch_harmonic,
-                        soft_attack: soft || beat.technique == 1 || track.playing_style == 2,
-                        track: ti,
-                        string: n.string,
-                        fret: n.fret,
-                        rings_over: track.rings_over(),
-                        bend_shape: n.bend_kind,
-                        slide_in: if n.slide_in { -4.0 } else { 0.0 },
-                        wide_vibrato: n.wide_vibrato,
-                        fade_in: beat.fade_in || beat.fx.swell,
-                        midi: MidiNote::of(track, p),
-                    };
-                    // Grace note just before the beat.
-                    if let Some(g) = n.grace {
-                        let gl = (QUARTER as f64 / 8.0 * spt) as u64;
-                        let gp = track.sound(&Note { fret: g, ..n.clone() }) as f32;
-                        events.push(NoteEvent {
-                            start: start.saturating_sub(gl),
-                            len: gl.max(1),
-                            freq: freq_of(gp),
-                            bend: 0.0,
-                            slide: 0.0,
-                            vibrato: false,
-                            slide_in: 0.0,
-                            fade_in: false,
-                            bend_shape: 0,
-                            fret: g,
-                            vel: vel * 0.8,
-                            midi: MidiNote::of(track, gp),
-                            ..base.clone()
-                        });
-                    }
-                    let mut total = (len_ticks * spt) as u64;
-                    if n.staccato {
-                        total /= 2;
-                    }
-                    total = (total as f64 * own.length()) as u64;
-                    if beat.tremolo || n.trill > 0 {
-                        // Repeated notes (tremolo picking) or alternating notes (trill).
-                        let step_ticks = if n.trill > 0 {
-                            QUARTER as f64 / 8.0
-                        } else {
-                            QUARTER as f64 / 4.0
-                        };
-                        let step = ((step_ticks * spt) as u64).max(1);
-                        let trill_p = (track.tuning.get(n.string as usize).copied().unwrap_or(40)
-                            as i32
-                            + n.trill as i32
-                            + track.capo_at(n.string as usize) as i32)
-                            as f32;
-                        let total = total.max(1);
-                        let mut at = 0u64;
-                        let mut i = 0;
-                        while at < total {
-                            let alt = n.trill > 0 && i % 2 == 1;
-                            events.push(NoteEvent {
-                                start: start + at,
-                                len: step.min(total - at).max(1),
-                                freq: if alt { freq_of(trill_p) } else { base.freq },
-                                fret: if alt { n.trill } else { n.fret },
-                                midi: if alt { MidiNote::of(track, trill_p) } else { base.midi },
-                                soft_attack: n.trill > 0 && i > 0,
-                                vel: if n.trill > 0 && i > 0 {
-                                    vel * 0.85
-                                } else {
-                                    vel
-                                },
-                                ..base.clone()
-                            });
-                            at += step;
-                            i += 1;
-                        }
-                    } else {
-                        events.push(NoteEvent {
-                            len: total.max(1),
-                            ..base
-                        });
-                    }
+                    note_events(song, &at, k, n, &mut events);
                 }
                 tick += bt;
             }
@@ -952,6 +761,229 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
         timeline,
         end: t + (sr * 0.5) as u64,
         start_offset,
+    }
+}
+
+fn hairpin_gain(bar: &Bar, bj: usize) -> f32 {
+    let mut hair = 1.0f32;
+    let beat = &bar.beats[bj];
+    if beat.hairpin != 0 {
+        let mut a = bj;
+        while a > 0 && bar.beats[a - 1].hairpin == beat.hairpin {
+            a -= 1;
+        }
+        let mut b = bj;
+        while b + 1 < bar.beats.len() && bar.beats[b + 1].hairpin == beat.hairpin {
+            b += 1;
+        }
+        let pos = if b > a {
+            (bj - a) as f32 / (b - a) as f32
+        } else {
+            0.5
+        };
+        hair = if beat.hairpin == 1 {
+            0.75 + 0.5 * pos
+        } else {
+            1.25 - 0.5 * pos
+        };
+    }
+    hair
+}
+
+fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<NoteEvent>) {
+    let &BeatAt { ti, bi, bj, tick, bt, on_tick, swing_len, hair, bar_start: t, spt, sr } = at;
+    let track = &song.tracks[ti];
+    let beat = &track.played_bar(bi).beats[bj];
+    let nstr = beat.notes.len();
+    if n.tie {
+        return;
+    }
+    let mut len_ticks = bt as f64 + swing_len;
+    // Extend through tied notes in following beats.
+    let mut nb = bj + 1;
+    let mut cur_bar = bi;
+    loop {
+        let beats = &song.tracks[ti].bars[cur_bar].beats;
+        if nb >= beats.len() {
+            if cur_bar + 1 < song.bar_count() {
+                cur_bar += 1;
+                nb = 0;
+                continue;
+            }
+            break;
+        }
+        match beats[nb].note_on(n.string) {
+            Some(x) if x.tie => {
+                len_ticks += beats[nb].ticks() as f64;
+                nb += 1;
+            }
+            _ => break,
+        }
+    }
+    let next = next_note_on_string(song, ti, bi, bj, n.string);
+    let mut slide = 0.0;
+    if n.slide
+        && let Some(nx) = &next
+    {
+        slide = track.pitch(nx) as f32 - track.pitch(n) as f32;
+    }
+    if n.slide_out && slide == 0.0 {
+        slide = -5.0;
+    }
+    let soft = prev_hammer(song, ti, bi, bj, n.string) || n.fx.lh_tap;
+    if n.let_ring || track.auto_let_ring {
+        len_ticks = len_ticks.max(QUARTER as f64 * 4.0);
+    }
+    if beat.fermata {
+        len_ticks *= 1.6;
+    }
+    let stroke = if beat.stroke == Stroke::None
+        && track.auto_brush
+        && beat.notes.len() > 2
+    {
+        Stroke::Down
+    } else {
+        beat.stroke
+    };
+    // An arpeggio spreads the notes over its duration (480 to the
+    // quarter note), starting on the beat or ending on it.
+    let arp_total = if beat.fx.arp_len == 0 { 480.0 } else { beat.fx.arp_len as f64 } * 2.0 * spt;
+    let arp_step = if nstr > 1 { arp_total / (nstr - 1) as f64 } else { 0.0 };
+    let arp_shift = -(beat.fx.arp_falls as f64) * arp_total;
+    let stroke_off = match beat.fx.arpeggio {
+        1 => (nstr - 1 - k.min(nstr - 1)) as f64 * arp_step + arp_shift,
+        2 => k as f64 * arp_step + arp_shift,
+        _ => {
+            (match stroke {
+                Stroke::None => 0.0,
+                Stroke::Down => (nstr - 1 - k.min(nstr - 1)) as f64,
+                Stroke::Up => k as f64,
+            }) * sr as f64
+                * 0.012
+        }
+    };
+    let mut p = track.sound(n) as f32;
+    if n.harmonic {
+        p += 12.0;
+    }
+    if n.pinch_harmonic {
+        p += 19.0;
+    }
+    let mut vel = beat.dynamic.velocity() as f32 / 100.0 * track.volume * hair;
+    if n.ghost {
+        vel *= 0.5;
+    }
+    if n.accent {
+        vel *= 1.3;
+    }
+    if n.heavy_accent {
+        vel *= 1.45;
+    }
+    if beat.technique >= 2 {
+        vel *= 1.15;
+    }
+    if tick == 0 && track.accentuation > 0.0 {
+        vel *= 1.0 + 0.4 * track.accentuation;
+    }
+    if soft {
+        vel *= 0.8;
+    }
+    // The note's own playback settings (not on an arpeggio's notes). Grace notes
+    // go where their note goes.
+    let own = if beat.fx.arpeggio == 0 { n.playback } else { NotePlayback::default() };
+    if own.db != 0 {
+        vel = (vel * own.gain()).min(2.0);
+    }
+    let start = (t as f64 + (on_tick + own.offset_ticks() as f64) * spt + stroke_off).max(0.0) as u64;
+    let base = NoteEvent {
+        start,
+        len: 1,
+        freq: freq_of(p),
+        bend: n.bend as f32 / 2.0,
+        slide,
+        vibrato: n.vibrato || n.wide_vibrato,
+        vel,
+        pan: track.pan,
+        timbre: Timbre::of_track(track),
+        muted: n.palm_mute || track.palm_mute >= 0.5,
+        dead: n.dead,
+        harmonic: n.harmonic || n.pinch_harmonic,
+        soft_attack: soft || beat.technique == 1 || track.playing_style == 2,
+        track: ti,
+        string: n.string,
+        fret: n.fret,
+        rings_over: track.rings_over(),
+        bend_shape: n.bend_kind,
+        slide_in: if n.slide_in { -4.0 } else { 0.0 },
+        wide_vibrato: n.wide_vibrato,
+        fade_in: beat.fade_in || beat.fx.swell,
+        midi: MidiNote::of(track, p),
+    };
+    // Grace note just before the beat.
+    if let Some(g) = n.grace {
+        let gl = (QUARTER as f64 / 8.0 * spt) as u64;
+        let gp = track.sound(&Note { fret: g, ..n.clone() }) as f32;
+        events.push(NoteEvent {
+            start: start.saturating_sub(gl),
+            len: gl.max(1),
+            freq: freq_of(gp),
+            bend: 0.0,
+            slide: 0.0,
+            vibrato: false,
+            slide_in: 0.0,
+            fade_in: false,
+            bend_shape: 0,
+            fret: g,
+            vel: vel * 0.8,
+            midi: MidiNote::of(track, gp),
+            ..base.clone()
+        });
+    }
+    let mut total = (len_ticks * spt) as u64;
+    if n.staccato {
+        total /= 2;
+    }
+    total = (total as f64 * own.length()) as u64;
+    if beat.tremolo || n.trill > 0 {
+        // Repeated notes (tremolo picking) or alternating notes (trill).
+        let step_ticks = if n.trill > 0 {
+            QUARTER as f64 / 8.0
+        } else {
+            QUARTER as f64 / 4.0
+        };
+        let step = ((step_ticks * spt) as u64).max(1);
+        let trill_p = (track.tuning.get(n.string as usize).copied().unwrap_or(40)
+            as i32
+            + n.trill as i32
+            + track.capo_at(n.string as usize) as i32)
+            as f32;
+        let total = total.max(1);
+        let mut at = 0u64;
+        let mut i = 0;
+        while at < total {
+            let alt = n.trill > 0 && i % 2 == 1;
+            events.push(NoteEvent {
+                start: start + at,
+                len: step.min(total - at).max(1),
+                freq: if alt { freq_of(trill_p) } else { base.freq },
+                fret: if alt { n.trill } else { n.fret },
+                midi: if alt { MidiNote::of(track, trill_p) } else { base.midi },
+                soft_attack: n.trill > 0 && i > 0,
+                vel: if n.trill > 0 && i > 0 {
+                    vel * 0.85
+                } else {
+                    vel
+                },
+                ..base.clone()
+            });
+            at += step;
+            i += 1;
+        }
+    } else {
+        events.push(NoteEvent {
+            len: total.max(1),
+            ..base
+        });
     }
 }
 

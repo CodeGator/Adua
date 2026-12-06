@@ -1,13 +1,17 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-06, after releasing 0.22.0, starting `version-0.23.0` and
-adding the first-run tour to it.
+Written 2026-11-27; last updated 2026-12-06, after releasing 0.23.0 and starting `version-0.24.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.22.0, published 2026-12-04
+- **Released:** v0.23.0, published 2026-12-06
+  (https://github.com/CodeGator/Adua/releases/tag/v0.23.0), from PR #34: Design mode (bar widths,
+  bars per line, beat dragging) and the first-run tour. MSI and portable zip, unsigned. CI first
+  failed on three clippy errors in the Design mode code (fixed before merging). The downloads
+  weren't checked against their checksums or installed by hand.
+- **Before it:** v0.22.0, published 2026-12-04
   (https://github.com/CodeGator/Adua/releases/tag/v0.22.0), from PR #33: saving a Guitar Pro file
   keeps more (grand staff clefs, chord diagrams and fingerings, eight voices), the mixer follows
   moved tracks, the master volume with MIDI, the screen stays on in stage mode. MSI and portable
@@ -42,7 +46,7 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
 - **Working branch:** `version-0.23.0`, made from `main` after 0.22.0 was published; version bumped
   to 0.23.0. First feature on it: the first-run tour (below), committed 2026-12-06 (`4f5f913`), not
   pushed.
-- **Branches on GitHub:** `main`, `release` and `version-0.23.0`.
+- **Branches on GitHub:** `main`, `release` and `version-0.24.0`.
 - **Rust here matches CI's:** the owner had the default set to 1.100.1 (2026-12-04), as `ci.yml`,
   after the older default let through lints that CI refused. When raising CI's version, change
   the default with it (`rustup default X`). `release.yml` still builds with the newest stable.

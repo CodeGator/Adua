@@ -110,10 +110,10 @@ pub fn any_changed(song: &Song) -> bool {
     (0..song.bar_count()).any(|b| bar_changed(song, b))
 }
 
-/// Moves the beat of column `col` of a bar `dx` pixels to the right (negative: left) at zoom `z`.
+/// Moves the beat of column `col` of a bar `dx` pixels (given as `(col, dx)`) to the right (negative: left) at zoom `z`.
 /// `cols_x` are the columns' present x positions and `end` where the bar's columns end: a beat stays
 /// clear of its neighbours (and the first of the start of the bar). Returns the move made.
-pub fn drag_beat(song: &mut Song, bar: usize, ticks: &[u32], cols_x: &[f32], end: f32, col: usize, dx: f32, z: f32) -> f32 {
+pub fn drag_beat(song: &mut Song, bar: usize, ticks: &[u32], cols_x: &[f32], end: f32, (col, dx): (usize, f32), z: f32) -> f32 {
     const GAP: f32 = 6.0;
     let lo = if col == 0 { cols_x[0] } else { cols_x[col - 1] + GAP };
     let hi = cols_x.get(col + 1).copied().unwrap_or(end) - GAP;
@@ -147,9 +147,7 @@ mod tests {
     use crate::model::MasterBar;
 
     fn song(n: usize) -> Song {
-        let mut s = Song::default();
-        s.master = vec![MasterBar::default(); n];
-        s
+        Song { master: vec![MasterBar::default(); n], ..Song::default() }
     }
 
     fn lines(sizes: &[usize]) -> Vec<Line> {
@@ -239,13 +237,13 @@ mod tests {
         let mut s = song(1);
         let (ticks, xs) = ([0u32, 480, 960], [100.0f32, 150.0, 200.0]);
         // Right by 20 pixels at zoom 2: 10 units.
-        assert_eq!(drag_beat(&mut s, 0, &ticks, &xs, 250.0, 1, 20.0, 2.0), 20.0);
+        assert_eq!(drag_beat(&mut s, 0, &ticks, &xs, 250.0, (1, 20.0), 2.0), 20.0);
         assert!((s.master[0].shift_at(480) - 10.0).abs() < 1e-5);
         // It can't go onto the next beat: the room left is 200 - 6 - 150 = 44, 20 already used here
         // is not counted (the positions given are the present ones), so a drag of 100 stops at 44.
-        assert_eq!(drag_beat(&mut s, 0, &ticks, &xs, 250.0, 1, 100.0, 2.0), 44.0);
+        assert_eq!(drag_beat(&mut s, 0, &ticks, &xs, 250.0, (1, 100.0), 2.0), 44.0);
         // The first beat can't go left of the bar's start.
-        assert_eq!(drag_beat(&mut s, 0, &ticks, &xs, 250.0, 0, -30.0, 2.0), 0.0);
+        assert_eq!(drag_beat(&mut s, 0, &ticks, &xs, 250.0, (0, -30.0), 2.0), 0.0);
         assert!(bar_changed(&s, 0));
         reset_all_spacing(&mut s);
         assert!(!bar_changed(&s, 0));

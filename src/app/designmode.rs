@@ -261,7 +261,7 @@ impl App {
                     design::drag_boundary(&mut self.file.song, a, b, wa, wb, dx);
                 }
                 Change::Beat { bar, ticks, xs, end, col, dx } => {
-                    design::drag_beat(&mut self.file.song, bar, &ticks, &xs, end, col, dx, lay.z);
+                    design::drag_beat(&mut self.file.song, bar, &ticks, &xs, end, (col, dx), lay.z);
                 }
                 Change::Add(si) => {
                     self.snapshot();

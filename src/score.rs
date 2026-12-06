@@ -3189,8 +3189,7 @@ mod design_mode_tests {
     fn twelve() -> Song {
         let mut song = Song::new_blank();
         song.master = vec![MasterBar::default(); 12];
-        let mut t = Track::default();
-        t.bars = (0..12).map(|_| Bar::new(vec![Beat::rest(Dur::Whole)])).collect();
+        let t = Track { bars: (0..12).map(|_| Bar::new(vec![Beat::rest(Dur::Whole)])).collect(), ..Track::default() };
         song.tracks = vec![t];
         song
     }

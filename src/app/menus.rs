@@ -1116,6 +1116,10 @@ impl App {
             self.help.show_help = true;
             ui.close();
         }
+        if item(ui, "Take the Tour", "").clicked() {
+            self.start_tour();
+            ui.close();
+        }
         ui.separator();
         if item(ui, "Check for Updates...", "").clicked() {
             let ctx = ui.ctx().clone();

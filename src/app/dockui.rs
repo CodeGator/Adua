@@ -7,6 +7,7 @@ use crate::model::Instrument;
 use super::dock::{self, Pane};
 use super::float;
 use super::panels::PANEL_BG;
+use super::tour::Target;
 use super::App;
 use egui::{Color32, Rect, Ui};
 use egui_dock::{DockArea, DockState, NodePath, TabViewer};
@@ -38,6 +39,12 @@ impl TabViewer for PaneViewer<'_> {
     fn ui(&mut self, ui: &mut Ui, tab: &mut Pane) {
         if *tab == Pane::Score {
             self.score_rect = ui.max_rect();
+        }
+        match *tab {
+            Pane::Score => self.app.tour.anchor(Target::Score, ui.max_rect()),
+            Pane::Palette => self.app.tour.anchor(Target::Palette, ui.max_rect()),
+            Pane::Tracks => self.app.tour.anchor(Target::Tracks, ui.max_rect()),
+            _ => {}
         }
         self.app.pane_ui(ui, *tab);
     }

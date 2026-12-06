@@ -78,6 +78,7 @@ pub type Cmd = fn(&mut App);
 
 pub fn commands() -> Vec<(&'static str, Cmd)> {
     vec![
+        ("tour: Take the tour of the window", |a| a.start_tour()),
         ("ai: Show or hide the AI assistant", |a| a.toggle_panel(super::dock::Pane::Ai)),
         ("add-bar: Insert a bar after this one", |a| {
             a.insert_bar(a.cursor.bar + 1)

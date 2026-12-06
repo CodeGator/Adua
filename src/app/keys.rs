@@ -459,6 +459,7 @@ impl App {
             ZoomIn => self.zoom_step(1),
             ZoomOut => self.zoom_step(-1),
             FullScreen => self.toggle_fullscreen(),
+            DesignMode => self.toggle_design(),
             NextTab => self.cycle_tab(1),
             PrevTab => self.cycle_tab(-1),
             // ----- Chord charts (run by the chart's own keys) -----

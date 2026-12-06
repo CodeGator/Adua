@@ -35,6 +35,7 @@ mod chordedit;
 mod chordlib;
 mod clipmenu;
 mod cursor;
+mod designmode;
 mod drumview;
 mod kitview;
 mod earui;
@@ -58,6 +59,7 @@ mod stylesheet;
 mod templates;
 mod tabs;
 mod tools;
+mod tour;
 mod update;
 pub mod trackicons;
 mod tuner;
@@ -200,6 +202,8 @@ pub struct App {
     open: state::Tabs,
     /// The tools and the windows that open over the score.
     tools: state::ToolWindows,
+    /// The first-run tour.
+    tour: tour::Tour,
 }
 
 /// A file's name, without its folders.
@@ -364,6 +368,7 @@ impl App {
                 score_active: 0,
                 split_frac: 0.5,
                 follow: true,
+                design: false,
                 scroll_to_cursor: false,
                 score_rect: egui::Rect::NOTHING,
             },
@@ -451,6 +456,7 @@ impl App {
                 pitch: Default::default(),
                 set_list: None,
             },
+            tour: Default::default(),
         };
         if own_settings {
             let layout = dock::load();
@@ -491,6 +497,13 @@ impl App {
         app.play.total_secs = app.song_seconds();
         if own_settings && no_file_asked {
             app.prefs_at_start(ctx);
+            // The first run: the tour, once. It is marked seen at once, so closing the window
+            // part way never brings it back by itself.
+            if app.tour_due() {
+                app.prefs.tour_seen = tour::VERSION;
+                app.prefs.save();
+                app.start_tour();
+            }
         }
         // Last, so that anything recovered is what shows.
         if own_settings && let Some(dir) = home::app_dir() {
@@ -624,6 +637,11 @@ impl App {
                 "screen" => app.view.mode = 3,
                 "grid" => app.view.mode = 2,
                 "guide" => app.help.guide_open = true,
+                // The first-run tour, from its first step (or tour3 for the fourth), for checking.
+                p if p.starts_with("tour") => {
+                    app.start_tour();
+                    app.tour_goto(p[4..].parse().unwrap_or(0));
+                }
                 "palette-cmd" => app.cmdbar.open = true,
                 "directions" => app.tools.directions_open = true,
                 "chord" => app.open_chord_tool(),
@@ -1459,6 +1477,7 @@ impl App {
             let mut mb = s.master[at.min(s.master.len() - 1)].clone();
             mb.pickup = false;
             mb.kept = None;
+            mb.stretch = 1.0;
             mb.marker = None;
             mb.repeat_open = false;
             mb.repeat_close = 0;

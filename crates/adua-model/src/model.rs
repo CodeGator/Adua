@@ -835,6 +835,16 @@ pub struct MasterBar {
     pub endings: u8,
     /// Start a new line of music after this bar.
     pub line_break: bool,
+    /// Keep the next bar on this line even where it would not fit at its natural width (Design
+    /// mode's "+" bars on a line). `line_break` wins if both are set.
+    pub line_join: bool,
+    /// How wide the bar is drawn compared with its natural width (Design mode); 1.0 is natural.
+    /// Only the proportions on a line matter: the line is always filled.
+    pub stretch: f32,
+    /// Beats moved sideways in Design mode: the tick where the beat starts in the bar and how far
+    /// it moved to the right (negative: left), in the layout's units at zoom 1. A beat is a column
+    /// of the bar shared by all tracks, so every track's beat at that tick moves. Sorted by tick.
+    pub beat_shift: Vec<(u32, f32)>,
     /// Direction target at the start of this bar.
     pub direction_target: DirTarget,
     /// Direction jump at the end of this bar.
@@ -866,6 +876,9 @@ impl Default for MasterBar {
             double_bar: false,
             endings: 0,
             line_break: false,
+            line_join: false,
+            stretch: 1.0,
+            beat_shift: vec![],
             direction_target: DirTarget::None,
             direction_jump: DirJump::None,
             free_time: false,
@@ -876,6 +889,20 @@ impl Default for MasterBar {
 }
 
 impl MasterBar {
+    /// How far the beat starting at `tick` was moved in Design mode (0 when it wasn't).
+    pub fn shift_at(&self, tick: u32) -> f32 {
+        self.beat_shift.iter().find(|s| s.0 == tick).map_or(0.0, |s| s.1)
+    }
+
+    /// Sets how far the beat at `tick` is moved; a move of next to nothing puts it back.
+    pub fn set_shift(&mut self, tick: u32, by: f32) {
+        self.beat_shift.retain(|s| s.0 != tick);
+        if by.abs() >= 0.01 {
+            self.beat_shift.push((tick, by));
+            self.beat_shift.sort_by_key(|s| s.0);
+        }
+    }
+
     /// The bar's length in ticks by its time signature.
     pub fn ticks(&self) -> u32 {
         self.num as u32 * (QUARTER * 4 / self.den.max(1) as u32)
@@ -1975,6 +2002,50 @@ impl Song {
         }
     }
 
+    /// Pins how many bars go on each line of music, as Guitar Pro keeps it: `lines` holds the number
+    /// on each line and must add up to the number of bars. Every bar but the last of a line is
+    /// marked to stay on it and the last to end it (the song's last bar too, so that a bar added
+    /// after it starts a line of its own). Returns false, changing nothing, when the
+    /// numbers don't fit the song.
+    pub fn set_lines(&mut self, lines: &[usize]) -> bool {
+        let total = self.master.len();
+        if lines.contains(&0) || lines.iter().sum::<usize>() != total {
+            return false;
+        }
+        let mut at = 0;
+        for &n in lines {
+            for (i, m) in self.master[at..at + n].iter_mut().enumerate() {
+                m.line_join = i + 1 < n;
+                m.line_break = i + 1 == n;
+            }
+            at += n;
+        }
+        true
+    }
+
+    /// How many bars are on each line when every line has been pinned (see `set_lines`), or `None`
+    /// while the lines are still being filled as the page allows.
+    pub fn explicit_lines(&self) -> Option<Vec<usize>> {
+        let n = self.master.len();
+        let pinned = self.master.iter().any(|m| m.line_join) || (n > 1 && self.master[..n - 1].iter().all(|m| m.line_break));
+        if !pinned {
+            return None;
+        }
+        let mut lines = vec![];
+        let mut on_line = 0;
+        for m in &self.master {
+            on_line += 1;
+            if m.line_break {
+                lines.push(on_line);
+                on_line = 0;
+            }
+        }
+        if on_line > 0 {
+            lines.push(on_line);
+        }
+        Some(lines)
+    }
+
     /// The number of bars.
     pub fn bar_count(&self) -> usize {
         self.master.len()
@@ -2593,6 +2664,28 @@ impl Song {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lines_are_pinned_and_read_back() {
+        let mut s = Song::new_blank();
+        s.master = (0..12).map(|_| MasterBar::default()).collect();
+        assert_eq!(s.explicit_lines(), None, "lines still fill as the page allows");
+        assert!(s.set_lines(&[4, 2, 5, 1]));
+        assert_eq!(s.explicit_lines(), Some(vec![4, 2, 5, 1]));
+        // A line of one bar each is pinned too, and so is one line of all the bars.
+        assert!(s.set_lines(&[1; 12]));
+        assert_eq!(s.explicit_lines(), Some(vec![1; 12]));
+        assert!(s.set_lines(&[12]));
+        assert_eq!(s.explicit_lines(), Some(vec![12]));
+        // Numbers that don't fit change nothing.
+        assert!(!s.set_lines(&[4, 4]) && !s.set_lines(&[6, 0, 6]));
+        assert_eq!(s.explicit_lines(), Some(vec![12]));
+        // A line break by hand alone doesn't pin the others.
+        let mut t = Song::new_blank();
+        t.master = (0..12).map(|_| MasterBar::default()).collect();
+        t.master[3].line_break = true;
+        assert_eq!(t.explicit_lines(), None);
+    }
 
     #[test]
     fn alternate_endings_play_order() {

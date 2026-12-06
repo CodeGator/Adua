@@ -143,6 +143,8 @@ pub struct Prefs {
     pub update_check: UpdateCheck,
     /// When Adua last looked for a newer version by itself (seconds since 1970).
     pub last_update_check: u64,
+    /// The version of the first-run tour last shown (0: never), so each version shows once.
+    pub tour_seen: u32,
     // ----- Interface -----
     pub play_cursor: PlayCursor,
     pub play_note: PlayNote,
@@ -232,6 +234,7 @@ impl Default for Prefs {
             reopen_last: false,
             update_check: UpdateCheck::Never,
             last_update_check: 0,
+            tour_seen: 0,
             play_cursor: PlayCursor::Smooth,
             play_note: PlayNote::Glow,
             play_color: [crate::score::PLAY.r(), crate::score::PLAY.g(), crate::score::PLAY.b()],
@@ -858,6 +861,14 @@ impl App {
         ui.add_space(6.0);
         row_w(ui, LABEL_W, "Open last session's documents:", |ui| {
             switch(ui, &mut p.reopen_last);
+        });
+        row_w(ui, LABEL_W, "Show the tour at the next start:", |ui| {
+            // On while the tour's current version has not been seen; turning it on makes it
+            // show again, and Help > Take the Tour shows it straight away.
+            let mut again = p.tour_seen < super::tour::VERSION;
+            if switch(ui, &mut again) {
+                p.tour_seen = if again { 0 } else { super::tour::VERSION };
+            }
         });
         heading(ui, "Updates");
         row_w(ui, LABEL_W, "Look for a new version:", |ui| {

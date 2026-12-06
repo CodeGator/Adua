@@ -100,7 +100,9 @@ impl App {
             if target > here {
                 ui.add_space(target - here);
             }
-            if icon_toggle(ui, false, "Go to the first bar", icon_first).clicked() {
+            let first = icon_toggle(ui, false, "Go to the first bar", icon_first);
+            self.tour.anchor(super::tour::Target::Transport, first.rect);
+            if first.clicked() {
                 self.stop();
                 self.goto_bar(0);
             }
@@ -163,6 +165,7 @@ impl App {
                     .min_size(Vec2::new(52.0, 28.0)),
                 )
                 .on_hover_text("Playback speed");
+            self.tour.anchor(super::tour::Target::Transport, sp.rect);
             egui::Popup::menu(&sp).show(|ui| {
                 ui.label(egui::RichText::new("Relative speed").strong());
                 for v in [25.0f32, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0] {
@@ -219,7 +222,7 @@ impl App {
             [one] => one.title().to_string(),
             _ => format!("{} views", shown.len()),
         };
-        egui::ComboBox::from_id_salt("views").width(96.0).selected_text(text).show_ui(ui, |ui| {
+        let list = egui::ComboBox::from_id_salt("views").width(96.0).selected_text(text).show_ui(ui, |ui| {
             for pane in Pane::VIEWS {
                 let mut on = shown.contains(&pane);
                 let unusable = self.view_unusable(pane);
@@ -233,8 +236,9 @@ impl App {
                 }
             }
         })
-        .response
-        .on_hover_text("Instrument views");
+        .response;
+        self.tour.anchor(super::tour::Target::Views, list.rect);
+        list.on_hover_text("Instrument views");
     }
 
     fn lcd(&mut self, ui: &mut Ui) {
@@ -637,7 +641,9 @@ impl App {
                 return;
             }
         }
-        if !self.browse.show && self.chart.is_some() {
+        if self.tour.is_on() {
+            self.tour_keys(&ctx);
+        } else if !self.browse.show && self.chart.is_some() {
             self.handle_chart_keys(&ctx);
         } else if !self.browse.show {
             self.handle_keys(&ctx);
@@ -679,6 +685,7 @@ impl App {
             // Tools > Chords & Scales and Preferences need no song, so they work here too.
             self.chord_scales_window(&ctx);
             self.prefs_window(&ctx);
+            self.tour_overlay(&ctx);
             return;
         }
         if self.chart.is_some() {
@@ -691,6 +698,7 @@ impl App {
             self.print_preview_window(&ctx);
             self.chord_scales_window(&ctx);
             self.prefs_window(&ctx);
+            self.tour_overlay(&ctx);
             return;
         }
         egui::Panel::top("toolbar")
@@ -713,6 +721,7 @@ impl App {
         self.harmony_window(&ctx);
         self.sound_changes_window(&ctx);
         self.automation_window(&ctx);
+        self.tour_overlay(&ctx);
         if let Some(id) = self.win.focus_request.take() {
             ctx.memory_mut(|m| m.request_focus(egui::Id::new(id)));
         }

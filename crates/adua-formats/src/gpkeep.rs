@@ -287,6 +287,8 @@ pub struct KeptSong {
     untitled: Option<String>,
     /// How many bars Guitar Pro puts on each line: elements of `<Score>`.
     bars_per_line: Option<String>,
+    /// The same as numbers of the full score's lines, as the song was given them on opening.
+    opened_lines: Option<Vec<usize>>,
     /// The zoom, elements of `<Score>`.
     zoom: Option<String>,
     views: Views,
@@ -358,6 +360,17 @@ pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, so
         kept.multi_voice = child(score, "MultiVoice").map(source);
         let lines = elements(xml, score, &["ScoreSystemsDefaultLayout", "ScoreSystemsLayout"]);
         kept.bars_per_line = (!lines.is_empty()).then_some(lines);
+        // The full score's lines are the song's own (Guitar Pro keeps one list for each view; the
+        // tracks' are written from this one again).
+        let counts: Vec<usize> = child(score, "ScoreSystemsLayout")
+            .map(text)
+            .unwrap_or_default()
+            .split_whitespace()
+            .map_while(|n| n.parse().ok())
+            .collect();
+        if song.set_lines(&counts) {
+            kept.opened_lines = Some(counts);
+        }
         kept.zoom = Some(elements(xml, score, &["ScoreZoomPolicy", "ScoreZoom"]));
     }
     kept.views.element = elements(xml, root, &["ScoreViews"]);
@@ -398,15 +411,22 @@ impl KeptSong {
         self.bars_per_line.as_deref().filter(|_| song.bar_count() == self.opened_bars)
     }
 
+    /// The song's lines when they are not the ones the file had (or the file had none): to be
+    /// written in place of the file's own, which then no longer describe the song.
+    pub fn changed_lines(&self, song: &Song) -> Option<Vec<usize>> {
+        let now = song.explicit_lines()?;
+        (self.opened_lines.as_ref() != Some(&now)).then_some(now)
+    }
+
     /// The zoom the file was saved with.
     pub fn zoom(&self) -> Option<&str> {
         self.zoom.as_deref()
     }
 
     /// Whether the file's views still describe the song: the same bars, and the same tracks in
-    /// the same order showing the same staves.
+    /// the same order showing the same staves, on the same lines.
     fn views_fit(&self, song: &Song) -> bool {
-        !self.views.files.is_empty() && shape(song) == self.views.opened
+        !self.views.files.is_empty() && shape(song) == self.views.opened && self.changed_lines(song).is_none()
     }
 
     /// `<ScoreViews>` to write in the score; None when the app's own views are to be written.
@@ -1055,7 +1075,42 @@ mod tests {
         song.master.push(MasterBar::default());
         song.normalize();
         let xml = saved(&song).1;
-        assert!(!xml.contains(lines) && xml.contains("<ScoreSystemsLayout>4</ScoreSystemsLayout>"));
+        // The lines the song has are written, the new bar on one of its own.
+        assert!(!xml.contains(lines) && xml.contains("<ScoreSystemsLayout>4 4 4 1</ScoreSystemsLayout>"), "{xml}");
+    }
+
+    #[test]
+    fn a_file_gives_the_song_its_lines_and_they_come_back_changed() {
+        let (_, mut song) = opened();
+        assert_eq!(song.explicit_lines(), Some(vec![4, 4, 4]), "the full score's lines");
+        // Moved by hand (Design mode): written for the score and for each track, and the file's
+        // own views, which hold the old lines, are left out.
+        assert!(song.set_lines(&[5, 3, 4]));
+        let (names, xml) = saved(&song);
+        assert!(xml.contains("<ScoreSystemsLayout>5 3 4</ScoreSystemsLayout>"), "{xml}");
+        assert_eq!(xml.matches("<SystemsLayout>5 3 4</SystemsLayout>").count(), song.tracks.len());
+        assert!(!names.contains(&"Content/ScoreViews/2.gpsv".to_string()), "{names:?}");
+        let again = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
+        assert_eq!(again.explicit_lines(), Some(vec![5, 3, 4]));
+        // Put back as the file had them, its own data is written again.
+        assert!(song.set_lines(&[4, 4, 4]));
+        let (names, xml) = saved(&song);
+        assert!(names.contains(&"Content/ScoreViews/2.gpsv".to_string()));
+        assert!(xml.contains("<ScoreSystemsLayout>4 4 4</ScoreSystemsLayout>"));
+    }
+
+    #[test]
+    fn a_song_that_never_came_from_a_file_writes_its_pinned_lines() {
+        let mut song = Song::new_blank();
+        song.master = (0..7).map(|_| MasterBar::default()).collect();
+        song.tracks[0].bars = (0..7).map(|_| song.tracks[0].bars[0].clone()).collect();
+        let xml = saved(&song).1;
+        assert!(xml.contains("<ScoreSystemsLayout>4</ScoreSystemsLayout>"), "lines that fill as the page allows");
+        assert!(song.set_lines(&[3, 2, 2]));
+        let xml = saved(&song).1;
+        assert!(xml.contains("<ScoreSystemsLayout>3 2 2</ScoreSystemsLayout>"), "{xml}");
+        let again = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
+        assert_eq!(again.explicit_lines(), Some(vec![3, 2, 2]));
     }
 
     #[test]

@@ -512,6 +512,7 @@ impl App {
             Rect::from_center_size(Pos2::new(full.center().x, y + 36.0), Vec2::new(220.0, 26.0));
         let r_chart =
             Rect::from_center_size(Pos2::new(full.center().x, y + 72.0), Vec2::new(220.0, 26.0));
+        self.tour.anchor(super::tour::Target::StartScreen, r_new.union(r_chart));
         let (k_new, k_open) = (format!("({})", super::shortcuts::sc(super::shortcuts::Act::New)), format!("({})", super::shortcuts::sc(super::shortcuts::Act::Open)));
         for (r, label, key, which) in [
             (r_new, "New File", k_new.as_str(), 0),
@@ -603,6 +604,7 @@ impl App {
                 Pos2::new(left + i as f32 * tab_w, y - 12.0),
                 Vec2::new(tab_w, 26.0),
             );
+            self.tour.anchor(super::tour::Target::StartScreen, r);
             let resp = ui.interact(r, ui.id().with(("home_tab", i)), Sense::click());
             let sel = self.browse.tab == i;
             ui.painter().text(

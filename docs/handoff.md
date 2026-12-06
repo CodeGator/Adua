@@ -1,18 +1,24 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-04, after releasing 0.21.0 and starting
-`version-0.22.0`.
+Written 2026-11-27; last updated 2026-12-06, after releasing 0.22.0, starting `version-0.23.0` and
+adding the first-run tour to it.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.21.0, published 2026-12-04
+- **Released:** v0.22.0, published 2026-12-04
+  (https://github.com/CodeGator/Adua/releases/tag/v0.22.0), from PR #33: saving a Guitar Pro file
+  keeps more (grand staff clefs, chord diagrams and fingerings, eight voices), the mixer follows
+  moved tracks, the master volume with MIDI, the screen stays on in stage mode. MSI and portable
+  zip, unsigned, with GitHub's generated notes. The downloads matched their checksums; the MSI
+  wasn't installed by hand.
+- **Before it:** v0.21.0, published 2026-12-04
   (https://github.com/CodeGator/Adua/releases/tag/v0.21.0), from PR #32: chord names in Guitar
   Pro 8, the audit's remaining fixes, dependency updates, the sound callback and the live mixer
   controls. MSI and portable zip, unsigned, with GitHub's generated notes. The downloads matched
   their checksums; the MSI wasn't installed by hand.
-- **Before it:** v0.20.0, published 2026-12-02
+- **Earlier:** v0.20.0, published 2026-12-02
   (https://github.com/CodeGator/Adua/releases/tag/v0.20.0), from PR #31: the installer fix below.
   MSI and portable zip, unsigned, with GitHub's generated notes under one added line about the
   fix. The downloads matched their checksums; **tested:** the owner installed the released MSI and it
@@ -33,9 +39,13 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   files.
 - **A write-up of the installer problem** for the owner's other repositories is a Claude Doc:
   https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
-- **Working branch:** `version-0.22.0`, made from `main` after 0.21.0 was published; version bumped
-  to 0.22.0. No features chosen for it yet.
-- **Branches on GitHub:** `main`, `release` and `version-0.22.0`.
+- **Working branch:** `version-0.23.0`, made from `main` after 0.22.0 was published; version bumped
+  to 0.23.0. First feature on it: the first-run tour (below), committed 2026-12-06 (`4f5f913`), not
+  pushed.
+- **Branches on GitHub:** `main`, `release` and `version-0.23.0`.
+- **Rust here matches CI's:** the owner had the default set to 1.100.1 (2026-12-04), as `ci.yml`,
+  after the older default let through lints that CI refused. When raising CI's version, change
+  the default with it (`rustup default X`). `release.yml` still builds with the newest stable.
 - **Moving tracks during playback, fixed** (2026-12-04, on `version-0.22.0`): the mixer,
   equalizers, Focus, MIDI pan and fretboard views follow each track (`TrackId` in `model.rs`, kept
   by clones and not saved; `Slot` in `state.rs`). A copy of a track made by new code needs a new
@@ -657,9 +667,12 @@ First see "Open after 0.17.0" near the top.
    on here were off after reopening. Adua shows no fingerings on its diagrams. Two different diagrams under one chord name are
    both written, one collection entry each (2026-12-04, `track_chords`; the owner's GP8 showed both). On other than six strings a
    beat can't hold frets of its own, so there only differing notes give differing diagrams.
-2. **Still missing from Guitar Pro 8** (see the gap list): Design mode, and importing TablEdit and
-   Power Tab; of instrument changes, those within a bar and drum kits. File password protection
-   was decided against.
+2. **Still missing from Guitar Pro 8** (see the gap list): importing TablEdit and Power Tab; of
+   instrument changes, those within a bar and drum kits. File password protection was decided
+   against. **Design mode** is mostly built (2026-12-06, `design-mode-design.md`): bar widths, bars
+   per line and beat dragging on a ruler above each track, saved in .gc; .gp carries only bars per
+   line (the full score's list, copied to every track). Left: GP8's widths and beat offsets in .gp
+   (the beat sample's `(7, 2)` and float need a second sample), and a layout for each view.
 3. **Dropped by the owner** (2026-12-04; don't raise them again): the drum stick/brush stroke
    types, own sounds for the percussion that shares one noise, asking them to try Suggest
    Chords, the `*` once seen right after opening a file, and signing the installer (it won't be
@@ -993,6 +1006,43 @@ built.
   wouldn't be guessed from notes at first.
 - **Effort (an estimate):** medium: a converter with tests and a menu entry, no file format
   changes. The fiddly parts are a chord changing inside a word and complicated repeats.
+
+## The first-run tour (2026-12-06, on `version-0.23.0`)
+
+The owner asked for the walkthrough that other programs show at the first start. They chose a
+**passive** one for now (cards to read, nothing to do) and agreed the stops below.
+
+- **What it is:** `src/app/tour.rs`. Nine steps: welcome, start screen, score, editing palette,
+  transport, tracks and mixer, instrument views, command palette, closing card. It dims the window,
+  outlines the part described and puts a card beside it (Back, Next, Skip tour). Keys: Right, Down
+  or Enter go on, Left or Up back, Esc leaves; other keys are swallowed so Space can't play behind
+  it, and clicks are blocked.
+- **How it finds the parts:** the code that draws each part calls `self.tour.anchor(Target::X,
+  rect)` (the panes in `dockui.rs`, the transport and Views list in `panels.rs`, the buttons and
+  tabs in `home.rs`); the call does nothing while the tour is off. A part with no rectangle (a
+  closed or floated panel, a chord chart open) gets its card in the middle with no outline, so a
+  step is never lost. To add a step: a `Target` if it needs one, an anchor call, and an entry in
+  `STEPS`.
+- **When it shows:** once, at the owner's first start (`Prefs::tour_seen` holds the version last
+  shown; it is set the moment the tour starts, so closing the window part way doesn't bring it
+  back). Not for pictures, tests or when a file was named on the command line. Raise `VERSION` in
+  `tour.rs` to show it again to everyone after a release with something big.
+- **Showing it again:** Help > Take the Tour, the command palette's `tour`, and **Preferences >
+  General > Show the tour at the next start** (a switch, on while the current version is unseen).
+  "Restore defaults" on that tab leaves it alone, or it would replay the tour.
+- **The example song:** when the tour reaches the score and nothing is open, it opens the demo song
+  ("Morning Walk", `Pending::Demo`), which is not a file. It stays open in a tab afterwards. With a
+  song already open it uses that.
+- **Pictures:** `--show tour` (first step) or `tourN` (step N counting from 0). Looked at by us for
+  steps 2, 4, 5 and 7 and the Preferences row; they read well.
+- **Not done or not checked:** the user guide doesn't mention the tour yet (it should, see "How we
+  work here"); not tried with a floated panel or a customised layout, nor with a chord chart open
+  when it starts; the switch in Preferences wasn't flipped and the app restarted by hand; nobody
+  but us has seen it. Tests: two in `tour.rs` (the step list, where the card goes). Clippy and
+  the whole suite passed before the Preferences switch was added; after it, clippy and a build.
+- **Left out on purpose:** harmony, ear training, key finder, chord charts, set lists, the tuner,
+  printing and the assistant (one line on the last card). A separate chord-chart tour was
+  suggested, not asked for.
 
 ## How we work here
 

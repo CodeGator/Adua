@@ -1942,3 +1942,21 @@ fn the_mixer_follows_its_track_when_tracks_move_during_playback() {
     r.app.do_undo();
     assert_eq!(r.app.places()[1], Some(0));
 }
+
+#[test]
+fn ctrl_alt_d_turns_design_mode_on_and_off_and_widths_reset_with_undo() {
+    let mut r = song_with_a_note();
+    assert!(!r.app.view.design);
+    press(&mut r, Key::D, CA);
+    assert!(r.app.view.design, "Ctrl+Alt+D turns design mode on");
+    // The controls draw over a few frames of the score without trouble.
+    r.frames(3);
+    press(&mut r, Key::D, CA);
+    assert!(!r.app.view.design, "and off again");
+    // Spacing Tools > Reset Bar Widths puts every width back, and one undo brings them back.
+    r.app.file.song.master[0].stretch = 1.5;
+    r.app.reset_design_spacing();
+    assert_eq!(r.app.file.song.master[0].stretch, 1.0);
+    r.app.do_undo();
+    assert_eq!(r.app.file.song.master[0].stretch, 1.5);
+}

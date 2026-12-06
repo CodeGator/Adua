@@ -176,6 +176,8 @@ pub(super) struct ViewState {
     pub(super) score_active: usize,
     pub(super) split_frac: f32,
     pub(super) follow: bool,
+    /// Design mode: bar widths and bars per line can be changed on the score.
+    pub(super) design: bool,
     pub(super) scroll_to_cursor: bool,
     /// Where the score was drawn last frame (toasts sit in it).
     pub(super) score_rect: egui::Rect,

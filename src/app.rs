@@ -35,6 +35,7 @@ mod chordedit;
 mod chordlib;
 mod clipmenu;
 mod cursor;
+mod designmode;
 mod drumview;
 mod kitview;
 mod earui;
@@ -367,6 +368,7 @@ impl App {
                 score_active: 0,
                 split_frac: 0.5,
                 follow: true,
+                design: false,
                 scroll_to_cursor: false,
                 score_rect: egui::Rect::NOTHING,
             },
@@ -1475,6 +1477,7 @@ impl App {
             let mut mb = s.master[at.min(s.master.len() - 1)].clone();
             mb.pickup = false;
             mb.kept = None;
+            mb.stretch = 1.0;
             mb.marker = None;
             mb.repeat_open = false;
             mb.repeat_close = 0;

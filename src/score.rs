@@ -2,6 +2,7 @@
 //! with every shown track stacked in each system (a full score).
 
 mod draw;
+pub mod design;
 mod playing;
 use crate::num;
 pub use draw::{
@@ -28,6 +29,9 @@ pub fn tab_rhythm_pos(st: &Stylesheet, v: usize, has_std: bool) -> u8 {
 use std::collections::BTreeMap;
 
 pub const PAGE_GAP: f32 = 24.0;
+/// The range of a bar's width factor in Design mode.
+pub const STRETCH_MIN: f32 = 0.25;
+pub const STRETCH_MAX: f32 = 4.0;
 use crate::style::{FontSpec, HeaderItem, MM, Stylesheet, Tokens};
 
 pub const INK: Color32 = Color32::from_rgb(20, 20, 24);
@@ -926,6 +930,7 @@ pub fn layout_ex(
     let mut prev_sig = (0u8, 0u8);
     let mut prev_key = 0i8;
     let mut skip_to = 0usize;
+    let mut prev_join = false;
     for bi in 0..song.bar_count() {
         // The bars a multirest stands for are drawn by its first bar (one track at a time).
         if bi < skip_to {
@@ -941,12 +946,21 @@ pub fn layout_ex(
         let key_changed = mb.key != prev_key;
         prev_key = mb.key;
         let kn = key_signs(song, &tis, mb.key);
-        let (onsets, widths) = if run > 1 {
+        let (onsets, mut widths) = if run > 1 {
             (vec![0], vec![70.0 * z])
         } else {
             bar_columns(song, &tis, bi, z)
         };
+        // What fits on a line is judged at natural widths, so stretching a bar never moves a bar to
+        // another line; it only shares out the room of its own line differently.
         let sum: f32 = widths.iter().sum();
+        // Design mode's bar width: only the proportions on a line matter, as it is always filled.
+        if mb.stretch != 1.0 {
+            let f = mb.stretch.clamp(STRETCH_MIN, STRETCH_MAX);
+            for w in &mut widths {
+                *w *= f;
+            }
+        }
         let sys_start = cur_g.is_empty();
         let first_system = groups.is_empty();
         let clef_changed = bi > 0 && tis.iter().any(|&t| song.tracks[t].clef_at(bi) != song.tracks[t].clef_at(bi - 1));
@@ -960,7 +974,7 @@ pub fn layout_ex(
         } else {
             content_w
         };
-        if !cur_g.is_empty() && used + w > room {
+        if !cur_g.is_empty() && used + w > room && !prev_join {
             groups.push(std::mem::take(&mut cur_g));
             let clef = clef_changed || st.clef_each_system;
             let time = time || st.time_each_system;
@@ -989,10 +1003,13 @@ pub fn layout_ex(
                 run,
             });
         }
-        if mb.line_break && !cur_g.is_empty() {
+        // A multirest's line flags are those of the last bar it stands for.
+        let ending = &song.master[bi + run - 1];
+        if ending.line_break && !cur_g.is_empty() {
             groups.push(std::mem::take(&mut cur_g));
             used = 0.0;
         }
+        prev_join = ending.line_join;
     }
     if !cur_g.is_empty() {
         groups.push(cur_g);
@@ -1040,8 +1057,14 @@ pub fn layout_ex(
             let mut cx = vec![];
             let mut cw = vec![];
             let mut bx = x + p.head;
-            for w in &p.widths {
-                cx.push(bx);
+            // Beats moved in Design mode (not in a multirest, which has one column).
+            let mb = &song.master[p.bi];
+            let shifts: Vec<f32> =
+                p.onsets.iter().map(|&t| if p.run > 1 { 0.0 } else { mb.shift_at(t) * z }).collect();
+            // Only the column's x moves: notes sit a share of the column's width after its x, so
+            // they move by exactly the shift.
+            for (j, w) in p.widths.iter().enumerate() {
+                cx.push(bx + shifts[j]);
                 cw.push(w * k);
                 bx += w * k;
             }
@@ -3155,6 +3178,79 @@ mod multirest_tests {
         s.tracks.push(s.tracks[0].clone());
         let multi = layout(&s, &[0, 1], 0, 1.0, Notation::Both);
         assert_eq!(multi.systems.iter().map(|sy| sy.bars.len()).sum::<usize>(), 6);
+    }
+}
+
+#[cfg(test)]
+mod design_mode_tests {
+    use super::*;
+
+    /// Twelve bars of one rest, every line (as long as the page) laid out at natural width.
+    fn twelve() -> Song {
+        let mut song = Song::new_blank();
+        song.master = vec![MasterBar::default(); 12];
+        let mut t = Track::default();
+        t.bars = (0..12).map(|_| Bar::new(vec![Beat::rest(Dur::Whole)])).collect();
+        song.tracks = vec![t];
+        song
+    }
+
+    fn per_line(song: &Song) -> Vec<usize> {
+        layout(song, &[0], 0, 1.0, Notation::Both).systems.iter().map(|s| s.bars.len()).collect()
+    }
+
+    #[test]
+    fn a_wider_bar_takes_width_from_the_others_on_its_line() {
+        let mut song = twelve();
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let (s0, b) = (lay.bar_pos[1].0, lay.bar_pos[1].1);
+        let before: Vec<f32> = lay.systems[s0].bars.iter().map(|b| b.w).collect();
+        song.master[1].stretch = 2.0;
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let after: Vec<f32> = lay.systems[s0].bars.iter().map(|b| b.w).collect();
+        assert!(after[b] > before[b] * 1.3, "{} then {}", before[b], after[b]);
+        assert!(after.iter().enumerate().filter(|(i, _)| *i != b).all(|(i, w)| *w < before[i]), "{before:?} then {after:?}");
+        // The line is still full: it ends where it did.
+        let end = |l: &Layout| l.systems[s0].bars.last().map(|b| b.x + b.w).unwrap();
+        assert!((end(&lay) - end(&layout(&twelve(), &[0], 0, 1.0, Notation::Both))).abs() < 0.5);
+    }
+
+    #[test]
+    fn joined_bars_stay_on_the_line_where_they_would_not_fit() {
+        let mut song = twelve();
+        let plain = per_line(&song);
+        // Bring the next line's first bar up: the line takes one more than fits.
+        let first = plain[0];
+        song.master[first - 1].line_join = true;
+        let more = per_line(&song);
+        assert_eq!(more[0], first + 1, "{plain:?} then {more:?}");
+    }
+
+    #[test]
+    fn a_moved_beat_moves_alone_and_the_bar_keeps_its_size() {
+        let mut song = twelve();
+        // Bar 0 gets four quarter notes.
+        song.tracks[0].bars[0] = Bar::new(vec![Beat::rest(Dur::Quarter); 4]);
+        let at = |song: &Song| {
+            let lay = layout(song, &[0], 0, 1.0, Notation::Both);
+            let bl = lay.systems[0].bars[0].clone();
+            (bl.x, bl.w, bl.beats_x[0].clone())
+        };
+        let (x0, w0, before) = at(&song);
+        let tick = layout(&song, &[0], 0, 1.0, Notation::Both).systems[0].bars[0].cols_t[2];
+        song.master[0].set_shift(tick, 12.0);
+        let (x1, w1, after) = at(&song);
+        assert_eq!((x0, w0), (x1, w1));
+        assert!((after[2] - before[2] - 12.0).abs() < 0.01, "{before:?} then {after:?}");
+        assert!(after[0] == before[0] && after[1] == before[1] && after[3] == before[3]);
+    }
+
+    #[test]
+    fn a_break_wins_over_a_join() {
+        let mut song = twelve();
+        song.master[1].line_join = true;
+        song.master[1].line_break = true;
+        assert_eq!(per_line(&song)[0], 2);
     }
 }
 

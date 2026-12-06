@@ -212,6 +212,20 @@ impl App {
             {
                 self.voice_ui.open = true;
             }
+            // Design mode: a ruler with bar lines and a stretch triangle.
+            if paint_button(ui, self.view.design, &super::shortcuts::tip("Design mode", super::shortcuts::Act::DesignMode), |p, r, c| {
+                let y = r.bottom() - 3.0;
+                p.line_segment([Pos2::new(r.left(), y), Pos2::new(r.right(), y)], st(c, 1.0));
+                for x in [r.left() + 1.0, r.center().x, r.right() - 1.0] {
+                    p.line_segment([Pos2::new(x, y - 5.0), Pos2::new(x, y + 2.0)], st(c, 1.0));
+                }
+                let t = Pos2::new(r.center().x, r.top() + 8.0);
+                p.add(Shape::convex_polygon(vec![t + Vec2::new(-4.0, -5.0), t + Vec2::new(4.0, -5.0), t], c, PStroke::NONE));
+            })
+            .clicked()
+            {
+                self.toggle_design();
+            }
         });
         ui.add_space(2.0);
         row(ui, |ui| {

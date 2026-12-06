@@ -63,13 +63,19 @@ fn wrap2(p: &[u8]) -> Vec<u8> {
     b
 }
 
+/// `per_line` bars on each line, the last one taking what is left.
+pub fn uniform(nbars: usize, per_line: usize) -> Vec<usize> {
+    let per_line = per_line.max(1);
+    (0..nbars.div_ceil(per_line)).map(|i| per_line.min(nbars - i * per_line)).collect()
+}
+
 /// One view: its name, the staves it shows (track, kind), the number of bars,
-/// and how many bars go on each line of music.
+/// and how many bars go on each line of music (`lines`, adding up to the bars).
 ///
 /// # Panics
 ///
 /// If `staves` is empty.
-pub fn view(name: &str, staves: &[(usize, usize)], nbars: usize, per_line: usize) -> Vec<u8> {
+pub fn view(name: &str, staves: &[(usize, usize)], nbars: usize, lines: &[usize]) -> Vec<u8> {
     let mut out = vec![];
     bytes(&mut out, 2, name.as_bytes());
     // One entry per bar.
@@ -85,13 +91,11 @@ pub fn view(name: &str, staves: &[(usize, usize)], nbars: usize, per_line: usize
     if staves.is_empty() {
         return out;
     }
-    let per_line = per_line.max(1);
     let (ft, fs) = staves[0];
     let (lt, ls) = *staves.last().unwrap();
     // Lines of music.
     let mut start = 0;
-    while start < nbars {
-        let n = per_line.min(nbars - start);
+    for &n in lines {
         let first_line = start == 0;
         let mut sys = vec![];
         let mut range = vec![];
@@ -157,6 +161,7 @@ pub fn view(name: &str, staves: &[(usize, usize)], nbars: usize, per_line: usize
         bytes(&mut out, 4, &sys);
         start += n;
     }
+    debug_assert_eq!(start, nbars, "the lines must add up to the bars");
     // Each staff, bar by bar.
     for &(t, s) in staves {
         let mut st = vec![];
@@ -196,10 +201,10 @@ mod tests {
     /// more there than Adua writes).
     #[test]
     fn matches_views_saved_by_guitar_pro() {
-        assert_eq!(view("Steel Guitar", &[], 0, 1), part("Content/ScoreViews/2.gpsv"));
-        assert_eq!(view("Electric Bass", &[], 0, 1), part("Content/ScoreViews/3.gpsv"));
+        assert_eq!(view("Steel Guitar", &[], 0, &[]), part("Content/ScoreViews/2.gpsv"));
+        assert_eq!(view("Electric Bass", &[], 0, &[]), part("Content/ScoreViews/3.gpsv"));
         let full = part("Content/ScoreViews/1.gpsv");
-        let ours = view("Full score", &[], 12, 4);
+        let ours = view("Full score", &[], 12, &uniform(12, 4));
         assert!(full.starts_with(&ours), "the name and the 12 bars differ");
     }
 }

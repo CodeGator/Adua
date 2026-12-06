@@ -1061,6 +1061,18 @@ impl App {
         if check(ui, self.view.follow, "Follow Playback", "").clicked() {
             self.view.follow = !self.view.follow;
         }
+        if check(ui, self.view.design, "Design Mode", &sc(Act::DesignMode)).clicked() {
+            self.toggle_design();
+            ui.close();
+        }
+        ui.menu_button("Spacing Tools", |ui| {
+            tick_column(ui);
+            let any = crate::score::design::any_changed(&self.file.song);
+            if ui.add_enabled(any, egui::Button::new("Reset Spacing")).clicked() {
+                self.reset_design_spacing();
+                ui.close();
+            }
+        });
         ui.separator();
         if item(ui, "Zoom In", &sc(Act::ZoomIn)).clicked() {
             self.zoom_step(1);

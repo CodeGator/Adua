@@ -159,7 +159,7 @@ acts! {
     PlayPause, PlayFromStart, Stop, Loop,
     // Windows and view
     Help, ShowPalette, ShowGlobalView, SongInspector, TrackInspector, KeyboardView,
-    Multitrack, Stylesheet, ZoomIn, ZoomOut, FullScreen, NextTab, PrevTab,
+    Multitrack, Stylesheet, ZoomIn, ZoomOut, FullScreen, NextTab, PrevTab, DesignMode,
     // Chord charts
     ChartTranspose,
 }
@@ -384,6 +384,7 @@ pub const ACTIONS: &[Action] = &[
     a(ZoomIn, "Zoom in", G::View, Global, &[ctrl(Key::Plus)]).also(&[ctrl(Key::Equals)]),
     a(ZoomOut, "Zoom out", G::View, Global, &[ctrl(Key::Minus)]),
     a(FullScreen, "Full screen (Esc leaves it)", G::View, Score, &[key(Key::F11)]),
+    a(DesignMode, "Design mode (bar widths, bars per line)", G::View, Score, &[ctrl_alt(Key::D)]),
     a(NextTab, "Next tab", G::View, Global, &[ctrl(Key::Tab)]),
     a(PrevTab, "Previous tab", G::View, Global, &[ctrl_shift(Key::Tab)]),
     // ----- Chord charts -----

@@ -893,6 +893,9 @@ Right brings the selected track ({name}) forward by                          tur
                         score::draw_page(&painter, lay, &dc, page, o);
                     }
                 }
+                if self.view.design {
+                    self.design_overlay(ui, lay, left, rect.top(), pane);
+                }
                 // Which page and beat is under a screen point.
                 let locate = |pp: Pos2| -> Option<(usize, Pos2)> {
                     (0..lay.pages).find_map(|page| {

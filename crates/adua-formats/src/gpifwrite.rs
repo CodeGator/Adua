@@ -548,7 +548,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         // What was read with the track goes back in its place (see `gpkeep.rs`).
         let kept = crate::gpkeep::of_track(t);
         // "Stringed", which only stringed instruments show here; others keep what their file had.
-        write_track_look(&mut x, k, t, kept);
+        write_track_look(&mut x, k, t, kept, lines_to_write(song).as_deref());
         let pitched = crate::gpinstr::pitched(t.instrument);
         let sound_changes = write_sounds(&mut x, t, kept, &pitched);
         write_playback(&mut x, t, kept, connections[k]);
@@ -598,6 +598,20 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     x
 }
 
+/// The numbers of bars on each line, as Guitar Pro lists them.
+fn counts(lines: &[usize]) -> String {
+    lines.iter().map(usize::to_string).collect::<Vec<_>>().join(" ")
+}
+
+/// The lines of music to write in place of what the opened file had (or the app's usual): the
+/// song's own, once they have been pinned (Design mode, or a file's) and aren't the file's.
+fn lines_to_write(song: &Song) -> Option<Vec<usize>> {
+    match crate::gpkeep::of_song(song) {
+        Some(k) => k.changed_lines(song),
+        None => song.explicit_lines(),
+    }
+}
+
 fn write_head(x: &mut String, song: &Song) {
     // Song information. What was kept from an opened file goes back in its place.
     let kept = crate::gpkeep::of_song(song);
@@ -605,9 +619,13 @@ fn write_head(x: &mut String, song: &Song) {
         Some(element) => element.to_string(),
         None => format!("<{tag}>{}</{tag}>", cdata("")),
     };
-    let bars_per_line = kept
-        .and_then(|k| k.bars_per_line(song))
-        .unwrap_or("<ScoreSystemsDefaultLayout>4</ScoreSystemsDefaultLayout><ScoreSystemsLayout>4</ScoreSystemsLayout>");
+    let bars_per_line = match lines_to_write(song) {
+        Some(l) => format!("<ScoreSystemsDefaultLayout>4</ScoreSystemsDefaultLayout><ScoreSystemsLayout>{}</ScoreSystemsLayout>", counts(&l)),
+        None => kept
+            .and_then(|k| k.bars_per_line(song))
+            .unwrap_or("<ScoreSystemsDefaultLayout>4</ScoreSystemsDefaultLayout><ScoreSystemsLayout>4</ScoreSystemsLayout>")
+            .to_string(),
+    };
     let zoom = kept.and_then(|k| k.zoom()).unwrap_or("<ScoreZoomPolicy>Value</ScoreZoomPolicy><ScoreZoom>1</ScoreZoom>");
     let multi_voice = kept.and_then(|k| k.multi_voice()).unwrap_or("<MultiVoice>0</MultiVoice>");
     let _ = writeln!(
@@ -660,7 +678,7 @@ fn write_head(x: &mut String, song: &Song) {
     x.push_str("</MasterTrack>\n<Tracks>\n");
 }
 
-fn write_track_look(x: &mut String, k: usize, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>) {
+fn write_track_look(x: &mut String, k: usize, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>, lines: Option<&[usize]>) {
     let (ty, label) = inst_type(t.instrument);
     let drum = t.instrument == Instrument::Drums;
     let stringed = match t.has_strings() {
@@ -668,9 +686,14 @@ fn write_track_look(x: &mut String, k: usize, t: &Track, kept: Option<&crate::gp
         true => "",
         false => kept.and_then(|k| k.one_channel(t)).unwrap_or(""),
     };
-    let track_lines = kept
-        .and_then(|k| k.bars_per_line(t))
-        .unwrap_or("<SystemsDefautLayout>3</SystemsDefautLayout><SystemsLayout>1</SystemsLayout>");
+    // Each view has its own lines in Guitar Pro; the song has one set, so every track gets it.
+    let track_lines = match lines {
+        Some(l) => format!("<SystemsDefautLayout>3</SystemsDefautLayout><SystemsLayout>{}</SystemsLayout>", counts(l)),
+        None => kept
+            .and_then(|k| k.bars_per_line(t))
+            .unwrap_or("<SystemsDefautLayout>3</SystemsDefautLayout><SystemsLayout>1</SystemsLayout>")
+            .to_string(),
+    };
     let _ = write!(
         x,
         "<Track id=\"{k}\"><Name>{}</Name><ShortName>{}</ShortName><Color>{} {} {}</Color>{track_lines}<PalmMute>{}</PalmMute><AutoAccentuation>{}</AutoAccentuation>{}{}<PlayingStyle>{}</PlayingStyle>{stringed}<IconId>{}</IconId>",
@@ -1667,7 +1690,8 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
             return Ok(buf.into_inner());
         }
         z.start_file("Content/ScoreViews/0.gpsv", opt)?;
-        z.write_all(&crate::gpsv::view("Full score", &full, song.bar_count(), 4))
+        let lines = song.explicit_lines().unwrap_or_else(|| crate::gpsv::uniform(song.bar_count(), 4));
+        z.write_all(&crate::gpsv::view("Full score", &full, song.bar_count(), &lines))
             ?;
         for k in 0..song.tracks.len() {
             z.start_file(format!("Content/ScoreViews/{}.gpsv", k + 1), opt)
@@ -1676,7 +1700,7 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
                 &song.tracks[k].name,
                 &staves_of(k),
                 song.bar_count(),
-                4,
+                &lines,
             ))
             ?;
         }

@@ -1,5 +1,5 @@
-//! The score views stored in a .gp file ("Content/ScoreViews/N.gpsv"): view 0
-//! is the full score and lists only the tracks that are shown (a track hidden
+//! The score views stored in a .gp file ("Content/ScoreViews/N.gpsv"): the lowest
+//! numbered (0 or 1; Guitar Pro 8 has saved both) is the full score and lists only the tracks that are shown (a track hidden
 //! with its eye icon is left out); views 1.. are each track on its own. They
 //! are small protocol-buffer messages; the layout here follows files saved by
 //! Guitar Pro 8. Each staff is named by (track, kind), kind 0 for standard
@@ -65,11 +65,15 @@ fn wrap2(p: &[u8]) -> Vec<u8> {
     b
 }
 
-/// Which of these archive entries is the full score's view: the lowest numbered (Guitar Pro
-/// numbers it 1, Adua 0).
-pub fn full_score_name<'a>(names: impl Iterator<Item = &'a str>) -> Option<&'a str> {
-    let number = |n: &str| n.strip_prefix("Content/ScoreViews/")?.strip_suffix(".gpsv")?.parse::<u32>().ok();
-    names.filter_map(|n| Some((number(n)?, n))).min().map(|v| v.1)
+fn view_number(name: &str) -> Option<u32> {
+    name.strip_prefix("Content/ScoreViews/")?.strip_suffix(".gpsv")?.parse().ok()
+}
+
+/// The views among these archive entries in order: the full score's, then each track's own.
+pub fn view_names<'a>(names: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
+    let mut views: Vec<(u32, &str)> = names.filter_map(|n| Some((view_number(n)?, n))).collect();
+    views.sort();
+    views.into_iter().map(|v| v.1).collect()
 }
 
 /// `per_line` bars on each line, the last one taking what is left.

@@ -129,7 +129,18 @@ places dragged in Adua (including a bar's first beat) look the same in GP8. Desi
 - A separate layout for each view (GP8 has one for the full score and one for each track; Adua uses
   the full score's for all, and reads and writes widths and beat places only there).
 
-## Seen while checking, not fixed
+## Seen while checking, fixed 2026-12-07
 
-Adua looks for the full score's hidden tracks only in `0.gpsv` (its own numbering), so a track hidden
-in GP8's multitrack view (`1.gpsv`) shows in Adua.
+Adua looked for the full score's hidden tracks only in `0.gpsv` (its own numbering), so a track
+hidden in GP8's multitrack view (`1.gpsv`) showed. It now reads the lowest numbered view. GP8's own Morning Walk files hide the
+guitar there, so they now open showing the bass.
+
+Also fixed: a normal save wrote view files only when a track was hidden, so widths and beat places
+were lost for a song with no views kept from a file (made in Adua, or its lines changed). They are
+now written whenever there is spacing to hold.
+
+**One track (owner's check, 2026-12-07):** GP8 then shows the track's own view, not the full score's,
+even from a file of ours; spacing only in the full score didn't show. For a one-track song Adua now
+writes the spacing in both views and reads it, and the lines, from the track's. The copy that showed
+was also numbered from 1; GP8 has saved views numbered from 0 (`Instruments.gp`, `Piano clef.gp`), so
+ours still start at 0. To be confirmed with `shots/design4-fixed.gp`.

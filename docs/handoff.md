@@ -675,8 +675,8 @@ First see "Open after 0.17.0" near the top.
    instrument changes, those within a bar and drum kits. File password protection was decided
    against. **Design mode** is done (2026-12-07, on `version-0.24.0`, `design-mode-design.md`):
    bar widths, bars per line and beat places are saved in .gc and .gp, and checked by the owner in
-   GP8. A layout for each view is left out. Seen then, not fixed: tracks hidden in GP8's multitrack
-   view show in Adua (it reads only `0.gpsv` for them).
+   GP8. A layout for each view is left out. Fixed the same day: tracks hidden in GP8's multitrack
+   view now open hidden.
 3. **Dropped by the owner** (2026-12-04; don't raise them again): the drum stick/brush stroke
    types, own sounds for the percussion that shares one noise, asking them to try Suggest
    Chords, the `*` once seen right after opening a file, and signing the installer (it won't be

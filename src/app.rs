@@ -1477,7 +1477,7 @@ impl App {
             let mut mb = s.master[at.min(s.master.len() - 1)].clone();
             mb.pickup = false;
             mb.kept = None;
-            mb.stretch = 1.0;
+            mb.reset_spacing();
             mb.marker = None;
             mb.repeat_open = false;
             mb.repeat_close = 0;

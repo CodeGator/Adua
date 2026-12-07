@@ -1680,9 +1680,14 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
         }
         let full: Vec<(usize, usize)> = shown.iter().flat_map(|&k| staves_of(k)).collect();
         if let Some(views) = &views {
+            let full_score = crate::gpsv::full_score_name(views.iter().map(|v| v.0));
             for &(name, data) in views {
                 z.start_file(name, opt)?;
-                z.write_all(data)?;
+                if full_score == Some(name) {
+                    z.write_all(&crate::gpsv::with_bar_spacing(data, &spacing_of(song)))?;
+                } else {
+                    z.write_all(data)?;
+                }
             }
         }
         if views.is_some() || !o.views {
@@ -1691,8 +1696,8 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
         }
         z.start_file("Content/ScoreViews/0.gpsv", opt)?;
         let lines = song.explicit_lines().unwrap_or_else(|| crate::gpsv::uniform(song.bar_count(), 4));
-        z.write_all(&crate::gpsv::view("Full score", &full, song.bar_count(), &lines))
-            ?;
+        let view = crate::gpsv::view("Full score", &full, song.bar_count(), &lines);
+        z.write_all(&crate::gpsv::with_bar_spacing(&view, &spacing_of(song)))?;
         for k in 0..song.tracks.len() {
             z.start_file(format!("Content/ScoreViews/{}.gpsv", k + 1), opt)
                 ?;
@@ -1707,6 +1712,14 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
         z.finish()?;
     }
     Ok(buf.into_inner())
+}
+
+/// How each bar is spaced, for the full score's view.
+fn spacing_of(song: &Song) -> Vec<crate::gpsv::BarSpacing> {
+    song.master
+        .iter()
+        .map(|m| crate::gpsv::BarSpacing { width: m.width_mm, by_hand: m.width_by_hand, beats: m.beat_pos.clone() })
+        .collect()
 }
 
 #[cfg(test)]

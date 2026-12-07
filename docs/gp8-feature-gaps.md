@@ -33,23 +33,17 @@ exist under another name. Check before starting work on one, and tick items off 
       notes ringed in the score; stored as Guitar Pro 8 does (a file it saved is a fixture) and
       used by playback and MIDI export. Its control ranges for offset and velocity aren't
       published (ours: ±480 ticks, ±30 dB).
-- [~] **Design mode** (Ctrl+Alt+D, View > Design Mode, palette button): plan and what GP8 stores in
+- [x] **Design mode** (Ctrl+Alt+D, View > Design Mode, palette button): plan and what GP8 stores in
       `design-mode-design.md`; drawn like GP8's (owner's pictures 2026-12-06). Stages 1 and 2 built
       2026-12-06 (`src/app/designmode.rs`, `src/score/design.rs`): a pale ruler above each line;
       while the pointer is over it, a triangle at each bar line (drag to stretch or shrink, with
       the yellow guide line) and a small one at each beat (drag to move the beat sideways, with a
       dotted line down to it); changed bars and beats keep a red triangle. A cross, "+" and "-" after
       each line (normal spacing again; bars on the line), and View > Spacing Tools > Reset
-      Spacing. Saved in .gc (`MasterBar.stretch`, `line_join`, `beat_shift`); `.gp` doesn't keep
-      them in .gp yet. Beats move by column, so every track's beat at that time moves. Tried by
-      hand in the running app up to the bar triangles and buttons; the beat triangles not yet.
-      Stage 3a, bars per line in .gp, built 2026-12-06: the full score's `ScoreSystemsLayout` is
-      read and pins the song's lines (as GP8 does; a file now shows its own lines instead of
-      filling the page); when the lines differ from the file's they are written for the score and
-      every track and the file's own view records (which hold the old lines) are dropped. Needs
-      trying with GP8. Not done: widths (GP8's are absolute within a line, ours relative to each
-      bar's natural width) and beat offsets (`(7, 2)` and a float; needs a second sample), and a
-      separate layout for each view as GP8 has.
+      Spacing. Beats move by column, so every track's beat at that time moves. Bars per line in .gp
+      built 2026-12-06; bar widths (millimetres) and beat places in .gp built 2026-12-07, as GP8
+      keeps them. Checked by the owner 2026-12-07: a file dragged and saved in Adua looks the same in GP8.
+      Marked done by the owner. Left out: a separate layout for each view as GP8 has.
 - [x] **Action list** (Ctrl+Alt+E) and **Expression text** (Ctrl+Shift+E): added 2026-11-23, as
       in the Guitar Pro 8 guide both are modes of the command palette (Tools menu, or "@" and
       ">" typed first in the palette; `src/app/tools.rs`, `src/app/expression.rs`). Action list:

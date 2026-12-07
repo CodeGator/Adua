@@ -845,6 +845,17 @@ pub struct MasterBar {
     /// it moved to the right (negative: left), in the layout's units at zoom 1. A beat is a column
     /// of the bar shared by all tracks, so every track's beat at that tick moves. Sorted by tick.
     pub beat_shift: Vec<(u32, f32)>,
+    /// The bar's width on its line, in millimetres of the printed page, as Guitar Pro keeps it (0:
+    /// not set). A line uses its widths when every bar on it has one; `stretch` is how Adua 0.23.0
+    /// kept widths and is still read.
+    pub width_mm: f32,
+    /// This bar's triangle was dragged (Guitar Pro marks it apart from bars that only gave or
+    /// took room).
+    pub width_by_hand: bool,
+    /// Beats placed by hand, as Guitar Pro keeps them: the tick where the beat starts in the bar
+    /// and its place, 0 at the bar's first beat and 1 at the end of its beats. Sorted by tick.
+    /// `beat_shift` is how Adua 0.23.0 kept this and is still read.
+    pub beat_pos: Vec<(u32, f32)>,
     /// Direction target at the start of this bar.
     pub direction_target: DirTarget,
     /// Direction jump at the end of this bar.
@@ -879,6 +890,9 @@ impl Default for MasterBar {
             line_join: false,
             stretch: 1.0,
             beat_shift: vec![],
+            width_mm: 0.0,
+            width_by_hand: false,
+            beat_pos: vec![],
             direction_target: DirTarget::None,
             direction_jump: DirJump::None,
             free_time: false,
@@ -901,6 +915,28 @@ impl MasterBar {
             self.beat_shift.push((tick, by));
             self.beat_shift.sort_by_key(|s| s.0);
         }
+    }
+
+    /// Where the beat starting at `tick` was placed by hand, if it was.
+    pub fn place_at(&self, tick: u32) -> Option<f32> {
+        self.beat_pos.iter().find(|s| s.0 == tick).map(|s| s.1)
+    }
+
+    /// Places the beat at `tick` by hand (see `beat_pos`).
+    pub fn set_place(&mut self, tick: u32, at: f32) {
+        self.beat_pos.retain(|s| s.0 != tick);
+        self.beat_pos.push((tick, at));
+        self.beat_pos.sort_by_key(|s| s.0);
+        self.set_shift(tick, 0.0);
+    }
+
+    /// Takes away every width and beat place given in Design mode.
+    pub fn reset_spacing(&mut self) {
+        self.stretch = 1.0;
+        self.width_mm = 0.0;
+        self.width_by_hand = false;
+        self.beat_shift.clear();
+        self.beat_pos.clear();
     }
 
     /// The bar's length in ticks by its time signature.

@@ -8,7 +8,6 @@
 //! A line is given as `(bar, run)` for each bar drawn on it (`run` > 1 for a multirest). The flags
 //! of a multirest sit on the last bar it stands for.
 
-use super::{STRETCH_MAX, STRETCH_MIN};
 use crate::model::Song;
 
 /// One line of music: the bars on it, as `(first bar, bars it stands for)`.
@@ -51,12 +50,23 @@ pub fn can_remove(lines: &[Line], li: usize) -> bool {
     lines.get(li).is_some_and(|l| l.len() > 1)
 }
 
+/// Widths were measured on the line a bar was on, so lines whose bars change lose them.
+fn forget_widths(song: &mut Song, lines: &[Line], li: usize) {
+    for &(b, run) in lines.iter().skip(li).take(2).flatten() {
+        for m in &mut song.master[b..b + run] {
+            m.width_mm = 0.0;
+            m.width_by_hand = false;
+        }
+    }
+}
+
 /// Line `li` takes the first bar of the line after it.
 pub fn add_bar(song: &mut Song, lines: &[Line], li: usize) {
     if !can_add(lines, li) {
         return;
     }
     freeze(song, lines);
+    forget_widths(song, lines, li);
     let Some(&own) = lines[li].last() else { return };
     let taken = lines[li + 1][0];
     keep_going(song, last(own));
@@ -69,6 +79,7 @@ pub fn remove_bar(song: &mut Song, lines: &[Line], li: usize) {
         return;
     }
     freeze(song, lines);
+    forget_widths(song, lines, li);
     let line = &lines[li];
     let given = line[line.len() - 1];
     let stays = line[line.len() - 2];
@@ -85,8 +96,7 @@ pub fn remove_bar(song: &mut Song, lines: &[Line], li: usize) {
 pub fn reset_spacing(song: &mut Song, line: &Line) {
     for &(b, run) in line {
         for m in &mut song.master[b..b + run] {
-            m.stretch = 1.0;
-            m.beat_shift.clear();
+            m.reset_spacing();
         }
     }
 }
@@ -94,15 +104,14 @@ pub fn reset_spacing(song: &mut Song, line: &Line) {
 /// Gives every bar its natural width and beat places again.
 pub fn reset_all_spacing(song: &mut Song) {
     for m in &mut song.master {
-        m.stretch = 1.0;
-        m.beat_shift.clear();
+        m.reset_spacing();
     }
 }
 
 /// Has the bar been given a width or had a beat moved?
 pub fn bar_changed(song: &Song, bar: usize) -> bool {
     let m = &song.master[bar];
-    m.stretch != 1.0 || !m.beat_shift.is_empty()
+    m.stretch != 1.0 || m.width_by_hand || !m.beat_shift.is_empty() || !m.beat_pos.is_empty()
 }
 
 /// Is any bar of the song changed?
@@ -110,34 +119,43 @@ pub fn any_changed(song: &Song) -> bool {
     (0..song.bar_count()).any(|b| bar_changed(song, b))
 }
 
-/// Moves the beat of column `col` of a bar `dx` pixels (given as `(col, dx)`) to the right (negative: left) at zoom `z`.
-/// `cols_x` are the columns' present x positions and `end` where the bar's columns end: a beat stays
-/// clear of its neighbours (and the first of the start of the bar). Returns the move made.
-pub fn drag_beat(song: &mut Song, bar: usize, ticks: &[u32], cols_x: &[f32], end: f32, (col, dx): (usize, f32), z: f32) -> f32 {
+/// Moves the beat of column `col` of a bar `dx` pixels (given as `(col, dx)`) to the right
+/// (negative: left). `at` are the places the columns' notes are drawn at now, `start` where the
+/// first would be if it hadn't been moved and `end` where the bar's beats end. A beat stays clear
+/// of its neighbours (and the first of the start of the bar). Returns the move made.
+pub fn drag_beat(song: &mut Song, bar: usize, ticks: &[u32], at: &[f32], (start, end): (f32, f32), (col, dx): (usize, f32)) -> f32 {
     const GAP: f32 = 6.0;
-    let lo = if col == 0 { cols_x[0] } else { cols_x[col - 1] + GAP };
-    let hi = cols_x.get(col + 1).copied().unwrap_or(end) - GAP;
-    let moved = dx.clamp(lo - cols_x[col], (hi - cols_x[col]).max(lo - cols_x[col]));
-    let m = &mut song.master[bar];
-    let now = m.shift_at(ticks[col]);
-    m.set_shift(ticks[col], now + moved / z.max(0.01));
+    if end - start <= 1.0 {
+        return 0.0;
+    }
+    let lo = if col == 0 { start } else { at[col - 1] + GAP };
+    let hi = at.get(col + 1).copied().unwrap_or(end) - GAP;
+    let moved = dx.clamp((lo - at[col]).min(0.0), (hi - at[col]).max(0.0));
+    if moved != 0.0 {
+        song.master[bar].set_place(ticks[col], (at[col] + moved - start) / (end - start));
+    }
     moved
 }
 
-/// Moves `dx` pixels of width from bar `b` to the bar after it (negative: the other way), the pair
-/// keeping their total. `wa` and `wb` are the two bars' present widths in pixels. Returns false when
-/// the change would take either below its smallest.
-pub fn drag_boundary(song: &mut Song, a: usize, b: usize, wa: f32, wb: f32, dx: f32) -> bool {
-    let (wa2, wb2) = (wa + dx, wb - dx);
-    if wa <= 1.0 || wb <= 1.0 || wa2 <= 1.0 || wb2 <= 1.0 {
+/// A bar of a line as it is drawn now: its number, its width in pixels, and the smallest it can be.
+pub type Drawn = (usize, f32, f32);
+
+/// Moves `dx` pixels of width from the bar at `i` on a line to the bar after it (negative: the
+/// other way), the pair keeping their total. Every bar of the line is given its width in
+/// millimetres, `mm` of them to a pixel. Returns false when either bar would be too small.
+pub fn drag_boundary(song: &mut Song, line: &[Drawn], i: usize, dx: f32, mm: f32) -> bool {
+    let (Some(&a), Some(&b)) = (line.get(i), line.get(i + 1)) else { return false };
+    let dx = dx.clamp((a.2 - a.1).min(0.0), (b.1 - b.2).max(0.0));
+    if dx == 0.0 || mm <= 0.0 {
         return false;
     }
-    let (sa, sb) = (song.master[a].stretch * wa2 / wa, song.master[b].stretch * wb2 / wb);
-    if !(STRETCH_MIN..=STRETCH_MAX).contains(&sa) || !(STRETCH_MIN..=STRETCH_MAX).contains(&sb) {
-        return false;
+    for (k, &(bar, w, _)) in line.iter().enumerate() {
+        let w = if k == i { w + dx } else if k == i + 1 { w - dx } else { w };
+        let m = &mut song.master[bar];
+        m.width_mm = w * mm;
+        m.stretch = 1.0;
     }
-    song.master[a].stretch = sa;
-    song.master[b].stretch = sb;
+    song.master[a.0].width_by_hand = true;
     true
 }
 
@@ -235,29 +253,32 @@ mod tests {
     #[test]
     fn a_dragged_beat_stays_between_its_neighbours_and_resets() {
         let mut s = song(1);
-        let (ticks, xs) = ([0u32, 480, 960], [100.0f32, 150.0, 200.0]);
-        // Right by 20 pixels at zoom 2: 10 units.
-        assert_eq!(drag_beat(&mut s, 0, &ticks, &xs, 250.0, (1, 20.0), 2.0), 20.0);
-        assert!((s.master[0].shift_at(480) - 10.0).abs() < 1e-5);
-        // It can't go onto the next beat: the room left is 200 - 6 - 150 = 44, 20 already used here
-        // is not counted (the positions given are the present ones), so a drag of 100 stops at 44.
-        assert_eq!(drag_beat(&mut s, 0, &ticks, &xs, 250.0, (1, 100.0), 2.0), 44.0);
+        let (ticks, at) = ([0u32, 960, 1920], [100.0f32, 150.0, 200.0]);
+        assert_eq!(drag_beat(&mut s, 0, &ticks, &at, (100.0, 250.0), (1, 20.0)), 20.0);
+        // 170 of the way from 100 to 250.
+        assert!((s.master[0].place_at(960).unwrap() - 70.0 / 150.0).abs() < 1e-5);
+        // It can't go onto the next beat.
+        assert_eq!(drag_beat(&mut s, 0, &ticks, &at, (100.0, 250.0), (1, 100.0)), 44.0);
         // The first beat can't go left of the bar's start.
-        assert_eq!(drag_beat(&mut s, 0, &ticks, &xs, 250.0, (0, -30.0), 2.0), 0.0);
-        assert!(bar_changed(&s, 0));
+        assert_eq!(drag_beat(&mut s, 0, &ticks, &at, (100.0, 250.0), (0, -30.0)), 0.0);
+        assert!(s.master[0].place_at(0).is_none() && bar_changed(&s, 0));
         reset_all_spacing(&mut s);
         assert!(!bar_changed(&s, 0));
     }
 
     #[test]
-    fn dragging_a_boundary_keeps_the_pair_total() {
+    fn dragging_a_boundary_gives_the_whole_line_widths() {
         let mut s = song(3);
-        assert!(drag_boundary(&mut s, 0, 1, 100.0, 100.0, 40.0));
-        assert!((s.master[0].stretch - 1.4).abs() < 1e-5 && (s.master[1].stretch - 0.6).abs() < 1e-5);
-        assert_eq!(s.master[2].stretch, 1.0);
-        // Not past the smallest.
-        assert!(!drag_boundary(&mut s, 0, 1, 100.0, 100.0, 99.5));
+        let line = [(0, 100.0, 30.0), (1, 100.0, 30.0), (2, 180.0, 30.0)];
+        // Half a millimetre to a pixel: 190 mm in all.
+        assert!(drag_boundary(&mut s, &line, 0, 40.0, 0.5));
+        let mm: Vec<f32> = s.master.iter().map(|m| m.width_mm).collect();
+        assert_eq!(mm, vec![70.0, 30.0, 90.0]);
+        assert!(s.master[0].width_by_hand && !s.master[1].width_by_hand);
+        // It stops at the smallest.
+        assert!(drag_boundary(&mut s, &line, 0, 500.0, 0.5));
+        assert_eq!(s.master[1].width_mm, 15.0);
         reset_all_spacing(&mut s);
-        assert!(!any_changed(&s));
+        assert!(!any_changed(&s) && s.master.iter().all(|m| m.width_mm == 0.0));
     }
 }

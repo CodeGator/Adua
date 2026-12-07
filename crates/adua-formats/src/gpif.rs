@@ -38,6 +38,14 @@ pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
             t.visible = shown.contains(&k);
         }
     }
+    // How the full score's bars are spaced (Design mode).
+    let views: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
+    if let Some(name) = crate::gpsv::full_score_name(views.iter().map(String::as_str)) {
+        let spacing = crate::gpsv::bar_spacing(&small_entry(&mut zip, name));
+        for (m, s) in song.master.iter_mut().zip(spacing) {
+            (m.width_mm, m.width_by_hand, m.beat_pos) = (s.width, s.by_hand, s.beats);
+        }
+    }
     // The settings of Guitar Pro's stylesheet that this app has, then this
     // app's full stylesheet when the score carries one.
     let gp_style = small_entry(&mut zip, "Content/BinaryStylesheet");

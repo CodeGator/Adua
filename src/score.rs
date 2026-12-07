@@ -32,6 +32,8 @@ pub const PAGE_GAP: f32 = 24.0;
 /// The range of a bar's width factor in Design mode.
 pub const STRETCH_MIN: f32 = 0.25;
 pub const STRETCH_MAX: f32 = 4.0;
+/// How far into its column, as a share of its width, a beat's notes are drawn.
+pub const NOTE_IN_COLUMN: f32 = 0.35;
 use crate::style::{FontSpec, HeaderItem, MM, Stylesheet, Tokens};
 
 pub const INK: Color32 = Color32::from_rgb(20, 20, 24);
@@ -331,6 +333,13 @@ pub struct BarLay {
     pub cols_x: Vec<f32>,
     pub cols_w: Vec<f32>,
     pub cols_end: f32,
+    /// Where places given to beats by hand are measured from and to (see `MasterBar::beat_pos`).
+    pub beats_start: f32,
+    pub beats_end: f32,
+    /// The room before the first column (clef, key, time).
+    pub head: f32,
+    /// Millimetres of printed line to a pixel of this one (see `MasterBar::width_mm`).
+    pub mm_per_px: f32,
     /// How many bars this one stands for (more than 1 for a multirest).
     pub run: usize,
 }
@@ -364,7 +373,7 @@ impl BarLay {
                 .map(|x| x.iter().sum())
                 .unwrap_or(20.0);
             let cw = self.cols_w.get(idx).copied().unwrap_or(20.0);
-            xs.push(self.cols_x.get(idx).copied().unwrap_or(self.cols_end) + cw * 0.35);
+            xs.push(self.cols_x.get(idx).copied().unwrap_or(self.cols_end) + cw * NOTE_IN_COLUMN);
             ws.push(w.max(cw));
         }
         (xs, ws)
@@ -1020,6 +1029,8 @@ pub fn layout_ex(
     let mut page = 0usize;
     let mut y = head.end * pz;
     let ng = groups.len();
+    // The printed line, in millimetres: what Guitar Pro's bar widths are measured in.
+    let line_mm = (pw_mm - st.margin_left - st.margin_right).max(10.0);
     for (gi, g) in groups.into_iter().enumerate() {
         let first_system = gi == 0;
         let room = if first_system {
@@ -1035,6 +1046,19 @@ pub fn layout_ex(
             1.0
         } else {
             ((room - heads) / fixed.max(1.0)).max(0.3)
+        };
+        // Widths in millimetres (Design mode, or the file's), when every bar of the line has one.
+        let given: f32 = g.iter().map(|p| song.master[p.bi].width_mm).sum();
+        let by_width = g.iter().all(|p| p.run == 1 && song.master[p.bi].width_mm > 0.0);
+        // A last line that doesn't fill the page keeps its size.
+        let px_per_mm = by_width.then(|| if last && given < line_mm * 0.99 { content_w / line_mm } else { room / given });
+        // Pixels to a millimetre as the line is drawn, for widths dragged from here.
+        let mm_per_px = match px_per_mm {
+            Some(s) => 1.0 / s,
+            None => {
+                let drawn = fixed * k + heads;
+                if last && drawn < room * 0.99 { line_mm / content_w } else { line_mm / drawn.max(1.0) }
+            }
         };
         let limit = page_h
             - mb.max(
@@ -1053,6 +1077,13 @@ pub fn layout_ex(
         let mut x = ml * pz + if first_system { indent_px } else { 0.0 };
         let mut bars = vec![];
         for p in g {
+            let k = match px_per_mm {
+                Some(s) => {
+                    let cols: f32 = p.widths.iter().sum();
+                    ((song.master[p.bi].width_mm * s - p.head - 8.0 * z) / cols.max(1.0)).max(0.1)
+                }
+                None => k,
+            };
             // Column x positions.
             let mut cx = vec![];
             let mut cw = vec![];
@@ -1067,6 +1098,16 @@ pub fn layout_ex(
                 cx.push(bx + shifts[j]);
                 cw.push(w * k);
                 bx += w * k;
+            }
+            // Beats placed by hand: from the first beat's own place (0) to the end of the beats (1).
+            let start = x + p.head + cw.first().map_or(0.0, |w| w * NOTE_IN_COLUMN);
+            let beats_end = bx + 4.0 * z;
+            if p.run == 1 {
+                for (j, t) in p.onsets.iter().enumerate() {
+                    if let Some(at) = mb.place_at(*t) {
+                        cx[j] = start + at * (beats_end - start) - cw[j] * NOTE_IN_COLUMN;
+                    }
+                }
             }
             let (beats_x, beats_w) = beat_places(song, &line_blocks, p.bi, &p.onsets, &cx, &cw, bx);
             let end = bx + 8.0 * z;
@@ -1087,6 +1128,10 @@ pub fn layout_ex(
                 cols_x: cx.clone(),
                 cols_w: cw.clone(),
                 cols_end: bx,
+                beats_start: start,
+                beats_end,
+                head: p.head,
+                mm_per_px,
                 run: p.run,
             });
             x = end;
@@ -1152,7 +1197,7 @@ fn beat_places(song: &Song, blocks: &[Block], bi: usize, onsets: &[u32], cx: &[f
             let w: f32 = cw[idx..end].iter().sum();
             xs.push(
                 cx.get(idx).copied().unwrap_or(bx)
-                    + cw.get(idx).copied().unwrap_or(20.0) * 0.35,
+                    + cw.get(idx).copied().unwrap_or(20.0) * NOTE_IN_COLUMN,
             );
             ws.push(w.max(cw.get(idx).copied().unwrap_or(20.0)));
         }
@@ -3212,6 +3257,29 @@ mod design_mode_tests {
         // The line is still full: it ends where it did.
         let end = |l: &Layout| l.systems[s0].bars.last().map(|b| b.x + b.w).unwrap();
         assert!((end(&lay) - end(&layout(&twelve(), &[0], 0, 1.0, Notation::Both))).abs() < 0.5);
+    }
+
+    #[test]
+    fn widths_in_millimetres_share_the_line_and_dragging_starts_from_what_is_drawn() {
+        let mut song = twelve();
+        let plain = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let line = &plain.systems[0].bars;
+        let drawn: Vec<design::Drawn> = line.iter().map(|b| (b.bar, b.w, 1.0)).collect();
+        // A drag of one pixel keeps every other bar the width it was.
+        assert!(design::drag_boundary(&mut song, &drawn, 0, 1.0, line[0].mm_per_px));
+        design::freeze(&mut song, &[line.iter().map(|b| (b.bar, 1)).collect()]);
+        let after = layout(&song, &[0], 0, 1.0, Notation::Both);
+        for (i, (a, b)) in line.iter().zip(&after.systems[0].bars).enumerate() {
+            let want = a.w + [1.0, -1.0].get(i).copied().unwrap_or(0.0);
+            assert!((b.w - want).abs() < 0.5, "bar {i}: {} then {}", a.w, b.w);
+        }
+        // Widths twice another's give a bar twice the room.
+        for (i, b) in after.systems[0].bars.iter().enumerate() {
+            song.master[b.bar].width_mm = if i == 0 { 80.0 } else { 40.0 };
+        }
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let bars = &lay.systems[0].bars;
+        assert!((bars[0].w - 2.0 * bars[1].w).abs() < 0.5, "{} and {}", bars[0].w, bars[1].w);
     }
 
     #[test]

@@ -10,10 +10,10 @@ use egui::{Color32, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 enum Change {
     /// A drag of a bar's triangle began (so there is one undo step for all of it).
     Start,
-    /// Width moved from the bar `a` to the bar `b` after it, `dx` pixels.
-    Boundary { a: usize, b: usize, wa: f32, wb: f32, dx: f32 },
+    /// Width moved from the bar at `i` on a line to the bar after it, `dx` pixels.
+    Boundary { line: Vec<design::Drawn>, i: usize, dx: f32, mm: f32 },
     /// A beat of bar `bar` dragged `dx` pixels: its column and where the bar's columns are now.
-    Beat { bar: usize, ticks: Vec<u32>, xs: Vec<f32>, end: f32, col: usize, dx: f32 },
+    Beat { bar: usize, ticks: Vec<u32>, at: Vec<f32>, span: (f32, f32), col: usize, dx: f32 },
     Add(usize),
     Remove(usize),
     Reset(usize),
@@ -132,7 +132,8 @@ impl App {
                             let x = o.x + nx;
                             let at = Pos2::new(x, rj.bottom() - 4.0);
                             let r = ui.interact(Rect::from_center_size(at, Vec2::new(11.0, rj.height().max(SIZE))), beat_id(bi, col), Sense::drag());
-                            let moved = self.file.song.master[bar.bar].shift_at(t) != 0.0;
+                            let master = &self.file.song.master[bar.bar];
+                            let moved = master.shift_at(t) != 0.0 || master.place_at(t).is_some();
                             let on = r.hovered() || r.dragged();
                             if show || moved {
                                 let (fill, line) = if moved {
@@ -162,8 +163,8 @@ impl App {
                                 changes.push(Change::Beat {
                                     bar: bar.bar,
                                     ticks: bar.cols_t.clone(),
-                                    xs: bar.cols_x.iter().map(|c| o.x + c).collect(),
-                                    end: o.x + bar.cols_end,
+                                    at: bar.cols_x.iter().zip(&bar.cols_w).map(|(x, w)| o.x + x + w * score::NOTE_IN_COLUMN).collect(),
+                                    span: (o.x + bar.beats_start, o.x + bar.beats_end),
                                     col,
                                     dx: r.drag_delta().x,
                                 });
@@ -176,8 +177,7 @@ impl App {
                     }
                     // The triangle on the first ruler at the end of every bar but the last of the
                     // line: the last one has nothing after it to give width to or take it from.
-                    for (i, pair) in sys.bars.windows(2).enumerate() {
-                        let (bar, next) = (&pair[0], &pair[1]);
+                    for (i, bar) in sys.bars.iter().enumerate().take(sys.bars.len().saturating_sub(1)) {
                         let x = o.x + bar.x + bar.w;
                         let at = Pos2::new(x, rj.bottom() - 5.0);
                         let r = ui.interact(
@@ -185,7 +185,8 @@ impl App {
                             egui::Id::new(("design-bar", pane, si, i)),
                             Sense::drag(),
                         );
-                        let changed = self.file.song.master[bar.bar].stretch != 1.0;
+                        let master = &self.file.song.master[bar.bar];
+                        let changed = master.stretch != 1.0 || master.width_by_hand;
                         let on = r.hovered() || r.dragged();
                         if show || changed {
                             let (fill, line) = if changed {
@@ -211,13 +212,12 @@ impl App {
                             // The yellow line shows where the bar line is, to line it up with the
                             // other lines.
                             p.line_segment([Pos2::new(x, o.y), Pos2::new(x, o.y + lay.page_h())], Stroke::new(1.5, YELLOW));
-                            let width = |b: &score::BarLay| b.cols_w.iter().sum::<f32>();
                             changes.push(Change::Boundary {
-                                a: bar.bar,
-                                b: next.bar,
-                                wa: width(bar),
-                                wb: width(next),
+                                // Each bar's width, and the least that leaves room for its beats.
+                                line: sys.bars.iter().map(|b| (b.bar, b.w, b.head + 24.0 * lay.z)).collect(),
+                                i,
                                 dx: r.drag_delta().x,
+                                mm: bar.mm_per_px,
                             });
                         }
                         r.on_hover_text("Drag to stretch or shrink this bar");
@@ -257,11 +257,14 @@ impl App {
         for c in changes {
             match c {
                 Change::Start => self.snapshot(),
-                Change::Boundary { a, b, wa, wb, dx } => {
-                    design::drag_boundary(&mut self.file.song, a, b, wa, wb, dx);
+                Change::Boundary { line, i, dx, mm } => {
+                    // Widths belong to a line as it is, so the lines are pinned as they are.
+                    if design::drag_boundary(&mut self.file.song, &line, i, dx, mm) {
+                        design::freeze(&mut self.file.song, &lines);
+                    }
                 }
-                Change::Beat { bar, ticks, xs, end, col, dx } => {
-                    design::drag_beat(&mut self.file.song, bar, &ticks, &xs, end, (col, dx), lay.z);
+                Change::Beat { bar, ticks, at, span, col, dx } => {
+                    design::drag_beat(&mut self.file.song, bar, &ticks, &at, span, (col, dx));
                 }
                 Change::Add(si) => {
                     self.snapshot();

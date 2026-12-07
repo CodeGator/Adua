@@ -502,7 +502,7 @@ fn the_update_window_shows_each_answer_and_closes_with_escape() {
     let mut r = song_with_a_note();
     for o in [
         Outcome::UpToDate { latest: "0.4.0".into() },
-        Outcome::Newer { latest: "9.9.9".into(), url: "https://github.com/CodeGator/Adua/releases".into(), notes: "Notes".into() },
+        Outcome::Newer { latest: "9.9.9".into(), url: "https://github.com/CodeGator/Adua/releases".into(), notes: "Notes".into(), package: None },
         Outcome::NoReleases,
         Outcome::Failed("Couldn't reach GitHub.".into()),
     ] {
@@ -1959,4 +1959,29 @@ fn ctrl_alt_d_turns_design_mode_on_and_off_and_widths_reset_with_undo() {
     assert_eq!(r.app.file.song.master[0].stretch, 1.0);
     r.app.do_undo();
     assert_eq!(r.app.file.song.master[0].stretch, 1.5);
+}
+
+#[test]
+fn an_update_waits_for_the_unsaved_question_and_cancelling_it_cancels_the_update() {
+    let mut r = Rig::new();
+    r.app.request(Pending::Demo);
+    r.frames(2);
+    r.app.file.dirty = true;
+    super::notice::answer_next(&[super::notice::Unsaved::Cancel]);
+    r.app.finish_a_download();
+    r.frames(3);
+    assert_eq!(r.app.update_state(), (false, None), "{}", r.app.status);
+    assert!(!r.app.win.quitting && r.app.file.dirty);
+    assert!(r.app.status.contains("update was cancelled"), "{}", r.app.status);
+    // Discarding the changes goes on to quit, with the update waiting for the window to close.
+    super::notice::answer_next(&[super::notice::Unsaved::DontSave]);
+    r.app.finish_a_download();
+    r.frames(3);
+    assert!(r.app.win.quitting);
+    assert!(r.app.update_state().0);
+    // An update that can't be started keeps Adua open and says why.
+    assert!(!r.app.install_waiting_update());
+    let (waiting, why) = r.app.update_state();
+    assert!(!waiting && why.is_some_and(|w| w.contains("couldn't be started")), "{why:?}");
+    assert!(!r.app.win.quitting);
 }

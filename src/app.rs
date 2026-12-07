@@ -94,6 +94,8 @@ pub struct LaunchOptions {
     pub home: bool,
     /// Extra views to show, such as "keyboard" or "fretboard".
     pub show: Vec<String>,
+    /// This start follows an update: the installer's exit code.
+    pub after_update: Option<i32>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -226,6 +228,7 @@ impl App {
             zoom,
             home,
             show,
+            after_update,
         } = launch;
         // Pictures and tests always start from the standard settings, not the person's.
         let own_settings = screenshot.is_none() && crate::surroundings::is_the_persons_app();
@@ -496,7 +499,10 @@ impl App {
         }
         app.play.total_secs = app.song_seconds();
         if own_settings && no_file_asked {
-            app.prefs_at_start(ctx);
+            app.prefs_at_start(ctx, after_update.is_some());
+            if let Some(code) = after_update {
+                app.after_update(code);
+            }
             // The first run: the tour, once. It is marked seen at once, so closing the window
             // part way never brings it back by itself.
             if app.tour_due() {
@@ -731,6 +737,7 @@ impl App {
                             latest: "9.9.9".into(),
                             url: "https://github.com/CodeGator/Adua/releases".into(),
                             notes: "A sample of what a release's notes look like.".into(),
+                            package: None,
                         },
                         _ => update::Outcome::NoReleases,
                     });

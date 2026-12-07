@@ -1094,3 +1094,13 @@ The owner asked for the walkthrough that other programs show at the first start.
 - The owner's machine: RTX 3060 Ti with 8 GB; on 2026-11-27 Ollama listed `qwen3.5:4b` and
   `qwen2.5-coder:7b`.
 - Git warns "LF will be replaced by CRLF" on every commit; it is harmless here.
+
+## Updating from inside Adua (2026-12-07, on `version-0.24.0`)
+
+Asked for by the owner. Help > Check for Updates now has **Update now** for a copy the installer put
+there (`src/updater.rs`): download, check against `SHA256SUMS.txt`, the unsaved-changes questions,
+close, install with a progress bar, restart and reopen the files. A copy of the exe in a temporary
+folder does the installing. Portable and development copies keep "Open the download page". Added the
+`sha2` dependency. Tried by the owner 2026-12-07: the update from a 0.0.1 build to the published
+0.23.0 worked. Not tried: an everyone-on-this-computer install, and the restart's message and
+reopened files (0.23.0 has neither; they show from the first update after 0.24.0).

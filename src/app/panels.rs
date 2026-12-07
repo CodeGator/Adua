@@ -626,7 +626,11 @@ impl App {
             }
             self.pending = Some(Pending::Quit);
         } else if closing {
-            self.finish_recovery();
+            if self.install_waiting_update() {
+                self.finish_recovery();
+            } else {
+                ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
+            }
         }
         if self.job.is_none() {
             self.handle_midi_input(&ctx);

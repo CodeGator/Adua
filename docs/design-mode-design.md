@@ -143,4 +143,4 @@ now written whenever there is spacing to hold.
 even from a file of ours; spacing only in the full score didn't show. For a one-track song Adua now
 writes the spacing in both views and reads it, and the lines, from the track's. The copy that showed
 was also numbered from 1; GP8 has saved views numbered from 0 (`Instruments.gp`, `Piano clef.gp`), so
-ours still start at 0. To be confirmed with `shots/design4-fixed.gp`.
+ours still start at 0. Confirmed by the owner 2026-12-07: `shots/design4-fixed.gp` looks correct in GP8.

@@ -64,7 +64,12 @@ numbers its full-score view 0 and the tracks 1.., GP8 numbers them 1 and 2..; th
 
 ## Found in the samples so far (design-base.gp vs design-width.gp, 2026-12-06)
 
-Only `Content/ScoreViews/2.gpsv` (the full-score view; `score.gpif` is byte-identical) differs. The
+**Corrected 2026-12-07:** `2.gpsv` is the first track's view ("Steel Guitar"), not the full score
+(`1.gpsv`), so these samples were edited in a track view; "score view" below means that track view.
+The width sum of 190 equals the printed line in mm (210 wide less two 10 mm margins, page scale 1),
+so widths are very likely millimetres. To be confirmed with full-score samples.
+
+Only `Content/ScoreViews/2.gpsv` (`score.gpif` is byte-identical) differs. The
 per-bar entry (field 3 of the view) gains a field 4 holding `1: float32 width` and, sometimes,
 `2: varint 1`:
 
@@ -94,8 +99,48 @@ Rest of the samples (all five in `shots/`; `design-reset` has the same score vie
   to a beat id, voice or staff, and the unit of 0.949 isn't known. Needs the beat the owner dragged and
   roughly how far (stage 2).
 
-## Still open
+## Full-score samples (`shots/design2-*.gp`, 2026-12-07)
 
-- Why bar 1 carries the flag when only bar 2's triangle was dragged (owner confirmed that).
-- What (7, 2) names in the beat offset, and its unit (stage 2).
-- Whether a bar's width exists for each system alone or the sum is always 190 (check with a 4-bar system).
+All changes are in `1.gpsv` (full score), in the bar entries.
+
+- **Widths are millimetres.** A 4-bar line with bar 2's triangle dragged: 58.24, 68.5496 (flag 1),
+  17.4904, 45.72 = 190.000. Every bar of the line gets a width; only the dragged one is flagged.
+- **A beat offset is keyed by its time in the bar, in quarter notes, as a fraction** (field 1:
+  numerator, field 2: denominator): (7, 2) is the eighth eighth note, (2, 1) beat three, (3, 1) beat
+  four. beat-one: bar 1 (2, 1) 0.8545. beat-two: bar 2 (2, 1) 0.7678, bar 5 (3, 1) 0.6458.
+- **The float is the beat's place, not the distance moved:** 0 at the bar's first beat, 1 at the end
+  of its beats. The owner's pictures agree for all three: bar 1 0.85, bar 2 0.76, bar 5 0.64.
+
+## Stage 3b: widths and beat places in .gp (2026-12-07)
+
+Built the GP8 way: `MasterBar.width_mm` and `width_by_hand`, and `beat_pos` (tick, place). A line
+uses its widths when every bar on it has one; dragging a triangle gives the whole line widths and
+pins the lines; + and - drop the widths of the two lines they change. Read from the full score's view
+(the lowest numbered) and written into it, keeping the rest of the view as it was. The 0.23.0 fields
+(`stretch`, `beat_shift`) are still read and drawn from .gc but are not written to .gp.
+
+The three `design2` samples keep their spacing entries exactly through Adua, and draw like GP8's
+pictures. Assumed, not seen: the 0 point when a bar's first beat is itself moved, and where exactly
+"1" is (we use 4 layout units past the last column). Checked by the owner 2026-12-07: widths and beat
+places dragged in Adua (including a bar's first beat) look the same in GP8. Design mode is done.
+
+## Left out
+
+- A separate layout for each view (GP8 has one for the full score and one for each track; Adua uses
+  the full score's for all, and reads and writes widths and beat places only there).
+
+## Seen while checking, fixed 2026-12-07
+
+Adua looked for the full score's hidden tracks only in `0.gpsv` (its own numbering), so a track
+hidden in GP8's multitrack view (`1.gpsv`) showed. It now reads the lowest numbered view. GP8's own Morning Walk files hide the
+guitar there, so they now open showing the bass.
+
+Also fixed: a normal save wrote view files only when a track was hidden, so widths and beat places
+were lost for a song with no views kept from a file (made in Adua, or its lines changed). They are
+now written whenever there is spacing to hold.
+
+**One track (owner's check, 2026-12-07):** GP8 then shows the track's own view, not the full score's,
+even from a file of ours; spacing only in the full score didn't show. For a one-track song Adua now
+writes the spacing in both views and reads it, and the lines, from the track's. The copy that showed
+was also numbered from 1; GP8 has saved views numbered from 0 (`Instruments.gp`, `Piano clef.gp`), so
+ours still start at 0. Confirmed by the owner 2026-12-07: `shots/design4-fixed.gp` looks correct in GP8.

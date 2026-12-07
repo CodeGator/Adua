@@ -397,7 +397,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Preferences and keyboard shortcuts",
-        "Preferences ({Prefs}) take effect straight away. General: the default template, forced zoom, layout, stylesheet and notation, reopening your last files and checking for new versions. Interface: how the playing cursor and bar look. Notation Errors: which mistakes are shown in red. Misc: your details for new songs. Audio & MIDI: the sound device, buffer and MIDI devices. AI: the providers. Shortcuts: change the keys. Help \u{25B8} Keyboard Shortcuts lists them all, and Help \u{25B8} Check for Updates looks for a newer version.",
+        "Preferences ({Prefs}) take effect straight away. General: the default template, forced zoom, layout, stylesheet and notation, reopening your last files and checking for new versions. Interface: how the playing cursor and bar look. Notation Errors: which mistakes are shown in red. Misc: your details for new songs. Audio & MIDI: the sound device, buffer and MIDI devices. AI: the providers. Shortcuts: change the keys. Help \u{25B8} Keyboard Shortcuts lists them all, and Help \u{25B8} Check for Updates looks for a newer version. On Windows, a copy put there by the installer can then update itself: Update now downloads the new version, asks about unsaved changes, installs it and starts Adua again with your files.",
     ),
     (
         "The AI assistant",

@@ -1,13 +1,17 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-06, after releasing 0.22.0, starting `version-0.23.0` and
-adding the first-run tour to it.
+Written 2026-11-27; last updated 2026-12-06, after releasing 0.23.0 and starting `version-0.24.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.22.0, published 2026-12-04
+- **Released:** v0.23.0, published 2026-12-06
+  (https://github.com/CodeGator/Adua/releases/tag/v0.23.0), from PR #34: Design mode (bar widths,
+  bars per line, beat dragging) and the first-run tour. MSI and portable zip, unsigned. CI first
+  failed on three clippy errors in the Design mode code (fixed before merging). The downloads
+  weren't checked against their checksums or installed by hand.
+- **Before it:** v0.22.0, published 2026-12-04
   (https://github.com/CodeGator/Adua/releases/tag/v0.22.0), from PR #33: saving a Guitar Pro file
   keeps more (grand staff clefs, chord diagrams and fingerings, eight voices), the mixer follows
   moved tracks, the master volume with MIDI, the screen stays on in stage mode. MSI and portable
@@ -42,7 +46,7 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
 - **Working branch:** `version-0.23.0`, made from `main` after 0.22.0 was published; version bumped
   to 0.23.0. First feature on it: the first-run tour (below), committed 2026-12-06 (`4f5f913`), not
   pushed.
-- **Branches on GitHub:** `main`, `release` and `version-0.23.0`.
+- **Branches on GitHub:** `main`, `release` and `version-0.24.0`.
 - **Rust here matches CI's:** the owner had the default set to 1.100.1 (2026-12-04), as `ci.yml`,
   after the older default let through lints that CI refused. When raising CI's version, change
   the default with it (`rustup default X`). `release.yml` still builds with the newest stable.
@@ -109,8 +113,7 @@ All asked for by the owner on 2026-11-29, who hasn't yet reported on how any of 
 - **Not yet reported on by the owner:** the 0.17.0 work above; from 0.16.0, stage mode and set
   lists (no foot pedal tried), how ear training sounds, the Sound Changes screens, and the user
   guide's contents and pictures.
-- **The installer** wasn't installed by hand before publishing. A copy is at
-  `shots/adua-0.17.0-windows-x64.msi` (same checksum as the public one). A published release is
+- **The installer** wasn't installed by hand before publishing. A published release is
   never changed, so a fix goes in a new version.
 - **Fuller release notes** for 0.17.0 were offered, as GitHub's say only "Version 0.17.0"; not
   yet decided ("use the fuller notes" would mean replacing GitHub's with these):
@@ -120,9 +123,6 @@ All asked for by the owner on 2026-11-29, who hasn't yet reported on how any of 
   - The start screen shows the app icon beside the name.
   - Help Center is gone from the Help menu; User Guide opens the same window.
   - Notes played on a MIDI input during stage mode are no longer typed into the score.
-- **The owner's other app** got its release files from this repository before they were
-  rewritten. A brief for a Claude session there is in `shots/release-handoff/` (ignored by git; it
-  warns about the installer's UpgradeCode). We haven't heard whether it was used.
 
 ### Earlier releases
 
@@ -669,10 +669,10 @@ First see "Open after 0.17.0" near the top.
    beat can't hold frets of its own, so there only differing notes give differing diagrams.
 2. **Still missing from Guitar Pro 8** (see the gap list): importing TablEdit and Power Tab; of
    instrument changes, those within a bar and drum kits. File password protection was decided
-   against. **Design mode** is mostly built (2026-12-06, `design-mode-design.md`): bar widths, bars
-   per line and beat dragging on a ruler above each track, saved in .gc; .gp carries only bars per
-   line (the full score's list, copied to every track). Left: GP8's widths and beat offsets in .gp
-   (the beat sample's `(7, 2)` and float need a second sample), and a layout for each view.
+   against. **Design mode** is done (2026-12-07, on `version-0.24.0`, `design-mode-design.md`):
+   bar widths, bars per line and beat places are saved in .gc and .gp, and checked by the owner in
+   GP8. A layout for each view is left out. Fixed the same day: tracks hidden in GP8's multitrack
+   view now open hidden.
 3. **Dropped by the owner** (2026-12-04; don't raise them again): the drum stick/brush stroke
    types, own sounds for the percussion that shares one noise, asking them to try Suggest
    Chords, the `*` once seen right after opening a file, and signing the installer (it won't be
@@ -1090,3 +1090,13 @@ The owner asked for the walkthrough that other programs show at the first start.
 - The owner's machine: RTX 3060 Ti with 8 GB; on 2026-11-27 Ollama listed `qwen3.5:4b` and
   `qwen2.5-coder:7b`.
 - Git warns "LF will be replaced by CRLF" on every commit; it is harmless here.
+
+## Updating from inside Adua (2026-12-07, on `version-0.24.0`)
+
+Asked for by the owner. Help > Check for Updates now has **Update now** for a copy the installer put
+there (`src/updater.rs`): download, check against `SHA256SUMS.txt`, the unsaved-changes questions,
+close, install with a progress bar, restart and reopen the files. A copy of the exe in a temporary
+folder does the installing. Portable and development copies keep "Open the download page". Added the
+`sha2` dependency. Tried by the owner 2026-12-07: the update from a 0.0.1 build to the published
+0.23.0 worked. Not tried: an everyone-on-this-computer install, and the restart's message and
+reopened files (0.23.0 has neither; they show from the first update after 0.24.0).

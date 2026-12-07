@@ -608,9 +608,10 @@ impl App {
         v
     }
 
-    /// At start: reopen last session's files and look for updates if it is time.
-    pub(super) fn prefs_at_start(&mut self, ctx: &egui::Context) {
-        if self.prefs.reopen_last {
+    /// At start: reopen last session's files and look for updates if it is time. After an
+    /// update (`resume`) the files are reopened whatever the preference says.
+    pub(super) fn prefs_at_start(&mut self, ctx: &egui::Context, resume: bool) {
+        if self.prefs.reopen_last || resume {
             let files = load_session();
             for p in files {
                 self.open_path_now(p);

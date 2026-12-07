@@ -7,7 +7,7 @@ members = [".", "xtask", "crates/*"]
 name = "adua"
 # The one place the version lives. Change it with `cargo xtask version set X.Y.Z`; the app,
 # the .exe's version info and the installer all read it from here.
-version = "0.23.0"
+version = "0.24.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -58,6 +58,8 @@ serde_json.workspace = true
 egui_dock = { version = "0.21", features = ["serde"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 flate2 = "1"
+# Checks a downloaded update against the release's checksum.
+sha2 = "0.10"
 
 [dev-dependencies]
 # The app's tests make no sound and open no microphone: this turns every device down.
@@ -83,4 +85,4 @@ keyring = { version = "3", features = ["apple-native"] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 keyring = { version = "3", features = ["windows-native"] }
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_Power", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_System_Console", "Win32_System_Power", "Win32_System_Diagnostics_ToolHelp", "Win32_System_Registry", "Win32_System_Threading", "Win32_Storage_Xps", "Win32_UI_Controls_Dialogs", "Win32_UI_Input_KeyboardAndMouse"] }

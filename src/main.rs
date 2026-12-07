@@ -24,6 +24,7 @@ mod score;
 mod setlist;
 mod surroundings;
 mod theory;
+mod updater;
 
 // What the app is built on, under the names its modules use (see `crates/`).
 use adua_audio::{audio, midi, tuner};
@@ -46,6 +47,12 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 fn main() -> eframe::Result {
+    // The copy of Adua that installs an update does only that.
+    let mut raw = std::env::args_os().skip(1);
+    if raw.next().is_some_and(|a| a == updater::FINISH) {
+        updater::finish(&raw.collect::<Vec<_>>());
+        return Ok(());
+    }
     attach_parent_console();
     let mut launch = app::LaunchOptions::default();
     let mut args = std::env::args().skip(1);
@@ -226,6 +233,7 @@ fn main() -> eframe::Result {
             "--bar" => launch.bar = args.next().and_then(|b| b.parse().ok()),
             "--track" => launch.track = args.next().and_then(|t| t.parse().ok()),
             "--home" => launch.home = true,
+            _ if a.starts_with(updater::AFTER) => launch.after_update = a[updater::AFTER.len()..].parse().ok(),
             // A comma-separated list, such as "keyboard,fretboard".
             "--show" => {
                 if let Some(list) = args.next() {

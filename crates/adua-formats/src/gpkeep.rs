@@ -360,16 +360,20 @@ pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, so
         kept.multi_voice = child(score, "MultiVoice").map(source);
         let lines = elements(xml, score, &["ScoreSystemsDefaultLayout", "ScoreSystemsLayout"]);
         kept.bars_per_line = (!lines.is_empty()).then_some(lines);
-        // The full score's lines are the song's own (Guitar Pro keeps one list for each view; the
-        // tracks' are written from this one again).
-        let counts: Vec<usize> = child(score, "ScoreSystemsLayout")
-            .map(text)
-            .unwrap_or_default()
-            .split_whitespace()
-            .map_while(|n| n.parse().ok())
-            .collect();
-        if song.set_lines(&counts) {
-            kept.opened_lines = Some(counts);
+        // Guitar Pro keeps one list of lines for each view. The song's own are those it shows:
+        // the track's when there is only one, else the full score's. All are written from them.
+        let counts = |list: Option<Node>| -> Vec<usize> {
+            list.map(text).unwrap_or_default().split_whitespace().map_while(|n| n.parse().ok()).collect()
+        };
+        let only_track = child(root, "Tracks")
+            .filter(|_| song.tracks.len() == 1)
+            .and_then(|t| child(t, "Track"))
+            .and_then(|t| child(t, "SystemsLayout"));
+        for lines in [counts(only_track), counts(child(score, "ScoreSystemsLayout"))] {
+            if song.set_lines(&lines) {
+                kept.opened_lines = Some(lines);
+                break;
+            }
         }
         kept.zoom = Some(elements(xml, score, &["ScoreZoomPolicy", "ScoreZoom"]));
     }
@@ -1089,13 +1093,13 @@ mod tests {
         let (names, xml) = saved(&song);
         assert!(xml.contains("<ScoreSystemsLayout>5 3 4</ScoreSystemsLayout>"), "{xml}");
         assert_eq!(xml.matches("<SystemsLayout>5 3 4</SystemsLayout>").count(), song.tracks.len());
-        assert!(!names.contains(&"Content/ScoreViews/2.gpsv".to_string()), "{names:?}");
+        assert!(!names.contains(&SCORE_STYLE.to_string()), "{names:?}");
         let again = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
         assert_eq!(again.explicit_lines(), Some(vec![5, 3, 4]));
         // Put back as the file had them, its own data is written again.
         assert!(song.set_lines(&[4, 4, 4]));
         let (names, xml) = saved(&song);
-        assert!(names.contains(&"Content/ScoreViews/2.gpsv".to_string()));
+        assert!(names.contains(&SCORE_STYLE.to_string()));
         assert!(xml.contains("<ScoreSystemsLayout>4 4 4</ScoreSystemsLayout>"));
     }
 
@@ -1121,7 +1125,7 @@ mod tests {
         assert!(xml.contains("<ScoreViews>"));
         // Showing other staves, hiding, renaming or reordering tracks: our own views.
         let edits: [fn(&mut Song); 4] = [
-            |s| s.tracks[0].visible = false,
+            |s| s.tracks[0].visible = !s.tracks[0].visible,
             |s| s.tracks[1].show_tab = !s.tracks[1].show_tab,
             |s| s.tracks[0].name = "Other".into(),
             |s| s.tracks.swap(0, 1),

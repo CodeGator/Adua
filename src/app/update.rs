@@ -2,11 +2,16 @@
 //! and says whether this copy is up to date. It looks when the person asks, or at start
 //! when they chose so in Preferences > General (then the window only appears if there is
 //! a newer version). Nothing about the person or their files is sent.
+//! An installed Windows copy can then update itself, when the person says so ("Update now";
+//! see `updater.rs`).
 //! The web request goes through the `curl` program that comes with Windows, macOS and
 //! most Linux systems, on a separate thread so the window never freezes.
 
-use super::App;
+use super::{App, Pending};
+use crate::updater::{self, Package, Ready, Scope};
 use egui::{Align2, Color32, RichText, Vec2};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 
 /// Where the newest release is announced.
@@ -19,7 +24,7 @@ pub enum Outcome {
     /// This copy is the newest (or newer: a build made before the release).
     UpToDate { latest: String },
     /// A newer release exists.
-    Newer { latest: String, url: String, notes: String },
+    Newer { latest: String, url: String, notes: String, package: Option<Package> },
     /// Nothing has been published yet.
     NoReleases,
     /// The check couldn't be done (offline, blocked, no curl...).
@@ -34,6 +39,44 @@ pub struct UpdateState {
     quiet: bool,
     outcome: Option<Outcome>,
     rx: Option<Receiver<Outcome>>,
+    /// Set when this copy was installed, so it can update itself.
+    scope: Option<Scope>,
+    download: Option<Download>,
+    /// Why the last try to update didn't go ahead.
+    problem: Option<String>,
+    /// Downloaded and checked: installed as Adua closes.
+    ready: Option<Ready>,
+}
+
+/// An update on its way down.
+struct Download {
+    size: u64,
+    got: u64,
+    cancel: Arc<AtomicBool>,
+    rx: Receiver<Progress>,
+}
+
+enum Progress {
+    Got(u64),
+    Done(Result<Ready, String>),
+}
+
+/// The installer of release `latest` among the answer's files, if it and the checksums are there.
+fn package_of(release: &serde_json::Value, latest: &str) -> Option<Package> {
+    // The version goes into a file name.
+    if !latest.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+        return None;
+    }
+    let assets = release.get("assets")?.as_array()?;
+    let find = |name: &str| {
+        let asset = assets.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(name))?;
+        let url = asset.get("browser_download_url")?.as_str().filter(|u| u.starts_with(updater::DOWNLOADS))?;
+        Some((url.to_string(), asset.get("size").and_then(serde_json::Value::as_u64).unwrap_or(0)))
+    };
+    let name = format!("adua-{latest}-windows-x64.msi");
+    let (url, size) = find(&name)?;
+    let (sums_url, _) = find(updater::SUMS)?;
+    Some(Package { name, url, sums_url, size })
 }
 
 /// "v1.2.3" / "1.2.3-beta" -> [1, 2, 3]; missing or odd parts count as 0.
@@ -80,7 +123,8 @@ pub fn read_release(json: &str, current: &str) -> Outcome {
             .to_string();
         let notes = v.get("body").and_then(|b| b.as_str()).unwrap_or("").trim();
         let notes: String = notes.chars().take(600).collect();
-        Outcome::Newer { latest, url, notes }
+        let package = package_of(&v, &latest);
+        Outcome::Newer { latest, url, notes, package }
     } else {
         Outcome::UpToDate { latest }
     }
@@ -124,6 +168,7 @@ fn open_page(url: &str) {
 impl App {
     /// Help > Check for Updates...: opens the window and starts looking.
     pub(super) fn check_for_updates(&mut self, ctx: &egui::Context) {
+        self.help.update.problem = None;
         self.help.update.open = true;
         self.help.update.quiet = false;
         self.start_check(ctx);
@@ -141,6 +186,7 @@ impl App {
         }
         self.help.update.checking = true;
         self.help.update.outcome = None;
+        self.help.update.scope = updater::installed_scope();
         let (tx, rx) = channel();
         self.help.update.rx = Some(rx);
         let ctx = ctx.clone();
@@ -154,7 +200,103 @@ impl App {
         });
     }
 
+    /// "Update now": fetches the installer on a thread of its own.
+    fn start_download(&mut self, ctx: &egui::Context, package: Package, scope: Scope) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        let (tx, rx) = channel();
+        self.help.update.problem = None;
+        self.help.update.download = Some(Download { size: package.size, got: 0, cancel: cancel.clone(), rx });
+        let ctx = ctx.clone();
+        std::thread::spawn(move || {
+            let progress = |got| {
+                let _ = tx.send(Progress::Got(got));
+                ctx.request_repaint();
+            };
+            let done = updater::download(&package, scope, &cancel, &progress);
+            let _ = tx.send(Progress::Done(done));
+            ctx.request_repaint();
+        });
+    }
+
+    /// Takes in what the download has done, and once it is ready asks to quit.
+    fn follow_update(&mut self, ctx: &egui::Context) {
+        // Quitting was called off (a question about unsaved changes was cancelled, or saving
+        // failed): the update is too.
+        if self.help.update.ready.is_some() && self.pending.is_none() && !self.win.quitting {
+            self.help.update.ready = None;
+            self.status = "The update was cancelled; nothing was changed.".into();
+        }
+        let Some(download) = &mut self.help.update.download else { return };
+        let mut done = None;
+        while let Ok(p) = download.rx.try_recv() {
+            match p {
+                Progress::Got(got) => download.got = got,
+                Progress::Done(d) => done = Some(d),
+            }
+        }
+        let Some(done) = done else { return };
+        let cancelled = download.cancel.load(Ordering::Relaxed);
+        self.help.update.download = None;
+        match done {
+            _ if cancelled => {}
+            Err(why) => self.help.update.problem = Some(why),
+            Ok(_) if updater::others_running() => {
+                self.help.update.problem = Some("Another Adua window is open. Close it, then click Update now again.".into());
+            }
+            Ok(_) if self.job.is_some() => {
+                self.help.update.problem = Some("Adua is busy. When it has finished, click Update now again.".into());
+            }
+            Ok(ready) => {
+                self.help.update.open = false;
+                self.help.update.ready = Some(ready);
+                self.request(Pending::Quit);
+                if self.win.quitting {
+                    ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+                }
+            }
+        }
+    }
+
+    /// Called as the window closes for good. False when a waiting update couldn't be started,
+    /// so Adua should stay open and say so.
+    pub(super) fn install_waiting_update(&mut self) -> bool {
+        let Some(ready) = self.help.update.ready.take() else { return true };
+        match updater::start_helper(&ready) {
+            Ok(()) => true,
+            Err(e) => {
+                self.win.quitting = false;
+                self.help.update.open = true;
+                self.help.update.problem = Some(format!("The update couldn't be started: {e}"));
+                false
+            }
+        }
+    }
+
+    /// At the start after an update: says how it went (`code` is the installer's).
+    pub(super) fn after_update(&mut self, code: i32) {
+        let version = env!("CARGO_PKG_VERSION");
+        self.status = match updater::failure(code) {
+            None => format!("Adua was updated. This is version {version}."),
+            Some(why) => super::notice::failed(format!("The update wasn't installed: {why}. This is still Adua {version}.")),
+        };
+    }
+
+    /// For tests: a download that has just finished well.
+    #[cfg(test)]
+    pub(super) fn finish_a_download(&mut self) {
+        let (tx, rx) = channel();
+        let _ = tx.send(Progress::Done(Ok(Ready::sample())));
+        self.help.update.download = Some(Download { size: 1, got: 1, cancel: Arc::default(), rx });
+    }
+
+    /// For tests: whether an update waits for Adua to close, and why one didn't go ahead.
+    #[cfg(test)]
+    pub(super) fn update_state(&self) -> (bool, Option<&str>) {
+        (self.help.update.ready.is_some(), self.help.update.problem.as_deref())
+    }
+
     pub(super) fn update_window(&mut self, ctx: &egui::Context) {
+        self.follow_update(ctx);
         if let Some(Ok(o)) = self.help.update.rx.as_ref().map(|rx| rx.try_recv()) {
             self.help.update.outcome = Some(o);
             self.help.update.checking = false;
@@ -169,6 +311,8 @@ impl App {
         let mut open = true;
         let mut again = false;
         let mut go: Option<String> = None;
+        let mut install: Option<(Package, Scope)> = None;
+        let mut stop = false;
         egui::Window::new("Check for Updates")
             .open(&mut open)
             .collapsible(false)
@@ -194,7 +338,7 @@ impl App {
                                 .color(Color32::from_rgb(110, 200, 130)),
                         );
                     }
-                    Some(Outcome::Newer { latest, url, notes }) => {
+                    Some(Outcome::Newer { latest, url, notes, package }) => {
                         ui.label(
                             RichText::new(format!("A new version is available: Adua {latest}."))
                                 .strong()
@@ -207,8 +351,25 @@ impl App {
                             });
                         }
                         ui.add_space(8.0);
-                        if ui.button("Open the download page").clicked() {
-                            go = Some(url.clone());
+                        if let Some(d) = &self.help.update.download {
+                            let part = if d.size > 0 { crate::num::single(d.got as f64 / d.size as f64) } else { 0.0 };
+                            ui.add(egui::ProgressBar::new(part.min(1.0)).show_percentage().text("Downloading..."));
+                            stop = ui.button("Cancel").clicked();
+                        } else {
+                            ui.horizontal(|ui| {
+                                if let (Some(package), Some(scope)) = (package, self.help.update.scope)
+                                    && ui.button("Update now").on_hover_text("Downloads and installs it, then starts Adua again").clicked()
+                                {
+                                    install = Some((package.clone(), scope));
+                                }
+                                if ui.button("Open the download page").clicked() {
+                                    go = Some(url.clone());
+                                }
+                            });
+                        }
+                        if let Some(why) = &self.help.update.problem {
+                            ui.add_space(6.0);
+                            ui.label(RichText::new(why.as_str()).color(Color32::from_rgb(230, 120, 110)));
                         }
                     }
                     Some(Outcome::NoReleases) => {
@@ -220,7 +381,8 @@ impl App {
                 }
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
-                    if ui.add_enabled(!self.help.update.checking, egui::Button::new("Check again")).clicked() {
+                    let idle = !self.help.update.checking && self.help.update.download.is_none();
+                    if ui.add_enabled(idle, egui::Button::new("Check again")).clicked() {
                         again = true;
                     }
                     if ui.button("Close").clicked() {
@@ -233,6 +395,15 @@ impl App {
         }
         if let Some(u) = go {
             open_page(&u);
+        }
+        if let Some((package, scope)) = install {
+            self.start_download(ctx, package, scope);
+        }
+        // Closing the window calls the download off too.
+        if (stop || !self.help.update.open)
+            && let Some(d) = &self.help.update.download
+        {
+            d.cancel.store(true, Ordering::Relaxed);
         }
         if again {
             self.check_for_updates(ctx);
@@ -265,7 +436,8 @@ mod tests {
     fn a_release_answer_says_newer_or_up_to_date() {
         let newer = r#"{"tag_name":"v0.5.0","html_url":"https://github.com/CodeGator/Adua/releases/tag/v0.5.0","body":"New things"}"#;
         match read_release(newer, "0.4.0") {
-            Outcome::Newer { latest, url, notes } => {
+            Outcome::Newer { latest, url, notes, package } => {
+                assert_eq!(package, None, "no files are listed");
                 assert_eq!(latest, "0.5.0");
                 assert!(url.ends_with("v0.5.0"));
                 assert_eq!(notes, "New things");
@@ -276,6 +448,27 @@ mod tests {
             read_release(newer, "0.5.0"),
             Outcome::UpToDate { latest: "0.5.0".into() }
         );
+    }
+
+    #[test]
+    fn the_installer_is_offered_only_with_its_checksums_and_from_adua_s_releases() {
+        let answer = |base: &str, files: &[&str]| {
+            let assets: Vec<String> = files
+                .iter()
+                .map(|f| format!(r#"{{"name":"{f}","size":7,"browser_download_url":"{base}v0.5.0/{f}"}}"#))
+                .collect();
+            let json = format!(r#"{{"tag_name":"v0.5.0","assets":[{}]}}"#, assets.join(","));
+            match read_release(&json, "0.4.0") {
+                Outcome::Newer { package, .. } => package,
+                other => panic!("{other:?}"),
+            }
+        };
+        let both = ["adua-0.5.0-windows-x64.msi", updater::SUMS];
+        let found = answer(updater::DOWNLOADS, &both).expect("a package");
+        assert_eq!((found.name.as_str(), found.size), (both[0], 7));
+        assert!(found.sums_url.ends_with(updater::SUMS));
+        assert_eq!(answer(updater::DOWNLOADS, &both[..1]), None, "no checksums");
+        assert_eq!(answer("https://example.com/", &both), None, "elsewhere");
     }
 
     #[test]

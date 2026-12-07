@@ -33,6 +33,11 @@ already published, or its tag is on another commit, the run fails: raise the ver
 The app's update check reads the latest published release and expects a tag like `vX.Y.Z`.
 GitHub never counts a draft or a pre-release as the latest.
 
+From 0.24.0 an installed copy updates itself (`src/updater.rs`). It needs the release to hold
+`adua-X.Y.Z-windows-x64.msi` and `SHA256SUMS.txt` naming it, as `package.ps1` makes them: renaming
+either leaves only "Open the download page". To try it, install a build given a version lower than
+the latest release and click **Update now**.
+
 ## Test runs
 
 In GitHub, **Actions > Release > Run workflow** builds any branch and keeps the MSI and zip as

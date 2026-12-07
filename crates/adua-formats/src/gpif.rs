@@ -28,8 +28,11 @@ pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
         .ok_or_else(|| FormatError::Damaged("No score was found inside this .gp file.".into()))?;
     let xml = crate::limits::read_text(zip.by_name(&name)?)?;
     let mut song = parse_gpif(&xml)?;
-    // Which tracks the full score shows (the others are hidden with the eye icon).
-    let view = small_entry(&mut zip, "Content/ScoreViews/0.gpsv");
+    // The full score's view says which tracks it shows (the others are hidden with the eye icon)
+    // and how its bars are spaced (Design mode).
+    let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
+    let views = crate::gpsv::view_names(names.iter().map(String::as_str));
+    let view = views.first().map(|name| small_entry(&mut zip, name)).unwrap_or_default();
     if let Some(shown) = full_score_tracks(&view)
         && !shown.is_empty()
         && shown.iter().all(|&k| k < song.tracks.len())
@@ -37,6 +40,20 @@ pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
         for (k, t) in song.tracks.iter_mut().enumerate() {
             t.visible = shown.contains(&k);
         }
+    }
+    // With one track, Guitar Pro shows the track's own view, so the spacing is read from there.
+    let mut spacing = crate::gpsv::bar_spacing(&view);
+    if song.tracks.len() == 1
+        && let Some(own) = views.get(1)
+    {
+        let theirs = crate::gpsv::bar_spacing(&small_entry(&mut zip, own));
+        // A view never opened holds no bars.
+        if !theirs.is_empty() {
+            spacing = theirs;
+        }
+    }
+    for (m, s) in song.master.iter_mut().zip(spacing) {
+        (m.width_mm, m.width_by_hand, m.beat_pos) = (s.width, s.by_hand, s.beats);
     }
     // The settings of Guitar Pro's stylesheet that this app has, then this
     // app's full stylesheet when the score carries one.

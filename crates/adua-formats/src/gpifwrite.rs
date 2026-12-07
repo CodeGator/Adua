@@ -429,11 +429,13 @@ pub struct GpOptions {
 
 impl GpOptions {
     /// What a normal save writes: chord names (Guitar Pro 8 opens them), and
-    /// layout views only when a track is hidden.
+    /// layout views only when they have something to hold: a hidden track, or bar widths or
+    /// beat places from Design mode.
     pub fn safe(song: &Song) -> GpOptions {
         GpOptions {
             chords: true,
-            views: song.tracks.iter().any(|t| !t.visible),
+            views: song.tracks.iter().any(|t| !t.visible)
+                || song.master.iter().any(|m| m.width_mm > 0.0 || !m.beat_pos.is_empty()),
         }
     }
 }
@@ -1679,10 +1681,26 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
             shown = (0..song.tracks.len()).collect();
         }
         let full: Vec<(usize, usize)> = shown.iter().flat_map(|&k| staves_of(k)).collect();
+        let lines = song.explicit_lines().unwrap_or_else(|| crate::gpsv::uniform(song.bar_count(), 4));
         if let Some(views) = &views {
+            // The spacing goes in the full score's view and, with only one track, in the track's
+            // own, which is the one Guitar Pro then shows.
+            let order = crate::gpsv::view_names(views.iter().map(|v| v.0));
+            let spaced = &order[..order.len().min(if song.tracks.len() == 1 { 2 } else { 1 })];
+            let spacing = spacing_of(song);
             for &(name, data) in views {
                 z.start_file(name, opt)?;
-                z.write_all(data)?;
+                if !spaced.contains(&name) {
+                    z.write_all(data)?;
+                } else if crate::gpsv::bar_spacing(data).is_empty() && spacing.iter().any(|s| *s != Default::default()) {
+                    // A view never opened holds no bars to space, so one of ours takes its place.
+                    let own = order.first() != Some(&name);
+                    let (title, staves) = if own { (song.tracks[0].name.as_str(), staves_of(0)) } else { ("Full score", full.clone()) };
+                    let view = crate::gpsv::view(title, &staves, song.bar_count(), &lines);
+                    z.write_all(&crate::gpsv::with_bar_spacing(&view, &spacing))?;
+                } else {
+                    z.write_all(&crate::gpsv::with_bar_spacing(data, &spacing))?;
+                }
             }
         }
         if views.is_some() || !o.views {
@@ -1690,23 +1708,28 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
             return Ok(buf.into_inner());
         }
         z.start_file("Content/ScoreViews/0.gpsv", opt)?;
-        let lines = song.explicit_lines().unwrap_or_else(|| crate::gpsv::uniform(song.bar_count(), 4));
-        z.write_all(&crate::gpsv::view("Full score", &full, song.bar_count(), &lines))
-            ?;
+        let view = crate::gpsv::view("Full score", &full, song.bar_count(), &lines);
+        z.write_all(&crate::gpsv::with_bar_spacing(&view, &spacing_of(song)))?;
         for k in 0..song.tracks.len() {
-            z.start_file(format!("Content/ScoreViews/{}.gpsv", k + 1), opt)
-                ?;
-            z.write_all(&crate::gpsv::view(
-                &song.tracks[k].name,
-                &staves_of(k),
-                song.bar_count(),
-                &lines,
-            ))
-            ?;
+            z.start_file(format!("Content/ScoreViews/{}.gpsv", k + 1), opt)?;
+            let view = crate::gpsv::view(&song.tracks[k].name, &staves_of(k), song.bar_count(), &lines);
+            if song.tracks.len() == 1 {
+                z.write_all(&crate::gpsv::with_bar_spacing(&view, &spacing_of(song)))?;
+            } else {
+                z.write_all(&view)?;
+            }
         }
         z.finish()?;
     }
     Ok(buf.into_inner())
+}
+
+/// How each bar is spaced, for the full score's view.
+fn spacing_of(song: &Song) -> Vec<crate::gpsv::BarSpacing> {
+    song.master
+        .iter()
+        .map(|m| crate::gpsv::BarSpacing { width: m.width_mm, by_hand: m.width_by_hand, beats: m.beat_pos.clone() })
+        .collect()
 }
 
 #[cfg(test)]
@@ -1717,6 +1740,66 @@ mod tests {
         let mut v: Vec<u8> = b.notes.iter().map(|n| t.pitch(n)).collect();
         v.sort();
         v
+    }
+
+    /// Views are numbered from 0 or from 1 (the full score first): a hidden track is read from
+    /// either.
+    #[test]
+    fn a_hidden_track_is_read_from_either_numbering() {
+        let mut song = Song::demo();
+        song.tracks[0].visible = false;
+        let ours = export_gp(&song).unwrap();
+        let mut from = zip::ZipArchive::new(std::io::Cursor::new(&ours[..])).unwrap();
+        let mut to = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+        for i in 0..from.len() {
+            let mut file = from.by_index(i).unwrap();
+            let mut name = file.name().unwrap().into_owned();
+            if let Some(n) = name.strip_prefix("Content/ScoreViews/").and_then(|n| n.strip_suffix(".gpsv")) {
+                name = format!("Content/ScoreViews/{}.gpsv", n.parse::<u32>().unwrap() + 1);
+            }
+            to.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::copy(&mut file, &mut to).unwrap();
+        }
+        for data in [ours.clone(), to.finish().unwrap().into_inner()] {
+            let back = crate::gpif::import_gp(&data).unwrap();
+            let shown: Vec<bool> = back.tracks.iter().map(|t| t.visible).collect();
+            assert_eq!(shown, [false, true]);
+        }
+    }
+
+    /// With one track Guitar Pro shows the track's own view (found by the owner, 7 Dec 2026), so
+    /// the spacing is written there as well as in the full score's.
+    #[test]
+    fn one_tracks_spacing_goes_in_its_own_view_too() {
+        let mut song = Song::demo();
+        song.tracks.truncate(1);
+        song.master[1].width_mm = 60.0;
+        let data = export_gp(&song).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
+        for name in ["Content/ScoreViews/0.gpsv", "Content/ScoreViews/1.gpsv"] {
+            let mut view = vec![];
+            std::io::Read::read_to_end(&mut zip.by_name(name).unwrap(), &mut view).unwrap();
+            assert_eq!(crate::gpsv::bar_spacing(&view)[1].width, 60.0, "{name}");
+        }
+        assert_eq!(crate::gpif::import_gp(&data).unwrap().master[1].width_mm, 60.0);
+        // A file from Guitar Pro whose views were never opened gets the spacing too.
+        let mut theirs = crate::gpif::import_gp(&crate::fixture("gp8/Morning Walk - track eq default.gp")).unwrap();
+        theirs.master[0].width_mm = 60.0;
+        let back = crate::gpif::import_gp(&export_gp(&theirs).unwrap()).unwrap();
+        assert_eq!(back.master[0].width_mm, 60.0);
+    }
+
+    /// Widths and beat places are saved even where nothing else calls for views: no track is
+    /// hidden and none are kept from a file.
+    #[test]
+    fn spacing_is_saved_in_a_song_that_never_came_from_a_file() {
+        let mut song = Song::demo();
+        song.master[1].width_mm = 60.0;
+        song.master[1].width_by_hand = true;
+        song.master[2].set_place(crate::model::QUARTER, 0.4);
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert_eq!((back.master[1].width_mm, back.master[1].width_by_hand), (60.0, true));
+        assert_eq!(back.master[2].place_at(crate::model::QUARTER), Some(0.4));
     }
 
     /// What made Guitar Pro 8 open our files (checked by the person on 12 Nov
@@ -2748,8 +2831,10 @@ mod tests {
         assert_eq!(song.tracks.len(), demo.tracks.len());
         for (a, b) in song.tracks.iter().zip(&demo.tracks) {
             assert_eq!((&a.name, a.instrument, &a.tuning), (&b.name, b.instrument, &b.tuning));
-            assert!(a.visible);
         }
+        // The file's multitrack view shows only the bass.
+        let shown: Vec<bool> = song.tracks.iter().map(|t| t.visible).collect();
+        assert_eq!(shown, [false, true]);
         assert_eq!(song.bar_count(), demo.bar_count());
         let mut z = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
         let mut theirs = vec![];

@@ -1,12 +1,17 @@
 # Handoff
 
-Written 2026-11-27; last updated 2026-12-06, after releasing 0.23.0 and starting `version-0.24.0`.
+Written 2026-11-27; last updated 2026-12-07, after releasing 0.24.0 and starting `version-0.25.0`.
 Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md`
 (the AI rules and ideas).
 
 ## Where things stand
 
-- **Released:** v0.23.0, published 2026-12-06
+- **Released:** v0.24.0, published 2026-12-07
+  (https://github.com/CodeGator/Adua/releases/tag/v0.24.0), from PR #35: Design mode finished in
+  `.gp` files, hidden tracks from Guitar Pro 8, and updating from inside Adua. MSI and portable
+  zip, unsigned, with GitHub's generated notes. The downloads matched their checksums; the MSI
+  wasn't installed by hand.
+- **Before it:** v0.23.0, published 2026-12-06
   (https://github.com/CodeGator/Adua/releases/tag/v0.23.0), from PR #34: Design mode (bar widths,
   bars per line, beat dragging) and the first-run tour. MSI and portable zip, unsigned. CI first
   failed on three clippy errors in the Design mode code (fixed before merging). The downloads
@@ -43,10 +48,9 @@ Read this first, then `docs/gp8-feature-gaps.md` (what is left to build) and `do
   files.
 - **A write-up of the installer problem** for the owner's other repositories is a Claude Doc:
   https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
-- **Working branch:** `version-0.23.0`, made from `main` after 0.22.0 was published; version bumped
-  to 0.23.0. First feature on it: the first-run tour (below), committed 2026-12-06 (`4f5f913`), not
-  pushed.
-- **Branches on GitHub:** `main`, `release` and `version-0.24.0`.
+- **Working branch:** `version-0.25.0`, made from `main` after 0.24.0 was published; version bumped
+  to 0.25.0.
+- **Branches on GitHub:** `main`, `release` and `version-0.25.0`.
 - **Rust here matches CI's:** the owner had the default set to 1.100.1 (2026-12-04), as `ci.yml`,
   after the older default let through lints that CI refused. When raising CI's version, change
   the default with it (`rustup default X`). `release.yml` still builds with the newest stable.

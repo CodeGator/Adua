@@ -113,8 +113,7 @@ All asked for by the owner on 2026-11-29, who hasn't yet reported on how any of 
 - **Not yet reported on by the owner:** the 0.17.0 work above; from 0.16.0, stage mode and set
   lists (no foot pedal tried), how ear training sounds, the Sound Changes screens, and the user
   guide's contents and pictures.
-- **The installer** wasn't installed by hand before publishing. A copy is at
-  `shots/adua-0.17.0-windows-x64.msi` (same checksum as the public one). A published release is
+- **The installer** wasn't installed by hand before publishing. A published release is
   never changed, so a fix goes in a new version.
 - **Fuller release notes** for 0.17.0 were offered, as GitHub's say only "Version 0.17.0"; not
   yet decided ("use the fuller notes" would mean replacing GitHub's with these):
@@ -124,9 +123,6 @@ All asked for by the owner on 2026-11-29, who hasn't yet reported on how any of 
   - The start screen shows the app icon beside the name.
   - Help Center is gone from the Help menu; User Guide opens the same window.
   - Notes played on a MIDI input during stage mode are no longer typed into the score.
-- **The owner's other app** got its release files from this repository before they were
-  rewritten. A brief for a Claude session there is in `shots/release-handoff/` (ignored by git; it
-  warns about the installer's UpgradeCode). We haven't heard whether it was used.
 
 ### Earlier releases
 

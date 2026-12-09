@@ -213,6 +213,23 @@ fn file_name_of(p: &std::path::Path) -> String {
     p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()
 }
 
+/// Puts an empty bar at `at` in every track, set up like the bar it takes the place of.
+fn new_bar_at(s: &mut Song, at: usize) {
+    let mut mb = s.master[at.min(s.master.len() - 1)].clone();
+    mb.pickup = false;
+    mb.kept = None;
+    mb.reset_spacing();
+    mb.marker = None;
+    mb.repeat_open = false;
+    mb.repeat_close = 0;
+    mb.tempo = None;
+    s.master.insert(at, mb);
+    for t in &mut s.tracks {
+        let clef = t.bars.get(at.saturating_sub(1)).and_then(|b| b.clef);
+        t.bars.insert(at, Bar { clef, ..Bar::empty() });
+    }
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, launch: LaunchOptions) -> App {
         App::with_ctx(&cc.egui_ctx, launch)
@@ -1480,21 +1497,7 @@ impl App {
     }
 
     fn insert_bar(&mut self, at: usize) {
-        self.edit(|s, _, _, _, _| {
-            let mut mb = s.master[at.min(s.master.len() - 1)].clone();
-            mb.pickup = false;
-            mb.kept = None;
-            mb.reset_spacing();
-            mb.marker = None;
-            mb.repeat_open = false;
-            mb.repeat_close = 0;
-            mb.tempo = None;
-            s.master.insert(at, mb);
-            for t in &mut s.tracks {
-                let clef = t.bars.get(at.saturating_sub(1)).and_then(|b| b.clef);
-                t.bars.insert(at, Bar { clef, ..Bar::empty() });
-            }
-        });
+        self.edit(|s, _, _, _, _| new_bar_at(s, at));
         self.goto_bar(at);
         self.status = format!("Inserted bar {}.", at + 1);
     }

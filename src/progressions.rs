@@ -1,5 +1,5 @@
 //! Chord progressions in any key, for the Circle of Fifths: ready-made ones,
-//! the chords borrowed from outside a key, and what often comes next.
+//! and the chords borrowed from outside a key.
 //!
 //! A progression is held as places in a key, not as chord names, so it moves
 //! with the key that is chosen.
@@ -121,41 +121,6 @@ pub fn presets(minor: bool) -> &'static [Preset] {
     if minor { &MINOR_PRESETS } else { &MAJOR_PRESETS }
 }
 
-/// Chords that often follow one, in a major or minor key. A habit of popular
-/// songs, not a rule.
-pub fn next(after: Step, minor: bool) -> &'static [Step] {
-    match (minor, after) {
-        (false, Own(d)) => match d {
-            0 => &[Own(3), Own(4), Own(5), Own(1)],
-            1 => &[Own(4), Own(6)],
-            2 => &[Own(5), Own(3)],
-            3 => &[Own(4), Own(0), Own(1)],
-            4 => &[Own(0), Own(5), Own(3)],
-            5 => &[Own(3), Own(1), Own(4)],
-            _ => &[Own(0), Own(2)],
-        },
-        (false, Borrowed(i)) => match i {
-            0 => &[Own(3), Borrowed(2)],
-            1 => &[Own(0)],
-            2 => &[Borrowed(3), Own(3)],
-            _ => &[Own(3), Own(0)],
-        },
-        (true, Own(d)) => match d {
-            0 => &[Own(3), Own(6), Own(5), Borrowed(1)],
-            1 => &[Borrowed(1), Own(4)],
-            2 => &[Own(5), Own(3)],
-            3 => &[Own(4), Borrowed(1), Own(0), Own(6)],
-            4 => &[Own(5), Own(0), Own(3)],
-            5 => &[Own(2), Own(6), Own(3)],
-            _ => &[Own(0), Own(2)],
-        },
-        (true, Borrowed(i)) => match i {
-            0 => &[Own(0), Own(6)],
-            _ => &[Own(0), Own(5)],
-        },
-    }
-}
-
 /// Chords as a chart's line of bars, one to a bar: "| D | A | Bm | G |".
 pub fn bar_line(steps: &[Step], key: i8, minor: bool, sevenths: bool) -> String {
     let mut out = String::from("|");
@@ -213,13 +178,9 @@ mod tests {
     }
 
     #[test]
-    fn every_suggestion_is_a_chord_of_the_key() {
+    fn every_preset_chord_is_in_the_key_or_borrowed() {
         for minor in [false, true] {
             let all: Vec<Step> = (0..7).map(Own).chain(borrowed(minor)).collect();
-            for &s in &all {
-                let after = next(s, minor);
-                assert!(!after.is_empty() && after.iter().all(|n| all.contains(n)), "{s:?} {minor}");
-            }
             assert!(presets(minor).iter().flat_map(|p| p.steps).all(|s| all.contains(s)));
         }
     }

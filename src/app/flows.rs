@@ -1690,6 +1690,89 @@ fn a_progression_goes_into_a_chord_chart_from_the_circle() {
 }
 
 #[test]
+fn a_progression_names_the_bars_of_the_score_from_the_circle() {
+    let mut r = on_the_demo();
+    let bars = r.app.file.song.bar_count();
+    // Start on the last bar, so the song has to grow.
+    r.app.cursor.bar = bars - 1;
+    r.app.open_circle();
+    r.app.tools.circle.key = 2;
+    r.app.tools.circle.minor = false;
+    r.app.tools.circle.progressions = true;
+    r.frames(3);
+    let window = r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Circle of Fifths")))).expect("the window shows");
+    let content = window.left_bottom() + Vec2::new((window.width() - 968.0) * 0.5, -(window.width() - 968.0) * 0.5 - 584.0);
+    let click = |r: &mut Rig, x: f32, y: f32| {
+        r.click(content.x + 564.0 + x, content.y + y);
+        r.frames(2);
+    };
+    // The + beside the second preset (Pop): D, A, Bm, G.
+    click(&mut r, 389.0, 166.0);
+    let song = r.app.file.song.clone();
+    // Add to score opens the choices; the default is names only, then Add.
+    click(&mut r, 253.0, 563.0);
+    assert!(r.app.tools.circle.add_open);
+    // A click anywhere outside the choices puts them away; the button brings them back.
+    click(&mut r, 150.0, 120.0);
+    assert!(!r.app.tools.circle.add_open);
+    click(&mut r, 253.0, 563.0);
+    assert!(r.app.tools.circle.add_open);
+    click(&mut r, 71.0, 528.0);
+    assert!(!r.app.tools.circle.add_open);
+    let s = &r.app.file.song;
+    assert_eq!(s.bar_count(), bars + 3);
+    for (i, name) in ["D", "A", "Bm", "G"].into_iter().enumerate() {
+        assert_eq!(s.tracks[r.app.cursor.track].bars[bars - 1 + i].beats[0].chord.as_deref(), Some(name));
+    }
+    // One undo step.
+    r.app.do_undo();
+    assert!(r.app.file.song == song);
+}
+
+#[test]
+fn a_progression_is_strummed_into_the_score_from_the_circle() {
+    let mut r = on_the_demo();
+    let (bars, track) = (r.app.file.song.bar_count(), r.app.cursor.track);
+    r.app.cursor.bar = bars - 1;
+    r.app.open_circle();
+    r.app.tools.circle.key = 2;
+    r.app.tools.circle.minor = false;
+    r.app.tools.circle.progressions = true;
+    r.frames(3);
+    let (m, tuning) = (r.app.file.song.master[bars - 1].clone(), r.app.file.song.tracks[track].strings());
+    assert_eq!((m.num, m.den, tuning), (4, 4, 6), "the demo's last bar is 4/4 on six strings");
+    let window = r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Circle of Fifths")))).expect("the window shows");
+    let content = window.left_bottom() + Vec2::new((window.width() - 968.0) * 0.5, -(window.width() - 968.0) * 0.5 - 584.0);
+    let click = |r: &mut Rig, x: f32, y: f32| {
+        r.click(content.x + 564.0 + x, content.y + y);
+        r.frames(2);
+    };
+    // Pop: D, A, Bm, G.
+    click(&mut r, 389.0, 166.0);
+    let song = r.app.file.song.clone();
+    click(&mut r, 253.0, 563.0);
+    // "Down-up eighths" is the second pattern, top right; the chords last half a bar each.
+    click(&mut r, 300.0, 332.0);
+    click(&mut r, 8.0 + 12.0, 490.0 + 12.0);
+    click(&mut r, 71.0, 528.0);
+    let s = &r.app.file.song;
+    assert_eq!(s.bar_count(), bars + 1, "four chords, two to a bar: two bars from the last");
+    let first = &s.tracks[track].bars[bars - 1].beats;
+    assert_eq!(first.len(), 8);
+    assert_eq!((first[0].chord.as_deref(), first[4].chord.as_deref()), (Some("D"), Some("A")));
+    assert_eq!(first[0].stroke, crate::model::Stroke::Down);
+    assert_eq!(first[1].stroke, crate::model::Stroke::Up);
+    assert_eq!(s.tracks[track].bars[bars].beats[0].chord.as_deref(), Some("Bm"));
+    assert_eq!(s.tracks[track].bars[bars].beats[4].chord.as_deref(), Some("G"));
+    for i in [bars - 1, bars] {
+        assert_eq!(s.tracks[track].bars[i].ticks(), s.master[i].ticks(), "bar {i} fills its time signature");
+    }
+    // One undo step.
+    r.app.do_undo();
+    assert!(r.app.file.song == song);
+}
+
+#[test]
 fn key_and_capo_rewrites_a_chart_and_closes_the_microphone() {
     let mut r = Rig::new();
     let mut chart = crate::chart::ChordChart::sample();

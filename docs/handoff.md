@@ -81,9 +81,27 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
 - **Shelved ideas; don't start unless asked:**
   - *Songwriting tools* (lyric view with syllable counts, rhyme scheme and a rhyme finder; CMU
     Pronouncing Dictionary, 2-clause BSD, American English only, no word frequencies chosen).
-  - *A chord chart from a song* (File > New Chord Chart from Song: chords on beats, joined lyric
-    syllables, section markers, play order, one-off copy; limits are one lyric line per track and no
-    chord guessing; medium effort).
+  - *A chord chart from a song* (File > New Chord Chart from Song; medium effort). Settled with the
+    owner 2026-12-09: a separate file with no link back, so editing the score later never changes the
+    chart. It assumes a vocal track and a guitar track, bars marked with section names, and chord
+    names already on the guitar beats (no arpeggios or fingerpicking, no guessing names from notes;
+    `theory::identify` could name chords from notes later). Steps: cut sections at the markers, join
+    lyric syllables into words, put each chord above the syllable on or after its beat, write
+    singing-free bars as bar lines, write a repeated chord once, and fill in key, time and title.
+    Repeat signs go in the chart's map as extra entries (the chorus, then a "repeat chorus"), not by
+    copying sections. Open: where a lyric line ends (the score has no lyric lines; a setting is the
+    likely answer) and verse 2 with different words. The owner likes it but it isn't ready to build.
+  - *A lead sheet from a song* (File > New Lead Sheet from Score; raised 2026-12-09 from a worship
+    lead sheet the owner showed: melody on one treble staff, typeset chord symbols over it, two
+    stacked lyric lines, boxed section labels, 1st and 2nd endings, text cues, a key box). Not a new
+    file format: it is a one-off copy of the song as an ordinary score with only the melody track,
+    the guitar track's chord names copied onto it, the lyrics, and a lead-sheet layout; it shares
+    most of its work with the chord chart idea above. Missing today, biggest first: several lyric
+    lines per track (a beat holds one syllable; Guitar Pro keeps several, which would need checking
+    before relying on it), typeset chord symbols (superscripts and stacked slash chords; they draw
+    as plain text), a view that shows another track's chord names over the vocal staff, and the
+    page furniture (key box, boxed section labels, stacked cues). A single-verse version is far
+    cheaper. The owner said not to tackle it yet.
   - *Chart playback*, an idea recorder, drafts and spare lines, a song catalog.
 - **No numbered-notation check files are kept in the repository** (make one with
   `--convert demo:numbers <path>`). **Give the owner GP8 steps one at a time**; they aren't

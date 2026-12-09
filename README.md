@@ -42,6 +42,7 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 - **Make chord charts** from lyrics and chords, transpose them and print them, show them as Nashville numbers or Roman numerals, and bring songs in or send them out as ChordPro.
 - **Find a key and capo:** easier chord shapes for the same sound, or a key that suits your voice, with your range chosen from a list or sung.
 - **Play from the screen:** show charts full screen in large type, turn pages with keys, a foot pedal or a MIDI switch, and line songs up in set lists.
+- **Adjust how a score is laid out** in Design mode: stretch or shrink bars, drag beats sideways and choose how many bars go on each line, with a layout kept for each view.
 - **Arrange your workspace** with panels you can move, float or pop out into their own windows.
 - **Ask an assistant** (optional) about your music or about Adua, or for chords to go with your lyrics.
 

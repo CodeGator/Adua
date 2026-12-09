@@ -47,7 +47,7 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 
 The assistant uses Ollama or Claude, and nothing is sent until you ask. With Claude, your question and the related parts of your song or chart go to Anthropic; Claude Code also adds your account's email address, your operating system, the date and the top folder of your system drive.
 
-Not there yet: importing TablEdit and Power Tab files. Not planned for now: Guitar Pro's recorded sound banks and effects, the pedalboard, audio tracks and line-in.
+Opens Power Tab files (.ptb, versions 1.5 and 1.7) and TablEdit files (.tef, from TablEdit 2.x on). Not planned for now: Guitar Pro's recorded sound banks and effects, the pedalboard, audio tracks and line-in.
 
 ## Screenshots
 

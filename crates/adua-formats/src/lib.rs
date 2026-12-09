@@ -27,6 +27,8 @@ pub mod gpstyle;
 pub mod gpsv;
 pub mod gpx;
 pub mod musicxml;
+pub mod ptb;
+pub mod tef;
 pub mod textmidi;
 
 pub use error::FormatError;

@@ -238,9 +238,13 @@ impl App {
             self.import_ascii_dialog();
             ui.close();
         }
-        for (name, why) in [("TablEdit...", "TablEdit"), ("PowerTab...", "Power Tab")] {
-            ui.add_enabled(false, egui::Button::new(name))
-                .on_disabled_hover_text(format!("Not available: the {why} file format isn't publicly documented, so Adua can't read it yet."));
+        if ui.button("PowerTab...").on_hover_text("Power Tab 1.5 and 1.7 files (.ptb)").clicked() {
+            self.import_powertab_dialog();
+            ui.close();
+        }
+        if ui.button("TablEdit...").on_hover_text("TablEdit files (.tef), version 3 (TablEdit 2.x and later)").clicked() {
+            self.import_tabledit_dialog();
+            ui.close();
         }
     }
 

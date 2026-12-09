@@ -1661,12 +1661,14 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        let mut all = vec!["gp", "gpx", "gp3", "gp4", "gp5", crate::chart::EXT, crate::setlist::EXT];
+        let mut all = vec!["gp", "gpx", "gp3", "gp4", "gp5", "ptb", "tef", crate::chart::EXT, crate::setlist::EXT];
         all.extend(crate::chordpro::EXTS);
         let f = self
             .file_dialog()
             .add_filter("Guitar Pro files and chord charts", &all)
             .add_filter("Guitar Pro files", &["gp", "gpx", "gp3", "gp4", "gp5"])
+            .add_filter("Power Tab files", &["ptb"])
+            .add_filter("TablEdit files", &["tef"])
             .add_filter(
                 "Adua chord charts",
                 &[crate::chart::EXT],

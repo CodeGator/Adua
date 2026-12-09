@@ -1013,7 +1013,7 @@ pub fn layout_ex(
             });
         }
         // A multirest's line flags are those of the last bar it stands for.
-        let ending = &song.master[bi + run - 1];
+        let ending = song.layout_at(bi + run - 1);
         if ending.line_break && !cur_g.is_empty() {
             groups.push(std::mem::take(&mut cur_g));
             used = 0.0;
@@ -1048,8 +1048,8 @@ pub fn layout_ex(
             ((room - heads) / fixed.max(1.0)).max(0.3)
         };
         // Widths in millimetres (Design mode, or the file's), when every bar of the line has one.
-        let given: f32 = g.iter().map(|p| song.master[p.bi].width_mm).sum();
-        let by_width = g.iter().all(|p| p.run == 1 && song.master[p.bi].width_mm > 0.0);
+        let given: f32 = g.iter().map(|p| song.layout_at(p.bi).width_mm).sum();
+        let by_width = g.iter().all(|p| p.run == 1 && song.layout_at(p.bi).width_mm > 0.0);
         // A last line that doesn't fill the page keeps its size.
         let px_per_mm = by_width.then(|| if last && given < line_mm * 0.99 { content_w / line_mm } else { room / given });
         // Pixels to a millimetre as the line is drawn, for widths dragged from here.
@@ -1080,7 +1080,7 @@ pub fn layout_ex(
             let k = match px_per_mm {
                 Some(s) => {
                     let cols: f32 = p.widths.iter().sum();
-                    ((song.master[p.bi].width_mm * s - p.head - 8.0 * z) / cols.max(1.0)).max(0.1)
+                    ((song.layout_at(p.bi).width_mm * s - p.head - 8.0 * z) / cols.max(1.0)).max(0.1)
                 }
                 None => k,
             };
@@ -1090,6 +1090,7 @@ pub fn layout_ex(
             let mut bx = x + p.head;
             // Beats moved in Design mode (not in a multirest, which has one column).
             let mb = &song.master[p.bi];
+            let own = song.layout_at(p.bi);
             let shifts: Vec<f32> =
                 p.onsets.iter().map(|&t| if p.run > 1 { 0.0 } else { mb.shift_at(t) * z }).collect();
             // Only the column's x moves: notes sit a share of the column's width after its x, so
@@ -1104,7 +1105,7 @@ pub fn layout_ex(
             let beats_end = bx + 4.0 * z;
             if p.run == 1 {
                 for (j, t) in p.onsets.iter().enumerate() {
-                    if let Some(at) = mb.place_at(*t) {
+                    if let Some(at) = own.beat_pos.iter().find(|s| s.0 == *t).map(|s| s.1) {
                         cx[j] = start + at * (beats_end - start) - cw[j] * NOTE_IN_COLUMN;
                     }
                 }

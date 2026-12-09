@@ -137,7 +137,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.bar_edit(|m| m.repeat_close = if m.repeat_close > 0 { 0 } else { 2 })
         }),
         ("force-break-line: New line after this bar", |a| {
-            a.bar_edit(|m| m.line_break = !m.line_break)
+            a.toggle_line_break()
         }),
         ("triplet-feel: Triplet feel", |a| {
             a.bar_edit(|m| m.triplet_feel = !m.triplet_feel)

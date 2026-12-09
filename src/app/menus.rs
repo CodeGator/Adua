@@ -477,8 +477,9 @@ impl App {
             ui.close();
         }
         ui.separator();
-        if check(ui, mb.line_break, "Force Break Line", &sc(Act::ForceBreak)).clicked() {
-            self.bar_edit(|m| m.line_break = !m.line_break);
+        let breaks = self.file.song.layout_at(self.cursor.bar).line_break;
+        if check(ui, breaks, "Force Break Line", &sc(Act::ForceBreak)).clicked() {
+            self.toggle_line_break();
             ui.close();
         }
     }

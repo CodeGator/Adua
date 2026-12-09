@@ -406,7 +406,7 @@ impl App {
                 let bar = &mut s.tracks[t].bars[b];
                 bar.simile = if bar.simile == Simile::Two { Simile::None } else { Simile::Two };
             }),
-            ForceBreak => self.bar_edit(|mb| mb.line_break = !mb.line_break),
+            ForceBreak => self.toggle_line_break(),
             Directions => self.tools.directions_open = true,
             AudioNoteSettings => self.open_audio_notes(),
             Section => self.edit_section(),

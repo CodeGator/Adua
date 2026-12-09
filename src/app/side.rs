@@ -92,6 +92,11 @@ impl App {
         self.edit(|s, _, b, _, _| f(&mut s.master[b]));
     }
 
+    /// Force Break Line, for the view being shown (a track shown alone has its own lines).
+    pub(super) fn toggle_line_break(&mut self) {
+        self.edit(|s, _, b, _, _| s.edit_layout(|s| s.master[b].line_break = !s.master[b].line_break));
+    }
+
     pub(super) fn inspector_ui(&mut self, ui: &mut Ui) {
         // Tabs across the top.
         let tabs = [(InspectorTab::Song, "SONG"), (InspectorTab::Track, "TRACK")];

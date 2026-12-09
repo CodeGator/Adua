@@ -378,6 +378,7 @@ pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, so
         kept.zoom = Some(elements(xml, score, &["ScoreZoomPolicy", "ScoreZoom"]));
     }
     kept.views.element = elements(xml, root, &["ScoreViews"]);
+    read_own_layouts(&kept.views.files, root, song);
     if let Some(master) = child(root, "MasterTrack") {
         if child(master, "Anacrusis").is_some()
             && let Some(first) = song.master.first_mut()
@@ -396,6 +397,54 @@ pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, so
         }
     }
     kept
+}
+
+/// Reads each track's own layout (how it is laid out shown alone: its lines and, from its view, its
+/// bar widths and beat places) when it isn't the full score's. A file with one track has just the one.
+fn read_own_layouts(files: &[(String, Vec<u8>)], root: Node, song: &mut Song) {
+    if song.tracks.len() < 2 {
+        return;
+    }
+    let names = crate::gpsv::view_names(files.iter().map(|f| f.0.as_str()));
+    if names.len() != song.tracks.len() + 1 {
+        return;
+    }
+    let nodes: Vec<Node> = child(root, "Tracks").map(|t| t.children().filter(|c| c.has_tag_name("Track")).collect()).unwrap_or_default();
+    for k in 0..song.tracks.len() {
+        let data = files.iter().find(|f| f.0 == names[k + 1]).map(|f| f.1.as_slice()).unwrap_or_default();
+        let spacing = crate::gpsv::bar_spacing(data);
+        let lines: Vec<usize> = nodes
+            .get(k)
+            .and_then(|t| child(*t, "SystemsLayout"))
+            .map(text)
+            .unwrap_or_default()
+            .split_whitespace()
+            .map_while(|n| n.parse().ok())
+            .collect();
+        song.edit_track_layout(k, |s| {
+            for (m, b) in s.master.iter_mut().zip(spacing) {
+                (m.width_mm, m.width_by_hand, m.beat_pos) = (b.width, b.by_hand, b.beats);
+            }
+            s.set_lines(&lines);
+        });
+        song.drop_same_layout(k);
+        let opened = song.track_lines(k);
+        if let Some(kept) = song.tracks[k].kept.as_mut().and_then(|kept| kept.make_mut::<KeptTrack>()) {
+            kept.opened_lines = opened;
+        }
+    }
+}
+
+/// The lines of track `k` shown alone to write in place of its file's own: its own layout's, once
+/// they aren't those the file had. None when the track has no layout of its own, or its lines are
+/// as they were.
+pub fn changed_track_lines(song: &Song, k: usize) -> Option<Vec<usize>> {
+    if !song.has_own_layout(k) {
+        return None;
+    }
+    let now = song.track_lines(k)?;
+    let opened = of_track(&song.tracks[k]).and_then(|t| t.opened_lines.as_ref());
+    (opened != Some(&now)).then_some(now)
 }
 
 impl KeptSong {
@@ -430,7 +479,10 @@ impl KeptSong {
     /// Whether the file's views still describe the song: the same bars, and the same tracks in
     /// the same order showing the same staves, on the same lines.
     fn views_fit(&self, song: &Song) -> bool {
-        !self.views.files.is_empty() && shape(song) == self.views.opened && self.changed_lines(song).is_none()
+        !self.views.files.is_empty()
+            && shape(song) == self.views.opened
+            && self.changed_lines(song).is_none()
+            && (0..song.tracks.len()).all(|k| changed_track_lines(song, k).is_none())
     }
 
     /// `<ScoreViews>` to write in the score; None when the app's own views are to be written.
@@ -506,6 +558,8 @@ pub struct KeptTrack {
     mixer: Option<Mixer>,
     /// How many bars Guitar Pro puts on each line when the track is shown alone.
     bars_per_line: Option<String>,
+    /// The lines the track had shown alone, once read (see `read_own_layouts`).
+    opened_lines: Option<Vec<usize>>,
     chords: Vec<KeptChord>,
 }
 
@@ -584,6 +638,7 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
         automations,
         mixer,
         bars_per_line: Some(elements(xml, node, &["SystemsDefautLayout", "SystemsLayout"])).filter(|e| !e.is_empty()),
+        opened_lines: None,
         chords: vec![],
     };
     (kept, changes)

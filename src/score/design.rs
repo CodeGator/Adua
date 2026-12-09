@@ -111,7 +111,8 @@ pub fn reset_all_spacing(song: &mut Song) {
 /// Has the bar been given a width or had a beat moved?
 pub fn bar_changed(song: &Song, bar: usize) -> bool {
     let m = &song.master[bar];
-    m.stretch != 1.0 || m.width_by_hand || !m.beat_shift.is_empty() || !m.beat_pos.is_empty()
+    let own = song.layout_at(bar);
+    m.stretch != 1.0 || own.width_by_hand || !m.beat_shift.is_empty() || !own.beat_pos.is_empty()
 }
 
 /// Is any bar of the song changed?

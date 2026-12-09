@@ -435,7 +435,8 @@ impl GpOptions {
         GpOptions {
             chords: true,
             views: song.tracks.iter().any(|t| !t.visible)
-                || song.master.iter().any(|m| m.width_mm > 0.0 || !m.beat_pos.is_empty()),
+                || song.master.iter().any(|m| m.width_mm > 0.0 || !m.beat_pos.is_empty())
+                || (0..song.tracks.len()).any(|k| song.has_own_layout(k)),
         }
     }
 }
@@ -550,7 +551,8 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         // What was read with the track goes back in its place (see `gpkeep.rs`).
         let kept = crate::gpkeep::of_track(t);
         // "Stringed", which only stringed instruments show here; others keep what their file had.
-        write_track_look(&mut x, k, t, kept, lines_to_write(song).as_deref());
+        let lines = if song.has_own_layout(k) { crate::gpkeep::changed_track_lines(song, k) } else { lines_to_write(song) };
+        write_track_look(&mut x, k, t, kept, lines.as_deref());
         let pitched = crate::gpinstr::pitched(t.instrument);
         let sound_changes = write_sounds(&mut x, t, kept, &pitched);
         write_playback(&mut x, t, kept, connections[k]);
@@ -688,7 +690,7 @@ fn write_track_look(x: &mut String, k: usize, t: &Track, kept: Option<&crate::gp
         true => "",
         false => kept.and_then(|k| k.one_channel(t)).unwrap_or(""),
     };
-    // Each view has its own lines in Guitar Pro; the song has one set, so every track gets it.
+    // Each view has its own lines in Guitar Pro; a track without lines of its own gets the song's.
     let track_lines = match lines {
         Some(l) => format!("<SystemsDefautLayout>3</SystemsDefautLayout><SystemsLayout>{}</SystemsLayout>", counts(l)),
         None => kept
@@ -1684,19 +1686,30 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
         let lines = song.explicit_lines().unwrap_or_else(|| crate::gpsv::uniform(song.bar_count(), 4));
         if let Some(views) = &views {
             // The spacing goes in the full score's view and, with only one track, in the track's
-            // own, which is the one Guitar Pro then shows.
+            // own, which is the one Guitar Pro then shows. With more, a track whose layout is its
+            // own has its spacing in its view.
             let order = crate::gpsv::view_names(views.iter().map(|v| v.0));
-            let spaced = &order[..order.len().min(if song.tracks.len() == 1 { 2 } else { 1 })];
-            let spacing = spacing_of(song);
+            let many = song.tracks.len() > 1;
+            let tracks_ok = order.len() == song.tracks.len() + 1;
             for &(name, data) in views {
                 z.start_file(name, opt)?;
-                if !spaced.contains(&name) {
+                let at = order.iter().position(|n| *n == name).unwrap_or(usize::MAX);
+                // The track whose view it is (when it is a track's), and what lays it out.
+                let track = (at >= 1 && at <= song.tracks.len()).then(|| at - 1);
+                let own_track = track.filter(|&k| many && tracks_ok && song.has_own_layout(k));
+                let (spacing, view_lines) = match own_track {
+                    Some(k) => (spacing_of_layouts(&song.layouts_of(k)), song.track_lines(k).unwrap_or_else(|| crate::gpsv::uniform(song.bar_count(), 4))),
+                    None => (spacing_of(song), lines.clone()),
+                };
+                if at != 0 && !(song.tracks.len() == 1 && at == 1) && own_track.is_none() {
                     z.write_all(data)?;
                 } else if crate::gpsv::bar_spacing(data).is_empty() && spacing.iter().any(|s| *s != Default::default()) {
                     // A view never opened holds no bars to space, so one of ours takes its place.
-                    let own = order.first() != Some(&name);
-                    let (title, staves) = if own { (song.tracks[0].name.as_str(), staves_of(0)) } else { ("Full score", full.clone()) };
-                    let view = crate::gpsv::view(title, &staves, song.bar_count(), &lines);
+                    let (title, staves) = match track {
+                        Some(k) => (song.tracks[k].name.as_str(), staves_of(k)),
+                        None => ("Full score", full.clone()),
+                    };
+                    let view = crate::gpsv::view(title, &staves, song.bar_count(), &view_lines);
                     z.write_all(&crate::gpsv::with_bar_spacing(&view, &spacing))?;
                 } else {
                     z.write_all(&crate::gpsv::with_bar_spacing(data, &spacing))?;
@@ -1712,16 +1725,27 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
         z.write_all(&crate::gpsv::with_bar_spacing(&view, &spacing_of(song)))?;
         for k in 0..song.tracks.len() {
             z.start_file(format!("Content/ScoreViews/{}.gpsv", k + 1), opt)?;
-            let view = crate::gpsv::view(&song.tracks[k].name, &staves_of(k), song.bar_count(), &lines);
-            if song.tracks.len() == 1 {
-                z.write_all(&crate::gpsv::with_bar_spacing(&view, &spacing_of(song)))?;
-            } else {
-                z.write_all(&view)?;
+            if song.tracks.len() > 1 && song.has_own_layout(k) {
+                let own_lines = song.track_lines(k).unwrap_or_else(|| crate::gpsv::uniform(song.bar_count(), 4));
+                let view = crate::gpsv::view(&song.tracks[k].name, &staves_of(k), song.bar_count(), &own_lines);
+                z.write_all(&crate::gpsv::with_bar_spacing(&view, &spacing_of_layouts(&song.layouts_of(k))))?;
+                continue;
             }
+            // A track without a layout of its own is laid out as the full score is.
+            let view = crate::gpsv::view(&song.tracks[k].name, &staves_of(k), song.bar_count(), &lines);
+            z.write_all(&crate::gpsv::with_bar_spacing(&view, &spacing_of(song)))?;
         }
         z.finish()?;
     }
     Ok(buf.into_inner())
+}
+
+/// How each bar is spaced, from a view's layouts.
+fn spacing_of_layouts(layouts: &[BarLayout]) -> Vec<crate::gpsv::BarSpacing> {
+    layouts
+        .iter()
+        .map(|l| crate::gpsv::BarSpacing { width: l.width_mm, by_hand: l.width_by_hand, beats: l.beat_pos.clone() })
+        .collect()
 }
 
 /// How each bar is spaced, for the full score's view.
@@ -1800,6 +1824,47 @@ mod tests {
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert_eq!((back.master[1].width_mm, back.master[1].width_by_hand), (60.0, true));
         assert_eq!(back.master[2].place_at(crate::model::QUARTER), Some(0.4));
+    }
+
+    /// A track shown alone keeps its own lines, widths and beat places, apart from the full score's.
+    #[test]
+    fn a_track_shown_alone_has_its_own_layout() {
+        let mut song = Song::demo();
+        assert!(song.tracks.len() > 1, "the demo has several tracks");
+        let bars = song.bar_count();
+        song.master[1].width_mm = 50.0;
+        // Track 1, shown alone: three bars to a line, bar 2 wide, one beat placed.
+        song.view.0 = View::Track(1);
+        song.edit_layout(|s| {
+            assert!(s.set_lines(&crate::gpsv::uniform(bars, 3)));
+            s.master[2].width_mm = 70.0;
+            s.master[2].width_by_hand = true;
+            s.master[3].set_place(crate::model::QUARTER, 0.4);
+        });
+        song.view.0 = View::Full;
+        assert!(song.tracks[1].bars.iter().all(|b| b.layout.is_some()));
+        assert_eq!(song.master[1].width_mm, 50.0, "the full score is as it was");
+        assert_eq!(song.master[2].width_mm, 0.0);
+        for pass in 0..2 {
+            let data = export_gp(&song).unwrap();
+            let mut back = crate::gpif::import_gp(&data).unwrap();
+            assert_eq!(back.master[1].width_mm, 50.0, "pass {pass}");
+            assert_eq!(back.master[2].width_mm, 0.0, "pass {pass}");
+            assert_eq!(back.explicit_lines(), song.explicit_lines(), "pass {pass}");
+            assert!(!back.has_own_layout(0), "a track with the full score's layout has none of its own");
+            assert_eq!(back.track_lines(1), crate::model::Song::explicit_lines(&{
+                let mut s = song.clone();
+                s.set_lines(&crate::gpsv::uniform(bars, 3));
+                s
+            }), "pass {pass}");
+            assert_eq!(back.layouts_of(1)[2].width_mm, 70.0, "pass {pass}");
+            assert!(back.layouts_of(1)[2].width_by_hand, "pass {pass}");
+            assert_eq!(back.layouts_of(1)[3].beat_pos, vec![(crate::model::QUARTER, 0.4)], "pass {pass}");
+            assert_eq!(back.layouts_of(1)[1].width_mm, 50.0, "it began as a copy of the full score's");
+            // Saved again from what was read, nothing changes.
+            back.view.0 = View::Full;
+            song = back;
+        }
     }
 
     /// What made Guitar Pro 8 open our files (checked by the person on 12 Nov

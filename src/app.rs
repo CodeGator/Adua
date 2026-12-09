@@ -1900,6 +1900,13 @@ impl App {
         home::save_recent(&self.recent);
     }
 
+    /// Tells the song which view of the score is shown: Design mode's layout is kept for each, the
+    /// full score's and that of a track shown alone. A one-track song has only its full score's.
+    fn set_shown_view(&mut self) {
+        let alone = self.single_track && self.file.song.tracks.len() > 1;
+        self.file.song.view.0 = if alone { crate::model::View::Track(self.cursor.track) } else { crate::model::View::Full };
+    }
+
     /// Tracks shown in the score.
     fn shown_tracks(&self) -> Vec<usize> {
         if self.single_track {

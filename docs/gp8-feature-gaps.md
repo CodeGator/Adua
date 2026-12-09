@@ -19,7 +19,6 @@ Check the code before starting work on an item, as one may be partly done.
 - **Instrument (sound) changes.** Not done: changes within a bar (kept on saving, not listed or
   played; no file of ours has one, so how Guitar Pro 8 writes its position is unknown), `.gp5`,
   drum kits.
-- **Design mode.** A separate layout for each view, as Guitar Pro 8 has, is left out.
 - **`.gpx` size.** A song too large for the format as Adua writes it (about 4 MB for one file,
   roughly 200 to 600 bars) is refused with "Save it as .gp instead". Dropped by the owner
   (2026-12-09): it needs a long `.gpx` saved by Guitar Pro 8, which we lack.

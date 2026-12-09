@@ -126,8 +126,21 @@ places dragged in Adua (including a bar's first beat) look the same in GP8. Desi
 
 ## Left out
 
-- A separate layout for each view (GP8 has one for the full score and one for each track; Adua uses
-  the full score's for all, and reads and writes widths and beat places only there).
+- The older `stretch` and `beat_shift` fields are the full score's only; a track's own layout holds
+  just lines, widths and beat places.
+
+## A layout for each view (2026-12-09)
+
+GP8 keeps one layout for the full score and one for each track shown alone. Adua now does too. The
+full score's stays on the `MasterBar` (its flat fields); a track shown alone may have `Bar.layout`
+(a `BarLayout`: line break and join, width, hand-dragged flag, beat places). `Song.view` says which
+view is on screen (set each frame from the single-track setting); `layout_at` reads the shown view's
+layout, and `edit_layout` runs a Design edit on it, giving the track a copy of the full score's the
+first time and swapping it into the master fields while the edit runs. A track with no layout of its
+own follows the full score. Reading (`gpkeep::read_own_layouts`) takes each track's `<SystemsLayout>`
+and view for a file with several tracks, and keeps a layout only where it differs from the full
+score's. Writing patches the track's view and writes its `<SystemsLayout>` when its lines changed;
+a track without one gets the full score's spacing in its view. Not yet checked in Guitar Pro 8.
 
 ## Seen while checking, fixed 2026-12-07
 

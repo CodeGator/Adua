@@ -1661,12 +1661,14 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        let mut all = vec!["gp", "gpx", "gp3", "gp4", "gp5", crate::chart::EXT, crate::setlist::EXT];
+        let mut all = vec!["gp", "gpx", "gp3", "gp4", "gp5", "ptb", "tef", crate::chart::EXT, crate::setlist::EXT];
         all.extend(crate::chordpro::EXTS);
         let f = self
             .file_dialog()
             .add_filter("Guitar Pro files and chord charts", &all)
             .add_filter("Guitar Pro files", &["gp", "gpx", "gp3", "gp4", "gp5"])
+            .add_filter("Power Tab files", &["ptb"])
+            .add_filter("TablEdit files", &["tef"])
             .add_filter(
                 "Adua chord charts",
                 &[crate::chart::EXT],
@@ -1896,6 +1898,13 @@ impl App {
         self.recent.insert(0, p);
         self.recent.truncate(20);
         home::save_recent(&self.recent);
+    }
+
+    /// Tells the song which view of the score is shown: Design mode's layout is kept for each, the
+    /// full score's and that of a track shown alone. A one-track song has only its full score's.
+    fn set_shown_view(&mut self) {
+        let alone = self.single_track && self.file.song.tracks.len() > 1;
+        self.file.song.view.0 = if alone { crate::model::View::Track(self.cursor.track) } else { crate::model::View::Full };
     }
 
     /// Tracks shown in the score.

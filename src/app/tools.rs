@@ -137,7 +137,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.bar_edit(|m| m.repeat_close = if m.repeat_close > 0 { 0 } else { 2 })
         }),
         ("force-break-line: New line after this bar", |a| {
-            a.bar_edit(|m| m.line_break = !m.line_break)
+            a.toggle_line_break()
         }),
         ("triplet-feel: Triplet feel", |a| {
             a.bar_edit(|m| m.triplet_feel = !m.triplet_feel)
@@ -297,7 +297,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Changing instruments during a song",
-        "A track can change its sound partway through, such as a guitar that becomes a trombone for a verse. In the TRACK settings, under SOUNDS, press + Add Sound and choose the sound from its list; the \u{2715} beside it takes it off again. Then press Changes: the Sound Changes window lists the sound at the start and each bar where it changes. Click a bar in the score and press Add a Change at that bar, choose the sound for each row, drag or type a bar number to move a change, or Remove it. A change begins with its bar and lasts until the next one. Playback, MIDI output and MIDI export follow the changes, and .gp files keep them as Guitar Pro 8 does. Changes within a bar made in Guitar Pro are kept when saving but aren't listed or played here. Older .gp5 files and MusicXML can't hold them, and drum tracks have one kit.",
+        "A track can change its sound partway through, such as a guitar that becomes a trombone for a verse. In the TRACK settings, under SOUNDS, press + Add Sound and choose the sound from its list; the \u{2715} beside it takes it off again. Then press Changes: the Sound Changes window lists the sound at the start and each bar where it changes. Click a bar in the score and press Add a Change at that bar, choose the sound for each row, drag or type a bar number to move a change, or Remove it. A change begins with its bar and lasts until the next one, and the score names the new sound under the track's staff at that bar. Playback, MIDI output and MIDI export follow the changes, and .gp files keep them as Guitar Pro 8 does. Changes within a bar made in Guitar Pro are kept when saving but aren't listed or played here. Older .gp5 files and MusicXML can't hold them, and drum tracks have one kit.",
     ),
     (
         "Tuning and the tuner",
@@ -325,11 +325,11 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Files, tabs and templates",
-        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3), chord charts, ChordPro files and set lists; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and Adua says what was left out. Saving a .gp file keeps most of the Guitar Pro settings that Adua doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs. A file is saved whole or not at all, so a crash or a full disk during Save leaves the old one. While you have unsaved changes Adua also keeps a copy of them, about twice a minute. If it ends unexpectedly, the next start opens them in tabs of their own as unsaved files: save what you want to keep. The copies are removed when you close Adua in the usual way, so changes you choose not to save are gone then.",
+        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3), Power Tab files (.ptb), TablEdit files (.tef), chord charts, ChordPro files and set lists; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and Adua says what was left out. Saving a .gp file keeps most of the Guitar Pro settings that Adua doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs. A file is saved whole or not at all, so a crash or a full disk during Save leaves the old one. While you have unsaved changes Adua also keeps a copy of them, about twice a minute. If it ends unexpectedly, the next start opens them in tabs of their own as unsaved files: save what you want to keep. The copies are removed when you close Adua in the usual way, so changes you choose not to save are gone then.",
     ),
     (
         "Import and export",
-        "File \u{25B8} Import opens a MIDI file or a MusicXML file (.musicxml, .xml or .mxl) as a song, and ASCII (text tab) adds a new track to the song, or opens as a song if none is showing. ChordPro opens as a new chord chart, and a chord chart's own File menu exports ChordPro, PDF and PNG. TablEdit and Power Tab files can't be imported. File \u{25B8} Export writes GPX (Guitar Pro 6), GP5, MIDI, ASCII tab of the selected track, MusicXML, PDF, SVG, PNG or Audio (a WAV recording). For PDF, SVG and PNG choose the file name and folder, and all pages, some pages or the selected beats; PDF and PNG also have a resolution, and PNG a transparent background. If a file of that name is there, the window says so and its button reads Replace. File \u{25B8} Batch Converter converts many files, or a whole folder, to .gp, GPX, GP5, MIDI, MusicXML, ASCII tab or PDF, saved beside each file or in one folder. A file already there is left alone unless you tick Replace files that are already there, and the files being converted are never replaced. While a song opens or a file is written here, the window takes no clicks or keys until it is done, and a message shows if it takes a moment. Closing Adua waits for an export to finish. A very long song may be too large for a .gpx file; save it as .gp.",
+        "File \u{25B8} Import opens a Power Tab file (.ptb, version 1.5 or 1.7), a TablEdit file (.tef, from TablEdit 2.x on), a MIDI file or a MusicXML file (.musicxml, .xml or .mxl) as a song, and ASCII (text tab) adds a new track to the song, or opens as a song if none is showing. ChordPro opens as a new chord chart, and a chord chart's own File menu exports ChordPro, PDF and PNG. Protected TablEdit files and Power Tab files older than 1.5 are refused. File \u{25B8} Export writes GPX (Guitar Pro 6), GP5, MIDI, ASCII tab of the selected track, MusicXML, PDF, SVG, PNG or Audio (a WAV recording). For PDF, SVG and PNG choose the file name and folder, and all pages, some pages or the selected beats; PDF and PNG also have a resolution, and PNG a transparent background. If a file of that name is there, the window says so and its button reads Replace. File \u{25B8} Batch Converter converts many files, or a whole folder, to .gp, GPX, GP5, MIDI, MusicXML, ASCII tab or PDF, saved beside each file or in one folder. A file already there is left alone unless you tick Replace files that are already there, and the files being converted are never replaced. While a song opens or a file is written here, the window takes no clicks or keys until it is done, and a message shows if it takes a moment. Closing Adua waits for an export to finish. A very long song may be too large for a .gpx file; save it as .gp.",
     ),
     (
         "Printing and the stylesheet",
@@ -471,6 +471,26 @@ impl App {
             return;
         }
         if let Some(p) = self.file_dialog().add_filter("MusicXML", &["musicxml", "xml", "mxl"]).pick_file() {
+            self.open_path(p);
+        }
+    }
+
+    /// File > Import > PowerTab: a Power Tab file, opened as a song.
+    pub(super) fn import_powertab_dialog(&mut self) {
+        if self.demo.screenshot.is_some() {
+            return;
+        }
+        if let Some(p) = self.file_dialog().add_filter("Power Tab", &["ptb"]).pick_file() {
+            self.open_path(p);
+        }
+    }
+
+    /// File > Import > TablEdit: a TablEdit file, opened as a song.
+    pub(super) fn import_tabledit_dialog(&mut self) {
+        if self.demo.screenshot.is_some() {
+            return;
+        }
+        if let Some(p) = self.file_dialog().add_filter("TablEdit", &["tef"]).pick_file() {
             self.open_path(p);
         }
     }

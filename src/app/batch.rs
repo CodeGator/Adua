@@ -20,7 +20,7 @@ pub const FORMATS: [(&str, &str); 7] = [
 ];
 
 /// Song files the converter can read.
-pub const READS: [&str; 12] = ["gp", "gpx", "gp3", "gp4", "gp5", "mid", "midi", "musicxml", "xml", "mxl", "txt", "tab"];
+pub const READS: [&str; 14] = ["gp", "gpx", "gp3", "gp4", "gp5", "ptb", "tef", "mid", "midi", "musicxml", "xml", "mxl", "txt", "tab"];
 
 /// What happened to one file: its name, and the new file's or why there is none.
 pub type Outcome = (String, Result<String, String>);

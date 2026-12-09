@@ -583,6 +583,10 @@ pub struct Bar {
     /// A repeat sign standing for the previous bar or two bars.
     #[serde(default)]
     pub simile: Simile,
+    /// How this bar is laid out when its track is shown alone, where that differs from the full
+    /// score's (Design mode). All of a track's bars have one, or none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub layout: Option<BarLayout>,
     /// The clef from this bar's first note, where it isn't the instrument's usual one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub clef: Option<BarClef>,
@@ -601,6 +605,7 @@ impl Bar {
         Bar {
             beats,
             simile: Simile::None,
+            layout: None,
             clef: None,
             voices: vec![],
             sound: None,
@@ -805,6 +810,45 @@ impl Bar {
     }
 }
 
+/// How a bar is laid out in one view of the score (Design mode): where lines break, how wide
+/// the bar is and where its beats sit. The full score's is kept on the `MasterBar` (as its
+/// flat fields); a track shown alone may have a layout of its own, on its `Bar`.
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct BarLayout {
+    /// Start a new line of music after this bar.
+    pub line_break: bool,
+    /// Keep the next bar on this line (see `MasterBar::line_join`).
+    pub line_join: bool,
+    /// The bar's width in millimetres of the printed page (0: not set).
+    pub width_mm: f32,
+    /// The bar's triangle was dragged.
+    pub width_by_hand: bool,
+    /// Beats placed by hand: the tick and the place (see `MasterBar::beat_pos`).
+    pub beat_pos: Vec<(u32, f32)>,
+}
+
+/// Which view of the score is laid out: all the tracks shown together, or one track on its own.
+/// Guitar Pro keeps a layout for each.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum View {
+    /// The full score.
+    #[default]
+    Full,
+    /// This track alone.
+    Track(usize),
+}
+
+/// The view being shown. It isn't part of the song: songs compare equal whatever it is.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct ShownView(pub View);
+
+impl PartialEq for ShownView {
+    fn eq(&self, _: &Self) -> bool {
+        true
+    }
+}
+
 /// What every track shares in a bar: time and key signatures, repeats, sections and the like.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq)]
 #[serde(default)]
@@ -928,6 +972,17 @@ impl MasterBar {
         self.beat_pos.push((tick, at));
         self.beat_pos.sort_by_key(|s| s.0);
         self.set_shift(tick, 0.0);
+    }
+
+    /// This bar's layout for the full score.
+    pub fn layout(&self) -> BarLayout {
+        BarLayout {
+            line_break: self.line_break,
+            line_join: self.line_join,
+            width_mm: self.width_mm,
+            width_by_hand: self.width_by_hand,
+            beat_pos: self.beat_pos.clone(),
+        }
     }
 
     /// Takes away every width and beat place given in Design mode.
@@ -1983,6 +2038,9 @@ pub struct Song {
     /// written back (see `gpkeep` in `adua-formats`). Shared, so the undo history stays small.
     #[serde(skip)]
     pub kept: Option<crate::kept::Kept>,
+    /// The view being laid out; the app sets it before drawing and editing (see `View`).
+    #[serde(skip)]
+    pub view: ShownView,
 }
 
 /// A song's tempo points, in bar order (see `Song::tempos`).
@@ -2035,6 +2093,7 @@ impl Song {
             tracks: vec![t],
             style: crate::style::Stylesheet::standard(),
             kept: None,
+            view: ShownView::default(),
         }
     }
 
@@ -2062,16 +2121,22 @@ impl Song {
     /// How many bars are on each line when every line has been pinned (see `set_lines`), or `None`
     /// while the lines are still being filled as the page allows.
     pub fn explicit_lines(&self) -> Option<Vec<usize>> {
-        let n = self.master.len();
-        let pinned = self.master.iter().any(|m| m.line_join) || (n > 1 && self.master[..n - 1].iter().all(|m| m.line_break));
+        let marks: Vec<(bool, bool)> = self.master.iter().map(|m| (m.line_break, m.line_join)).collect();
+        Self::lines_of(&marks)
+    }
+
+    /// The lines pinned by these (break, join) marks, one for each bar.
+    fn lines_of(marks: &[(bool, bool)]) -> Option<Vec<usize>> {
+        let n = marks.len();
+        let pinned = marks.iter().any(|m| m.1) || (n > 1 && marks[..n - 1].iter().all(|m| m.0));
         if !pinned {
             return None;
         }
         let mut lines = vec![];
         let mut on_line = 0;
-        for m in &self.master {
+        for &(brk, _) in marks {
             on_line += 1;
-            if m.line_break {
+            if brk {
                 lines.push(on_line);
                 on_line = 0;
             }
@@ -2080,6 +2145,85 @@ impl Song {
             lines.push(on_line);
         }
         Some(lines)
+    }
+
+    /// The track whose own layout the view being shown uses, if it has one.
+    fn own_view(&self) -> Option<usize> {
+        match self.view.0 {
+            View::Track(t) if self.tracks.get(t).is_some_and(|t| t.bars.iter().any(|b| b.layout.is_some())) => Some(t),
+            _ => None,
+        }
+    }
+
+    /// Bar `bar`'s layout in the view being shown: the shown track's own, or else the full score's.
+    pub fn layout_at(&self, bar: usize) -> std::borrow::Cow<'_, BarLayout> {
+        if let Some(own) = self.own_view().and_then(|t| self.tracks[t].bars.get(bar)).and_then(|b| b.layout.as_ref()) {
+            return std::borrow::Cow::Borrowed(own);
+        }
+        std::borrow::Cow::Owned(self.master.get(bar).map(MasterBar::layout).unwrap_or_default())
+    }
+
+    /// Runs an edit of bar layouts (Design mode) on the view being shown. A track shown alone gets
+    /// a layout of its own the first time, a copy of the full score's, and the edit works on that.
+    /// While `edit` runs the song's own layout fields are the shown view's, and the view is the
+    /// full score.
+    pub fn edit_layout<R>(&mut self, edit: impl FnOnce(&mut Song) -> R) -> R {
+        match self.view.0 {
+            View::Track(t) if t < self.tracks.len() => self.edit_track_layout(t, edit),
+            _ => edit(self),
+        }
+    }
+
+    /// Like `edit_layout`, for the layout of track `t` whatever view is shown.
+    pub fn edit_track_layout<R>(&mut self, t: usize, edit: impl FnOnce(&mut Song) -> R) -> R {
+        let shown = self.view.0;
+        for (m, b) in self.master.iter().zip(&mut self.tracks[t].bars) {
+            b.layout.get_or_insert_with(|| m.layout());
+        }
+        self.swap_layouts(t);
+        self.view.0 = View::Full;
+        let out = edit(self);
+        self.view.0 = shown;
+        self.swap_layouts(t);
+        out
+    }
+
+    /// Whether track `t` has a layout of its own (see `edit_layout`).
+    pub fn has_own_layout(&self, t: usize) -> bool {
+        self.tracks.get(t).is_some_and(|t| t.bars.iter().any(|b| b.layout.is_some()))
+    }
+
+    /// Track `t`'s layout of each bar when shown alone: its own, else the full score's.
+    pub fn layouts_of(&self, t: usize) -> Vec<BarLayout> {
+        let own = self.tracks.get(t).map(|t| t.bars.as_slice()).unwrap_or_default();
+        (0..self.master.len())
+            .map(|i| own.get(i).and_then(|b| b.layout.clone()).unwrap_or_else(|| self.master[i].layout()))
+            .collect()
+    }
+
+    /// How many bars are on each line of track `t` shown alone (see `explicit_lines`).
+    pub fn track_lines(&self, t: usize) -> Option<Vec<usize>> {
+        let marks: Vec<(bool, bool)> = self.layouts_of(t).iter().map(|l| (l.line_break, l.line_join)).collect();
+        Self::lines_of(&marks)
+    }
+
+    /// Drops track `t`'s own layout when it is the same as the full score's.
+    pub fn drop_same_layout(&mut self, t: usize) {
+        if self.layouts_of(t).iter().zip(&self.master).all(|(l, m)| *l == m.layout()) {
+            for b in &mut self.tracks[t].bars {
+                b.layout = None;
+            }
+        }
+    }
+
+    /// Exchanges the full score's layout fields with those of track `t`'s bars.
+    fn swap_layouts(&mut self, t: usize) {
+        for (m, b) in self.master.iter_mut().zip(&mut self.tracks[t].bars) {
+            let own = b.layout.take().unwrap_or_default();
+            b.layout = Some(m.layout());
+            (m.line_break, m.line_join, m.width_mm, m.width_by_hand, m.beat_pos) =
+                (own.line_break, own.line_join, own.width_mm, own.width_by_hand, own.beat_pos);
+        }
     }
 
     /// The number of bars.
@@ -2644,6 +2788,7 @@ impl Song {
                     Bar {
                         voices: vec![],
                         simile: Simile::None,
+                        layout: None,
                         clef: None,
                         sound: None,
                         kept: None,
@@ -2657,6 +2802,7 @@ impl Song {
                     Bar {
                         voices: vec![],
                         simile: Simile::None,
+                        layout: None,
                         clef: None,
                         sound: None,
                         kept: None,
@@ -2677,6 +2823,7 @@ impl Song {
                     Bar {
                         voices: vec![],
                         simile: Simile::None,
+                        layout: None,
                         clef: None,
                         sound: None,
                         kept: None,
@@ -3192,5 +3339,69 @@ mod unreached_tests {
         s.master[1].repeat_open = true;
         s.master[2].repeat_close = 2;
         assert!(s.unreached_bars().iter().all(|u| !u));
+    }
+}
+
+#[cfg(test)]
+mod view_layout_tests {
+    use super::*;
+
+    fn song() -> Song {
+        let mut s = Song::demo();
+        s.tracks.truncate(2);
+        s.master.truncate(6);
+        s.normalize();
+        s
+    }
+
+    #[test]
+    fn a_track_shown_alone_lays_out_on_its_own() {
+        let mut s = song();
+        s.master[1].width_mm = 40.0;
+        s.view.0 = View::Track(1);
+        // With no layout of its own, the track shows the full score's.
+        assert_eq!(s.layout_at(1).width_mm, 40.0);
+        s.edit_layout(|s| {
+            s.master[1].width_mm = 70.0;
+            s.master[2].line_break = true;
+        });
+        assert_eq!(s.layout_at(1).width_mm, 70.0);
+        assert!(s.layout_at(2).line_break);
+        // The full score's layout is as it was; so is the other track's view.
+        assert_eq!(s.master[1].width_mm, 40.0);
+        assert!(!s.master[2].line_break);
+        s.view.0 = View::Full;
+        assert_eq!(s.layout_at(1).width_mm, 40.0);
+        assert!(!s.layout_at(2).line_break);
+        s.view.0 = View::Track(0);
+        assert_eq!(s.layout_at(1).width_mm, 40.0);
+        // Editing the full score leaves the track's alone.
+        s.view.0 = View::Full;
+        s.edit_layout(|s| s.master[3].line_break = true);
+        s.view.0 = View::Track(1);
+        assert!(!s.layout_at(3).line_break);
+        assert!(s.layout_at(2).line_break);
+    }
+
+    #[test]
+    fn the_view_does_not_make_songs_differ() {
+        let mut a = song();
+        let b = a.clone();
+        a.view.0 = View::Track(1);
+        assert_eq!(a, b);
+    }
+
+    #[test]
+    fn a_tracks_layout_goes_through_json_and_moves_with_its_bars() {
+        let mut s = song();
+        s.view.0 = View::Track(0);
+        s.edit_layout(|s| s.master[2].width_mm = 55.0);
+        let back: Song = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
+        assert_eq!(back.tracks[0].bars[2].layout.as_ref().unwrap().width_mm, 55.0);
+        // The layout is on the bar, so taking a bar out takes its layout with it.
+        let mut t = s.tracks[0].clone();
+        let gone = t.bars.remove(1);
+        assert_eq!(gone.layout.as_ref().unwrap().width_mm, 0.0);
+        assert_eq!(t.bars[1].layout.as_ref().unwrap().width_mm, 55.0);
     }
 }

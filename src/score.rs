@@ -1013,7 +1013,7 @@ pub fn layout_ex(
             });
         }
         // A multirest's line flags are those of the last bar it stands for.
-        let ending = &song.master[bi + run - 1];
+        let ending = song.layout_at(bi + run - 1);
         if ending.line_break && !cur_g.is_empty() {
             groups.push(std::mem::take(&mut cur_g));
             used = 0.0;
@@ -1048,8 +1048,8 @@ pub fn layout_ex(
             ((room - heads) / fixed.max(1.0)).max(0.3)
         };
         // Widths in millimetres (Design mode, or the file's), when every bar of the line has one.
-        let given: f32 = g.iter().map(|p| song.master[p.bi].width_mm).sum();
-        let by_width = g.iter().all(|p| p.run == 1 && song.master[p.bi].width_mm > 0.0);
+        let given: f32 = g.iter().map(|p| song.layout_at(p.bi).width_mm).sum();
+        let by_width = g.iter().all(|p| p.run == 1 && song.layout_at(p.bi).width_mm > 0.0);
         // A last line that doesn't fill the page keeps its size.
         let px_per_mm = by_width.then(|| if last && given < line_mm * 0.99 { content_w / line_mm } else { room / given });
         // Pixels to a millimetre as the line is drawn, for widths dragged from here.
@@ -1080,7 +1080,7 @@ pub fn layout_ex(
             let k = match px_per_mm {
                 Some(s) => {
                     let cols: f32 = p.widths.iter().sum();
-                    ((song.master[p.bi].width_mm * s - p.head - 8.0 * z) / cols.max(1.0)).max(0.1)
+                    ((song.layout_at(p.bi).width_mm * s - p.head - 8.0 * z) / cols.max(1.0)).max(0.1)
                 }
                 None => k,
             };
@@ -1090,6 +1090,7 @@ pub fn layout_ex(
             let mut bx = x + p.head;
             // Beats moved in Design mode (not in a multirest, which has one column).
             let mb = &song.master[p.bi];
+            let own = song.layout_at(p.bi);
             let shifts: Vec<f32> =
                 p.onsets.iter().map(|&t| if p.run > 1 { 0.0 } else { mb.shift_at(t) * z }).collect();
             // Only the column's x moves: notes sit a share of the column's width after its x, so
@@ -1104,7 +1105,7 @@ pub fn layout_ex(
             let beats_end = bx + 4.0 * z;
             if p.run == 1 {
                 for (j, t) in p.onsets.iter().enumerate() {
-                    if let Some(at) = mb.place_at(*t) {
+                    if let Some(at) = own.beat_pos.iter().find(|s| s.0 == *t).map(|s| s.1) {
                         cx[j] = start + at * (beats_end - start) - cw[j] * NOTE_IN_COLUMN;
                     }
                 }
@@ -1823,6 +1824,7 @@ fn draw_bar_tracks(v: &BarView<'_>) {
         draw_track_errors(&tb);
         draw_track_barlines(&tb);
         draw_track_header(&tb);
+        draw_track_sound_label(&tb);
         if draw_track_run(&tb) || draw_track_simile(&tb) {
             continue;
         }
@@ -2030,6 +2032,38 @@ fn draw_track_run(v: &TrackBar<'_>) -> bool {
 }
 
 /// The clef, key, time signature and repeat start at the front of a bar.
+/// The name of the sound a track changes to, over the bar where it does (the first bar says so
+/// only when the song starts with another than the track's first).
+fn draw_track_sound_label(v: &TrackBar<'_>) {
+    let (track, bi) = (v.track, v.bv.bi);
+    let k = if bi == 0 {
+        track.first_sound()
+    } else {
+        match track.bars[bi].sound.map(usize::from).filter(|&k| k < track.sound_count()) {
+            Some(k) => k,
+            None => return,
+        }
+    };
+    if !track.switches() || (bi == 0 && k == 0) {
+        return;
+    }
+    let name = k
+        .checked_sub(1)
+        .and_then(|i| track.sounds.get(i))
+        .map(|s| s.name.trim())
+        .filter(|n| !n.is_empty())
+        .map_or_else(|| crate::gm::name(track.sound_patch(k).program).to_string(), str::to_string);
+    let z = v.bv.sv.z;
+    v.bv.sv.p.text(
+        // Under the track's last staff, which is clear of the chord names and section names above.
+        Pos2::new(v.bv.bx + 4.0 * z, v.bottom + 8.0 * z),
+        Align2::LEFT_TOP,
+        name,
+        serif_bi(11.0 * z),
+        INK,
+    );
+}
+
 fn draw_track_header(v: &TrackBar<'_>) {
     let p = v.bv.sv.p;
     let dc = v.bv.sv.dc;

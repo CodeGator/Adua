@@ -567,6 +567,7 @@ impl App {
     pub(super) fn frame_ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         self.handle_screenshot(&ctx);
+        self.set_shown_view();
         self.poll_job();
         self.drop_keys_while_busy(&ctx);
         self.job_cover(&ctx);

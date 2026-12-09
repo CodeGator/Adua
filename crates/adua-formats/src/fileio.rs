@@ -160,6 +160,8 @@ pub fn load_song(path: &std::path::Path) -> Result<Song, FormatError> {
         "gp3" | "gp4" | "gp5" => crate::gpimport::import(&data)?,
         "gp" | "gpt" => crate::gpif::import_gp(&data)?,
         "gpx" => crate::gpif::import_gpx(&data)?,
+        "ptb" => crate::ptb::import_ptb(&data)?,
+        "tef" => crate::tef::import_tef(&data)?,
         "mid" | "midi" => crate::textmidi::import_midi(&data, &stem)?,
         "musicxml" | "xml" | "mxl" => crate::musicxml::import_musicxml(&data, &stem)?,
         "txt" | "tab" => song_from_track(

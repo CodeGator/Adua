@@ -47,7 +47,7 @@ impl App {
     pub(super) fn reset_design_spacing(&mut self) {
         if design::any_changed(&self.file.song) {
             self.snapshot();
-            design::reset_all_spacing(&mut self.file.song);
+            self.file.song.edit_layout(design::reset_all_spacing);
             self.status = "Bar widths and beat places are back to normal.".into();
         }
     }
@@ -133,7 +133,7 @@ impl App {
                             let at = Pos2::new(x, rj.bottom() - 4.0);
                             let r = ui.interact(Rect::from_center_size(at, Vec2::new(11.0, rj.height().max(SIZE))), beat_id(bi, col), Sense::drag());
                             let master = &self.file.song.master[bar.bar];
-                            let moved = master.shift_at(t) != 0.0 || master.place_at(t).is_some();
+                            let moved = master.shift_at(t) != 0.0 || self.file.song.layout_at(bar.bar).beat_pos.iter().any(|s| s.0 == t);
                             let on = r.hovered() || r.dragged();
                             if show || moved {
                                 let (fill, line) = if moved {
@@ -186,7 +186,7 @@ impl App {
                             Sense::drag(),
                         );
                         let master = &self.file.song.master[bar.bar];
-                        let changed = master.stretch != 1.0 || master.width_by_hand;
+                        let changed = master.stretch != 1.0 || self.file.song.layout_at(bar.bar).width_by_hand;
                         let on = r.hovered() || r.dragged();
                         if show || changed {
                             let (fill, line) = if changed {
@@ -259,24 +259,26 @@ impl App {
                 Change::Start => self.snapshot(),
                 Change::Boundary { line, i, dx, mm } => {
                     // Widths belong to a line as it is, so the lines are pinned as they are.
-                    if design::drag_boundary(&mut self.file.song, &line, i, dx, mm) {
-                        design::freeze(&mut self.file.song, &lines);
-                    }
+                    self.file.song.edit_layout(|song| {
+                        if design::drag_boundary(song, &line, i, dx, mm) {
+                            design::freeze(song, &lines);
+                        }
+                    });
                 }
                 Change::Beat { bar, ticks, at, span, col, dx } => {
-                    design::drag_beat(&mut self.file.song, bar, &ticks, &at, span, (col, dx));
+                    self.file.song.edit_layout(|song| design::drag_beat(song, bar, &ticks, &at, span, (col, dx)));
                 }
                 Change::Add(si) => {
                     self.snapshot();
-                    design::add_bar(&mut self.file.song, &lines, si);
+                    self.file.song.edit_layout(|song| design::add_bar(song, &lines, si));
                 }
                 Change::Remove(si) => {
                     self.snapshot();
-                    design::remove_bar(&mut self.file.song, &lines, si);
+                    self.file.song.edit_layout(|song| design::remove_bar(song, &lines, si));
                 }
                 Change::Reset(si) => {
                     self.snapshot();
-                    design::reset_spacing(&mut self.file.song, &lines[si]);
+                    self.file.song.edit_layout(|song| design::reset_spacing(song, &lines[si]));
                 }
             }
         }

@@ -12,14 +12,13 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
   from PR #35. Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts
   (tags kept). MSI and portable zip, unsigned, with GitHub's generated notes.
 - **Working branch:** `version-0.25.0`, made from `main` after 0.24.0; version bumped to 0.25.0.
-  Built (2026-12-09, uncommitted): **Power Tab import** (`crates/adua-formats/src/ptb.rs`) and
+  Built (2026-12-09): **Power Tab import** (`crates/adua-formats/src/ptb.rs`) and
   **TablEdit import** (`tef.rs`, format 3, TablEdit 2.x and later), each on File > Import, Open and
   the Batch Converter. Read from the open-source Power Tab Editor's and MuseScore's readers; checked
   against their test files (`shots/ptb` and `shots/tef`, git-ignored; the owner uses neither
   program) and files the tests build themselves. The TablEdit import matches MuseScore's own
   reading of all its sample files (pitch, length, dots, triplets, bar by bar, repeats, pickups,
-  keys, time signatures). **Neither is seen in the app by the owner, nor tried on a real song.**
-  **Branches on GitHub:** `main`, `release`, `version-0.25.0`.
+  keys, time signatures). **Branches on GitHub:** `main`, `release`, `version-0.25.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.

@@ -19,7 +19,8 @@ Check the code before starting work on an item, as one may be partly done.
 - **Clefs.** A grand staff's clef changes are kept on saving a `.gp` file but not shown or
   editable. MusicXML export writes only the instrument's clef.
 - **Instrument (sound) changes.** Not done: changes within a bar (kept on saving, not listed or
-  played), sound labels on the score, `.gp5`, drum kits.
+  played; no file of ours has one, so how Guitar Pro 8 writes its position is unknown), `.gp5`,
+  drum kits.
 - **Numbered notation.** `.gpx` and `.gp5` don't carry the setting (`.gp` does). Drums have none,
   as in Guitar Pro 8.
 - **Design mode.** A separate layout for each view, as Guitar Pro 8 has, is left out.

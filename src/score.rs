@@ -1823,6 +1823,7 @@ fn draw_bar_tracks(v: &BarView<'_>) {
         draw_track_errors(&tb);
         draw_track_barlines(&tb);
         draw_track_header(&tb);
+        draw_track_sound_label(&tb);
         if draw_track_run(&tb) || draw_track_simile(&tb) {
             continue;
         }
@@ -2030,6 +2031,38 @@ fn draw_track_run(v: &TrackBar<'_>) -> bool {
 }
 
 /// The clef, key, time signature and repeat start at the front of a bar.
+/// The name of the sound a track changes to, over the bar where it does (the first bar says so
+/// only when the song starts with another than the track's first).
+fn draw_track_sound_label(v: &TrackBar<'_>) {
+    let (track, bi) = (v.track, v.bv.bi);
+    let k = if bi == 0 {
+        track.first_sound()
+    } else {
+        match track.bars[bi].sound.map(usize::from).filter(|&k| k < track.sound_count()) {
+            Some(k) => k,
+            None => return,
+        }
+    };
+    if !track.switches() || (bi == 0 && k == 0) {
+        return;
+    }
+    let name = k
+        .checked_sub(1)
+        .and_then(|i| track.sounds.get(i))
+        .map(|s| s.name.trim())
+        .filter(|n| !n.is_empty())
+        .map_or_else(|| crate::gm::name(track.sound_patch(k).program).to_string(), str::to_string);
+    let z = v.bv.sv.z;
+    v.bv.sv.p.text(
+        // Under the track's last staff, which is clear of the chord names and section names above.
+        Pos2::new(v.bv.bx + 4.0 * z, v.bottom + 8.0 * z),
+        Align2::LEFT_TOP,
+        name,
+        serif_bi(11.0 * z),
+        INK,
+    );
+}
+
 fn draw_track_header(v: &TrackBar<'_>) {
     let p = v.bv.sv.p;
     let dc = v.bv.sv.dc;

@@ -19,8 +19,6 @@ Check the code before starting work on an item, as one may be partly done.
 - **Instrument (sound) changes.** Not done: changes within a bar (kept on saving, not listed or
   played; no file of ours has one, so how Guitar Pro 8 writes its position is unknown), `.gp5`,
   drum kits.
-- **Numbered notation.** `.gpx` and `.gp5` don't carry the setting (`.gp` does). Drums have none,
-  as in Guitar Pro 8.
 - **Design mode.** A separate layout for each view, as Guitar Pro 8 has, is left out.
 - **`.gpx` size.** A song too large for the format as Adua writes it (about 4 MB for one file,
   roughly 200 to 600 bars) is refused with "Save it as .gp instead". Dropped by the owner
@@ -31,6 +29,8 @@ Check the code before starting work on an item, as one may be partly done.
 - **File password protection** (decided 2026-11-23).
 - **Showing a grand staff's clef changes** (decided 2026-12-09): the notes don't remember their
   staff, so it would mean reworking how grand staves are stored. They are kept on saving a `.gp`.
+- **Numbered notation in `.gpx` and `.gp5`** (decided 2026-12-09): those formats have no place for
+  the setting (`.gp` keeps it). Drums have none, as in Guitar Pro 8.
 - **Drum stick/brush stroke types** and own sounds for percussion sharing one noise (dropped
   2026-12-04).
 

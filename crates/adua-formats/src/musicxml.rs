@@ -142,6 +142,27 @@ fn harmony_xml(name: &str) -> Option<String> {
     Some(x)
 }
 
+/// The clef a bar is written in, where a clef was set on it: its sign and line, and the octave
+/// change that tells how much lower than it sounds the music is written.
+fn clef_set_xml(sign: ClefSign, shift: i8, ottava: i8) -> String {
+    let name = sign.name();
+    let octave = i32::from(ottava) - i32::from(shift) / 12;
+    let mut x = format!("<clef><sign>{}</sign><line>{}</line>", &name[..1], &name[1..]);
+    if octave != 0 {
+        let _ = write!(x, "<clef-octave-change>{octave}</clef-octave-change>");
+    }
+    x.push_str("</clef>");
+    x
+}
+
+/// The clef of bar `bi` of a track.
+fn clef_xml_at(tr: &Track, bi: usize) -> String {
+    match tr.clef_at(bi) {
+        Clef::Set { sign, shift, ottava } => clef_set_xml(sign, shift, ottava),
+        _ => clef_xml(tr).to_string(),
+    }
+}
+
 fn clef_xml(tr: &Track) -> &'static str {
     if tr.instrument == Instrument::Drums {
         return "<clef><sign>percussion</sign></clef>";
@@ -258,7 +279,8 @@ fn part_xml(x: &mut String, song: &Song, k: usize, tr: &Track) {
         // Attributes when they change.
         let sig_changed = prev.map(|p| (p.num, p.den) != (mb.num, mb.den)).unwrap_or(true);
         let key_changed = prev.map(|p| (p.key, p.key_minor) != (mb.key, mb.key_minor)).unwrap_or(true);
-        if bi == 0 || sig_changed || key_changed {
+        let clef_changed = bi > 0 && tr.clef_at(bi) != tr.clef_at(bi - 1);
+        if bi == 0 || sig_changed || key_changed || clef_changed {
             x.push_str("      <attributes>");
             if bi == 0 {
                 let _ = write!(x, "<divisions>{QUARTER}</divisions>");
@@ -269,9 +291,10 @@ fn part_xml(x: &mut String, song: &Song, k: usize, tr: &Track) {
             if sig_changed {
                 let _ = write!(x, "<time><beats>{}</beats><beat-type>{}</beat-type></time>", mb.num, mb.den);
             }
-            if bi == 0 {
-                x.push_str(clef_xml(tr));
-                if tr.has_strings() {
+            if bi == 0 || clef_changed {
+                x.push_str(&clef_xml_at(tr, bi));
+            }
+            if bi == 0 && tr.has_strings() {
                     let _ = write!(x, "<staff-details><staff-lines>{}</staff-lines>", tr.strings());
                     for (line, s) in (0..tr.strings()).rev().enumerate() {
                         let (step, alter, oct) = spell(tr.tuning[s], tr.tuning_flat);
@@ -285,7 +308,6 @@ fn part_xml(x: &mut String, song: &Song, k: usize, tr: &Track) {
                         let _ = write!(x, "<capo>{}</capo>", tr.capo);
                     }
                     x.push_str("</staff-details>");
-                }
             }
             x.push_str("</attributes>\n");
         }
@@ -669,6 +691,9 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, Format
         let (mut num_, mut den_) = (4u8, 4u8);
         let (mut key, mut minor) = (0i8, false);
         let mut bars: Vec<Bar> = vec![];
+        // The clef the notation staff is in, where it isn't the instrument's usual one.
+        let mut clef_now: Option<BarClef> = None;
+        let std_staff = if tab_staff == Some(1) { 2 } else { 1 };
         for (mi, m) in children(part, "measure").enumerate() {
             if song.master.len() <= mi {
                 let prev = song.master.last().cloned().unwrap_or_default();
@@ -699,6 +724,17 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, Format
                             }
                             if let Some(bt) = num::<u8>(child(t, "beat-type")) {
                                 den_ = bt.clamp(1, 32);
+                            }
+                        }
+                        for cl in children(c, "clef") {
+                            if cl.attribute("number").and_then(|n| n.parse::<u32>().ok()).unwrap_or(1) != std_staff {
+                                continue;
+                            }
+                            let sign = format!("{}{}", text_of(child(cl, "sign")), text_of(child(cl, "line")));
+                            if let Some(sign) = ClefSign::ALL.into_iter().find(|s| s.name() == sign) {
+                                let change = num::<i32>(child(cl, "clef-octave-change")).unwrap_or(0);
+                                let ottava = num::fit::<i8>((change + tr.written_shift() / 12).clamp(-2, 2));
+                                clef_now = Some(BarClef { sign, ottava });
                             }
                         }
                         let mb = &mut song.master[mi];
@@ -866,7 +902,9 @@ pub fn import_musicxml(data: &[u8], fallback_title: &str) -> Result<Song, Format
                     _ => {}
                 }
             }
-            bars.push(build_bar(&tr, &voices, song.master[mi].ticks()));
+            let mut bar = build_bar(&tr, &voices, song.master[mi].ticks());
+            bar.clef = clef_now.filter(|c| tr.instrument != Instrument::Drums && !tr.grand() && *c != tr.usual_bar_clef());
+            bars.push(bar);
         }
         tr.bars = bars;
         song.tracks.push(tr);
@@ -1190,5 +1228,27 @@ mod tests {
             let doc = roxmltree::Document::parse(&x).unwrap();
             assert_eq!(chord_name(doc.root_element()).as_deref(), Some(n), "{x}");
         }
+    }
+
+    #[test]
+    fn clef_changes_go_through() {
+        let mut song = Song::demo();
+        let clef = |sign, ottava| BarClef { sign, ottava };
+        // Bass from bar 3, alto from bar 5, treble with an 8va from bar 9; the bass track is left alone.
+        song.tracks[0].set_clef(2, clef(ClefSign::F4, 0));
+        song.tracks[0].set_clef(4, clef(ClefSign::C3, 0));
+        song.tracks[0].set_clef(8, clef(ClefSign::G2, 1));
+        let xml = export_musicxml(&song);
+        // A guitar's clefs are written an octave under: the changes say so too.
+        for clef in [
+            "<clef><sign>F</sign><line>4</line><clef-octave-change>-1</clef-octave-change></clef>",
+            "<clef><sign>C</sign><line>3</line><clef-octave-change>-1</clef-octave-change></clef>",
+        ] {
+            assert!(xml.contains(clef), "{clef}");
+        }
+        let back = import_musicxml(xml.as_bytes(), "x").unwrap();
+        let of = |t: &Track| t.bars.iter().map(|b| b.clef).collect::<Vec<_>>();
+        assert_eq!(of(&back.tracks[0]), of(&song.tracks[0]));
+        assert!(back.tracks[1].bars.iter().all(|b| b.clef.is_none()));
     }
 }

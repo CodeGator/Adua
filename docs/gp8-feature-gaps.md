@@ -16,11 +16,6 @@ Check the code before starting work on an item, as one may be partly done.
   basses are read as if they lined up with the guitars' bars), and files older than 1.5.
 - **MIDI capture.** Real-time recording against the metronome isn't built. Note entry from a MIDI
   keyboard is written but has never been tried with a real device (the owner has none).
-- **Clefs.** A grand staff's clef changes are kept on saving a `.gp` file but not shown or
-  editable. Showing them needs each note to remember its staff: a grand staff's two staves are
-  merged into one set of voices on reading, and the notes are put back on a staff by pitch (middle C
-  and up on the upper), which a clef change such as a right hand in bass clef would break. Single
-  staves have clef changes, in `.gp` and now in MusicXML too.
 - **Instrument (sound) changes.** Not done: changes within a bar (kept on saving, not listed or
   played; no file of ours has one, so how Guitar Pro 8 writes its position is unknown), `.gp5`,
   drum kits.
@@ -34,6 +29,8 @@ Check the code before starting work on an item, as one may be partly done.
 ## Not doing
 
 - **File password protection** (decided 2026-11-23).
+- **Showing a grand staff's clef changes** (decided 2026-12-09): the notes don't remember their
+  staff, so it would mean reworking how grand staves are stored. They are kept on saving a `.gp`.
 - **Drum stick/brush stroke types** and own sounds for percussion sharing one noise (dropped
   2026-12-04).
 

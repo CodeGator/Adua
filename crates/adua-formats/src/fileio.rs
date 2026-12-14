@@ -93,9 +93,6 @@ pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
     }) {
         out.push("chords of more than 7 notes");
     }
-    if song.tracks.iter().any(|t| t.switches()) {
-        out.push("changes of instrument");
-    }
     if song.tracks.iter().any(|t| t.bars.iter().any(|b| b.simile != Simile::None)) {
         out.push("bar repeat signs (the notes are written out)");
     }

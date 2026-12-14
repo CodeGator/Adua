@@ -78,6 +78,23 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
   - **Reading was compared by eye, not exhaustively:** chord diagrams, drum tracks and
     multi-track songs in `.gp3` to `.gp5`, lyrics, and `.gpx` and `.gp` contents beyond opening.
     The one big file (`fade-to-black.gp4`, 10 tracks, 216 bars) opens but wasn't checked bar by bar.
+  - **Also dropped on reading `.gp3` to `.gp5`** (found 2026-12-14 by reading `gpimport.rs`, not
+    yet tried on real files, so check before fixing):
+    - **Tuplets** other than 3, 5, 6, 7 and 9 come in as plain notes (`read_beat`), so a bar's
+      rhythm would be wrong.
+    - **Chord diagrams:** only the chord name is read (`read_chord`), so the diagram and fingering
+      are lost, including those the `.gp5` writer wrote.
+    - **Line breaks:** the flag after each bar is read and thrown away, though the writer saves it.
+    - **Slide kinds:** in from above or below, out up or down, shift and legato are all read as
+      one flag; `NoteFx` has `slide_in_above`, `slide_out_up` and `shift_slide` for them.
+    - **Grace notes** keep only their fret (not length, position, dynamic or hammer); a **trill's
+      speed** and a **harmonic's pitch or fret** are discarded.
+    - **Mix table changes** other than instrument and tempo (volume, pan, chorus, reverb and so
+      on) are read and thrown away.
+    - **Track flags** for mute, solo and hidden are, I believe, ignored (a track always comes in
+      visible and not muted); unchecked.
+    - **Never played or drawn:** the old files were only loaded; none was opened in the app, so
+      how an imported `.gp3` to `.gp5` song plays and looks is unchecked.
   - 29 of the `.gp3`/`.gp4` files leave 4 unread zero bytes after the last bar; taken to be
     padding (every bar before lines up), not confirmed.
 - **Settings reset?** If settings ever look reset, see "Traps" (the 2026-11-23 incident) first.

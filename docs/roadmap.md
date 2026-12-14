@@ -1,0 +1,172 @@
+# Roadmap
+
+**The one place for features and future work.** If it is something Adua could have, could do
+better, or has been decided against, it is here and nowhere else. Other documents describe how
+things work or why they were built that way; they hold no plans. Being listed here does not mean a
+thing is agreed or planned: ask first (see `docs/handoff.md`). When something is built, take it off
+this list; what is left of it stays as its own item. (Adopted 2026-12-14, as in Dunbrec; it replaced
+`gp8-feature-gaps.md` and the lists of ideas in the handoff and `ai-design.md`.)
+
+Where an item says how sure we are: **seen** means seen in a real file or in the app; **from the
+code** means found by reading it and not tried; **believed** means less sure than that. Check the
+code before starting an item, as one may be partly done.
+
+Suggested first: the Guitar Pro reading gaps that change what a song looks like (tuplets, chord
+diagrams, line breaks, slide kinds), then the whammy bar and bends, which lose the most when a
+`.gp` is opened in Adua and saved.
+
+## Guitar Pro files
+
+Checked 2026-12-14 against real files from alphaTab's `test-data` and PyGuitarPro's `tests`: 215
+`.gp3` to `.gp` files, all of which open; what they hold was compared with what alphaTab's own
+tests assert. None of those files is in the repository (their licences are unclear, and
+`tests/fixtures` is for files the owner made); how to repeat the check is in `docs/development.md`.
+
+### Reading `.gp3` to `.gp5`
+
+- [ ] Tuplets other than 3, 5, 6, 7 and 9 come in as plain notes, so a bar's rhythm would be wrong
+  (`read_beat`; from the code).
+- [ ] Chord diagrams: only the chord name is read, so the diagram and fingering are lost, including
+  those the `.gp5` writer wrote (`read_chord`; from the code).
+- [ ] Line breaks: the flag after each bar is read and thrown away, though the writer saves it
+  (from the code).
+- [ ] Slide kinds: in from above or below, out up or down, shift and legato all read as one flag;
+  `NoteFx` already has `slide_in_above`, `slide_out_up` and `shift_slide` for them (seen, in
+  `slides.gp4`).
+- [ ] Grace notes keep only their fret, not their length, position, dynamic or hammer; a trill's
+  speed and a harmonic's pitch or fret are discarded (from the code).
+- [ ] Mix table changes other than instrument and tempo (volume, pan, chorus, reverb and so on) are
+  read and thrown away (from the code).
+- [ ] Track flags for mute, solo and hidden are ignored: a track always comes in visible and not
+  muted (believed).
+- [ ] Sound changes inside a bar are dropped (the model changes sound at the start of a bar). A
+  change to the sound a track already has is ignored.
+- [ ] Bend, release, bend, and any bend with more points than bend, bend and release, pre-bend and
+  pre-bend and release, reads as a plain bend: the model has no kind for it (seen).
+- [ ] Artificial and pinch harmonics are one thing in the model (`pinch_harmonic`, as `.gp` already
+  had it), so a `.gp5` artificial harmonic saves back as a pinch one.
+
+### Saving, and opening then saving again
+
+- [ ] Whammy bar: Guitar Pro 8 writes a curve (origin, middle and destination values and timings);
+  the model keeps only on or off. A `.gp5` we write gets a generic dip. A `.gp` or `.gpx` keeps the
+  flag in the hidden Adua note (`extras.rs`) that Guitar Pro skips, so a whammy bar in a GP8 file is
+  gone from the saved file, and one added in Adua is invisible in Guitar Pro (seen, in
+  `whammy-advanced.gp`).
+- [ ] Tapped and semi harmonics (`NoteFx::art_harmonic`) are held only in the hidden note, so
+  Guitar Pro doesn't see them (believed; `gpifwrite.rs` doesn't write them the Guitar Pro way).
+- [ ] Bend shape and timing: `bends-advanced.gp` has a bend with middle 50, destination 100 and
+  destination offset 25, which saves as middle 100, destination 100 and the writer's fixed offsets
+  0, 12, 12 and 100. The model has one amount and a kind, not the points (seen).
+- [ ] Fermatas: a `Short` one with length 0 saves as `Medium` with length 0.5, and `fermata.gp` has
+  17 `<Fermata>` elements against 7 saved (seen; the 17 and 7 not looked into).
+- [ ] Chord diagrams: `chords.gp` has 20 `<Diagram>` elements, the saved file 16 (seen; cause not
+  looked into).
+- [ ] Settings kept on beats and notes, not only on the song, track, master bar and bar:
+  stem directions, per-beat pickup volume and tone, bar `XProperties` (`gp-keep-design.md` lists
+  them; small playback and drawing differences).
+- [ ] Drum files: notes' `Fret` properties aren't written (Guitar Pro 8 adds them) and the drum
+  files' other property counts differ (not looked into).
+
+### Still to check
+
+These are checks, not features; the method was a tag count before and after, which is crude, so
+treat a difference as a lead until it has been looked at.
+
+- [ ] No `.gp5` 5.00 file to test with: the 5.00 track header (15 bytes of sound bank, not 16) was
+  worked out from `Demo v5.gp5` and has no test of its own.
+- [ ] A `.gpx` saved by Guitar Pro 6 itself, and a `.gp5` or `.gp` we wrote opened in Guitar Pro.
+- [ ] Opened in the app, played and drawn: none of the old files was; they were only loaded.
+- [ ] Compared by eye, not exhaustively: chord diagrams, drum tracks, multi-track songs and lyrics
+  in `.gp3` to `.gp5`, and `.gpx` and `.gp` contents beyond opening. `fade-to-black.gp4` (10
+  tracks, 216 bars) opens but wasn't checked bar by bar.
+- [ ] 29 of the `.gp3` and `.gp4` files leave 4 unread zero bytes after the last bar: taken to be
+  padding (every bar before lines up), not confirmed.
+- [ ] Not compared with Guitar Pro 8: dynamics under the staff touching the numbered-notation lane;
+  the Windows shortcuts for Action list and Expression text (Ctrl+Alt+E, Ctrl+Shift+E), which are
+  ours by analogy with GP8's Mac ones; GP8 doesn't show "Force 11-16" as on after reopening, even
+  from its own file, and ours does; chord kinds other than major, minor, dim, 7, maj7, m7, m(maj7),
+  m7b5 and 7b5 have no `<Chord>` description, so GP8's Transpose doesn't rename them (its wording
+  hasn't been seen).
+
+## Other formats
+
+- [ ] TablEdit import (`tef.rs`, format 3) leaves out chord diagrams, fingerings, tremolo and fade
+  effects, quintuplets, and files protected with a password or from TablEdit's older layouts
+  (refused with a message). Bars are read from TablEdit's reading list, so a repeat that jumps
+  around in ways Adua has no sign for is read as the nearest repeat.
+- [ ] Power Tab import (`ptb.rs`, versions 1.5 and 1.7) leaves out rhythm slashes, chord diagrams,
+  floating text, volume swells, tremolo bars, triplet feel, the bass score's own bar lines (its
+  basses are read as if they lined up with the guitars' bars), and files older than 1.5.
+- [ ] Instrument (sound) changes: drum kits. (Changes inside a bar are under Guitar Pro files; none
+  of our files has one, so how Guitar Pro 8 writes its position is unknown.)
+
+## Playing and recording
+
+- [ ] MIDI capture: real-time recording against the metronome isn't built. Note entry from a MIDI
+  keyboard is written but has never been tried with a real device (the owner has none).
+- [ ] Add Harmony: warnings outside a singing range.
+- [ ] MIDI output: a device keeps a lowered master volume if Adua is closed with it; the controller
+  tops out at 127; a track's volume applies from the next note.
+- [ ] Tracks added or removed during playback are heard from the next Play (a removed one plays on).
+
+## Interface and help
+
+- [ ] The user guide doesn't mention the welcome tour yet.
+- [ ] F1 on the start screen: Help > Help Center is gone, F1 opens the guide on a score and the
+  keyboard shortcuts on the start screen and in a chord chart, so the menu's F1 is wrong on the
+  start screen. Making F1 open the guide everywhere was offered.
+
+## AI assistant
+
+The rules are in `docs/ai-design.md` (which also keeps each idea's design). Built: Suggest Chords,
+Ask about this passage (the panel), and Help (answers from the user guide).
+
+- [ ] Lyrics syllables: paste plain lyrics and split them into syllables for the Lyrics tool; the
+  syllables must rejoin to the same words (small; not built as far as I can see).
+- [ ] Name the sections: suggest Intro, Verse and Chorus markers from the repeat structure and the
+  chords (small).
+- [ ] Fix messy tab: the model tidies pasted ASCII tab, then the existing importer reads it, so the
+  AI never writes the score (medium).
+- [ ] Practice material: "a 4-bar blues lick in A", returned as bars and shown as a preview; needs a
+  validator that also repairs (large).
+- [ ] Alternative fingerings: mostly a search the app can do itself, perhaps without AI (medium).
+- [ ] Explain a notation warning: low value on its own (small).
+- [ ] Slow local answers: about 100 s per answer from Ollama on an 8 GB card (RTX 3060 Ti). Options
+  not tried: an 8K context, a smaller model, `think: false` for qwen3.
+
+## Shelved ideas
+
+The owner likes these but they aren't ready: don't start unless asked. The notes are in
+[chart-from-song.md](chart-from-song.md).
+
+- [ ] Songwriting tools: a lyric view with syllable counts, a rhyme scheme and a rhyme finder.
+- [ ] A chord chart from a song (File > New Chord Chart from Song): a separate file with no link
+  back to the score (settled 2026-12-09).
+- [ ] A lead sheet from a song (File > New Lead Sheet from Score): needs several lyric lines per
+  track and typeset chord symbols; a single-verse version is far cheaper.
+- [ ] Chart playback, an idea recorder, drafts and spare lines, a song catalog.
+
+## Put aside (decided against, don't propose again)
+
+- File password protection (23 November 2026).
+- Showing a grand staff's clef changes (9 December): the notes don't remember their staff, so it
+  would mean reworking how grand staves are stored. They are kept on saving a `.gp`.
+- Numbered notation in `.gpx` and `.gp5` (9 December): those formats have no place for the
+  setting (`.gp` keeps it). Drums have none, as in Guitar Pro 8.
+- Lifting the `.gpx` size limit (9 December): a song too large for the format as Adua writes it
+  (about 4 MB for one file, roughly 200 to 600 bars) is refused with "Save it as .gp instead". It
+  needs a long `.gpx` saved by Guitar Pro 8, which we lack.
+- Drum stick and brush stroke types, and own sounds for percussion sharing one noise (4 December).
+- A violin view.
+- Signing the installer (not anytime soon).
+- Grouping the last loose fields of `App` (M9 is otherwise done).
+- Asking the owner to try Suggest Chords; the `*` once seen right after opening a file; a test with
+  Claude through an API key (it needs prepaid credits the owner won't buy).
+- Natural language in the command palette (dropped 27 November 2026: a box that takes any request
+  promises more than it can do).
+- Writing a whole song or arrangement with AI, anything that listens to audio, and training or
+  tuning on the person's files.
+- Sound production, per the README: recorded sound banks (RSE), song mastering, signature sounds,
+  amps and effects (pedalboard), saved sound presets; line-in; audio tracks and backing tracks;
+  Fretlight guitar support; mySongBook (Arobas's online score store).

@@ -71,6 +71,27 @@ On Windows, Adua is a windowed app, so a terminal doesn't wait for it: its messa
 
 The readme's pictures are in `docs/readme/`, made with `--screenshot`: `editing.png` (no `--show`), `drums.png` (`--show band,drums,single`), `chart.png` (`--show chart`), and `scales.png`, `arpeggios.png`, `chords.png` and `identify.png` (`--show` with the same name), cropped to the Chords & Scales window, and `circle.png` (`--show circle`), cropped to the Circle of Fifths window (as is the guide's `guide/progressions.png`, from `--show progressions`; `guide/keyfit.png` is the window cropped from `--show keyfit`; `guide/harmony.png`, the window from `--show harmony` with its Into set to the bass track); `numbers.png` (`--show numberchart`) and `stage.png` (`--show chart,stage`); `setlist.png` (`--show chart,setlist`) and `ear.png` (`--show ear`), cropped to their windows. The user guide builds these into the app, with its own in `docs/guide/` (the list is `GUIDE_PICTURES` in `src/app/tools.rs`): parts of `editing.png` (the palette, toolbar and tracks), `start-screen.png` (`--home`), and windows cropped from `--show bend`, `audionotes`, `chord,quiet`, `directions`, `section`, `tempo`, `addtrack,quiet`, `tuner`, `voicetool`, `specialpaste`, `batch`, `printpreview,quiet`, `fretboard,keyboard`, `palette-cmd`, `chartsuggest` and `ai`; `sounds.png` and `sound-changes.png` are cut from `--show track,soundchanges`.
 
+## Checking Guitar Pro files against real ones
+
+The readers and writers were first tested only on files Adua wrote itself, which hid faults (a
+final byte every real `.gp5` leaves off). On 2026-12-14 they were checked against real files; what
+that found is in `docs/roadmap.md`. To repeat it:
+
+- **Where the files are:** shallow clones of `CoderLine/alphaTab` (`packages/alphatab/test-data`,
+  folders `guitarpro3` to `guitarpro7`, one small file per feature in each version) and
+  `Perlence/PyGuitarPro` (`tests`). **Don't copy them into the repository:** their licences are
+  unclear, and `tests/fixtures` is for files the owner made. Keep them outside it.
+- **A throwaway loader:** a small cargo project outside the repository that depends on
+  `adua-formats` by path, calls `fileio::load_song` on each file and prints what it holds (bars,
+  tracks, tempo and, for each beat, its notes and marks). Nothing from it is committed.
+- **What to compare:** the same feature file across versions (`notes.gp3`, `.gp4`, `.gp5`, `.gpx`);
+  alphaTab's own assertions for each file (`test/importer/Gp3Importer.test.ts` and its siblings, and
+  `GpImporterTestHelper.ts`); and, for `.gp3` to `.gp5`, whether reading ends exactly at the end of
+  the file, the strongest sign the layout is followed throughout.
+- **A `.gp` opened and saved again:** load each file, save it, and compare what Adua holds before
+  and after, then the XML inside (`Content/score.gpif`). A count of tags before and after is only a
+  lead; look at each difference by eye. Opening the saved file in Guitar Pro is the real test.
+
 ## Releasing
 
 The version is kept in one place, `Cargo.toml`, and is changed with `cargo xtask version set X.Y.Z`. `packaging/windows/package.ps1` builds the Windows installer and a portable zip. See [releasing.md](releasing.md).

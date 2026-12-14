@@ -20,7 +20,7 @@ Settings: each track has two channels, and notes whose pitch moves play on the s
 recording.
 
 This covers the two greyed-out boxes in Preferences > Audio & MIDI (MIDI output, MIDI input)
-and the "MIDI capture" item in `gp8-feature-gaps.md`. The two halves are independent: output
+and the "MIDI capture" item in `roadmap.md`. The two halves are independent: output
 can ship without input and the other way round.
 
 ## Goals
@@ -188,7 +188,7 @@ Each step is mergeable and testable on its own.
    with string/fret choice; status-bar indicator.
 7. **Chords from input** (the 60 ms window) and keyboard/drum tracks.
 8. **Docs and cleanup:** a section in the README's feature list, update
-   `gp8-feature-gaps.md`, a note in the in-app help text.
+   `roadmap.md`, a note in the in-app help text.
 
 Steps 1-5 are output, 6-7 are input. If time is short, stop after step 4 for a useful
 "MIDI output" and ship input later.

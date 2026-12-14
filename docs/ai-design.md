@@ -79,6 +79,7 @@ the rules every one of them follows.
 
 ## Ideas
 
+What is still to build is listed in `docs/roadmap.md`; this section keeps each idea's design.
 Ranked by how well they fit the rules above. Effort is small (days), medium or large.
 
 ### Build first

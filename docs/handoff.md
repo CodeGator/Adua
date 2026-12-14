@@ -1,10 +1,11 @@
 # Handoff
 
-Trimmed 2026-12-09, after releasing 0.25.0 and starting `version-0.26.0`. What was built and
-released is in git history, the GitHub releases and the user guide, so this file keeps only what
-isn't there: where things stand, what is still open, rules and decisions to keep, and traps.
-Then read `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md` (the AI rules
-and ideas). The earlier, longer handoff is in git history if a detail is missed.
+Where the project stands, what is open about its state, rules and decisions to keep, and traps.
+What was built and released is in git history, the GitHub releases and the user guide. **Features
+and future work are in one list, `docs/roadmap.md`** (adopted 2026-12-14); also read
+`docs/ai-design.md` (the AI rules). **Keep this file short:** replace lines rather than adding
+sections; no history, test steps or quotes, as git has those. The earlier, longer handoffs are in
+git history if a detail is missed.
 
 ## Where things stand
 
@@ -36,76 +37,24 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
 - **Not reported on by the owner:** the Sound Changes screens, the Progressions view in the Circle of Fifths, MIDI page turning (no real device
   and the owner has none; Bluetooth MIDI may not show on Windows; a device plugged in after Adua
   starts has to be chosen again), the app icon beside the name on the start screen, and Help >
-  Help Center being gone (F1 opens the guide on a score, Keyboard shortcuts on the start screen and
-  in a chord chart, so the menu's F1 is wrong on the start screen; making F1 open the guide
-  everywhere was offered).
+  Help Center being gone (F1 is under "Interface and help" in the roadmap).
 - **Never tried with hardware:** a MIDI keyboard (note entry; real-time recording isn't built), the
   tuner (the owner's microphone isn't working), Key & Capo's singing. **Don't ask the owner to test
   anything with the microphone until they say it works.**
-- **The tour** (below): the user guide doesn't mention it yet; not tried with a floated panel, a
-  customised layout or a chord chart open at start; the Preferences switch wasn't flipped by hand.
-- **Add Harmony:** warnings outside a singing range aren't built.
-- **MIDI output:** a device keeps a lowered master volume if Adua is closed with it; the controller
-  tops out at 127. A track's volume applies from the next note with a MIDI output.
-- **Tracks added or removed during playback** are heard from the next Play (a removed one plays on).
+- **The tour** (below): not tried with a floated panel, a customised layout or a chord chart open at
+  start; the Preferences switch wasn't flipped by hand.
 - **Claude with an API key** was never asked a question (needs prepaid credits the owner won't
   buy). Don't spend time there.
-- **Slow local answers:** about 100 s per answer from Ollama on an 8 GB card (RTX 3060 Ti); options
-  were an 8K context, a smaller model or `think: false` for qwen3 (not tried).
-- **Not compared with GP8:** dynamics under the staff touching the numbered-notation lane. The
-  Windows shortcuts for Action list and Expression text (Ctrl+Alt+E, Ctrl+Shift+E) are ours by
-  analogy with GP8's Mac ones. GP8 doesn't show "Force 11-16" as on after reopening, even from its
-  own file; ours does. Chord kinds other than major, minor, dim, 7, maj7, m7, m(maj7), m7b5 and 7b5
-  have no `<Chord>` description, so GP8's Transpose doesn't rename them (its wording hasn't been
-  seen).
-- **Older Guitar Pro files (.gp3 to .gp5, .gpx), checked 2026-12-14 against real files** from
-  alphaTab's `test-data` and PyGuitarPro's `tests` (215 files, all open; compared with what
-  alphaTab's own tests assert). **None are in the repository** (their licences are unclear, and
-  `tests/fixtures` is for files the owner made); the check was a throwaway loader outside the repo.
-  To repeat it, clone those two repos shallowly and load each file with `load_song`. What is
-  **not** done:
-  - **Whammy bar:** only that a beat has one is kept, not its curve. A `.gp5` we write gets a
-    generic dip; `.gp` and `.gpx` keep the flag only.
-  - **Bend, release, bend** (and any bend with more points than bend, bend-and-release, pre-bend
-    and pre-bend-and-release) is read as a plain bend: the model has no kind for it.
-  - **Sound changes inside a bar** are dropped on reading `.gp3` to `.gp5` (the model changes
-    sound at the start of a bar). A change to the sound a track already has is ignored.
-  - **Artificial and pinch harmonics are one thing** in the model (`pinch_harmonic`), as `.gp`
-    already had it, so a `.gp5` artificial harmonic saves back as a pinch one.
-  - **No `.gp5` 5.00 file to test with:** the 5.00 track header (15 bytes of sound bank, not 16)
-    was worked out from `Demo v5.gp5` and is covered by no test of its own. Nor have we seen a
-    `.gpx` saved by Guitar Pro 6 itself, or opened a `.gp5` we wrote in Guitar Pro.
-  - **Reading was compared by eye, not exhaustively:** chord diagrams, drum tracks and
-    multi-track songs in `.gp3` to `.gp5`, lyrics, and `.gpx` and `.gp` contents beyond opening.
-    The one big file (`fade-to-black.gp4`, 10 tracks, 216 bars) opens but wasn't checked bar by bar.
-  - **Also dropped on reading `.gp3` to `.gp5`** (found 2026-12-14 by reading `gpimport.rs`, not
-    yet tried on real files, so check before fixing):
-    - **Tuplets** other than 3, 5, 6, 7 and 9 come in as plain notes (`read_beat`), so a bar's
-      rhythm would be wrong.
-    - **Chord diagrams:** only the chord name is read (`read_chord`), so the diagram and fingering
-      are lost, including those the `.gp5` writer wrote.
-    - **Line breaks:** the flag after each bar is read and thrown away, though the writer saves it.
-    - **Slide kinds:** in from above or below, out up or down, shift and legato are all read as
-      one flag; `NoteFx` has `slide_in_above`, `slide_out_up` and `shift_slide` for them.
-    - **Grace notes** keep only their fret (not length, position, dynamic or hammer); a **trill's
-      speed** and a **harmonic's pitch or fret** are discarded.
-    - **Mix table changes** other than instrument and tempo (volume, pan, chorus, reverb and so
-      on) are read and thrown away.
-    - **Track flags** for mute, solo and hidden are, I believe, ignored (a track always comes in
-      visible and not muted); unchecked.
-    - **Never played or drawn:** the old files were only loaded; none was opened in the app, so
-      how an imported `.gp3` to `.gp5` song plays and looks is unchecked.
-  - 29 of the `.gp3`/`.gp4` files leave 4 unread zero bytes after the last bar; taken to be
-    padding (every bar before lines up), not confirmed.
+- **Guitar Pro file gaps** (older formats, and a `.gp` opened and saved again), the checks still to
+  do, and what isn't compared with Guitar Pro 8: all in `docs/roadmap.md`. How the checks were made
+  is in `docs/development.md`.
 - **Settings reset?** If settings ever look reset, see "Traps" (the 2026-11-23 incident) first.
 
 ## Decisions to keep (the owner's)
 
-- **Dropped; don't raise again:** the drum stick/brush stroke types, own sounds for the
-  percussion that shares one noise, asking them to try Suggest Chords, the `*` once seen right after
-  opening a file, signing the installer (not anytime soon), grouping the last loose fields of `App`
-  (M9 is otherwise done) and lifting the `.gpx` size limit (see the gap list), a violin view,
-  password protection of files, and a Claude (API key) test.
+- **Features still to build** are in one list, `docs/roadmap.md`, which also holds what is shelved
+  (ask first) and what was put aside (don't raise again). Open items here are about the state of
+  things, not features. A feature is added to the roadmap, not to another list.
 - **Claude Code terms:** the owner is satisfied the integration complies with the terms, usage
   policies and applicable laws. **Don't recheck or raise it before releases** unless Adua's use of
   Claude changes.
@@ -117,31 +66,6 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
   key). The owner's settings: Claude Code on, Ollama off. What is sent with a question is in
   `ai_send`/`ai_context` (`aipanel.rs`) and `docs/ai-design.md`; the README must say what the AI
   sends.
-- **Shelved ideas; don't start unless asked:**
-  - *Songwriting tools* (lyric view with syllable counts, rhyme scheme and a rhyme finder; CMU
-    Pronouncing Dictionary, 2-clause BSD, American English only, no word frequencies chosen).
-  - *A chord chart from a song* (File > New Chord Chart from Song; medium effort). Settled with the
-    owner 2026-12-09: a separate file with no link back, so editing the score later never changes the
-    chart. It assumes a vocal track and a guitar track, bars marked with section names, and chord
-    names already on the guitar beats (no arpeggios or fingerpicking, no guessing names from notes;
-    `theory::identify` could name chords from notes later). Steps: cut sections at the markers, join
-    lyric syllables into words, put each chord above the syllable on or after its beat, write
-    singing-free bars as bar lines, write a repeated chord once, and fill in key, time and title.
-    Repeat signs go in the chart's map as extra entries (the chorus, then a "repeat chorus"), not by
-    copying sections. Open: where a lyric line ends (the score has no lyric lines; a setting is the
-    likely answer) and verse 2 with different words. The owner likes it but it isn't ready to build.
-  - *A lead sheet from a song* (File > New Lead Sheet from Score; raised 2026-12-09 from a worship
-    lead sheet the owner showed: melody on one treble staff, typeset chord symbols over it, two
-    stacked lyric lines, boxed section labels, 1st and 2nd endings, text cues, a key box). Not a new
-    file format: it is a one-off copy of the song as an ordinary score with only the melody track,
-    the guitar track's chord names copied onto it, the lyrics, and a lead-sheet layout; it shares
-    most of its work with the chord chart idea above. Missing today, biggest first: several lyric
-    lines per track (a beat holds one syllable; Guitar Pro keeps several, which would need checking
-    before relying on it), typeset chord symbols (superscripts and stacked slash chords; they draw
-    as plain text), a view that shows another track's chord names over the vocal staff, and the
-    page furniture (key box, boxed section labels, stacked cues). A single-verse version is far
-    cheaper. The owner said not to tackle it yet.
-  - *Chart playback*, an idea recorder, drafts and spare lines, a song catalog.
 - **No numbered-notation check files are kept in the repository** (make one with
   `--convert demo:numbers <path>`). **Give the owner GP8 steps one at a time**; they aren't
   familiar with its numbered-notation feature.
@@ -161,7 +85,7 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.25.0` now).
+- **Never commit or push to `main`.** Work on the version branch.
 - **Don't commit or push unless asked**; the owner says "commit that" or "push to github".
 - **"Release to GitHub"** (also "commit and release to github") means the whole checklist without
   stopping to ask in between, unless a step fails (a release was once wrongly left as a draft):

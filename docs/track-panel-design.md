@@ -142,9 +142,9 @@ Each is checked by the owner in Guitar Pro 8 and committed on its own.
 ## Proposed to leave out
 
 - **Several sounds on a track** (**+**, **A**, and Rename, Move, Remove, Copy and Paste): this
-  is instrument change automation, listed on its own in `gp8-feature-gaps.md`.
+  is instrument change automation, listed on its own in `roadmap.md`.
 - **RSE** (recorded sound banks) and **Save as User Sound Preset** (saved sound presets): both
-  "probably never" in `gp8-feature-gaps.md`.
+  under "Put aside" in `roadmap.md`.
 
 ## Open points
 

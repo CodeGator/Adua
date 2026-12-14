@@ -391,7 +391,10 @@ fn write_bars(w: &mut W, song: &Song, nbars: usize) {
                     write_beat(w, t, beat, tempo);
                 }
             }
-            w.u8(if song.master[bi].line_break { 1 } else { 0 });
+            // The line break flag. Guitar Pro leaves it off the last bar of the file.
+            if bi + 1 < nbars || ti + 1 < song.tracks.len() {
+                w.u8(if song.master[bi].line_break { 1 } else { 0 });
+            }
         }
     }
 }
@@ -669,6 +672,19 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_last_bar_has_no_line_break_flag_like_guitar_pro() {
+        // Files saved by Guitar Pro 5 end right after the last bar's beats; they open here too.
+        let song = Song::demo();
+        let data = export_gp5(&song);
+        let back = crate::gpimport::import(&data).expect("reads back");
+        assert_eq!(back.master.len(), song.master.len());
+        // The flag is also accepted when a file does carry it.
+        let mut longer = data.clone();
+        longer.push(0);
+        assert!(crate::gpimport::import(&longer).is_ok());
+    }
 
     #[test]
     fn demo_round_trips_through_gp5() {

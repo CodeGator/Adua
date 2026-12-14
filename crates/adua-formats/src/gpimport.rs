@@ -344,7 +344,8 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
             // RSE settings.
             r.u8()?;
             r.skip(12 + 12)?;
-            r.skip(16)?;
+            // The sound bank: 5.10 gives its effect number an int (16 bytes in all), 5.00 a short and a byte (15).
+            r.skip(if v == V::Gp50 { 15 } else { 16 })?;
             if v == V::Gp51 {
                 // Equalizer: low, mid and high, then gain, as signed tenths of a dB, negated.
                 for g in &mut eq {
@@ -434,7 +435,8 @@ fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]
                     }
                 }
             }
-            if v >= V::Gp50 {
+            if v >= V::Gp50 && r.p < r.d.len() {
+                // The line break flag; Guitar Pro leaves it off the last bar of the file.
                 r.u8()?;
             }
             if bar.beats.is_empty() {

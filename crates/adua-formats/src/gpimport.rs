@@ -2,6 +2,7 @@
 //! community-documented layout of these formats. Drum tracks are skipped.
 
 use crate::num;
+use std::mem;
 use crate::error::FormatError;
 use crate::model::*;
 
@@ -151,13 +152,13 @@ pub fn import(data: &[u8]) -> Res<Song> {
     place_directions(&mut master, &dirs);
 
     // Tracks.
-    let mut tracks = read_tracks(&mut r, v, ntracks, &channels)?;
+    let (mut tracks, programs) = read_tracks(&mut r, v, ntracks, &channels)?;
     if v >= V::Gp50 {
         r.skip(if v == V::Gp50 { 2 } else { 1 })?;
     }
 
     // Measures.
-    read_measures(&mut r, v, &mut master, &mut tracks)?;
+    read_measures(&mut r, v, &mut master, &mut tracks, &programs)?;
     song.master = master;
     if let Some((k, from, text)) = lyrics
         && let Some(t) = tracks.get_mut(k)
@@ -317,8 +318,10 @@ fn place_directions(master: &mut [MasterBar], dirs: &[i16; 19]) {
     }
 }
 
-fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> Res<Vec<Track>> {
+/// Reads the tracks, and the MIDI program each starts with.
+fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> Res<(Vec<Track>, Vec<u8>)> {
     let mut tracks = vec![];
+    let mut programs = vec![];
     for i in 0..ntracks {
         if v >= V::Gp50 && (i == 0 || v == V::Gp50) {
             r.skip(1)?;
@@ -413,15 +416,18 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
                 Instrument::Piano | Instrument::ElectricPiano | Instrument::Organ
             );
         }
+        programs.push(inst.clamp(0, 127) as u8);
         tracks.push(t);
     }
-    Ok(tracks)
+    Ok((tracks, programs))
 }
 
-fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]) -> Res<()> {
+fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track], programs: &[u8]) -> Res<()> {
     let ntracks = tracks.len();
     let mut last_fret = vec![[0u8; 8]; ntracks];
-    for mb in master.iter_mut() {
+    // Where each track changes its instrument: the bar and the program.
+    let mut changes: Vec<Vec<(usize, u8)>> = vec![vec![]; ntracks];
+    for (bi, mb) in master.iter_mut().enumerate() {
         for ti in 0..ntracks {
             let voices = if v >= V::Gp50 { 2 } else { 1 };
             let mut bar = Bar::new(vec![]);
@@ -430,8 +436,13 @@ fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]
                 if !(0..=512).contains(&nb) {
                     return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
                 }
-                for _ in 0..nb {
-                    let beat = read_beat(r, v, &tracks[ti], &mut last_fret[ti], mb)?;
+                for k in 0..nb {
+                    let mut program = None;
+                    let beat = read_beat(r, v, &tracks[ti], &mut last_fret[ti], mb, &mut program)?;
+                    // Only a change at the start of a bar can be kept: Adua changes sounds by bar.
+                    if let Some(p) = program.filter(|_| voice == 0 && k == 0 && tracks[ti].instrument != Instrument::Drums) {
+                        changes[ti].push((bi, p));
+                    }
                     if voice == 0 {
                         bar.beats.push(beat);
                     } else {
@@ -461,11 +472,36 @@ fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]
             tracks[ti].bars.push(bar);
         }
     }
+    for (track, (changes, &first)) in tracks.iter_mut().zip(changes.iter().zip(programs)) {
+        place_sound_changes(track, first, changes);
+    }
     Ok(())
 }
 
-fn read_bend(r: &mut R) -> Res<u8> {
-    r.u8()?;
+/// Gives a track the sounds it changes to, which start at the bars named.
+fn place_sound_changes(track: &mut Track, first: u8, changes: &[(usize, u8)]) {
+    let mut placed = vec![];
+    let mut playing = first;
+    for &(bar, program) in changes {
+        // Changing to the sound it already has is nothing.
+        if program == mem::replace(&mut playing, program) {
+            continue;
+        }
+        let k = if program == first {
+            0
+        } else if let Some(i) = track.sounds.iter().position(|s| s.patch.program == program) {
+            i + 1
+        } else {
+            track.add_sound(program)
+        };
+        placed.push((bar, num::fit::<u8>(k)));
+    }
+    crate::sounds::place(track, &placed);
+}
+
+/// A bend: how far it goes (in quarter tones) and its Guitar Pro type.
+fn read_bend(r: &mut R) -> Res<(u8, u8)> {
+    let kind = r.u8()?;
     r.i32()?;
     let n = r.i32()?.clamp(0, 64);
     let mut maxv = 0;
@@ -475,7 +511,18 @@ fn read_bend(r: &mut R) -> Res<u8> {
         r.u8()?;
         maxv = maxv.max(val);
     }
-    Ok(num::whole::<u8>((maxv as f32 / 25.0).round().clamp(0.0, 12.0)))
+    Ok((num::whole::<u8>((maxv as f32 / 25.0).round().clamp(0.0, 12.0)), kind))
+}
+
+/// What Adua calls a bend of Guitar Pro's type: 0 bend, 1 bend and release, 2 pre-bend, 3
+/// pre-bend and release. (Others, such as bend-release-bend, are kept as a plain bend.)
+fn bend_kind(guitar_pro_type: u8) -> u8 {
+    match guitar_pro_type {
+        2 => 1,
+        4 => 2,
+        5 => 3,
+        _ => 0,
+    }
 }
 
 fn read_chord(r: &mut R, v: V) -> Res<Option<String>> {
@@ -506,7 +553,8 @@ fn read_chord(r: &mut R, v: V) -> Res<Option<String>> {
     }
 }
 
-fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut MasterBar) -> Res<Beat> {
+/// Reads a beat. A change of the track's instrument that comes with it is left in `program`.
+fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut MasterBar, program: &mut Option<u8>) -> Res<Beat> {
     let flags = r.u8()?;
     let mut beat = Beat::rest(Dur::Quarter);
     if flags & 0x40 != 0 {
@@ -543,7 +591,9 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
             beat.fade_in = f1 & 0x10 != 0;
             if f1 & 0x20 != 0 {
                 // Tapping, slapping or popping; a tremolo bar dip has none of these.
-                beat.technique = Technique::from(r.u8()?);
+                let t = r.u8()?;
+                beat.technique = Technique::from(t);
+                beat.fx.whammy = t == 0;
                 r.i32()?;
             }
             if f1 & 0x40 != 0 {
@@ -568,6 +618,7 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
             }
             if f2 & 0x04 != 0 {
                 read_bend(r)?;
+                beat.fx.whammy = true;
             }
             if f1 & 0x40 != 0 {
                 let down = r.u8()?;
@@ -591,8 +642,8 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
         }
     }
     if flags & 0x10 != 0 {
-        // Mix table change.
-        r.i8()?;
+        // Mix table change: first the instrument, when it changes.
+        *program = u8::try_from(r.i8()?).ok().filter(|&p| p < 128);
         if v >= V::Gp50 {
             r.skip(16)?;
         }
@@ -629,9 +680,10 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
     }
     let sflags = r.u8()?;
     let n = track.tuning.len();
+    let mut tremolo = false;
     for s in 0..7usize {
         if sflags & (1 << (6 - s)) != 0 {
-            let note = read_note(r, v, s, last)?;
+            let note = read_note(r, v, s, last, &mut tremolo)?;
             if let Some((mut note, dynv)) = note {
                 if beat_vibrato {
                     note.vibrato = true;
@@ -651,6 +703,7 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
             }
         }
     }
+    beat.tremolo = tremolo;
     if v >= V::Gp50 {
         let f2 = r.i16()?;
         if f2 & 0x0800 != 0 {
@@ -665,12 +718,14 @@ fn read_note(
     v: V,
     s: usize,
     last: &mut [u8; 8],
+    tremolo: &mut bool,
 ) -> Res<Option<(Note, Option<Dynamic>)>> {
     let mut dynv = None;
     let flags = r.u8()?;
     let mut n = Note::new(num::fit::<u8>(s), 0);
     n.ghost = flags & 0x04 != 0;
-    n.accent = flags & 0x40 != 0 || flags & 0x02 != 0;
+    n.accent = flags & 0x40 != 0;
+    n.heavy_accent = flags & 0x02 != 0;
     let mut kind = 1;
     if flags & 0x20 != 0 {
         kind = r.u8()?;
@@ -687,7 +742,10 @@ fn read_note(
         n.fret = f.clamp(0, 127) as u8;
     }
     if flags & 0x80 != 0 {
-        r.skip(2)?;
+        // Fingering: Guitar Pro numbers the thumb 0 to the little finger 4 (-1 for none).
+        let finger = |x: i8| u8::try_from(x + 1).ok().filter(|f| (1..=5).contains(f)).unwrap_or(0);
+        n.fx.lh_finger = finger(r.i8()?);
+        n.fx.rh_finger = finger(r.i8()?);
     }
     if v >= V::Gp50 {
         if flags & 0x01 != 0 {
@@ -708,7 +766,7 @@ fn read_note(
         if v == V::Gp3 {
             let f1 = r.u8()?;
             if f1 & 0x01 != 0 {
-                n.bend = read_bend(r)?;
+                (n.bend, n.bend_kind) = read_bend(r).map(|(b, t)| (b, bend_kind(t)))?;
             }
             n.hammer = f1 & 0x02 != 0;
             n.slide = f1 & 0x04 != 0;
@@ -722,7 +780,7 @@ fn read_note(
             let f1 = r.u8()?;
             let f2 = r.u8()?;
             if f1 & 0x01 != 0 {
-                n.bend = read_bend(r)?;
+                (n.bend, n.bend_kind) = read_bend(r).map(|(b, t)| (b, bend_kind(t)))?;
             }
             n.hammer = f1 & 0x02 != 0;
             n.let_ring = f1 & 0x08 != 0;
@@ -734,7 +792,9 @@ fn read_note(
             n.staccato = f2 & 0x01 != 0;
             n.palm_mute = f2 & 0x02 != 0;
             if f2 & 0x04 != 0 {
+                // Tremolo picking, with its speed.
                 r.u8()?;
+                *tremolo = true;
             }
             if f2 & 0x08 != 0 {
                 let st = r.i8()?;
@@ -803,7 +863,7 @@ mod tests {
     fn beat_with(version: V, bytes: &[u8]) -> (Beat, usize) {
         let mut r = R { d: bytes, p: 0 };
         let track = Track { tuning: vec![64, 59, 55, 50, 45, 40], ..Track::default() };
-        let beat = read_beat(&mut r, version, &track, &mut [0; 8], &mut MasterBar::default()).expect("a beat");
+        let beat = read_beat(&mut r, version, &track, &mut [0; 8], &mut MasterBar::default(), &mut None).expect("a beat");
         (beat, r.p)
     }
 
@@ -837,8 +897,93 @@ mod tests {
         for (code, natural, pinch, art) in [(1i8, true, false, 0u8), (3, false, false, 2), (4, false, true, 0), (5, false, false, 3), (15, false, true, 0), (17, false, true, 0), (22, false, true, 0)] {
             let bytes = [0x28u8, 0x01, 0x05, 0x00, 0x10, code as u8];
             let mut r = R { d: &bytes, p: 0 };
-            let (n, _) = read_note(&mut r, V::Gp4, 0, &mut [0; 8]).expect("a note").expect("kept");
+            let (n, _) = read_note(&mut r, V::Gp4, 0, &mut [0; 8], &mut false).expect("a note").expect("kept");
             assert_eq!((n.harmonic, n.pinch_harmonic, n.fx.art_harmonic), (natural, pinch, art), "type {code}");
         }
+    }
+
+    fn note_with(version: V, bytes: &[u8]) -> (Note, bool, usize) {
+        let mut r = R { d: bytes, p: 0 };
+        let mut tremolo = false;
+        let (n, _) = read_note(&mut r, version, 0, &mut [0; 8], &mut tremolo).expect("a note").expect("kept");
+        (n, tremolo, r.p)
+    }
+
+    #[test]
+    fn gp4_notes_keep_tremolo_picking_accents_and_fingering() {
+        // An effects note (0x28), a normal one (1), fret 5, effect flags 1 and 2.
+        let (n, tremolo, used) = note_with(V::Gp4, &[0x28, 0x01, 0x05, 0x00, 0x04, 0x03]);
+        assert!(tremolo && used == 6);
+        assert!(!note_with(V::Gp4, &[0x28, 0x01, 0x05, 0x00, 0x00]).1);
+        assert!(!n.heavy_accent && !n.accent);
+        // Heavy and normal accents are not the same.
+        let heavy = note_with(V::Gp4, &[0x22, 0x01, 0x05]).0;
+        assert!(heavy.heavy_accent && !heavy.accent);
+        let normal = note_with(V::Gp4, &[0x60, 0x01, 0x05]).0;
+        assert!(normal.accent && !normal.heavy_accent);
+        // Fingering: the left thumb and right little finger, and one of neither.
+        let f = note_with(V::Gp4, &[0xA0, 0x01, 0x05, 0x00, 0x04]).0.fx;
+        assert_eq!((f.lh_finger, f.rh_finger), (1, 5));
+        let f = note_with(V::Gp4, &[0xA0, 0x01, 0x05, 0xFF, 0x02]).0.fx;
+        assert_eq!((f.lh_finger, f.rh_finger), (0, 3));
+    }
+
+    #[test]
+    fn bends_keep_whether_they_release_or_start_bent() {
+        let bend = |kind: u8| {
+            let mut b = vec![0x28, 0x01, 0x05, 0x01, 0x00, kind];
+            b.extend(100i32.to_le_bytes());
+            b.extend(2i32.to_le_bytes());
+            for (pos, val) in [(0i32, 100i32), (60, 100)] {
+                b.extend(pos.to_le_bytes());
+                b.extend(val.to_le_bytes());
+                b.push(0);
+            }
+            let n = note_with(V::Gp4, &b).0;
+            (n.bend, n.bend_kind)
+        };
+        // Bend, bend and release, pre-bend, pre-bend and release.
+        assert_eq!([bend(1), bend(2), bend(4), bend(5)], [(4, 0), (4, 1), (4, 2), (4, 3)]);
+    }
+
+    #[test]
+    fn a_gp4_tremolo_bar_marks_the_beat_as_whammy() {
+        // A beat with effects (second flag byte 0x04), the dip and no notes.
+        let mut b = vec![0x08, 0x00, 0x00, 0x04, 0x01];
+        b.extend(100i32.to_le_bytes());
+        b.extend(0i32.to_le_bytes());
+        b.push(0x00);
+        let (beat, used) = beat_with(V::Gp4, &b);
+        assert!(beat.fx.whammy);
+        assert_eq!(used, b.len());
+        assert!(!beat_with(V::Gp4, &[0x08, 0x00, 0x00, 0x00, 0x00]).0.fx.whammy);
+    }
+
+    #[test]
+    fn a_change_of_instrument_on_a_beat_is_reported() {
+        // A GP3 mix table change to program 25 and nothing else (-1 leaves a setting alone).
+        let mut b = vec![0x10, 0x00, 0x19];
+        b.extend([0xFF; 6]);
+        b.extend((-1i32).to_le_bytes());
+        b.push(0x00);
+        let mut r = R { d: &b, p: 0 };
+        let track = Track { tuning: vec![64, 59, 55, 50, 45, 40], ..Track::default() };
+        let mut program = None;
+        read_beat(&mut r, V::Gp3, &track, &mut [0; 8], &mut MasterBar::default(), &mut program).expect("a beat");
+        assert_eq!((program, r.p), (Some(25), b.len()));
+    }
+
+    #[test]
+    fn instrument_changes_become_the_tracks_sounds() {
+        let mut t = Track { bars: vec![Bar::new(vec![]); 12], ..Track::default() };
+        // Starts on 30; goes to 48 at bar 3, to 48 again (nothing), back to 30, then to 27 and 48.
+        place_sound_changes(&mut t, 30, &[(2, 48), (4, 48), (6, 30), (8, 27), (10, 48)]);
+        assert_eq!(t.sounds.iter().map(|s| s.patch.program).collect::<Vec<_>>(), [48, 27]);
+        let heard: Vec<_> = (0..12).map(|b| t.sound_at(b)).collect();
+        assert_eq!(heard, [0, 0, 1, 1, 1, 1, 0, 0, 2, 2, 1, 1]);
+        // A change at the very start sets how the song begins.
+        let mut t = Track { bars: vec![Bar::new(vec![]); 2], ..Track::default() };
+        place_sound_changes(&mut t, 30, &[(0, 48)]);
+        assert_eq!(t.first_sound(), 1);
     }
 }

@@ -393,6 +393,80 @@ pub fn wav_bytes(samples: &[f32], sr: u32) -> Vec<u8> {
 mod tests {
     use super::*;
 
+    /// A bar of four quarter notes, on the first string at the frets given.
+    fn four_notes(frets: [u8; 4]) -> Vec<Beat> {
+        frets.iter().map(|&f| Beat { notes: vec![Note::new(0, f)], ..Beat::rest(Dur::Quarter) }).collect()
+    }
+
+    /// The demo with finger marks, a heavy accent, tremolo picking, a whammy bar, the further
+    /// harmonics, the four kinds of bend, and a change of sound on bar 5 and back on bar 9.
+    fn song_with_the_less_usual_marks() -> Song {
+        let mut song = Song::demo();
+        let t = &mut song.tracks[0];
+        t.bars[1].beats = four_notes([3, 5, 7, 8]);
+        t.bars[1].beats[0].notes[0].fx.lh_finger = 2;
+        t.bars[1].beats[0].notes[0].fx.rh_finger = 5;
+        t.bars[1].beats[1].notes[0].heavy_accent = true;
+        t.bars[1].beats[2].tremolo = true;
+        t.bars[1].beats[3].fx.whammy = true;
+        t.bars[2].beats = four_notes([12, 12, 12, 12]);
+        t.bars[2].beats[0].notes[0].fx.art_harmonic = 2;
+        t.bars[2].beats[1].notes[0].fx.art_harmonic = 3;
+        t.bars[2].beats[2].notes[0].pinch_harmonic = true;
+        t.bars[3].beats = four_notes([5, 5, 5, 5]);
+        for (k, b) in t.bars[3].beats.iter_mut().enumerate() {
+            b.notes[0].bend = 4;
+            b.notes[0].bend_kind = crate::num::fit::<u8>(k);
+        }
+        let trombone = t.add_sound(57);
+        t.bars[4].sound = Some(crate::num::fit::<u8>(trombone));
+        t.bars[8].sound = Some(0);
+        song
+    }
+
+    /// What of `song_with_the_less_usual_marks` a file lost.
+    fn marks_lost(back: &Song) -> Vec<&'static str> {
+        let g = &back.tracks[0];
+        let note = |bar: usize, beat: usize| g.bars[bar].beats[beat].notes[0].clone();
+        let beat = |bar: usize, beat: usize| &g.bars[bar].beats[beat];
+        let mut lost = vec![];
+        let mut check = |ok: bool, what: &'static str| {
+            if !ok {
+                lost.push(what);
+            }
+        };
+        check((note(1, 0).fx.lh_finger, note(1, 0).fx.rh_finger) == (2, 5), "finger marks");
+        check(note(1, 1).heavy_accent && !note(1, 0).heavy_accent, "heavy accent");
+        check(!note(1, 1).accent, "heavy accent that is not also a normal one");
+        check(beat(1, 2).tremolo && !beat(1, 1).tremolo, "tremolo picking");
+        check(beat(1, 3).fx.whammy && !beat(1, 2).fx.whammy, "whammy bar");
+        check(note(2, 0).fx.art_harmonic == 2, "tapped harmonic");
+        check(note(2, 1).fx.art_harmonic == 3, "semi harmonic");
+        check(note(2, 2).pinch_harmonic && !note(2, 3).pinch_harmonic && !note(2, 3).harmonic, "pinch harmonic");
+        check((0..4).map(|k| note(3, k).bend_kind).eq([0, 1, 2, 3]) && note(3, 0).bend == 4, "kinds of bend");
+        check(g.sounds.iter().map(|s| s.patch.program).eq([57]), "the sound it changes to");
+        check((0..12).map(|b| g.sound_at(b)).eq([0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]), "where the sound changes");
+        lost
+    }
+
+    #[test]
+    fn a_gp5_file_keeps_the_less_usual_marks() {
+        let back = crate::gpimport::import(&crate::gp5write::export_gp5(&song_with_the_less_usual_marks())).unwrap();
+        assert_eq!(marks_lost(&back), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_gp_file_keeps_the_less_usual_marks() {
+        let back = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song_with_the_less_usual_marks()).unwrap()).unwrap();
+        assert_eq!(marks_lost(&back), Vec::<&str>::new());
+    }
+
+    #[test]
+    fn a_gpx_file_keeps_the_less_usual_marks() {
+        let back = crate::gpif::import_gpx(&crate::gpx::export_gpx(&song_with_the_less_usual_marks()).unwrap()).unwrap();
+        assert_eq!(marks_lost(&back), Vec::<&str>::new());
+    }
+
     #[test]
     fn a_file_that_cannot_be_opened_says_why() {
         let dir = temp_dir("why");

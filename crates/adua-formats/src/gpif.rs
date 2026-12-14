@@ -118,6 +118,10 @@ pub fn import_gpx(data: &[u8]) -> Result<Song, FormatError> {
     let xml = String::from_utf8_lossy(&file).to_string();
     let mut song = parse_gpif(&xml)?;
     song.forget_kept();
+    // The marks only this app has, which it writes into a .gpx file as it does into a .gp one.
+    if let Some(x) = crate::extras::from_xml(&xml) {
+        crate::extras::apply(&mut song, &x);
+    }
     Ok(song)
 }
 
@@ -1388,16 +1392,20 @@ fn read_beat(
             }
         }
         if p.contains_key("Bended") {
-            let mut v = 0.0f32;
-            for k in ["BendDestinationValue", "BendMiddleValue"] {
-                if let Some(x) = p
-                    .get(k)
+            let value = |k: &str| {
+                p.get(k)
                     .and_then(|x| text(child(*x, "Float")).parse::<f32>().ok())
-                {
-                    v = v.max(x);
-                }
-            }
-            n.bend = num::whole::<u8>((v / 25.0).round().clamp(0.0, 12.0));
+                    .unwrap_or(0.0)
+            };
+            let (origin, middle, dest) = (value("BendOriginValue"), value("BendMiddleValue"), value("BendDestinationValue"));
+            n.bend = num::whole::<u8>((origin.max(middle).max(dest) / 25.0).round().clamp(0.0, 12.0));
+            // A pre-bend starts bent; a release ends lower than it reaches.
+            n.bend_kind = match (origin > 0.0, dest < origin.max(middle)) {
+                (false, false) => 0,
+                (false, true) => 1,
+                (true, false) => 2,
+                (true, true) => 3,
+            };
         }
         if let Some(t) = child(*nn, "Tie") {
             n.tie = t.attribute("destination") == Some("true");
@@ -1409,7 +1417,7 @@ fn read_beat(
         n.ghost = child(*nn, "AntiAccent").is_some();
         let acc = text(child(*nn, "Accent")).parse::<i32>().unwrap_or(0);
         n.staccato = acc & 1 != 0;
-        n.accent = acc & (4 | 8) != 0;
+        n.accent = acc & 8 != 0;
         if beat.note_on(n.string).is_none() {
             beat.notes.push(n);
         }

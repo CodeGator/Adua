@@ -58,6 +58,28 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
   own file; ours does. Chord kinds other than major, minor, dim, 7, maj7, m7, m(maj7), m7b5 and 7b5
   have no `<Chord>` description, so GP8's Transpose doesn't rename them (its wording hasn't been
   seen).
+- **Older Guitar Pro files (.gp3 to .gp5, .gpx), checked 2026-12-14 against real files** from
+  alphaTab's `test-data` and PyGuitarPro's `tests` (215 files, all open; compared with what
+  alphaTab's own tests assert). **None are in the repository** (their licences are unclear, and
+  `tests/fixtures` is for files the owner made); the check was a throwaway loader outside the repo.
+  To repeat it, clone those two repos shallowly and load each file with `load_song`. What is
+  **not** done:
+  - **Whammy bar:** only that a beat has one is kept, not its curve. A `.gp5` we write gets a
+    generic dip; `.gp` and `.gpx` keep the flag only.
+  - **Bend, release, bend** (and any bend with more points than bend, bend-and-release, pre-bend
+    and pre-bend-and-release) is read as a plain bend: the model has no kind for it.
+  - **Sound changes inside a bar** are dropped on reading `.gp3` to `.gp5` (the model changes
+    sound at the start of a bar). A change to the sound a track already has is ignored.
+  - **Artificial and pinch harmonics are one thing** in the model (`pinch_harmonic`), as `.gp`
+    already had it, so a `.gp5` artificial harmonic saves back as a pinch one.
+  - **No `.gp5` 5.00 file to test with:** the 5.00 track header (15 bytes of sound bank, not 16)
+    was worked out from `Demo v5.gp5` and is covered by no test of its own. Nor have we seen a
+    `.gpx` saved by Guitar Pro 6 itself, or opened a `.gp5` we wrote in Guitar Pro.
+  - **Reading was compared by eye, not exhaustively:** chord diagrams, drum tracks and
+    multi-track songs in `.gp3` to `.gp5`, lyrics, and `.gpx` and `.gp` contents beyond opening.
+    The one big file (`fade-to-black.gp4`, 10 tracks, 216 bars) opens but wasn't checked bar by bar.
+  - 29 of the `.gp3`/`.gp4` files leave 4 unread zero bytes after the last bar; taken to be
+    padding (every bar before lines up), not confirmed.
 - **Settings reset?** If settings ever look reset, see "Traps" (the 2026-11-23 incident) first.
 
 ## Decisions to keep (the owner's)

@@ -178,7 +178,7 @@ fn write_settings(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
         let prog = if t.instrument == Instrument::Drums {
             0
         } else {
-            t.program() as i32
+            i32::from(t.sound_patch(t.first_sound()).program)
         };
         let (a, b) = chans[k];
         table[a] = (prog, vol, bal);
@@ -383,12 +383,12 @@ fn write_bars(w: &mut W, song: &Song, nbars: usize) {
                 }
                 w.i32(num::fit::<i32>(beats.len()));
                 for (j, beat) in beats.iter().enumerate() {
-                    let tempo = if ti == 0 && v == 0 && j == 0 && bi > 0 {
-                        song.master[bi].tempo
-                    } else {
-                        None
-                    };
-                    write_beat(w, t, beat, tempo);
+                    let first = v == 0 && j == 0 && bi > 0;
+                    let tempo = if ti == 0 && first { song.master[bi].tempo } else { None };
+                    // A track that changes sound says so on the first beat of the bar.
+                    let program = (first && t.instrument != Instrument::Drums && t.sound_at(bi) != t.sound_at(bi - 1))
+                        .then(|| t.sound_patch(t.sound_at(bi)).program);
+                    write_beat(w, t, beat, tempo, program);
                 }
             }
             // The line break flag. Guitar Pro leaves it off the last bar of the file.
@@ -399,7 +399,7 @@ fn write_bars(w: &mut W, song: &Song, nbars: usize) {
     }
 }
 
-fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
+fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Option<u8>) {
     let mut flags = 0u8;
     if beat.dotted || beat.double_dot {
         flags |= 0x01;
@@ -410,12 +410,15 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
     if beat.text.is_some() {
         flags |= 0x04;
     }
-    let effects =
-        beat.fade_in || beat.technique != Technique::None || beat.stroke != Stroke::None || beat.pick != PickStroke::None;
+    let effects = beat.fade_in
+        || beat.technique != Technique::None
+        || beat.fx.whammy
+        || beat.stroke != Stroke::None
+        || beat.pick != PickStroke::None;
     if effects {
         flags |= 0x08;
     }
-    if tempo.is_some() {
+    if tempo.is_some() || program.is_some() {
         flags |= 0x10;
     }
     if beat.tuplet > 0 {
@@ -465,10 +468,24 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
         if beat.pick != PickStroke::None {
             f2 |= 0x02;
         }
+        if beat.fx.whammy {
+            f2 |= 0x04;
+        }
         w.u8(f1);
         w.u8(f2);
         if beat.technique != Technique::None {
             w.u8(beat.technique.into());
+        }
+        if beat.fx.whammy {
+            // Only that there is a whammy bar effect is kept: write a dip and back.
+            w.u8(6);
+            w.i32(-100);
+            w.i32(3);
+            for (pos, val) in [(0, 0), (30, -100), (60, 0)] {
+                w.i32(pos);
+                w.i32(val);
+                w.u8(0);
+            }
         }
         if beat.stroke != Stroke::None {
             let (down, up) = if beat.stroke == Stroke::Down {
@@ -483,9 +500,9 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
             w.u8(if beat.pick == PickStroke::Down { 2 } else { 1 });
         }
     }
-    if let Some(bpm) = tempo {
-        // A mix table change carrying only the tempo.
-        w.i8(-1);
+    if tempo.is_some() || program.is_some() {
+        // A mix table change carrying only the instrument and the tempo.
+        w.i8(program.map_or(-1, |p| num::fit::<i8>(p.min(127))));
         for _ in 0..4 {
             w.i32(-1);
         }
@@ -493,9 +510,11 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>) {
             w.i8(-1);
         }
         w.int_byte_str("");
-        w.i32(bpm.clamp(20, 400) as i32);
-        w.u8(0); // reached at once
-        w.u8(0); // shown
+        w.i32(tempo.map_or(-1, |bpm| bpm.clamp(20, 400) as i32));
+        if tempo.is_some() {
+            w.u8(0); // reached at once
+            w.u8(0); // shown
+        }
         w.u8(0); // applies to this track's settings only
         w.i8(-1); // no wah
         w.int_byte_str("");
@@ -545,6 +564,7 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
         || n.slide_out
         || n.harmonic
         || n.pinch_harmonic
+        || n.fx.art_harmonic != 0
         || n.trill > 0
         || n.vibrato
         || n.wide_vibrato;
@@ -560,6 +580,10 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
     }
     if n.accent {
         flags |= 0x40;
+    }
+    let fingered = n.fx.lh_finger != 0 || n.fx.rh_finger != 0;
+    if fingered {
+        flags |= 0x80;
     }
     w.u8(flags);
     w.u8(if n.tie {
@@ -578,6 +602,11 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
     // Drum sounds above Guitar Pro 5's range are written as their General MIDI sound.
     let fret = if drum && !(27..=87).contains(&n.fret) { drum_sound(n.fret) } else { n.fret };
     w.i8(fret.min(127) as i8);
+    if fingered {
+        // The thumb is 0 and the little finger 4; -1 is none.
+        w.i8(num::fit::<i8>(n.fx.lh_finger) - 1);
+        w.i8(num::fit::<i8>(n.fx.rh_finger) - 1);
+    }
     w.u8(0);
     if !fx {
         return;
@@ -608,7 +637,7 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
     if n.slide || n.slide_in || n.slide_out {
         f2 |= 0x08;
     }
-    if n.harmonic || n.pinch_harmonic {
+    if n.harmonic || n.pinch_harmonic || n.fx.art_harmonic != 0 {
         f2 |= 0x10;
     }
     if n.trill > 0 {
@@ -661,7 +690,16 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
         w.i8(st);
     }
     if f2 & 0x10 != 0 {
-        w.i8(if n.pinch_harmonic { 4 } else { 1 });
+        match (n.pinch_harmonic, n.fx.art_harmonic) {
+            (true, _) => w.i8(4),
+            // Tapped, with the fret it is tapped at, and semi.
+            (_, 2) => {
+                w.i8(3);
+                w.u8(12);
+            }
+            (_, 3) => w.i8(5),
+            _ => w.i8(1),
+        }
     }
     if n.trill > 0 {
         w.u8(n.trill);
@@ -684,6 +722,16 @@ mod tests {
         let mut longer = data;
         longer.push(0);
         assert!(crate::gpimport::import(&longer).is_ok());
+    }
+
+    #[test]
+    fn a_song_that_starts_on_another_sound_keeps_it() {
+        let mut song = Song::demo();
+        let t = &mut song.tracks[0];
+        let trombone = t.add_sound(57);
+        t.set_start_sound(trombone);
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        assert_eq!(back.tracks[0].program(), 57);
     }
 
     #[test]

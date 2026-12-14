@@ -416,6 +416,10 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
                 Instrument::Piano | Instrument::ElectricPiano | Instrument::Organ
             );
         }
+        if !is_drum {
+            // The exact sound, not just the family of instruments it belongs to.
+            t.set_patch(Patch { program: inst.clamp(0, 127) as u8, ..Patch::default() });
+        }
         programs.push(inst.clamp(0, 127) as u8);
         tracks.push(t);
     }

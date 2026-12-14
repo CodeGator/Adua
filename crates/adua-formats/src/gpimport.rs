@@ -273,11 +273,7 @@ fn read_measure_headers(r: &mut R, v: V, measures: usize) -> Res<Vec<MasterBar>>
                 mb.repeat_close = (r.i8()?.max(1) as u8).saturating_add(1);
             }
             if flags & 0x10 != 0 {
-                // GP3/4 store the ending number; turn it into a bit.
-                let e = r.u8()?;
-                if (1..=8).contains(&e) {
-                    mb.endings = 1 << (e - 1);
-                }
+                mb.endings = alternate_endings(r.u8()?, &master);
             }
             if flags & 0x20 != 0 {
                 mb.marker = Some(r.int_byte_str()?);
@@ -292,6 +288,17 @@ fn read_measure_headers(r: &mut R, v: V, measures: usize) -> Res<Vec<MasterBar>>
         master.push(mb);
     }
     Ok(master)
+}
+
+/// The endings a GP3/4 bar plays in. The file stores how many endings there are so far, not which
+/// this bar is, so it is every ending up to that count that no bar since the repeat opened took.
+fn alternate_endings(count: u8, before: &[MasterBar]) -> u8 {
+    let taken = before
+        .iter()
+        .rev()
+        .take_while(|p| !p.repeat_open)
+        .fold(0u8, |bits, p| bits | p.endings);
+    u8::try_from((1u32 << u32::from(count).min(8)) - 1).unwrap_or(u8::MAX) & !taken
 }
 
 fn place_directions(master: &mut [MasterBar], dirs: &[i16; 19]) {
@@ -526,13 +533,17 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
     }
     let mut beat_vibrato = false;
     let mut beat_harm = false;
+    let mut beat_pinch = false;
     if flags & 0x08 != 0 {
         if v == V::Gp3 {
             let f1 = r.u8()?;
             beat_vibrato = f1 & 0x03 != 0;
             beat_harm = f1 & 0x04 != 0;
+            beat_pinch = f1 & 0x08 != 0;
+            beat.fade_in = f1 & 0x10 != 0;
             if f1 & 0x20 != 0 {
-                r.u8()?;
+                // Tapping, slapping or popping; a tremolo bar dip has none of these.
+                beat.technique = Technique::from(r.u8()?);
                 r.i32()?;
             }
             if f1 & 0x40 != 0 {
@@ -627,6 +638,9 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
                 }
                 if beat_harm {
                     note.harmonic = true;
+                }
+                if beat_pinch {
+                    note.pinch_harmonic = true;
                 }
                 if s < n {
                     if let Some(d) = dynv {
@@ -738,10 +752,12 @@ fn read_note(
             }
             if f2 & 0x10 != 0 {
                 let h = r.i8()?;
-                if h == 4 || (v < V::Gp50 && h == 15) {
-                    n.pinch_harmonic = true;
-                } else {
-                    n.harmonic = true;
+                match h {
+                    // Artificial (GP4 names its three pitches 15, 17 and 22) and pinch.
+                    2 | 4 | 15 | 17 | 22 => n.pinch_harmonic = true,
+                    3 => n.fx.art_harmonic = 2,
+                    5 => n.fx.art_harmonic = 3,
+                    _ => n.harmonic = true,
                 }
                 if v >= V::Gp50 {
                     if h == 2 {
@@ -760,4 +776,69 @@ fn read_note(
         }
     }
     Ok(Some((n, dynv)))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn bar(repeat_open: bool, endings: u8) -> MasterBar {
+        MasterBar { repeat_open, endings, ..MasterBar::default() }
+    }
+
+    #[test]
+    fn gp4_endings_are_every_one_not_yet_taken() {
+        // Repeat.gp4: bars 5 to 7 are a repeat with endings 1 to 4 and then 5 to 8.
+        let mut master = vec![bar(true, 0)];
+        let first = alternate_endings(4, &master);
+        assert_eq!(first, 0b1111);
+        master.push(bar(false, first));
+        assert_eq!(alternate_endings(8, &master), 0b1111_0000);
+        // A new repeat starts counting again.
+        master.push(bar(true, 0));
+        assert_eq!(alternate_endings(1, &master), 0b1);
+        assert_eq!(alternate_endings(2, &[bar(true, 0), bar(false, 1)]), 0b10);
+    }
+
+    fn beat_with(version: V, bytes: &[u8]) -> (Beat, usize) {
+        let mut r = R { d: bytes, p: 0 };
+        let track = Track { tuning: vec![64, 59, 55, 50, 45, 40], ..Track::default() };
+        let beat = read_beat(&mut r, version, &track, &mut [0; 8], &mut MasterBar::default()).expect("a beat");
+        (beat, r.p)
+    }
+
+    #[test]
+    fn gp3_beat_effects_keep_fade_in_and_the_technique() {
+        // Flags: has effects; a quarter note; the effects; no notes.
+        let (fade, used) = beat_with(V::Gp3, &[0x08, 0x00, 0x10, 0x00]);
+        assert!(fade.fade_in);
+        assert_eq!(used, 4);
+        for (code, want) in [(1u8, Technique::Tap), (2, Technique::Slap), (3, Technique::Pop)] {
+            let (b, used) = beat_with(V::Gp3, &[0x08, 0x00, 0x20, code, 0, 0, 0, 0, 0x00]);
+            assert_eq!(b.technique, want);
+            assert_eq!(used, 9);
+        }
+    }
+
+    #[test]
+    fn gp3_artificial_harmonics_reach_the_notes() {
+        // A quarter note with a beat effect of artificial harmonic, then a note on the top string.
+        let (b, _) = beat_with(V::Gp3, &[0x08, 0x00, 0x08, 0x40, 0x20, 0x01, 0x05]);
+        assert!(b.notes[0].pinch_harmonic);
+        assert!(!b.notes[0].harmonic);
+        let (b, _) = beat_with(V::Gp3, &[0x08, 0x00, 0x04, 0x40, 0x20, 0x01, 0x05]);
+        assert!(b.notes[0].harmonic);
+    }
+
+    #[test]
+    fn gp4_harmonic_types_are_told_apart() {
+        // A note with effects (flags 0x28: effects and a fret), then the second effect byte's
+        // harmonic flag and the harmonic's type.
+        for (code, natural, pinch, art) in [(1i8, true, false, 0u8), (3, false, false, 2), (4, false, true, 0), (5, false, false, 3), (15, false, true, 0), (17, false, true, 0), (22, false, true, 0)] {
+            let bytes = [0x28u8, 0x01, 0x05, 0x00, 0x10, code as u8];
+            let mut r = R { d: &bytes, p: 0 };
+            let (n, _) = read_note(&mut r, V::Gp4, 0, &mut [0; 8]).expect("a note").expect("kept");
+            assert_eq!((n.harmonic, n.pinch_harmonic, n.fx.art_harmonic), (natural, pinch, art), "type {code}");
+        }
+    }
 }

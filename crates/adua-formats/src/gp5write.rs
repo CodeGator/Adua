@@ -681,7 +681,7 @@ mod tests {
         let back = crate::gpimport::import(&data).expect("reads back");
         assert_eq!(back.master.len(), song.master.len());
         // The flag is also accepted when a file does carry it.
-        let mut longer = data.clone();
+        let mut longer = data;
         longer.push(0);
         assert!(crate::gpimport::import(&longer).is_ok());
     }

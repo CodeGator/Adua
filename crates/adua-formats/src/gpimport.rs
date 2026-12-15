@@ -383,9 +383,11 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
             color: col,
             volume: (vol as f32 / 16.0).clamp(0.0, 1.0),
             pan: ((bal as f32 - 8.0) / 8.0).clamp(-1.0, 1.0),
-            mute: false,
-            solo: false,
-            visible: true,
+            // Only `.gp5` keeps these in the flags; in `.gp3` and `.gp4` the bit for "visible" is
+            // never set, though every track shows.
+            mute: v >= V::Gp50 && flags & 0x20 != 0,
+            solo: v >= V::Gp50 && flags & 0x10 != 0,
+            visible: v < V::Gp50 || flags & 0x08 != 0,
             bars: vec![],
             ..Track::default()
         };
@@ -543,7 +545,7 @@ fn read_chord(r: &mut R, v: V) -> Res<Chord> {
     if header & 0x01 == 0 {
         name = r.int_byte_str()?;
         let first = r.i32()?;
-        if first != 0 {
+        if first > 0 {
             for _ in 0..6 {
                 frets.push(r.i32()?);
             }
@@ -699,9 +701,10 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
     let sflags = r.u8()?;
     let n = track.tuning.len();
     let mut tremolo = false;
+    let mut grace_on_beat = false;
     for s in 0..7usize {
         if sflags & (1 << (6 - s)) != 0 {
-            let note = read_note(r, v, s, last, &mut tremolo)?;
+            let note = read_note(r, v, s, last, &mut tremolo, &mut grace_on_beat)?;
             if let Some((mut note, dynv)) = note {
                 if beat_vibrato {
                     note.vibrato = true;
@@ -722,6 +725,7 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
         }
     }
     beat.tremolo = tremolo;
+    beat.fx.grace_on_beat = grace_on_beat;
     if let Some(frets) = diagram.filter(|f| f.len() == 6 && n == 6) {
         // Shown as a diagram. The file counts strings from the highest, the model from the lowest.
         beat.chord_diagram = true;
@@ -775,6 +779,7 @@ fn read_note(
     s: usize,
     last: &mut [u8; 8],
     tremolo: &mut bool,
+    grace_on_beat: &mut bool,
 ) -> Res<Option<(Note, Option<Dynamic>)>> {
     let mut dynv = None;
     let flags = r.u8()?;
@@ -843,7 +848,12 @@ fn read_note(
             if f1 & 0x10 != 0 {
                 let g = r.u8()?;
                 n.grace = Some(g.min(30));
-                r.skip(if v >= V::Gp50 { 4 } else { 3 })?;
+                // Its dynamic, how it moves into the note and its length are left out.
+                r.skip(3)?;
+                if v >= V::Gp50 {
+                    // Its flags: 1 dead, 2 on the beat.
+                    *grace_on_beat |= r.u8()? & 0x02 != 0;
+                }
             }
             n.staccato = f2 & 0x01 != 0;
             n.palm_mute = f2 & 0x02 != 0;
@@ -943,7 +953,7 @@ mod tests {
         for (code, natural, pinch, art) in [(1i8, true, false, 0u8), (3, false, false, 2), (4, false, true, 0), (5, false, false, 3), (15, false, true, 0), (17, false, true, 0), (22, false, true, 0)] {
             let bytes = [0x28u8, 0x01, 0x05, 0x00, 0x10, code as u8];
             let mut r = R { d: &bytes, p: 0 };
-            let (n, _) = read_note(&mut r, V::Gp4, 0, &mut [0; 8], &mut false).expect("a note").expect("kept");
+            let (n, _) = read_note(&mut r, V::Gp4, 0, &mut [0; 8], &mut false, &mut false).expect("a note").expect("kept");
             assert_eq!((n.harmonic, n.pinch_harmonic, n.fx.art_harmonic), (natural, pinch, art), "type {code}");
         }
     }
@@ -951,7 +961,7 @@ mod tests {
     fn note_with(version: V, bytes: &[u8]) -> (Note, bool, usize) {
         let mut r = R { d: bytes, p: 0 };
         let mut tremolo = false;
-        let (n, _) = read_note(&mut r, version, 0, &mut [0; 8], &mut tremolo).expect("a note").expect("kept");
+        let (n, _) = read_note(&mut r, version, 0, &mut [0; 8], &mut tremolo, &mut false).expect("a note").expect("kept");
         (n, tremolo, r.p)
     }
 

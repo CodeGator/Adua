@@ -680,7 +680,7 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
         w.u8(5);
         w.u8(0);
         w.u8(1);
-        w.u8(0);
+        w.u8(if beat.fx.grace_on_beat { 2 } else { 0 });
     }
     if beat.tremolo {
         w.u8(3);
@@ -871,6 +871,32 @@ mod tests {
         let b = &back.tracks[0].bars[0].beats[0];
         assert!(b.chord_diagram);
         assert_eq!(b.chord_frets, Some([3, 2, 0, 0, 0, 3]));
+    }
+
+    #[test]
+    fn track_mute_solo_and_hidden_round_trip_through_gp5() {
+        let mut song = Song::new_blank();
+        let mut second = song.tracks[0].clone();
+        second.name = "Second".into();
+        song.tracks.push(second);
+        (song.tracks[0].mute, song.tracks[1].solo, song.tracks[1].visible) = (true, true, false);
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let flags: Vec<_> = back.tracks.iter().map(|t| (t.mute, t.solo, t.visible)).collect();
+        assert_eq!(flags, [(true, false, true), (false, true, false)]);
+    }
+
+    #[test]
+    fn a_grace_note_on_the_beat_round_trips_through_gp5() {
+        let mut song = Song::new_blank();
+        let beats = &mut song.tracks[0].bars[0].beats;
+        beats[0].notes.push(Note { grace: Some(3), ..Note::new(0, 5) });
+        beats[0].fx.grace_on_beat = true;
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let b = &back.tracks[0].bars[0].beats[0];
+        assert!(b.fx.grace_on_beat && b.notes[0].grace == Some(3));
+        song.tracks[0].bars[0].beats[0].fx.grace_on_beat = false;
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        assert!(!back.tracks[0].bars[0].beats[0].fx.grace_on_beat);
     }
 
     #[test]

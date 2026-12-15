@@ -33,12 +33,17 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] A slide out upwards or in from above sets only its own flag, as the `.gp` reader does, so the
   player doesn't slide for them (it reads `slide_out` and `slide_in`, which mean downwards and from
   below); a `.gp3` slide is read as a legato slide (`slide`) as before (from the code).
-- [ ] Grace notes keep only their fret, not their length, position, dynamic or hammer; a trill's
-  speed and a harmonic's pitch or fret are discarded (from the code).
+- [ ] Grace notes keep their fret and, in `.gp5`, whether they are on the beat (all of a beat's
+  notes share it), but not their length, dynamic or how they move into the note; a trill's speed
+  and a harmonic's pitch or fret are discarded (from the code).
 - [ ] Mix table changes other than instrument and tempo (volume, pan, chorus, reverb and so on) are
   read and thrown away (from the code).
-- [ ] Track flags for mute, solo and hidden are ignored: a track always comes in visible and not
-  muted (believed).
+- [ ] Chord diagrams on top: `.gp5` has a per-track setting for whether a track's diagrams are
+  drawn above the staff (`hide-diagrams.gp5`); it isn't read, so a track whose diagrams were hidden
+  shows them (seen).
+- [ ] Mute, solo and hidden tracks are read from `.gp5` only. `.gp3` and `.gp4` don't use those flag
+  bits (checked on 41 files: the "visible" bit is never set), so every track comes in shown and
+  playing; where those versions keep them, if anywhere, hasn't been found.
 - [ ] Sound changes inside a bar are dropped (the model changes sound at the start of a bar). A
   change to the sound a track already has is ignored.
 - [ ] Bend, release, bend, and any bend with more points than bend, bend and release, pre-bend and

@@ -719,6 +719,10 @@ impl App {
                 self.open_popup(Popup::Bend);
                 ui.close();
             }
+            if check(ui, cur.fx.whammy, "Whammy Bar...", "").clicked() {
+                self.open_popup(Popup::Whammy);
+                ui.close();
+            }
             ui.menu_button("Slide", |ui| {
                 tick_column(ui);
                 if check(ui, n.slide, "Legato Slide", &sc(Act::Slide)).clicked() {

@@ -596,17 +596,14 @@ impl App {
                 {
                     self.open_popup(Popup::Bend);
                 }
-                if paint_button(ui, cur.fx.whammy, "Whammy bar", |p, r, c| {
+                if paint_button(ui, cur.fx.whammy, "Whammy bar\u{2026} (Ctrl+Alt+V turns the usual dip on or off)", |p, r, c| {
                     p.line_segment([Pos2::new(r.left() + 1.0, r.top() + 7.0), Pos2::new(r.center().x, r.bottom())], st(c, 1.3));
                     p.line_segment([Pos2::new(r.center().x, r.bottom()), Pos2::new(r.right() - 1.0, r.top() + 7.0)], st(c, 1.3));
                     small(p, Pos2::new(r.center().x, r.top() + 3.0), "x", 10.0, c);
                 })
                 .clicked()
                 {
-                    self.beat_edit(|b| {
-                        b.fx.whammy = !b.fx.whammy;
-                        b.fx.whammy_points.clear();
-                    });
+                    self.open_popup(Popup::Whammy);
                 }
                 if paint_button(ui, has && (n.vibrato || n.wide_vibrato), "Left-hand vibrato: click for slight, again for wide, again for none (V)", |p, r, c| {
                     wave(p, Pos2::new(r.left(), r.center().y), Pos2::new(r.right(), r.center().y), if n.wide_vibrato { 3.0 } else { 2.0 }, 2.5, c, 1.4);

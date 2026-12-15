@@ -269,7 +269,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Effects and symbols",
-        "Use the palette, the Note and Effects menus or the shortcuts: hammer-on ({Hammer}), slide ({Slide}), bend ({Bend}), vibrato ({Vibrato}), palm mute ({PalmMuteNote}), let ring ({LetRing}), dead note ({DeadNote}), ghost note ({Ghost}), harmonic ({NaturalHarmonic}), trill ({Trill}), fermata ({Fermata}) and text above the beat ({Text}). The Note menu also has durations, dynamics, accidentals, semitone and octave moves, pickstrokes and octave signs; grace notes, tremolo, tapping, slap, pop, brush strokes and fade in are in the Effects menu.",
+        "Use the palette, the Note and Effects menus or the shortcuts: hammer-on ({Hammer}), slide ({Slide}), bend ({Bend}), vibrato ({Vibrato}), palm mute ({PalmMuteNote}), let ring ({LetRing}), dead note ({DeadNote}), ghost note ({Ghost}), harmonic ({NaturalHarmonic}), trill ({Trill}), fermata ({Fermata}) and text above the beat ({Text}). The Note menu also has durations, dynamics, accidentals, semitone and octave moves, pickstrokes and octave signs; grace notes, tremolo, tapping, slap, pop, brush strokes and fade in are in the Effects menu. Bend (palette, Effects menu or {Bend}) and Whammy Bar (palette or Effects menu) open a window with a graph of the curve along the note or beat: choose a shape and a size to start from, then drag a point to move it, click an empty place to add one and right-click a point to remove it. The curve is drawn on the score, played and saved as you shaped it; .gc, .gp5 and .gp files keep it, though Guitar Pro itself holds only three values of a .gp curve. {TremoloBar} turns the usual whammy dip on or off.",
     ),
     (
         "Audio note settings",
@@ -820,6 +820,7 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Drums", "readme/kit.png"),
     picture!("Drums", "readme/drums.png"),
     picture!("Effects and symbols", "guide/bend.png"),
+    picture!("Effects and symbols", "guide/whammy.png"),
     picture!("Audio note settings", "guide/audio-note-settings.png"),
     picture!("Lyrics and chords", "guide/chord.png"),
     picture!("Bars, repeats and directions", "guide/directions.png"),

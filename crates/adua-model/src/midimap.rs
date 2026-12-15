@@ -437,9 +437,12 @@ mod tests {
         assert!((pts[1].0 - 0.5).abs() < 1e-4 && (pts[1].1 - 2.0).abs() < 1e-4, "{pts:?}");
         assert!(pts[2].1.abs() < 1e-4);
         assert!((pts[3].0 - 2.0).abs() < 1e-4 && (pts[3].1 - 1.0).abs() < 1e-4);
-        // A plain bend has no curve of its own.
+        // A plain bend with timing of its own is played as timed, though it isn't an own shape.
         n.set_bend_points(&[(0, 0), (6, 100), (12, 100)]);
-        assert!(n.bend_curve().is_none() && n.bend_points.is_empty());
+        assert!(n.bend_curve().is_some() && !n.has_own_shape());
+        // One just as the player makes it keeps no points.
+        n.set_bend_points(&crate::model::plain_bend_points(4, 1));
+        assert!(n.bend_curve().is_none() && n.bend_points.is_empty() && n.bend_kind == 1);
     }
 
     #[test]
@@ -465,17 +468,17 @@ mod tests {
         let kind = |pts: &[(u8, i16)]| {
             let mut n = Note::new(0, 7);
             n.set_bend_points(pts);
-            (n.bend, n.bend_kind, n.bend_points.len())
+            (n.bend, n.bend_kind, n.has_own_shape())
         };
-        assert_eq!(kind(&[(0, 0), (10, 100), (60, 100)]), (4, 0, 0));
-        assert_eq!(kind(&[(0, 0), (10, 100), (30, 100), (40, 0)]), (4, 1, 0));
-        assert_eq!(kind(&[(0, 100), (60, 100)]), (4, 2, 0));
-        assert_eq!(kind(&[(0, 100), (30, 100), (60, 0)]), (4, 3, 0));
+        assert_eq!(kind(&[(0, 0), (10, 100), (60, 100)]), (4, 0, false));
+        assert_eq!(kind(&[(0, 0), (10, 100), (30, 100), (40, 0)]), (4, 1, false));
+        assert_eq!(kind(&[(0, 100), (60, 100)]), (4, 2, false));
+        assert_eq!(kind(&[(0, 100), (30, 100), (60, 0)]), (4, 3, false));
         // Bend, release, bend; and a bend by halves.
-        assert_eq!(kind(&[(0, 0), (10, 100), (30, 0), (50, 100)]), (4, 0, 4));
-        assert_eq!(kind(&[(0, 0), (20, 50), (40, 100)]), (4, 0, 3));
+        assert_eq!(kind(&[(0, 0), (10, 100), (30, 0), (50, 100)]), (4, 0, true));
+        assert_eq!(kind(&[(0, 0), (20, 50), (40, 100)]), (4, 0, true));
         // No bend at all.
-        assert_eq!(kind(&[(0, 0), (60, 0)]), (0, 0, 0));
+        assert_eq!(kind(&[(0, 0), (60, 0)]), (0, 0, false));
         // More points than the player follows are spread over it.
         let many: Vec<(u8, i16)> = (0..=20).map(|i| (i * 3, if i % 2 == 0 { 0 } else { 100 })).collect();
         let mut n = Note::new(0, 7);

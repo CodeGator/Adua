@@ -202,6 +202,8 @@ pub(super) struct PopupState {
     pub(super) transpose: bool,
     pub(super) text: String,
     pub(super) until_next: bool,
+    /// The Bend and Whammy Bar windows: the curve being drawn.
+    pub(super) curve: Vec<(u8, i16)>,
 }
 
 /// The Go To Bar window.

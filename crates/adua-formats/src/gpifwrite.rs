@@ -1587,24 +1587,32 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
         );
     }
     if n.bend > 0 {
-        // The bend's points squeezed into Guitar Pro's four: where it starts, where it reaches
-        // its peak (from where it gets there to where it leaves) and where it ends.
-        let pts = n.bend_shape();
-        // With three points the middle one is the middle; with others the middle is the peak.
-        let peak = if pts.len() == 3 { pts[1].1 } else { pts.iter().map(|p| p.1).max().unwrap_or(0) };
-        let first = pts.iter().find(|p| p.1 == peak).map_or(0, |p| p.0);
-        let last = pts.iter().rfind(|p| p.1 == peak).map_or(0, |p| p.0);
-        let (start, end) = (pts.first().copied().unwrap_or((0, 0)), pts.last().copied().unwrap_or((60, 0)));
-        let percent = |at: u8| f32::from(at) * 100.0 / 60.0;
+        // A plain bend as the player makes it has Guitar Pro's usual timing. One with points is
+        // squeezed into the three values Guitar Pro keeps: where it starts, its peak (from where
+        // it gets there to where it leaves) and where it ends.
+        let v = i16::from(n.bend) * 25;
+        let (origin, peak, dest, offsets) = if n.bend_points.is_empty() {
+            let (o, d) = match n.bend_kind {
+                1 => (0, 0),
+                2 => (v, v),
+                3 => (v, 0),
+                _ => (0, v),
+            };
+            (o, v, d, [0.0, 12.0, 12.0, 100.0])
+        } else {
+            let pts = &n.bend_points;
+            // With three points the middle one is the middle; with others the middle is the peak.
+            let peak = if pts.len() == 3 { pts[1].1 } else { pts.iter().map(|p| p.1).max().unwrap_or(0) };
+            let first = pts.iter().find(|p| p.1 == peak).map_or(0, |p| p.0);
+            let last = pts.iter().rfind(|p| p.1 == peak).map_or(0, |p| p.0);
+            let (start, end) = (pts[0], pts[pts.len() - 1]);
+            let percent = |at: u8| f32::from(at) * 100.0 / 60.0;
+            (start.1, peak, end.1, [percent(start.0), percent(first), percent(last), percent(end.0)])
+        };
         let _ = write!(
             x,
-            "<Property name=\"Bended\"><Enable/></Property><Property name=\"BendOriginValue\"><Float>{}</Float></Property><Property name=\"BendMiddleValue\"><Float>{peak}</Float></Property><Property name=\"BendDestinationValue\"><Float>{}</Float></Property><Property name=\"BendOriginOffset\"><Float>{}</Float></Property><Property name=\"BendMiddleOffset1\"><Float>{}</Float></Property><Property name=\"BendMiddleOffset2\"><Float>{}</Float></Property><Property name=\"BendDestinationOffset\"><Float>{}</Float></Property>",
-            start.1,
-            end.1,
-            if n.bend_points.is_empty() { 0.0 } else { percent(start.0) },
-            if n.bend_points.is_empty() { 12.0 } else { percent(first) },
-            if n.bend_points.is_empty() { 12.0 } else { percent(last) },
-            if n.bend_points.is_empty() { 100.0 } else { percent(end.0) },
+            "<Property name=\"Bended\"><Enable/></Property><Property name=\"BendOriginValue\"><Float>{origin}</Float></Property><Property name=\"BendMiddleValue\"><Float>{peak}</Float></Property><Property name=\"BendDestinationValue\"><Float>{dest}</Float></Property><Property name=\"BendOriginOffset\"><Float>{}</Float></Property><Property name=\"BendMiddleOffset1\"><Float>{}</Float></Property><Property name=\"BendMiddleOffset2\"><Float>{}</Float></Property><Property name=\"BendDestinationOffset\"><Float>{}</Float></Property>",
+            offsets[0], offsets[1], offsets[2], offsets[3],
         );
     }
     let _ = beat;
@@ -1953,7 +1961,9 @@ mod tests {
         assert_eq!(got.bend_points, [(0, 0), (15, 50), (45, 100)]);
         let got = &beats[1].notes[0];
         assert_eq!((got.bend, got.bend_kind), (2, 1));
-        assert!(got.bend_points.is_empty());
+        assert!(!got.has_own_shape());
+        // Guitar Pro's usual timing: up by a fifth of the note, and back by its end.
+        assert_eq!(got.bend_points, [(0, 0), (7, 50), (60, 0)]);
     }
 
     #[test]

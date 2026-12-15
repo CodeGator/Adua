@@ -262,9 +262,9 @@ pub struct Note {
     pub pinch_harmonic: bool,
     /// 0 bend, 1 bend and release, 2 pre-bend, 3 pre-bend and release.
     pub bend_kind: u8,
-    /// The exact shape of a bend that is none of those four (bend, release and bend again, or
-    /// a bend with its own timing), as Guitar Pro keeps it: (how far along the note, 0 to
-    /// `BEND_LENGTH`, and how high, 25 to a quarter tone). Empty for the four plain ones, which
+    /// The exact shape of a bend that isn't just one of those four as the player makes it (a
+    /// bend with its own timing, or bend, release and bend again), as Guitar Pro keeps it: (how far along the note, 0 to
+    /// `BEND_LENGTH`, and how high, 25 to a quarter tone). Empty for a plain bend, which
     /// `bend` and `bend_kind` say all of. `bend` and `bend_kind` still say roughly what it is.
     pub bend_points: Vec<(u8, i16)>,
     /// Slides in from below or above.
@@ -466,67 +466,79 @@ impl BeatFx {
     }
 }
 
+/// Which of the four plain bends a bend's points make, by their heights alone and not their
+/// timing: 0 bend, 1 bend and release, 2 pre-bend, 3 pre-bend and release. None for any other
+/// shape (bend, release and bend again; a bend by halves).
+pub fn plain_bend_kind(points: &[(u8, i16)]) -> Option<u8> {
+    let peak = points.iter().map(|p| p.1).max().unwrap_or(0);
+    // false is rest pitch, true the peak.
+    let mut heights: Vec<bool> = vec![];
+    for p in points {
+        if p.1 != peak && p.1 != 0 {
+            return None;
+        }
+        let high = p.1 == peak;
+        if heights.last() != Some(&high) {
+            heights.push(high);
+        }
+    }
+    match heights.as_slice() {
+        [false, true] => Some(0),
+        [false, true, false] => Some(1),
+        [true] => Some(2),
+        [true, false] => Some(3),
+        _ => None,
+    }
+}
+
+/// The points of a plain bend of `bend` quarter tones: it reaches its height, or goes back from it,
+/// by the middle of the note.
+pub fn plain_bend_points(bend: u8, kind: u8) -> Vec<(u8, i16)> {
+    let v = i16::from(bend) * 25;
+    match kind {
+        1 => vec![(0, 0), (30, v), (60, 0)],
+        2 => vec![(0, v), (60, v)],
+        3 => vec![(0, v), (30, 0), (60, 0)],
+        _ => vec![(0, 0), (30, v), (60, v)],
+    }
+}
+
 impl Note {
-    /// Sets a bend from Guitar Pro's points (see `bend_points`). The four plain shapes become
-    /// `bend` and `bend_kind` alone; anything else keeps its points too.
+    /// Sets a bend from Guitar Pro's points (see `bend_points`). `bend` and `bend_kind` follow
+    /// from them. The points are dropped when they are just a plain bend as the player makes it.
     pub fn set_bend_points(&mut self, points: &[(u8, i16)]) {
         let mut pts: Vec<(u8, i16)> = points.iter().map(|&(at, v)| (at.min(BEND_LENGTH), v.clamp(-600, 600))).collect();
         pts.sort_by_key(|p| p.0);
         let peak = pts.iter().map(|p| p.1).max().unwrap_or(0).max(0);
         self.bend = u8::try_from((peak + 12) / 25).unwrap_or(0).min(12);
         self.bend_points.clear();
-        if self.bend == 0 {
+        if self.bend == 0 || pts.len() < 2 {
             return;
         }
-        // The shape by height alone, with the timing left out.
-        let mut heights: Vec<bool> = vec![];
-        for p in &pts {
-            let high = p.1 == peak;
-            if p.1 != peak && p.1 != 0 {
-                heights.clear();
-                break;
+        self.bend_kind = plain_bend_kind(&pts).unwrap_or_else(|| {
+            let starts_bent = pts.first().is_some_and(|p| p.1 > 0);
+            let ends_low = pts.last().is_some_and(|p| p.1 < peak);
+            match (starts_bent, ends_low) {
+                (false, false) => 0,
+                (false, true) => 1,
+                (true, false) => 2,
+                (true, true) => 3,
             }
-            if heights.last() != Some(&high) {
-                heights.push(high);
-            }
-        }
-        // false is rest pitch, true the peak.
-        let kind = match heights.as_slice() {
-            [false, true] => Some(0),
-            [false, true, false] => Some(1),
-            [true] => Some(2),
-            [true, false] => Some(3),
-            _ => None,
-        };
-        match kind {
-            Some(k) => self.bend_kind = k,
-            None => {
-                let starts_bent = pts.first().is_some_and(|p| p.1 > 0);
-                let ends_low = pts.last().is_some_and(|p| p.1 < peak);
-                self.bend_kind = match (starts_bent, ends_low) {
-                    (false, false) => 0,
-                    (false, true) => 1,
-                    (true, false) => 2,
-                    (true, true) => 3,
-                };
-                self.bend_points = pts;
-            }
+        });
+        if pts != plain_bend_points(self.bend, self.bend_kind) {
+            self.bend_points = pts;
         }
     }
 
+    /// Whether the bend is none of the four plain ones, which are drawn as a curved arrow.
+    pub fn has_own_shape(&self) -> bool {
+        self.bend > 0 && !self.bend_points.is_empty() && plain_bend_kind(&self.bend_points).is_none()
+    }
+
     /// The points a bend is written with: its own when it has them, otherwise those of its
-    /// `bend` and `bend_kind`, as Guitar Pro 5 draws them.
+    /// `bend` and `bend_kind`.
     pub fn bend_shape(&self) -> Vec<(u8, i16)> {
-        if !self.bend_points.is_empty() {
-            return self.bend_points.clone();
-        }
-        let v = i16::from(self.bend) * 25;
-        match self.bend_kind {
-            1 => vec![(0, 0), (15, v), (30, v), (45, 0), (60, 0)],
-            2 => vec![(0, v), (60, v)],
-            3 => vec![(0, v), (30, v), (60, 0)],
-            _ => vec![(0, 0), (15, v), (60, v)],
-        }
+        if self.bend_points.is_empty() { plain_bend_points(self.bend, self.bend_kind) } else { self.bend_points.clone() }
     }
 
     /// A custom bend as the player follows it; None for a plain one.

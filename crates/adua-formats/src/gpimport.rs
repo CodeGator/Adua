@@ -1096,7 +1096,7 @@ mod tests {
     fn bends_keep_whether_they_release_or_start_bent() {
         let kind = |t: u8, pts: &[(i32, i32)]| {
             let n = bent_note(t, pts);
-            assert!(n.bend_points.is_empty(), "a plain bend keeps no points");
+            assert!(!n.has_own_shape(), "a plain bend, though it keeps its timing");
             (n.bend, n.bend_kind)
         };
         // Bend, bend and release, pre-bend, pre-bend and release.

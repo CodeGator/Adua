@@ -2051,7 +2051,7 @@ fn draw_bend(p: &Painter, c: &BarCtx, n: &Note, right: f32, x: f32, y: f32) {
     let g = &c.g;
     let z = c.z;
     let y0 = c.y0;
-    if n.bend > 0 && n.bend_points.len() >= 2 {
+    if n.has_own_shape() {
         draw_bend_curve(p, c, n, right, y);
     } else if n.bend > 0 {
         let top = y0 + g.lane_top - 2.0 * z;

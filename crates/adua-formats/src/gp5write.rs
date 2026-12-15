@@ -663,7 +663,7 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
         let pts = n.bend_shape();
         let v = pts.iter().map(|p| i32::from(p.1)).max().unwrap_or(0);
         let kind: u8 = match n.bend_kind {
-            _ if !n.bend_points.is_empty() => 3,
+            _ if n.has_own_shape() => 3,
             1 => 2,
             2 => 4,
             3 => 5,

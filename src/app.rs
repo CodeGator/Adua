@@ -32,6 +32,7 @@ mod expression;
 mod dockui;
 mod float;
 mod chordedit;
+mod curveedit;
 mod chordlib;
 mod clipmenu;
 mod cursor;
@@ -406,6 +407,7 @@ impl App {
                 transpose: true,
                 text: String::new(),
                 until_next: true,
+                curve: vec![],
             },
             goto: state::GotoWindow {
                 open: false,
@@ -657,6 +659,7 @@ impl App {
                 "beat" => app.open_popup(popups::Popup::Text),
                 "section" => app.open_popup(popups::Popup::Section),
                 "bend" => app.open_popup(popups::Popup::Bend),
+                "whammy" => app.open_popup(popups::Popup::Whammy),
                 "screen" => app.view.mode = 3,
                 "grid" => app.view.mode = 2,
                 "guide" => app.help.guide_open = true,

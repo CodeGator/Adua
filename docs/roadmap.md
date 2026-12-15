@@ -12,8 +12,7 @@ code** means found by reading it and not tried; **believed** means less sure tha
 code before starting an item, as one may be partly done.
 
 Suggested first: the rest of the Guitar Pro reading gaps that change what a song looks like (a grace
-note's length and dynamic), then the Bend and whammy windows, so a shape can be made in Adua and
-not only read.
+note's length and dynamic), then the artificial and pinch harmonic split.
 
 ## Guitar Pro files
 
@@ -60,16 +59,16 @@ tests assert. None of those files is in the repository (their licences are uncle
   are taken from alphaTab and sound right but are not checked against Guitar Pro (believed).
 - [ ] Tapped and semi harmonics (`NoteFx::art_harmonic`) are held only in the hidden note, so
   Guitar Pro doesn't see them (believed; `gpifwrite.rs` doesn't write them the Guitar Pro way).
-- [ ] Bend shape and timing: a bend that is none of the four plain ones keeps its points (`Note::
-  bend_points`) in `.gp3` to `.gp5`, and is drawn, played and saved from them (checked on the 92
-  alphaTab files: bend-release-bend, tremolo-style bends and bends from half to full all kept). Left:
-  a `.gp` holds only an origin, a middle and a destination value, so Guitar Pro sees a bend of four
-  or more points squeezed into those (its peak, from where it reaches it to where it leaves) and
-  Adua gets the exact points back from the hidden note (`extras.rs`), unless the amount was changed
-  in Guitar Pro; a plain bend's
-  own timing isn't kept, only its four shapes; the player follows at most 8 points of a curve; and
-  the Bend window shows only the four plain shapes (choosing one there replaces a shape of its own).
-  The `.gp` writing hasn't been opened in Guitar Pro (seen, in `bends-advanced.gp`).
+- [ ] Bends and the whammy bar: both keep their points and have a window with a graph to draw them
+  in (`curveedit.rs`), and are read, drawn, played and saved as drawn (checked on the 92 alphaTab
+  files, `whammy-advanced.gp` and `tremolo.gp`). Left: Guitar Pro sees a `.gp` curve of four or more
+  points squeezed into three values (Adua gets the exact ones back from the hidden note, unless the
+  amount was changed in Guitar Pro); the player follows at most 8 points of a curve; the whammy
+  curve is played over the note's length, not the beat's; `.gp3` keeps only that there is a whammy
+  bar; the whammy units (25 to a quarter tone, as for bends) are taken from alphaTab and sound right
+  but are not checked against Guitar Pro (believed); the windows have no playback preview and were
+  tried by hand only in a few places; the `.gp` writing hasn't been opened in Guitar Pro (seen, in
+  `bends-advanced.gp`).
 - [ ] Fermatas: a `Short` one with length 0 saves as `Medium` with length 0.5, and `fermata.gp` has
   17 `<Fermata>` elements against 7 saved (seen; the 17 and 7 not looked into).
 - [ ] Chord diagrams: `chords.gp` has 20 `<Diagram>` elements, the saved file 16 (seen; cause not

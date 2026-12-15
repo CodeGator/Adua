@@ -1590,6 +1590,61 @@ fn the_clef_window_changes_the_clef_with_or_without_moving_the_notes() {
     assert!(r.app.file.song == song && r.app.pop.which.is_none());
 }
 
+/// The Bend and Whammy Bar windows: a curve drawn in them is what the note or beat gets, one
+/// undo step takes it back, and Escape leaves things as they were.
+#[test]
+fn the_bend_and_whammy_windows_apply_the_curve_drawn() {
+    let mut r = song_with_a_note();
+    r.app.open_popup(super::popups::Popup::Bend);
+    r.frames(2);
+    assert_eq!(r.app.pop.curve, crate::model::plain_bend_points(4, 0), "a new bend starts as a full bend");
+    let before = r.app.file.song.clone();
+    r.app.pop.curve = vec![(0, 0), (10, 100), (30, 0), (50, 150)];
+    r.key(Key::Escape, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.file.song == before && r.app.pop.which.is_none(), "Escape leaves the note alone");
+    r.app.open_popup(super::popups::Popup::Bend);
+    r.app.pop.curve = vec![(0, 0), (10, 100), (30, 0), (50, 150)];
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    let n = r.app.cur_beat().notes[0].clone();
+    assert_eq!((n.bend, n.bend_points.clone()), (6, vec![(0, 0), (10, 100), (30, 0), (50, 150)]));
+    assert!(n.has_own_shape());
+    // Opening it again shows what was drawn.
+    r.app.open_popup(super::popups::Popup::Bend);
+    assert_eq!(r.app.pop.curve, n.bend_points);
+    r.app.pop.which = None;
+    r.app.do_undo();
+    assert_eq!(r.app.cur_beat().notes[0].bend, 0, "one undo takes the bend back");
+    // A plain bend chosen in the window keeps no points of its own.
+    r.app.open_popup(super::popups::Popup::Bend);
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    let n = r.app.cur_beat().notes[0].clone();
+    assert_eq!((n.bend, n.bend_kind, n.bend_points.is_empty()), (4, 0, true));
+
+    r.app.open_popup(super::popups::Popup::Whammy);
+    r.frames(2);
+    assert_eq!(r.app.pop.curve, crate::model::WHAMMY_DIP.to_vec(), "a new whammy bar starts as the usual dip");
+    r.app.pop.curve = vec![(0, 0), (20, -300), (60, 100)];
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    let fx = r.app.cur_beat().fx.clone();
+    assert!(fx.whammy && fx.whammy_points == [(0, 0), (20, -300), (60, 100)]);
+    r.app.open_popup(super::popups::Popup::Whammy);
+    assert_eq!(r.app.pop.curve, fx.whammy_points, "opened again, it shows what was drawn");
+    // The usual dip keeps no points; a flat curve is no whammy bar.
+    r.app.pop.curve = crate::model::WHAMMY_DIP.to_vec();
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.cur_beat().fx.whammy && r.app.cur_beat().fx.whammy_points.is_empty());
+    r.app.open_popup(super::popups::Popup::Whammy);
+    r.app.pop.curve = vec![(0, 0), (60, 0)];
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    assert!(!r.app.cur_beat().fx.whammy);
+}
+
 /// The menus on the start screen offer these windows, which need no song on show.
 #[test]
 fn the_start_screens_menu_windows_show_there() {

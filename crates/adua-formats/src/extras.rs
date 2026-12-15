@@ -49,7 +49,8 @@ pub fn collect(song: &Song) -> Extras {
                         x.beats.push((ti, bi, v, j, fx));
                     }
                     for n in &b.notes {
-                        if !n.bend_points.is_empty() {
+                        // A .gp holds three values of a bend: what it can't, the note keeps.
+                        if n.has_own_shape() || n.bend_points.len() > 4 {
                             x.bends.push((ti, bi, v, j, n.string, n.bend, n.bend_points.clone()));
                         }
                         // Legato is written the Guitar Pro way (see gpifwrite).

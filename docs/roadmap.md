@@ -11,9 +11,9 @@ Where an item says how sure we are: **seen** means seen in a real file or in the
 code** means found by reading it and not tried; **believed** means less sure than that. Check the
 code before starting an item, as one may be partly done.
 
-Suggested first: the rest of the Guitar Pro reading gaps that change what a song looks like (grace
-notes, track flags), then the Bend and whammy windows, so a shape can be
-made in Adua and not only read.
+Suggested first: the rest of the Guitar Pro reading gaps that change what a song looks like (a grace
+note's length and dynamic), then the Bend and whammy windows, so a shape can be made in Adua and
+not only read.
 
 ## Guitar Pro files
 

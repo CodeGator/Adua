@@ -1398,14 +1398,18 @@ fn read_beat(
                     .unwrap_or(0.0)
             };
             let (origin, middle, dest) = (value("BendOriginValue"), value("BendMiddleValue"), value("BendDestinationValue"));
-            n.bend = num::whole::<u8>((origin.max(middle).max(dest) / 25.0).round().clamp(0.0, 12.0));
-            // A pre-bend starts bent; a release ends lower than it reaches.
-            n.bend_kind = match (origin > 0.0, dest < origin.max(middle)) {
-                (false, false) => 0,
-                (false, true) => 1,
-                (true, false) => 2,
-                (true, true) => 3,
-            };
+            // Where along the note each value is reached, in percent. Guitar Pro leaves them out
+            // of a plain bend.
+            let at = |k: &str, default: f32| num::whole::<u8>((p.get(k).map_or(default, |_| value(k)).clamp(0.0, 100.0) * 0.6).round());
+            let mut pts = vec![
+                (at("BendOriginOffset", 0.0), num::whole::<i16>(origin.round())),
+                (at("BendMiddleOffset1", 12.0), num::whole::<i16>(middle.round())),
+                (at("BendMiddleOffset2", 12.0), num::whole::<i16>(middle.round())),
+                (at("BendDestinationOffset", 100.0), num::whole::<i16>(dest.round())),
+            ];
+            // Two values at one place are one point.
+            pts.dedup();
+            n.set_bend_points(&pts);
         }
         if let Some(t) = child(*nn, "Tie") {
             n.tie = t.attribute("destination") == Some("true");

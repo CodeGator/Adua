@@ -659,19 +659,21 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
     w.u8(f2);
     if n.bend > 0 {
         // Bend points over 0..60, values in hundredths of a tone / 4.
-        let v = n.bend as i32 * 25;
-        let (kind, pts): (u8, Vec<(i32, i32)>) = match n.bend_kind {
-            1 => (2, vec![(0, 0), (15, v), (30, v), (45, 0), (60, 0)]),
-            2 => (4, vec![(0, v), (60, v)]),
-            3 => (5, vec![(0, v), (30, v), (60, 0)]),
-            _ => (1, vec![(0, 0), (15, v), (60, v)]),
+        let pts = n.bend_shape();
+        let v = pts.iter().map(|p| i32::from(p.1)).max().unwrap_or(0);
+        let kind: u8 = match n.bend_kind {
+            _ if !n.bend_points.is_empty() => 3,
+            1 => 2,
+            2 => 4,
+            3 => 5,
+            _ => 1,
         };
         w.u8(kind);
         w.i32(v);
         w.i32(num::fit::<i32>(pts.len()));
         for (pos, val) in pts {
-            w.i32(pos);
-            w.i32(val);
+            w.i32(i32::from(pos));
+            w.i32(i32::from(val));
             w.u8(0);
         }
     }
@@ -897,6 +899,25 @@ mod tests {
         song.tracks[0].bars[0].beats[0].fx.grace_on_beat = false;
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         assert!(!back.tracks[0].bars[0].beats[0].fx.grace_on_beat);
+    }
+
+    #[test]
+    fn bend_shapes_round_trip_through_gp5() {
+        let mut song = Song::new_blank();
+        let mut custom = Note::new(0, 7);
+        custom.set_bend_points(&[(0, 0), (10, 100), (30, 0), (50, 50)]);
+        let mut plain = Note::new(1, 5);
+        plain.bend = 4;
+        plain.bend_kind = 3;
+        let beats = &mut song.tracks[0].bars[0].beats;
+        beats.push(Beat::rest(Dur::Quarter));
+        beats[0].notes = vec![custom.clone()];
+        beats[1].notes = vec![plain];
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let beats = &back.tracks[0].bars[0].beats;
+        assert_eq!(beats[0].notes[0].bend_points, custom.bend_points);
+        assert_eq!((beats[1].notes[0].bend, beats[1].notes[0].bend_kind), (4, 3));
+        assert!(beats[1].notes[0].bend_points.is_empty());
     }
 
     #[test]

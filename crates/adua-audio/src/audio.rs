@@ -151,6 +151,8 @@ pub struct NoteEvent {
     pub rings_over: bool,
     /// 0 bend up, 1 bend and release, 2 pre-bend, 3 pre-bend and release.
     pub bend_shape: u8,
+    /// The exact shape of a bend that is none of those four.
+    pub bend_curve: Option<BendCurve>,
     /// Starting pitch offset (semitones) that glides to the note.
     pub slide_in: f32,
     /// Whether the vibrato is a wide one.
@@ -372,6 +374,7 @@ fn midi_bend(events: &[NoteEvent], idx: usize, sr: f32) -> Bend {
     let curve = crate::midi::pitch_curve(
         e.bend,
         e.bend_shape,
+        e.bend_curve.as_ref(),
         e.slide,
         e.slide_in,
         e.vibrato.then_some(depth),
@@ -1015,6 +1018,7 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         string: n.string,
         fret: n.fret,
         bend_shape: 0,
+        bend_curve: None,
         slide_in: 0.0,
         rings_over: false,
         wide_vibrato: false,
@@ -1353,6 +1357,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         fret: n.fret,
         rings_over: track.rings_over(),
         bend_shape: n.bend_kind,
+        bend_curve: n.bend_curve(),
         slide_in: if n.slide_in { -4.0 } else { 0.0 },
         wide_vibrato: n.wide_vibrato,
         fade_in: beat.fade_in || beat.fx.swell,
@@ -1372,6 +1377,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
             slide_in: 0.0,
             fade_in: false,
             bend_shape: 0,
+            bend_curve: None,
             fret: g,
             vel: vel * 0.8,
             midi: MidiNote::of(track, gp),
@@ -1449,6 +1455,7 @@ fn click(at: u64, strong: bool, sr: f32) -> NoteEvent {
         string: 255,
         fret: 0,
         bend_shape: 0,
+        bend_curve: None,
         slide_in: 0.0,
         rings_over: false,
         wide_vibrato: false,

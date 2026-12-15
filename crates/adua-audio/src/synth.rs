@@ -16,7 +16,7 @@
 use crate::num;
 use crate::audio::{NoteEvent, Timbre};
 use crate::model::{
-    EQ_HIGH_SHELF_HZ, EQ_LOW_SHELF_HZ, EQ_SIDE_Q, Equalizer, eq_knob_value,
+    BendCurve, EQ_HIGH_SHELF_HZ, EQ_LOW_SHELF_HZ, EQ_SIDE_Q, Equalizer, eq_knob_value,
 };
 use std::f32::consts::{PI, TAU};
 
@@ -1233,6 +1233,7 @@ pub struct Voice {
     f0: f32,
     bend: f32,
     bend_shape: u8,
+    bend_curve: Option<BendCurve>,
     slide: f32,
     slide_in: f32,
     vibrato: bool,
@@ -1355,6 +1356,7 @@ impl Voice {
             f0: e.freq,
             bend: e.bend,
             bend_shape: e.bend_shape,
+            bend_curve: e.bend_curve,
             slide: e.slide,
             slide_in: e.slide_in,
             vibrato: e.vibrato
@@ -1403,16 +1405,20 @@ impl Voice {
         let lensec = self.len as f32 / sr;
         let mut semis = 0.0;
         if self.bend != 0.0 {
-            let half = (lensec * 0.5).max(0.05);
-            let up = (tsec / half).min(1.0);
-            let down = ((tsec - half) / half).clamp(0.0, 1.0);
-            semis += self.bend
-                * match self.bend_shape {
-                    1 => up - down,
-                    2 => 1.0,
-                    3 => 1.0 - up,
-                    _ => up,
-                };
+            if let Some(curve) = &self.bend_curve {
+                semis += curve.at(tsec / lensec.max(0.01));
+            } else {
+                let half = (lensec * 0.5).max(0.05);
+                let up = (tsec / half).min(1.0);
+                let down = ((tsec - half) / half).clamp(0.0, 1.0);
+                semis += self.bend
+                    * match self.bend_shape {
+                        1 => up - down,
+                        2 => 1.0,
+                        3 => 1.0 - up,
+                        _ => up,
+                    };
+            }
         }
         if self.slide_in != 0.0 {
             let p = (tsec / 0.08).min(1.0);
@@ -1627,6 +1633,7 @@ mod tests {
             string: 0,
             fret: 0,
             bend_shape: 0,
+            bend_curve: None,
             slide_in: 0.0,
             rings_over: false,
             wide_vibrato: false,

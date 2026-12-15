@@ -1565,16 +1565,24 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
         );
     }
     if n.bend > 0 {
-        let v = n.bend as f32 * 25.0;
-        let (origin, middle, dest) = match n.bend_kind {
-            1 => (0.0, v, 0.0),
-            2 => (v, v, v),
-            3 => (v, v, 0.0),
-            _ => (0.0, v, v),
-        };
+        // The bend's points squeezed into Guitar Pro's four: where it starts, where it reaches
+        // its peak (from where it gets there to where it leaves) and where it ends.
+        let pts = n.bend_shape();
+        // With three points the middle one is the middle; with others the middle is the peak.
+        let peak = if pts.len() == 3 { pts[1].1 } else { pts.iter().map(|p| p.1).max().unwrap_or(0) };
+        let first = pts.iter().find(|p| p.1 == peak).map_or(0, |p| p.0);
+        let last = pts.iter().rfind(|p| p.1 == peak).map_or(0, |p| p.0);
+        let (start, end) = (pts.first().copied().unwrap_or((0, 0)), pts.last().copied().unwrap_or((60, 0)));
+        let percent = |at: u8| f32::from(at) * 100.0 / 60.0;
         let _ = write!(
             x,
-            "<Property name=\"Bended\"><Enable/></Property><Property name=\"BendOriginValue\"><Float>{origin}</Float></Property><Property name=\"BendMiddleValue\"><Float>{middle}</Float></Property><Property name=\"BendDestinationValue\"><Float>{dest}</Float></Property><Property name=\"BendOriginOffset\"><Float>0</Float></Property><Property name=\"BendMiddleOffset1\"><Float>12</Float></Property><Property name=\"BendMiddleOffset2\"><Float>12</Float></Property><Property name=\"BendDestinationOffset\"><Float>100</Float></Property>"
+            "<Property name=\"Bended\"><Enable/></Property><Property name=\"BendOriginValue\"><Float>{}</Float></Property><Property name=\"BendMiddleValue\"><Float>{peak}</Float></Property><Property name=\"BendDestinationValue\"><Float>{}</Float></Property><Property name=\"BendOriginOffset\"><Float>{}</Float></Property><Property name=\"BendMiddleOffset1\"><Float>{}</Float></Property><Property name=\"BendMiddleOffset2\"><Float>{}</Float></Property><Property name=\"BendDestinationOffset\"><Float>{}</Float></Property>",
+            start.1,
+            end.1,
+            if n.bend_points.is_empty() { 0.0 } else { percent(start.0) },
+            if n.bend_points.is_empty() { 12.0 } else { percent(first) },
+            if n.bend_points.is_empty() { 12.0 } else { percent(last) },
+            if n.bend_points.is_empty() { 100.0 } else { percent(end.0) },
         );
     }
     let _ = beat;
@@ -1900,6 +1908,30 @@ mod tests {
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert!(back.tracks[bass].bars[0].beats[0].notes.iter().all(|n| n.fx.legato));
         assert!(back.tracks[bass].bars[0].beats[1].notes.iter().all(|n| !n.fx.legato));
+    }
+
+    /// A bend of any shape keeps its peak and its timing through a `.gp` file; the plain ones
+    /// keep no points.
+    #[test]
+    fn bend_shapes_round_trip_through_gp() {
+        let mut song = Song::demo();
+        let mut custom = Note::new(0, 7);
+        custom.set_bend_points(&[(0, 0), (15, 50), (45, 100)]);
+        assert_eq!((custom.bend, custom.bend_points.len()), (4, 3));
+        let mut plain = Note::new(1, 5);
+        plain.bend = 2;
+        plain.bend_kind = 1;
+        let beats = &mut song.tracks[0].bars[0].beats;
+        beats[0].notes = vec![custom.clone()];
+        beats[1].notes = vec![plain];
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        let beats = &back.tracks[0].bars[0].beats;
+        let got = &beats[0].notes[0];
+        assert_eq!((got.bend, got.bend_kind), (4, 0));
+        assert_eq!(got.bend_points, [(0, 0), (15, 50), (45, 100)]);
+        let got = &beats[1].notes[0];
+        assert_eq!((got.bend, got.bend_kind), (2, 1));
+        assert!(got.bend_points.is_empty());
     }
 
     /// Wah as Guitar Pro 8 writes it (from the person's GP8 file with an open

@@ -262,6 +262,11 @@ pub struct Note {
     pub pinch_harmonic: bool,
     /// 0 bend, 1 bend and release, 2 pre-bend, 3 pre-bend and release.
     pub bend_kind: u8,
+    /// The exact shape of a bend that is none of those four (bend, release and bend again, or
+    /// a bend with its own timing), as Guitar Pro keeps it: (how far along the note, 0 to
+    /// `BEND_LENGTH`, and how high, 25 to a quarter tone). Empty for the four plain ones, which
+    /// `bend` and `bend_kind` say all of. `bend` and `bend_kind` still say roughly what it is.
+    pub bend_points: Vec<(u8, i16)>,
     /// Slides in from below or above.
     pub slide_in: bool,
     /// Slides out at its end.
@@ -392,7 +397,112 @@ pub struct BeatFx {
     pub force_group: bool,
 }
 
+/// The length of a bend's timeline: Guitar Pro divides a note into 60 parts.
+pub const BEND_LENGTH: u8 = 60;
+
+/// How many points of a custom bend the player follows.
+pub const BEND_PLAYED: usize = 8;
+
+/// A bend's points as the player follows them: (fraction of the note, semitones), at most
+/// `BEND_PLAYED` of them, so it can be copied without allocating.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BendCurve {
+    n: usize,
+    pts: [(f32, f32); BEND_PLAYED],
+}
+
+impl BendCurve {
+    /// The points, in order.
+    pub fn points(&self) -> &[(f32, f32)] {
+        &self.pts[..self.n]
+    }
+    /// The pitch (semitones) a fraction of the way through the note; the last point holds on.
+    pub fn at(&self, frac: f32) -> f32 {
+        crate::midimap::curve_at(self.points(), frac)
+    }
+}
+
 impl Note {
+    /// Sets a bend from Guitar Pro's points (see `bend_points`). The four plain shapes become
+    /// `bend` and `bend_kind` alone; anything else keeps its points too.
+    pub fn set_bend_points(&mut self, points: &[(u8, i16)]) {
+        let mut pts: Vec<(u8, i16)> = points.iter().map(|&(at, v)| (at.min(BEND_LENGTH), v.clamp(-600, 600))).collect();
+        pts.sort_by_key(|p| p.0);
+        let peak = pts.iter().map(|p| p.1).max().unwrap_or(0).max(0);
+        self.bend = u8::try_from((peak + 12) / 25).unwrap_or(0).min(12);
+        self.bend_points.clear();
+        if self.bend == 0 {
+            return;
+        }
+        // The shape by height alone, with the timing left out.
+        let mut heights: Vec<bool> = vec![];
+        for p in &pts {
+            let high = p.1 == peak;
+            if p.1 != peak && p.1 != 0 {
+                heights.clear();
+                break;
+            }
+            if heights.last() != Some(&high) {
+                heights.push(high);
+            }
+        }
+        // false is rest pitch, true the peak.
+        let kind = match heights.as_slice() {
+            [false, true] => Some(0),
+            [false, true, false] => Some(1),
+            [true] => Some(2),
+            [true, false] => Some(3),
+            _ => None,
+        };
+        match kind {
+            Some(k) => self.bend_kind = k,
+            None => {
+                let starts_bent = pts.first().is_some_and(|p| p.1 > 0);
+                let ends_low = pts.last().is_some_and(|p| p.1 < peak);
+                self.bend_kind = match (starts_bent, ends_low) {
+                    (false, false) => 0,
+                    (false, true) => 1,
+                    (true, false) => 2,
+                    (true, true) => 3,
+                };
+                self.bend_points = pts;
+            }
+        }
+    }
+
+    /// The points a bend is written with: its own when it has them, otherwise those of its
+    /// `bend` and `bend_kind`, as Guitar Pro 5 draws them.
+    pub fn bend_shape(&self) -> Vec<(u8, i16)> {
+        if !self.bend_points.is_empty() {
+            return self.bend_points.clone();
+        }
+        let v = i16::from(self.bend) * 25;
+        match self.bend_kind {
+            1 => vec![(0, 0), (15, v), (30, v), (45, 0), (60, 0)],
+            2 => vec![(0, v), (60, v)],
+            3 => vec![(0, v), (30, v), (60, 0)],
+            _ => vec![(0, 0), (15, v), (60, v)],
+        }
+    }
+
+    /// A custom bend as the player follows it; None for a plain one.
+    pub fn bend_curve(&self) -> Option<BendCurve> {
+        if self.bend_points.len() < 2 {
+            return None;
+        }
+        let pts = &self.bend_points;
+        let mut out = BendCurve { n: 0, pts: [(0.0, 0.0); BEND_PLAYED] };
+        // Past the limit, keep the first and last points and spread the rest.
+        let n = pts.len().min(BEND_PLAYED);
+        for (i, slot) in out.pts.iter_mut().enumerate().take(n) {
+            let src = if pts.len() <= BEND_PLAYED { i } else { i * (pts.len() - 1) / (BEND_PLAYED - 1) };
+            let (at, v) = pts[src];
+            *slot = (f32::from(at) / f32::from(BEND_LENGTH), f32::from(v) / 50.0);
+        }
+        out.n = n;
+        Some(out)
+    }
+
     /// A plain note on a string and fret.
     pub fn new(string: u8, fret: u8) -> Note {
         Note {

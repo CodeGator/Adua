@@ -2004,11 +2004,56 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
     }
 }
 
+/// A bend of its own shape: a line through its points, as high above the note as it bends, with
+/// an arrow where it ends and the height at its peak.
+fn draw_bend_curve(p: &Painter, c: &BarCtx, n: &Note, right: f32, y: f32) {
+    let z = c.z;
+    let top = c.y0 + c.g.lane_top + 4.0 * z;
+    let rise = (y - top).max(8.0 * z);
+    let peak = n.bend_points.iter().map(|q| q.1).max().unwrap_or(1).max(1);
+    let width = 34.0 * z;
+    let st = PStroke::new(1.1 * z, c.ink);
+    let at = |q: &(u8, i16)| {
+        let along = f32::from(q.0) / f32::from(adua_model::model::BEND_LENGTH);
+        Pos2::new(right + 2.0 * z + along * width, y - 4.0 * z - f32::from(q.1.max(0)) / f32::from(peak) * rise)
+    };
+    let pts: Vec<Pos2> = n.bend_points.iter().map(at).collect();
+    for w in pts.windows(2) {
+        p.line_segment([w[0], w[1]], st);
+    }
+    if let [.., a, b] = pts.as_slice() {
+        // The arrow points the way the bend ends.
+        let dir = if b.y <= a.y { -1.0 } else { 1.0 };
+        p.add(Shape::convex_polygon(
+            vec![
+                Pos2::new(b.x - 3.0 * z, b.y - dir * 1.0 * z),
+                Pos2::new(b.x + 3.0 * z, b.y - dir * 1.0 * z),
+                Pos2::new(b.x, b.y + dir * 4.0 * z),
+            ],
+            c.ink,
+            PStroke::NONE,
+        ));
+    }
+    if let Some(high) = pts.iter().min_by(|a, b| a.y.total_cmp(&b.y)) {
+        let lab = match n.bend {
+            1 => "¼".to_string(),
+            2 => "½".to_string(),
+            4 => "full".to_string(),
+            6 => "1½".to_string(),
+            8 => "2".to_string(),
+            q => format!("{}", q as f32 / 4.0),
+        };
+        p.text(Pos2::new(high.x, high.y - 2.0 * z), Align2::CENTER_BOTTOM, lab, fid(9.0 * z), c.ink);
+    }
+}
+
 fn draw_bend(p: &Painter, c: &BarCtx, n: &Note, right: f32, x: f32, y: f32) {
     let g = &c.g;
     let z = c.z;
     let y0 = c.y0;
-    if n.bend > 0 {
+    if n.bend > 0 && n.bend_points.len() >= 2 {
+        draw_bend_curve(p, c, n, right, y);
+    } else if n.bend > 0 {
         let top = y0 + g.lane_top - 2.0 * z;
         let a = Pos2::new(right, y);
         let b = Pos2::new(right + 10.0 * z, top + 6.0 * z);

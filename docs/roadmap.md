@@ -46,8 +46,6 @@ tests assert. None of those files is in the repository (their licences are uncle
   playing; where those versions keep them, if anywhere, hasn't been found.
 - [ ] Sound changes inside a bar are dropped (the model changes sound at the start of a bar). A
   change to the sound a track already has is ignored.
-- [ ] Bend, release, bend, and any bend with more points than bend, bend and release, pre-bend and
-  pre-bend and release, reads as a plain bend: the model has no kind for it (seen).
 - [ ] Artificial and pinch harmonics are one thing in the model (`pinch_harmonic`, as `.gp` already
   had it), so a `.gp5` artificial harmonic saves back as a pinch one.
 
@@ -60,9 +58,14 @@ tests assert. None of those files is in the repository (their licences are uncle
   `whammy-advanced.gp`).
 - [ ] Tapped and semi harmonics (`NoteFx::art_harmonic`) are held only in the hidden note, so
   Guitar Pro doesn't see them (believed; `gpifwrite.rs` doesn't write them the Guitar Pro way).
-- [ ] Bend shape and timing: `bends-advanced.gp` has a bend with middle 50, destination 100 and
-  destination offset 25, which saves as middle 100, destination 100 and the writer's fixed offsets
-  0, 12, 12 and 100. The model has one amount and a kind, not the points (seen).
+- [ ] Bend shape and timing: a bend that is none of the four plain ones keeps its points (`Note::
+  bend_points`) in `.gp3` to `.gp5`, and is drawn, played and saved from them (checked on the 92
+  alphaTab files: bend-release-bend, tremolo-style bends and bends from half to full all kept). Left:
+  a `.gp` holds only an origin, a middle and a destination value, so a bend of four or more points
+  saves squeezed into those (its peak, from where it reaches it to where it leaves); a plain bend's
+  own timing isn't kept, only its four shapes; the player follows at most 8 points of a curve; and
+  the Bend window shows only the four plain shapes (choosing one there replaces a shape of its own).
+  The `.gp` writing hasn't been opened in Guitar Pro (seen, in `bends-advanced.gp`).
 - [ ] Fermatas: a `Short` one with length 0 saves as `Medium` with length 0.5, and `fermata.gp` has
   17 `<Fermata>` elements against 7 saved (seen; the 17 and 7 not looked into).
 - [ ] Chord diagrams: `chords.gp` has 20 `<Diagram>` elements, the saved file 16 (seen; cause not

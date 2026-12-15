@@ -508,19 +508,25 @@ fn place_sound_changes(track: &mut Track, first: u8, changes: &[(usize, u8)]) {
     crate::sounds::place(track, &placed);
 }
 
-/// A bend: how far it goes (in quarter tones) and its Guitar Pro type.
-fn read_bend(r: &mut R) -> Res<(u8, u8)> {
+/// Reads a bend onto a note. Its points say its shape; Guitar Pro's type byte is only used when
+/// there are too few of them.
+fn read_bend(r: &mut R, n: &mut Note) -> Res<()> {
     let kind = r.u8()?;
-    r.i32()?;
-    let n = r.i32()?.clamp(0, 64);
-    let mut maxv = 0;
-    for _ in 0..n {
-        r.i32()?;
+    let total = r.i32()?;
+    let count = r.i32()?.clamp(0, 64);
+    let mut pts = vec![];
+    for _ in 0..count {
+        let at = r.i32()?;
         let val = r.i32()?;
         r.u8()?;
-        maxv = maxv.max(val);
+        pts.push((num::fit::<u8>(at.clamp(0, 60)), num::fit::<i16>(val.clamp(-600, 600))));
     }
-    Ok((num::whole::<u8>((maxv as f32 / 25.0).round().clamp(0.0, 12.0)), kind))
+    n.set_bend_points(&pts);
+    if pts.len() < 2 {
+        n.bend = num::whole::<u8>((total.max(0) as f32 / 25.0).round().clamp(0.0, 12.0));
+        n.bend_kind = bend_kind(kind);
+    }
+    Ok(())
 }
 
 /// What Adua calls a bend of Guitar Pro's type: 0 bend, 1 bend and release, 2 pre-bend, 3
@@ -637,7 +643,7 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
                 beat.technique = Technique::from(t);
             }
             if f2 & 0x04 != 0 {
-                read_bend(r)?;
+                read_bend(r, &mut Note::default())?;
                 beat.fx.whammy = true;
             }
             if f1 & 0x40 != 0 {
@@ -827,7 +833,7 @@ fn read_note(
         if v == V::Gp3 {
             let f1 = r.u8()?;
             if f1 & 0x01 != 0 {
-                (n.bend, n.bend_kind) = read_bend(r).map(|(b, t)| (b, bend_kind(t)))?;
+                read_bend(r, &mut n)?;
             }
             n.hammer = f1 & 0x02 != 0;
             n.slide = f1 & 0x04 != 0;
@@ -841,7 +847,7 @@ fn read_note(
             let f1 = r.u8()?;
             let f2 = r.u8()?;
             if f1 & 0x01 != 0 {
-                (n.bend, n.bend_kind) = read_bend(r).map(|(b, t)| (b, bend_kind(t)))?;
+                read_bend(r, &mut n)?;
             }
             n.hammer = f1 & 0x02 != 0;
             n.let_ring = f1 & 0x08 != 0;
@@ -1063,22 +1069,43 @@ mod tests {
         assert!(!rest_with([-1; 6]).chord_diagram);
     }
 
+    fn bent_note(kind: u8, points: &[(i32, i32)]) -> Note {
+        let mut b = vec![0x28, 0x01, 0x05, 0x01, 0x00, kind];
+        b.extend(100i32.to_le_bytes());
+        b.extend(i32::try_from(points.len()).unwrap().to_le_bytes());
+        for &(pos, val) in points {
+            b.extend(pos.to_le_bytes());
+            b.extend(val.to_le_bytes());
+            b.push(0);
+        }
+        note_with(V::Gp4, &b).0
+    }
+
     #[test]
     fn bends_keep_whether_they_release_or_start_bent() {
-        let bend = |kind: u8| {
-            let mut b = vec![0x28, 0x01, 0x05, 0x01, 0x00, kind];
-            b.extend(100i32.to_le_bytes());
-            b.extend(2i32.to_le_bytes());
-            for (pos, val) in [(0i32, 100i32), (60, 100)] {
-                b.extend(pos.to_le_bytes());
-                b.extend(val.to_le_bytes());
-                b.push(0);
-            }
-            let n = note_with(V::Gp4, &b).0;
+        let kind = |t: u8, pts: &[(i32, i32)]| {
+            let n = bent_note(t, pts);
+            assert!(n.bend_points.is_empty(), "a plain bend keeps no points");
             (n.bend, n.bend_kind)
         };
         // Bend, bend and release, pre-bend, pre-bend and release.
-        assert_eq!([bend(1), bend(2), bend(4), bend(5)], [(4, 0), (4, 1), (4, 2), (4, 3)]);
+        let got = [
+            kind(1, &[(0, 0), (6, 100), (12, 100)]),
+            kind(2, &[(0, 0), (6, 100), (12, 100), (18, 0)]),
+            kind(4, &[(0, 100), (12, 100)]),
+            kind(5, &[(0, 100), (6, 100), (12, 0)]),
+        ];
+        assert_eq!(got, [(4, 0), (4, 1), (4, 2), (4, 3)]);
+    }
+
+    #[test]
+    fn a_bend_release_and_bend_again_keeps_its_points() {
+        let n = bent_note(3, &[(0, 0), (10, 100), (30, 0), (50, 50)]);
+        assert_eq!(n.bend, 4);
+        assert_eq!(n.bend_points, [(0, 0), (10, 100), (30, 0), (50, 50)]);
+        // A bend to half a tone and on to a whole one has its own timing too.
+        let n = bent_note(1, &[(0, 0), (20, 50), (40, 100)]);
+        assert_eq!((n.bend, n.bend_points.len()), (4, 3));
     }
 
     #[test]

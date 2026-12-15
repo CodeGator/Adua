@@ -399,6 +399,7 @@ impl App {
             Popup::Bend => self.edit(move |so, t, b, j, _| {
                 if let Some(n) = so.tracks[t].bars[b].beats[j].note_on_mut(s) {
                     n.bend = 0;
+                    n.bend_points.clear();
                 }
             }),
             Popup::Trill => self.edit(move |so, t, b, j, _| {
@@ -478,6 +479,11 @@ impl App {
                     if let Some(n) = so.tracks[t].bars[b].beats[j].note_on_mut(s) {
                         match kind {
                             Popup::Bend => {
+                                // Choosing a bend here replaces a shape of its own, unless it is
+                                // left as it was.
+                                if (n.bend, n.bend_kind) != (note.bend, note.bend_kind) {
+                                    n.bend_points.clear();
+                                }
                                 n.bend = note.bend;
                                 n.bend_kind = note.bend_kind;
                             }

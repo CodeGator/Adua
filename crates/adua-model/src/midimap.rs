@@ -349,12 +349,16 @@ pub fn bend_curve(semis: f32, shape: u8, len_secs: f32) -> Vec<(f32, f32)> {
 pub fn pitch_curve(
     bend: f32,
     shape: u8,
+    custom: Option<&crate::model::BendCurve>,
     slide: f32,
     slide_in: f32,
     vibrato: Option<f32>,
     len_secs: f32,
 ) -> Vec<(f32, f32)> {
-    let bends = bend_curve(bend, shape, len_secs);
+    let bends = match custom {
+        Some(c) => c.points().iter().map(|&(f, v)| (f * len_secs, v)).collect(),
+        None => bend_curve(bend, shape, len_secs),
+    };
     if slide == 0.0 && slide_in == 0.0 && vibrato.is_none() {
         return bends;
     }
@@ -403,10 +407,52 @@ pub fn curve_at(points: &[(f32, f32)], t: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::{BEND_PLAYED, Note};
 
     fn guitar() -> Track {
         // Standard tuning: string 0 is the high E (64), string 5 the low E (40).
         Track::of_instrument(crate::model::Instrument::CleanGuitar, "Guitar")
+    }
+
+    #[test]
+    fn a_bend_of_its_own_shape_is_played_along_its_points() {
+        let mut n = Note::new(0, 7);
+        // Up a whole tone, back to rest, then up a half tone.
+        n.set_bend_points(&[(0, 0), (15, 100), (30, 0), (60, 50)]);
+        let curve = n.bend_curve().expect("a custom bend");
+        let pts = pitch_curve(n.bend as f32 / 2.0, n.bend_kind, Some(&curve), 0.0, 0.0, None, 2.0);
+        assert_eq!(pts.len(), 4);
+        assert!((pts[1].0 - 0.5).abs() < 1e-4 && (pts[1].1 - 2.0).abs() < 1e-4, "{pts:?}");
+        assert!(pts[2].1.abs() < 1e-4);
+        assert!((pts[3].0 - 2.0).abs() < 1e-4 && (pts[3].1 - 1.0).abs() < 1e-4);
+        // A plain bend has no curve of its own.
+        n.set_bend_points(&[(0, 0), (6, 100), (12, 100)]);
+        assert!(n.bend_curve().is_none() && n.bend_points.is_empty());
+    }
+
+    #[test]
+    fn bends_are_sorted_into_plain_and_own_shapes() {
+        let kind = |pts: &[(u8, i16)]| {
+            let mut n = Note::new(0, 7);
+            n.set_bend_points(pts);
+            (n.bend, n.bend_kind, n.bend_points.len())
+        };
+        assert_eq!(kind(&[(0, 0), (10, 100), (60, 100)]), (4, 0, 0));
+        assert_eq!(kind(&[(0, 0), (10, 100), (30, 100), (40, 0)]), (4, 1, 0));
+        assert_eq!(kind(&[(0, 100), (60, 100)]), (4, 2, 0));
+        assert_eq!(kind(&[(0, 100), (30, 100), (60, 0)]), (4, 3, 0));
+        // Bend, release, bend; and a bend by halves.
+        assert_eq!(kind(&[(0, 0), (10, 100), (30, 0), (50, 100)]), (4, 0, 4));
+        assert_eq!(kind(&[(0, 0), (20, 50), (40, 100)]), (4, 0, 3));
+        // No bend at all.
+        assert_eq!(kind(&[(0, 0), (60, 0)]), (0, 0, 0));
+        // More points than the player follows are spread over it.
+        let many: Vec<(u8, i16)> = (0..=20).map(|i| (i * 3, if i % 2 == 0 { 0 } else { 100 })).collect();
+        let mut n = Note::new(0, 7);
+        n.set_bend_points(&many);
+        let c = n.bend_curve().expect("a custom bend");
+        assert_eq!(c.points().len(), BEND_PLAYED);
+        assert_eq!((c.points()[0].0, c.points()[BEND_PLAYED - 1].0), (0.0, 1.0));
     }
 
     #[test]
@@ -508,24 +554,24 @@ mod tests {
     #[test]
     fn slides_and_vibrato_follow_the_built_in_sound() {
         // Nothing moving, nothing sent; a bend alone keeps its few points.
-        assert!(pitch_curve(0.0, 0, 0.0, 0.0, None, 1.0).is_empty());
-        assert_eq!(pitch_curve(2.0, 0, 0.0, 0.0, None, 1.0), bend_curve(2.0, 0, 1.0));
+        assert!(pitch_curve(0.0, 0, None, 0.0, 0.0, None, 1.0).is_empty());
+        assert_eq!(pitch_curve(2.0, 0, None, 0.0, 0.0, None, 1.0), bend_curve(2.0, 0, 1.0));
         // A slide up 5 stays put for 60% of the note, then ends 5 up.
-        let s = pitch_curve(0.0, 0, 5.0, 0.0, None, 1.0);
+        let s = pitch_curve(0.0, 0, None, 5.0, 0.0, None, 1.0);
         assert_eq!(curve_at(&s, 0.5), 0.0);
         assert_eq!(curve_at(&s, 1.0), 5.0);
         assert!(s.windows(2).all(|w| w[1].1 >= w[0].1));
         // A slide into the note starts 4 low and is home within 80 ms.
-        let s = pitch_curve(0.0, 0, 0.0, -4.0, None, 1.0);
+        let s = pitch_curve(0.0, 0, None, 0.0, -4.0, None, 1.0);
         assert_eq!(curve_at(&s, 0.0), -4.0);
         assert_eq!(curve_at(&s, 0.1), 0.0);
         // Vibrato: still at the start, then swings about 0.35 either way once faded in.
-        let v = pitch_curve(0.0, 0, 0.0, 0.0, Some(0.35), 2.0);
+        let v = pitch_curve(0.0, 0, None, 0.0, 0.0, Some(0.35), 2.0);
         assert_eq!(curve_at(&v, 0.05), 0.0);
         let peak = v.iter().filter(|p| p.0 > 0.5).map(|p| p.1.abs()).fold(0.0, f32::max);
         assert!(peak > 0.3 && peak <= 0.35 + 1e-4, "{peak}");
         // A bend and vibrato add together.
-        let b = pitch_curve(2.0, 2, 0.0, 0.0, Some(0.35), 1.0);
+        let b = pitch_curve(2.0, 2, None, 0.0, 0.0, Some(0.35), 1.0);
         assert!((curve_at(&b, 0.0) - 2.0).abs() < 1e-5);
         assert!(b.iter().any(|p| p.1 > 2.2));
     }

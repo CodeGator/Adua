@@ -1480,6 +1480,7 @@ impl App {
                 6 => 8,
                 _ => 0,
             };
+            n.bend_points.clear();
         });
     }
 

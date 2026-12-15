@@ -12,9 +12,9 @@ code** means found by reading it and not tried; **believed** means less sure tha
 code before starting an item, as one may be partly done.
 
 Suggested first: the Guitar Pro 8 checks under "Still to check" that are left: the sound change
-inside a bar (`shots/check-soundchange-inbar.gp`), tuplets, lyrics and multi-track songs; a `.gpx`
-needs Guitar Pro 6. Checked in GP8 already (2026-12-15): chord diagrams with barres in `.gp5` and
-`.gp`, bends, the whammy bar, the drum tab lane and grace notes in `.gp`. Put every
+tuplets, lyrics and multi-track songs; a `.gpx` needs Guitar Pro 6. Checked in GP8 already
+(2026-12-15): chord diagrams with barres in `.gp5` and `.gp`, bends, the whammy bar, the drum tab
+lane, grace notes in `.gp` and sound changes inside a bar. Put every
 file to open in `shots/`, references too.
 
 Two things can't go further without a file saved from Guitar Pro 8 (alphaTab's `.gp` samples have
@@ -72,8 +72,9 @@ tests assert. None of those files is in the repository (their licences are uncle
   and written to MIDI files, and listed and edited in the Sound Changes window (by bar and beat). Left:
   a change to the sound a track already has is ignored; a drum track's changes are still
   kept as the file had them; the change is put on the first track voice's beat at or after its
-  place, so one that falls between that voice's beats moves to the next; written to Guitar Pro 8
-  but not yet opened there (see `shots/check-soundchange-inbar.gp`).
+  place, so one that falls between that voice's beats moves to the next; opened in Guitar Pro 8
+  (2026-12-15, a bar with two changes): it lists the track's own sound (acoustic guitar), then
+  trombone, then flute, and plays them in that order.
 - [ ] Harmonics: natural, artificial (A.H.), tapped, pinch and semi are told apart in every format
   (checked on alphaTab's `harmonics` files in `.gp4`, `.gp5`, `.gpx` and `.gp`, which agree), and
   saved as themselves. A natural harmonic sounds above the open string by its fret (12 the octave,

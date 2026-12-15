@@ -32,9 +32,9 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] A slide out upwards or in from above sets only its own flag, as the `.gp` reader does, so the
   player doesn't slide for them (it reads `slide_out` and `slide_in`, which mean downwards and from
   below); a `.gp3` slide is read as a legato slide (`slide`) as before (from the code).
-- [ ] Grace notes keep their fret and, in `.gp5`, whether they are on the beat (all of a beat's
-  notes share it), but not their length, dynamic or how they move into the note; a trill's speed
-  and a harmonic's pitch or fret are discarded (from the code).
+- [ ] Grace notes keep their fret, length, dynamic and how they move into the note in `.gp4` and
+  `.gp5` (and, in `.gp5`, whether they are dead or on the beat), but `.gp` files keep only the
+  fret; a trill's speed and a harmonic's pitch or fret are discarded (from the code).
 - [ ] Mix table changes other than instrument and tempo (volume, pan, chorus, reverb and so on) are
   read and thrown away (from the code).
 - [ ] Chord diagrams on top: `.gp5` has a per-track setting for whether a track's diagrams are

@@ -344,6 +344,14 @@ pub struct NoteFx {
     pub rh_finger: u8,
     /// Show the string number (circled) on the notation.
     pub string_number: bool,
+    /// How the grace note moves into the note: 0 not at all, 1 slide, 2 bend, 3 hammer-on.
+    pub grace_move: u8,
+    /// The grace note's length as Guitar Pro keeps it: 0 or 1 a 32nd, 2 a 24th, 3 a 16th.
+    pub grace_len: u8,
+    /// The grace note's dynamic as Guitar Pro numbers it (1 ppp to 8 fff); 0 for the usual.
+    pub grace_dyn: u8,
+    /// The grace note is dead (muted).
+    pub grace_dead: bool,
 }
 
 /// Further beat marks from the edition palette.

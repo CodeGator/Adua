@@ -855,6 +855,7 @@ fn read_note(
                 r.skip(3)?;
             }
         } else {
+            // (GP4 and GP5 below keep more of the grace note.)
             let f1 = r.u8()?;
             let f2 = r.u8()?;
             if f1 & 0x01 != 0 {
@@ -865,11 +866,15 @@ fn read_note(
             if f1 & 0x10 != 0 {
                 let g = r.u8()?;
                 n.grace = Some(g.min(30));
-                // Its dynamic, how it moves into the note and its length are left out.
-                r.skip(3)?;
+                // Its dynamic, how it moves into the note and its length.
+                n.fx.grace_dyn = r.u8()?.min(8);
+                n.fx.grace_move = r.u8()?.min(3);
+                n.fx.grace_len = r.u8()?.min(3);
                 if v >= V::Gp50 {
                     // Its flags: 1 dead, 2 on the beat.
-                    *grace_on_beat |= r.u8()? & 0x02 != 0;
+                    let gf = r.u8()?;
+                    n.fx.grace_dead = gf & 0x01 != 0;
+                    *grace_on_beat |= gf & 0x02 != 0;
                 }
             }
             n.staccato = f2 & 0x01 != 0;

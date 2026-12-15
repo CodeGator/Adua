@@ -1373,14 +1373,20 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     };
     // Grace note just before the beat.
     if let Some(g) = n.grace {
-        let gl = num::whole::<u64>(QUARTER as f64 / 8.0 * spt);
+        let share = match n.fx.grace_len {
+            2 => 6.0,
+            3 => 4.0,
+            _ => 8.0,
+        };
+        let gl = num::whole::<u64>(QUARTER as f64 / share * spt);
         let gp = track.sound(&Note { fret: g, ..n.clone() }) as f32;
         events.push(NoteEvent {
             start: start.saturating_sub(gl),
             len: gl.max(1),
             freq: freq_of(gp),
             bend: 0.0,
-            slide: 0.0,
+            // Moving into the note by a slide: glide to its pitch.
+            slide: if n.fx.grace_move == 1 { p - gp } else { 0.0 },
             vibrato: false,
             slide_in: 0.0,
             fade_in: false,

@@ -681,10 +681,10 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
     }
     if let Some(g) = n.grace {
         w.u8(g);
-        w.u8(5);
-        w.u8(0);
-        w.u8(1);
-        w.u8(if beat.fx.grace_on_beat { 2 } else { 0 });
+        w.u8(if n.fx.grace_dyn == 0 { 5 } else { n.fx.grace_dyn });
+        w.u8(n.fx.grace_move);
+        w.u8(n.fx.grace_len.max(1));
+        w.u8(u8::from(n.fx.grace_dead) | if beat.fx.grace_on_beat { 2 } else { 0 });
     }
     if beat.tremolo {
         w.u8(3);
@@ -924,6 +924,20 @@ mod tests {
         song.tracks[0].bars[0].beats[0].fx.grace_on_beat = false;
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         assert!(!back.tracks[0].bars[0].beats[0].fx.grace_on_beat);
+    }
+
+    #[test]
+    fn a_grace_notes_length_move_dynamic_and_dead_flag_round_trip_through_gp5() {
+        let mut song = Song::new_blank();
+        let mut n = Note { grace: Some(3), ..Note::new(0, 5) };
+        n.fx.grace_move = 1;
+        n.fx.grace_len = 3;
+        n.fx.grace_dyn = 7;
+        n.fx.grace_dead = true;
+        song.tracks[0].bars[0].beats[0].notes.push(n);
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let g = &back.tracks[0].bars[0].beats[0].notes[0].fx;
+        assert_eq!((g.grace_move, g.grace_len, g.grace_dyn, g.grace_dead), (1, 3, 7, true));
     }
 
     #[test]

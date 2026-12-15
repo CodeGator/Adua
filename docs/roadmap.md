@@ -86,8 +86,9 @@ tests assert. None of those files is in the repository (their licences are uncle
   list of a track's stored chords that I could find, so the working set can't be seen there.
 - [ ] Spelling: a note's flat or sharp (`Note::spell`) is written in `.gp` and `.gpx` as it was
   chosen (seen on `chords.gp`, where the Cm chord's E flat came back as D sharp; fixed, and GP8 now
-  draws the flat, 2026-12-15). A note with the automatic spelling is still written as a sharp,
-  whatever the key (not looked into).
+  draws the flat, 2026-12-15). A note with the automatic spelling is written as a flat in a key
+  with flats and a sharp otherwise, as the score draws it (checked in GP8 in E flat major). Left: a
+  `.gp` read back gives such a note the spelling it was written with, not automatic.
 - [ ] Settings kept on beats and notes, not only on the song, track, master bar and bar:
   stem directions, per-beat pickup volume and tone, bar `XProperties` (`gp-keep-design.md` lists
   them; small playback and drawing differences).

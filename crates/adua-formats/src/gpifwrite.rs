@@ -1553,12 +1553,15 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
     let written = pitch + t.written_shift();
     // The spelling is the written note's; a transposing track's sounding pitch (not a whole number of
     // octaves away) is spelled plainly.
-    let (step, accd, oct) = if (written - pitch).rem_euclid(12) == 0 { spelled_parts(pitch, n.spell) } else { pitch_parts(pitch) };
-    let (wstep, waccd, woct) = spelled_parts(written, n.spell);
+    // A note left to spell itself takes flats in a key with flats (as the score draws it), sharps
+    // otherwise; a white key is never changed by that.
+    let flat_key = written_key(key, t.written_shift()) < 0;
+    let spell = if n.spell == 0 && flat_key && matches!(written.rem_euclid(12), 1 | 3 | 6 | 8 | 10) { 2 } else { n.spell };
+    let (step, accd, oct) = if (written - pitch).rem_euclid(12) == 0 { spelled_parts(pitch, spell) } else { pitch_parts(pitch) };
+    let (wstep, waccd, woct) = spelled_parts(written, spell);
     // A drum note is drawn from its place in the kit, not from these.
     let lower = (t.instrument == Instrument::Drums) as i32;
     let (oct, woct) = (oct - lower, woct - lower);
-    let _ = key;
     let _ = write!(
         x,
         "<Property name=\"ConcertPitch\"><Pitch><Step>{step}</Step><Accidental>{accd}</Accidental><Octave>{oct}</Octave></Pitch></Property>"
@@ -2662,6 +2665,25 @@ mod tests {
         zip.by_name("Content/score.gpif").unwrap().read_to_string(&mut xml).unwrap();
         assert_eq!(xml.matches("<Accidental>b</Accidental>").count(), 2);
         assert!(!xml.contains("<Accidental>#</Accidental>"));
+    }
+
+    #[test]
+    fn a_note_left_to_spell_itself_follows_the_key_in_gp() {
+        use std::io::Read;
+        let accidentals = |key: i8| {
+            let mut song = Song::new_blank();
+            song.master[0].key = key;
+            // B string: fret 4 is E flat or D sharp, fret 5 is E natural a semitone up (F).
+            song.tracks[0].bars[0].beats[0].notes = vec![Note::new(1, 4), Note::new(2, 5)];
+            let mut zip = zip::ZipArchive::new(std::io::Cursor::new(export_gp(&song).unwrap())).unwrap();
+            let mut xml = String::new();
+            zip.by_name("Content/score.gpif").unwrap().read_to_string(&mut xml).unwrap();
+            (xml.matches("<Accidental>b</Accidental>").count(), xml.matches("<Accidental>#</Accidental>").count())
+        };
+        // Two pitches (concert and written) for the one black key; the white key has none.
+        assert_eq!(accidentals(-3), (2, 0));
+        assert_eq!(accidentals(0), (0, 2));
+        assert_eq!(accidentals(2), (0, 2));
     }
 
     #[test]

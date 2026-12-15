@@ -728,21 +728,20 @@ impl KeptTrack {
     /// The changes of sound to write. `wanted` are those the song holds at the start of bars,
     /// as (bar, sound), each in the file's own words if it is one the file had. Changes within
     /// a bar stay, where their bars now are, while the track has their sound (`has`).
-    pub fn automations(&self, track: &Track, wanted: &[(usize, String)], has: impl Fn(&str) -> bool) -> Vec<(usize, String)> {
+    pub fn automations(&self, track: &Track, wanted: &[crate::gpifwrite::SoundAt], _has: impl Fn(&str) -> bool) -> Vec<(usize, String)> {
         let start = self.automations.iter().flat_map(|(_, start)| start.iter().map(|c| (0, c)));
         let later = track.bars.iter().enumerate().flat_map(|(i, bar)| of_bar(bar).into_iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
         let read: Vec<(usize, &Change)> = if self.sounds(track).is_some() { start.chain(later).collect() } else { vec![] };
         let mut out: Vec<(usize, String)> = wanted
             .iter()
-            .map(|(bar, sound)| {
-                let theirs = read.iter().find(|(b, c)| b == bar && c.on_the_bar && c.sound.as_ref() == Some(sound));
-                (*bar, theirs.map_or_else(|| crate::gpifwrite::sound_change(*bar, sound), |(b, c)| c.at(*b)))
+            .map(|(bar, ticks, sound)| {
+                // One within a bar is written afresh; one at a bar's start as the file had it.
+                let theirs = read.iter().find(|(b, c)| *ticks == 0 && b == bar && c.on_the_bar && c.sound.as_ref() == Some(sound));
+                (*bar, theirs.map_or_else(|| crate::gpifwrite::sound_change_at(*bar, *ticks, sound), |(b, c)| c.at(*b)))
             })
             .collect();
-        let others = read.iter().filter(|(_, c)| match &c.sound {
-            Some(sound) => !c.on_the_bar && has(sound),
-            None => true,
-        });
+        // A change of sound within a bar is the song's own now (in `wanted`), not the file's.
+        let others = read.iter().filter(|(_, c)| c.sound.is_none());
         out.extend(others.map(|(b, c)| (*b, c.at(*b))));
         out
     }

@@ -493,6 +493,8 @@ struct TrackInfo {
     changes: crate::gpkeep::TrackChanges,
     /// The changes of sound at the start of bars, as (bar, sound).
     switches: Vec<(usize, u8)>,
+    /// The changes of sound within bars.
+    inside: Vec<crate::gpsounds::Inside>,
 }
 
 /// The open strings of each staff of a track, lowest first.
@@ -790,6 +792,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
         let chords = items.into_iter().map(|(_, c)| crate::gpkeep::KeptChord { name: c.name.clone(), inner: c.inner.clone(), frets: c.placed.clone(), shape: None });
         crate::gpkeep::keep_chords(track, chords.collect());
         crate::sounds::place(track, &info.switches);
+        crate::sounds::place_inside(track, &info.inside);
     }
     if let Some(&(_, t)) = tempos.iter().find(|(b, _)| *b == 0) {
         song.tempo = t;
@@ -977,7 +980,7 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 tr.set_patch(if ours { Patch { label: String::new(), ..patch } } else { patch });
             }
             // Further sounds and the changes between them (a drum track has one kit).
-            let (further, switches) = if drum { Default::default() } else { crate::gpsounds::read(t) };
+            let (further, switches, inside) = if drum { Default::default() } else { crate::gpsounds::read(t) };
             tr.sounds = further;
             if let Some(el) = child(t, "MidiConnection") {
                 let number = |tag: &str, most: u8| text(child(el, tag)).trim().parse::<u8>().unwrap_or(0).min(most);
@@ -1095,6 +1098,7 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 tunings: if pitched.is_some() { staff_strings(t) } else { vec![] },
                 changes,
                 switches,
+                inside,
             });
             tracks.push(tr);
             staff_offset += staves;

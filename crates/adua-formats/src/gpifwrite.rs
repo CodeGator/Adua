@@ -115,6 +115,20 @@ fn spelled_parts(p: i32, spell: u8) -> (&'static str, &'static str, i32) {
     }
 }
 
+/// The sound that plays at `tick` into bar `bi` of a track: the bar's own, or that of the last change
+/// on a beat of the bar that begins at or before the tick.
+fn sound_at_tick(t: &Track, bi: usize, tick: u32) -> usize {
+    let mut start = 0;
+    let mut at = 0;
+    for (j, b) in t.bars[bi].beats.iter().enumerate() {
+        if start <= tick {
+            at = j;
+        }
+        start += b.ticks();
+    }
+    t.sound_in(bi, at)
+}
+
 /// A kept list of sounds with the first one's program, bank and label as they are now.
 fn with_sound(element: &str, patch: &Patch) -> String {
     let mut out = element.to_string();
@@ -142,11 +156,20 @@ fn with_sound(element: &str, patch: &Patch) -> String {
 
 /// A change of sound at the start of bar `bar`, to the sound named "path;name;role".
 pub fn sound_change(bar: usize, sound: &str) -> String {
+    sound_change_at(bar, 0, sound)
+}
+
+/// A change of sound `ticks` into bar `bar`. Guitar Pro counts the place in quarter notes.
+pub fn sound_change_at(bar: usize, ticks: u32, sound: &str) -> String {
+    let place = f64::from(ticks) / f64::from(QUARTER);
     format!(
-        "<Automation>\n<Type>Sound</Type>\n<Linear>false</Linear>\n<Bar>{bar}</Bar>\n<Position>0</Position>\n<Visible>true</Visible>\n<Value>{}</Value>\n</Automation>\n",
+        "<Automation>\n<Type>Sound</Type>\n<Linear>false</Linear>\n<Bar>{bar}</Bar>\n<Position>{place}</Position>\n<Visible>true</Visible>\n<Value>{}</Value>\n</Automation>\n",
         cdata(sound)
     )
 }
+
+/// A change of sound to write: the bar, how many ticks into it, and the sound's name.
+pub type SoundAt = (usize, u32, String);
 
 /// A track's `<Sounds>` with its further sounds: `first` as it would be written alone (or as
 /// the file had it, with all its sounds), followed by the track's others. A further sound
@@ -787,7 +810,7 @@ fn write_track_look(x: &mut String, k: usize, t: &Track, kept: Option<&crate::gp
     x.push_str(kept.and_then(|k| k.forced_sound(t)).unwrap_or("<ForcedSound>-1</ForcedSound>"));
 }
 
-fn write_sounds(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>, pitched: &Option<crate::gpinstr::GpInstrument>) -> (Vec<(usize, String)>, Vec<String>) {
+fn write_sounds(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>, pitched: &Option<crate::gpinstr::GpInstrument>) -> (Vec<SoundAt>, Vec<String>) {
     let (_, label) = inst_type(t.instrument);
     let drum = t.instrument == Instrument::Drums;
     // Keyboards, voices and orchestra take Guitar Pro's sounds too; Guitar Pro 8 finds the
@@ -824,8 +847,20 @@ fn write_sounds(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrac
     // How the changes name the sounds: at the start, then on the bars that change.
     let first_name = names.first().cloned().unwrap_or_else(|| format!("{sound};{sound_name};Factory"));
     let name_of = |k: usize| names.get(k).cloned().unwrap_or_else(|| first_name.clone());
-    let mut wanted = vec![(0, name_of(t.first_sound()))];
-    wanted.extend(t.bars.iter().enumerate().skip(1).filter_map(|(i, b)| b.sound.map(usize::from).filter(|&k| k < names.len()).map(|k| (i, name_of(k)))));
+    let mut wanted = vec![(0, 0, name_of(t.first_sound()))];
+    wanted.extend(t.bars.iter().enumerate().skip(1).filter_map(|(i, b)| b.sound.map(usize::from).filter(|&k| k < names.len()).map(|k| (i, 0, name_of(k)))));
+    // Those within a bar, on a beat after its first.
+    if !drum {
+        for (i, b) in t.bars.iter().enumerate() {
+            let mut start = b.beats.first().map_or(0, Beat::ticks);
+            for beat in b.beats.iter().skip(1) {
+                if let Some(k) = beat.fx.sound.map(usize::from).filter(|&k| k < names.len()) {
+                    wanted.push((i, start, name_of(k)));
+                }
+                start += beat.ticks();
+            }
+        }
+    }
     (wanted, names)
 }
 
@@ -946,7 +981,7 @@ fn write_staves(x: &mut String, t: &Track, o: GpOptions, pitched: &Option<crate:
     }
 }
 
-fn write_automations(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>, sound_changes: (Vec<(usize, String)>, Vec<String>)) {
+fn write_automations(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>, sound_changes: (Vec<SoundAt>, Vec<String>)) {
     let drum = t.instrument == Instrument::Drums;
     let (mut wanted, names) = sound_changes;
     // A file that listed no changes is given none, until the song has some.
@@ -958,7 +993,7 @@ fn write_automations(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::Kep
         // A drum track's changes stay as the file had them.
         Some(k) if drum && k.sounds(t).is_some() => k.changes_as_read(t),
         Some(k) => k.automations(t, &wanted, has),
-        None => wanted.iter().map(|(bar, sound)| (*bar, sound_change(*bar, sound))).collect(),
+        None => wanted.iter().map(|(bar, ticks, sound)| (*bar, sound_change_at(*bar, *ticks, sound))).collect(),
     };
     list.sort_by_key(|c| c.0);
     let automations = if list.is_empty() { String::new() } else { format!("<Automations>\n{}</Automations>", list.into_iter().map(|c| c.1).collect::<String>()) };
@@ -1005,7 +1040,13 @@ fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: u
                     continue;
                 };
                 let mut beat_ids = vec![];
+                let mut tick = 0;
                 for (j, beat) in bar.voice(v).iter().enumerate() {
+                    // The sound that plays this beat: a change within the bar takes effect on its beat.
+                    if t.instrument != Instrument::Drums {
+                        ids.variation = sound_at_tick(t, bi, tick);
+                    }
+                    tick += beat.ticks();
                     // On a grand staff each staff keeps the notes on its side of middle C.
                     let mut notes: Vec<&Note> = beat
                         .notes

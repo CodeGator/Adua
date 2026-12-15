@@ -39,10 +39,14 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] Chord diagrams on a track: a track's "Show diagrams" switch (`Track::hide_diagrams`, bit
   0x0040 of the `.gp5` track flags, checked on `hide-diagrams.gp5`) is read, drawn, saved to `.gp5`
   and set in the track panel. Left: `.gp` files don't keep it (the property hasn't been looked for).
-- [ ] Sound changes inside a bar are kept in `.gp3` to `.gp5` (on the beat, `BeatFx::sound`), played
-  and written to MIDI files, but `.gp` files keep only the changes at a bar's start, and the Sound
-  Changes window doesn't show or edit the ones inside a bar. A change to the sound a track already
-  has is ignored.
+- [ ] Sound changes inside a bar are kept in `.gp3` to `.gp5` and `.gp` (on the beat,
+  `BeatFx::sound`; in `.gp` a `Sound` automation counts quarter notes into the bar, and each beat
+  carries a `Variation` naming the sound that plays it, as in a file saved by Guitar Pro 8), played
+  and written to MIDI files. Left: the Sound Changes window doesn't show or edit the ones inside
+  a bar; a change to the sound a track already has is ignored; a drum track's changes are still
+  kept as the file had them; the change is put on the first track voice's beat at or after its
+  place, so one that falls between that voice's beats moves to the next; written to Guitar Pro 8
+  but not yet opened there (see `shots/check-soundchange-inbar.gp`).
 - [ ] Harmonics: natural, artificial (A.H.), tapped, pinch and semi are told apart in every format
   (checked on alphaTab's `harmonics` files in `.gp4`, `.gp5`, `.gpx` and `.gp`, which agree), and
   saved as themselves. A natural harmonic sounds above the open string by its fret (12 the octave,
@@ -141,8 +145,7 @@ treat a difference as a lead until it has been looked at.
 - [ ] Power Tab import (`ptb.rs`, versions 1.5 and 1.7) leaves out rhythm slashes, chord diagrams,
   floating text, volume swells, tremolo bars, triplet feel, the bass score's own bar lines (its
   basses are read as if they lined up with the guitars' bars), and files older than 1.5.
-- [ ] Instrument (sound) changes: drum kits. (Changes inside a bar are under Guitar Pro files; none
-  of our files has one, so how Guitar Pro 8 writes its position is unknown.)
+- [ ] Instrument (sound) changes: drum kits. (Changes inside a bar are under Guitar Pro files.)
 
 ## Playing and recording
 

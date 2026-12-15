@@ -137,6 +137,25 @@ pub fn place(track: &mut Track, changes: &[(usize, u8)]) {
     }
 }
 
+/// Puts the changes within bars read from a file on the track, each as (bar, quarter notes from
+/// the bar's start, sound): on the first beat that begins at or after that place.
+pub fn place_inside(track: &mut Track, changes: &[(usize, f64, u8)]) {
+    for &(bar, quarters, k) in changes {
+        let want = crate::num::whole::<u32>((quarters * f64::from(crate::model::QUARTER)).round());
+        let Some(b) = track.bars.get_mut(bar) else { continue };
+        let mut start = 0;
+        let beat = b.beats.iter().position(|x| {
+            let here = start;
+            start += x.ticks();
+            here >= want
+        });
+        // The first beat's change is the bar's own, which is placed from its start.
+        if let Some(j) = beat.filter(|&j| j > 0) {
+            b.beats[j].fx.sound = Some(k);
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use crate::num;

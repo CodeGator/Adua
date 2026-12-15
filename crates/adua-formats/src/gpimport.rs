@@ -462,10 +462,12 @@ fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]
                 }
             }
             if v >= V::Gp50 && r.p < r.d.len() {
-                // The line break flag (0 none, 1 break, 2 keep together, which the model has no
-                // sign for); Guitar Pro leaves it off the last bar of the file.
-                if r.u8()? == 1 {
-                    mb.line_break = true;
+                // The line break flag (0 none, 1 break, 2 keep the next bar on this line);
+                // Guitar Pro leaves it off the last bar of the file.
+                match r.u8()? {
+                    1 => mb.line_break = true,
+                    2 => mb.line_join = true,
+                    _ => {}
                 }
             }
             if bar.beats.is_empty() {

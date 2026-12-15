@@ -403,7 +403,8 @@ fn write_bars(w: &mut W, song: &Song, nbars: usize) {
             }
             // The line break flag. Guitar Pro leaves it off the last bar of the file.
             if bi + 1 < nbars || ti + 1 < song.tracks.len() {
-                w.u8(if song.master[bi].line_break { 1 } else { 0 });
+                let m = &song.master[bi];
+                w.u8(if m.line_break { 1 } else if m.line_join { 2 } else { 0 });
             }
         }
     }
@@ -965,6 +966,11 @@ mod tests {
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let marks: Vec<bool> = back.master.iter().map(|m| m.line_break).collect();
         assert_eq!(marks, [false, true, false]);
+        // "Keep together" is the other flag.
+        song.master[0].line_join = true;
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let joins: Vec<bool> = back.master.iter().map(|m| m.line_join).collect();
+        assert_eq!(joins, [true, false, false]);
     }
 
     #[test]

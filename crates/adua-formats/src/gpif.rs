@@ -685,6 +685,8 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                 let read_voice = |voice: Node, strings: &[u8]| {
                     let mut beats = vec![];
                     let mut grace: Vec<Note> = vec![];
+                    // How the grace notes before a beat are played: on the beat, how long, how loud.
+                    let mut grace_play = (false, Dur::ThirtySecond, Dynamic::Mf);
                     for bid in text(child(voice, "Beats")).split_whitespace() {
                         built.set(built.get() + 1);
                         if built.get() > crate::limits::MAX_BEATS {
@@ -693,18 +695,31 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                         let Some(bt) = beats_idx.get(bid) else { continue };
                         let mut b = read_beat(*bt, &rhythms_idx, &notes_idx, nstr, &info.chords, virt, &info.kit, strings);
                         if child(*bt, "GraceNotes").is_some() {
+                            grace_play = (text(child(*bt, "GraceNotes")) == "OnBeat", b.dur, b.dynamic);
                             grace = b.notes;
                             continue;
                         }
                         if nstr == 6 && !virt {
                             diagram_of(&mut b, info.chords.get(&text(child(*bt, "Chord"))));
                         }
+                        let beat_dynamic = b.dynamic;
+                        let mut on_beat = false;
                         for g in grace.drain(..) {
                             let target = if virt { b.notes.first_mut() } else { b.note_on_mut(g.string) };
                             if let Some(n) = target {
                                 n.grace = Some(g.fret);
+                                n.fx.grace_dead = g.dead;
+                                n.fx.grace_len = if grace_play.1 == Dur::Sixteenth { 3 } else { 0 };
+                                // Only a dynamic of its own is kept; the beat's is the usual.
+                                if grace_play.2 != beat_dynamic
+                                    && let Some(k) = Dynamic::ALL.iter().position(|&d| d == grace_play.2)
+                                {
+                                    n.fx.grace_dyn = num::fit::<u8>(k + 1);
+                                }
+                                on_beat = grace_play.0;
                             }
                         }
+                        b.fx.grace_on_beat = on_beat;
                         beats.push(b);
                     }
                     beats

@@ -1070,15 +1070,23 @@ fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: u
                             let g = n.grace?;
                             let mut m = Note::new(n.string, g);
                             m.tie = false;
+                            m.dead = n.fx.grace_dead;
                             Some(m)
                         })
                         .collect();
                     if !graced.is_empty() {
-                        let gb = Beat {
+                        // How the first grace note is played says how the beat's are: its length
+                        // (a sixteenth or else a thirty-second), its own dynamic, and whether it
+                        // falls on the beat.
+                        let first = notes.iter().find(|n| n.grace.is_some());
+                        let (len, dyn_n) = first.map_or((0, 0), |n| (n.fx.grace_len, n.fx.grace_dyn));
+                        let dynamic = Dynamic::ALL.get(usize::from(dyn_n).wrapping_sub(1)).copied().unwrap_or(beat.dynamic);
+                        let mut gb = Beat {
                             notes: graced.clone(),
-                            dynamic: beat.dynamic,
-                            ..Beat::rest(Dur::ThirtySecond)
+                            dynamic,
+                            ..Beat::rest(if len == 3 { Dur::Sixteenth } else { Dur::ThirtySecond })
                         };
+                        gb.fx.grace_on_beat = beat.fx.grace_on_beat;
                         let refs: Vec<&Note> = graced.iter().collect();
                         beat_ids.push(write_beat_ex(
                             ids, t, &gb, &refs, chords, key, false, true, strings,
@@ -1372,7 +1380,7 @@ fn write_beat_ex(
         dyn_name(beat.dynamic)
     );
     if grace {
-        x.push_str("<GraceNotes>BeforeBeat</GraceNotes>");
+        x.push_str(if beat.fx.grace_on_beat { "<GraceNotes>OnBeat</GraceNotes>" } else { "<GraceNotes>BeforeBeat</GraceNotes>" });
     }
     if marks {
         if let Some(c) = chord_id(t, chords, beat) {
@@ -2911,6 +2919,30 @@ mod tests {
             t.bars.push(Bar::empty());
         }
         assert_eq!(count(&gpif_xml(&back)), upper.len() + 1);
+    }
+
+    #[test]
+    fn a_grace_notes_play_settings_survive_saving() {
+        let mut song = Song::demo();
+        let beat = &mut song.tracks[0].bars[2].beats[0];
+        beat.fx.grace_on_beat = true;
+        beat.dynamic = Dynamic::Mf;
+        let s0 = beat.notes[0].string;
+        let n = &mut beat.notes[0];
+        (n.grace, n.fx.grace_len, n.fx.grace_dyn, n.fx.grace_dead) = (Some(5), 3, 7, true);
+        let back = crate::gpif::parse_gpif(&gpif_xml(&song)).expect("reads back");
+        let b = &back.tracks[0].bars[2].beats[0];
+        let n = b.note_on(s0).expect("the note");
+        assert!(b.fx.grace_on_beat);
+        assert_eq!((n.grace, n.fx.grace_len, n.fx.grace_dyn, n.fx.grace_dead), (Some(5), 3, 7, true));
+        // The usual grace note stays the usual one.
+        let mut plain = Song::demo();
+        plain.tracks[0].bars[2].beats[0].notes[0].grace = Some(5);
+        let back = crate::gpif::parse_gpif(&gpif_xml(&plain)).expect("reads back");
+        let b = &back.tracks[0].bars[2].beats[0];
+        let n = b.note_on(s0).expect("the note");
+        assert!(!b.fx.grace_on_beat);
+        assert_eq!((n.fx.grace_len, n.fx.grace_dyn, n.fx.grace_dead), (0, 0, false));
     }
 
     #[test]

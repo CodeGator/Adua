@@ -51,7 +51,9 @@ tests assert. None of those files is in the repository (their licences are uncle
   pitches 15, 17 and 22, GP5's pitch bytes, `HarmonicFret`), so every artificial harmonic sounds
   and saves an octave above the fretted note, and a natural one is written at 12; `effects.gp` and
   `effects.gpx` give two A.H. and no T.H. where `effects.gp5` has one of each (seen; not looked
-  into); none of the saved harmonic types has been opened in Guitar Pro.
+  into). Opened in Guitar Pro 8 (2026-12-15, `.gp`, one note per bar): natural, A.H., T.H., P.H.
+  and S.H. each draw as their own type, with the touch point as 17 on a 5; the `.gp5` we write shows the same. Not opened: the same
+  in a `.gpx`.
 
 ### Saving, and opening then saving again
 

@@ -353,7 +353,7 @@ impl App {
             }
             LetRing => self.toggle_note_flag("Let ring", |n| &mut n.let_ring),
             NaturalHarmonic => self.toggle_note_flag("Natural harmonic", |n| &mut n.harmonic),
-            ArtificialHarmonic => self.toggle_note_flag("Artificial harmonic", |n| &mut n.pinch_harmonic),
+            ArtificialHarmonic => self.toggle_art_harmonic(1),
             Tapping => self.beat_edit(|b| b.technique = if b.technique == Technique::Tap { Technique::None } else { Technique::Tap }),
             LhTapping => self.toggle_note_flag("Left-hand tapping", |n| &mut n.fx.lh_tap),
             Slap => self.beat_edit(|b| b.technique = if b.technique == Technique::Slap { Technique::None } else { Technique::Slap }),

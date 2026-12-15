@@ -1590,6 +1590,27 @@ fn the_clef_window_changes_the_clef_with_or_without_moving_the_notes() {
     assert!(r.app.file.song == song && r.app.pop.which.is_none());
 }
 
+/// Ctrl+Alt+Y is the artificial harmonic (A.H.), not the pinch one; each kind replaces the others
+/// and chosen again it goes.
+#[test]
+fn the_artificial_harmonic_key_makes_an_artificial_harmonic() {
+    let mut r = song_with_a_note();
+    let kinds = |r: &Rig| {
+        let n = &r.app.cur_beat().notes[0];
+        (n.fx.art_harmonic, n.pinch_harmonic, n.harmonic)
+    };
+    press(&mut r, Key::Y, CA);
+    assert_eq!(kinds(&r), (1, false, false), "A.H.");
+    r.app.toggle_art_harmonic(9);
+    assert_eq!(kinds(&r), (0, true, false), "pinch replaces it");
+    r.app.toggle_art_harmonic(2);
+    assert_eq!(kinds(&r), (2, false, false), "tapped replaces that");
+    r.app.toggle_art_harmonic(2);
+    assert_eq!(kinds(&r), (0, false, false), "chosen again it goes");
+    press(&mut r, Key::Y, Modifiers::NONE);
+    assert_eq!(kinds(&r), (0, false, true), "Y is still the natural harmonic");
+}
+
 /// The Bend and Whammy Bar windows: a curve drawn in them is what the note or beat gets, one
 /// undo step takes it back, and Escape leaves things as they were.
 #[test]

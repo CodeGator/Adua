@@ -1315,6 +1315,9 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     }
     if n.pinch_harmonic {
         p += 19.0;
+    } else if n.fx.art_harmonic != 0 {
+        // Artificial, tapped and semi harmonics sound an octave above the fretted note.
+        p += 12.0;
     }
     let mut vel = beat.dynamic.velocity() as f32 / 100.0 * track.volume * hair;
     if n.ghost {
@@ -1354,7 +1357,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         timbre: Timbre::of_track(track),
         muted: n.palm_mute || track.palm_mute >= 0.5,
         dead: n.dead,
-        harmonic: n.harmonic || n.pinch_harmonic,
+        harmonic: n.harmonic || n.pinch_harmonic || n.fx.art_harmonic != 0,
         soft_attack: soft || beat.technique == Technique::Tap || track.playing_style == 2,
         track: ti,
         string: n.string,

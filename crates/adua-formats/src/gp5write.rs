@@ -547,12 +547,13 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
     }
     w.u8(sflags);
     for (_, n) in &placed {
-        write_note(w, beat, n, t.instrument == Instrument::Drums);
+        write_note(w, beat, n, t.instrument == Instrument::Drums, t.pitch(n) % 12);
     }
     w.i16(0);
 }
 
-fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
+/// Writes a note. `pitch_class` is that of its sounding pitch (0 for C), for an artificial harmonic.
+fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
     let fx = n.bend > 0
         || n.hammer
         || n.let_ring
@@ -715,6 +716,29 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
     if f2 & 0x10 != 0 {
         match (n.pinch_harmonic, n.fx.art_harmonic) {
             (true, _) => w.i8(4),
+            // Artificial: the harmonic's own pitch, an octave above the note fretted. It is
+            // named by its letter (C 0, D 2, E 4, F 5, G 7, A 9, B 11), whether it is sharp
+            // and how many octaves up it is (1, 8va).
+            (_, 1) => {
+                let (letter, sharp) = match pitch_class {
+                    0 => (0, 0),
+                    1 => (0, 1),
+                    2 => (2, 0),
+                    3 => (2, 1),
+                    4 => (4, 0),
+                    5 => (5, 0),
+                    6 => (5, 1),
+                    7 => (7, 0),
+                    8 => (7, 1),
+                    9 => (9, 0),
+                    10 => (9, 1),
+                    _ => (11, 0),
+                };
+                w.i8(2);
+                w.u8(letter);
+                w.u8(sharp);
+                w.u8(1);
+            }
             // Tapped, with the fret it is tapped at, and semi.
             (_, 2) => {
                 w.i8(3);
@@ -933,6 +957,30 @@ mod tests {
         assert!(fx(0).whammy && fx(0).whammy_points.is_empty());
         assert_eq!(fx(1).whammy_points, [(0, -100), (20, -300), (60, 0)]);
         assert!(!fx(2).whammy);
+    }
+
+    #[test]
+    fn each_kind_of_harmonic_round_trips_through_gp5() {
+        let mut song = Song::new_blank();
+        let mut beats = vec![];
+        let marks: [fn(&mut Note); 5] = [|n| n.harmonic = true, |n| n.fx.art_harmonic = 1, |n| n.fx.art_harmonic = 2, |n| n.pinch_harmonic = true, |n| n.fx.art_harmonic = 3];
+        for (i, mark) in marks.iter().enumerate() {
+            let mut note = Note::new(0, num::fit::<u8>(3 + i));
+            mark(&mut note);
+            let mut b = Beat::rest(Dur::Eighth);
+            b.notes = vec![note];
+            beats.push(b);
+        }
+        beats.push(Beat::rest(Dur::Eighth));
+        beats.push(Beat::rest(Dur::Eighth));
+        beats.push(Beat::rest(Dur::Quarter));
+        song.tracks[0].bars[0].beats = beats;
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let got: Vec<_> = back.tracks[0].bars[0].beats.iter().take(5).map(|b| {
+            let n = &b.notes[0];
+            (n.harmonic, n.pinch_harmonic, n.fx.art_harmonic)
+        }).collect();
+        assert_eq!(got, [(true, false, 0), (false, false, 1), (false, false, 2), (false, true, 0), (false, false, 3)]);
     }
 
     #[test]

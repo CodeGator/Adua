@@ -616,13 +616,13 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
     }
     let mut beat_vibrato = false;
     let mut beat_harm = false;
-    let mut beat_pinch = false;
+    let mut beat_artificial = false;
     if flags & 0x08 != 0 {
         if v == V::Gp3 {
             let f1 = r.u8()?;
             beat_vibrato = f1 & 0x03 != 0;
             beat_harm = f1 & 0x04 != 0;
-            beat_pinch = f1 & 0x08 != 0;
+            beat_artificial = f1 & 0x08 != 0;
             beat.fade_in = f1 & 0x10 != 0;
             if f1 & 0x20 != 0 {
                 // Tapping, slapping or popping; a tremolo bar dip has none of these.
@@ -729,8 +729,8 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
                 if beat_harm {
                     note.harmonic = true;
                 }
-                if beat_pinch {
-                    note.pinch_harmonic = true;
+                if beat_artificial {
+                    note.fx.art_harmonic = 1;
                 }
                 if s < n {
                     if let Some(d) = dynv {
@@ -886,8 +886,10 @@ fn read_note(
             if f2 & 0x10 != 0 {
                 let h = r.i8()?;
                 match h {
-                    // Artificial (GP4 names its three pitches 15, 17 and 22) and pinch.
-                    2 | 4 | 15 | 17 | 22 => n.pinch_harmonic = true,
+                    // Artificial (GP4 names its three pitches 15, 17 and 22: which one is lost)
+                    // and pinch.
+                    2 | 15 | 17 | 22 => n.fx.art_harmonic = 1,
+                    4 => n.pinch_harmonic = true,
                     3 => n.fx.art_harmonic = 2,
                     5 => n.fx.art_harmonic = 3,
                     _ => n.harmonic = true,
@@ -957,8 +959,8 @@ mod tests {
     fn gp3_artificial_harmonics_reach_the_notes() {
         // A quarter note with a beat effect of artificial harmonic, then a note on the top string.
         let (b, _) = beat_with(V::Gp3, &[0x08, 0x00, 0x08, 0x40, 0x20, 0x01, 0x05]);
-        assert!(b.notes[0].pinch_harmonic);
-        assert!(!b.notes[0].harmonic);
+        assert_eq!(b.notes[0].fx.art_harmonic, 1);
+        assert!(!b.notes[0].harmonic && !b.notes[0].pinch_harmonic);
         let (b, _) = beat_with(V::Gp3, &[0x08, 0x00, 0x04, 0x40, 0x20, 0x01, 0x05]);
         assert!(b.notes[0].harmonic);
     }
@@ -967,7 +969,7 @@ mod tests {
     fn gp4_harmonic_types_are_told_apart() {
         // A note with effects (flags 0x28: effects and a fret), then the second effect byte's
         // harmonic flag and the harmonic's type.
-        for (code, natural, pinch, art) in [(1i8, true, false, 0u8), (3, false, false, 2), (4, false, true, 0), (5, false, false, 3), (15, false, true, 0), (17, false, true, 0), (22, false, true, 0)] {
+        for (code, natural, pinch, art) in [(1i8, true, false, 0u8), (3, false, false, 2), (4, false, true, 0), (5, false, false, 3), (15, false, false, 1), (17, false, false, 1), (22, false, false, 1)] {
             let bytes = [0x28u8, 0x01, 0x05, 0x00, 0x10, code as u8];
             let mut r = R { d: &bytes, p: 0 };
             let (n, _) = read_note(&mut r, V::Gp4, 0, &mut [0; 8], &mut false, &mut false).expect("a note").expect("kept");

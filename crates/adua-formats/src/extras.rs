@@ -109,6 +109,9 @@ pub fn apply(song: &mut Song, x: &Extras) {
             let keep = n.fx.clone();
             n.fx = fx.clone();
             n.fx.legato = keep.legato || fx.legato;
+            // Harmonics are written the Guitar Pro way now; files saved before had tapped and semi
+            // ones only here.
+            n.fx.art_harmonic = if keep.art_harmonic != 0 { keep.art_harmonic } else { fx.art_harmonic };
             n.fx.shift_slide = keep.shift_slide || fx.shift_slide;
             n.fx.slide_out_up = keep.slide_out_up || fx.slide_out_up;
             n.fx.slide_in_above = keep.slide_in_above || fx.slide_in_above;

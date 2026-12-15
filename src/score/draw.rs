@@ -1759,7 +1759,7 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
         } else {
             format!("{}", n.fret)
         };
-        let label = if n.pinch_harmonic {
+        let label = if n.pinch_harmonic || n.fx.art_harmonic == 1 {
             format!("<{}>", n.fret)
         } else {
             label

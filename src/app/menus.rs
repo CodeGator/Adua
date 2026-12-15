@@ -754,9 +754,17 @@ impl App {
                 self.toggle_note_flag("Natural harmonic", |n| &mut n.harmonic);
                 ui.close();
             }
-            if check(ui, n.pinch_harmonic, "Artificial Harmonic", &sc(Act::ArtificialHarmonic)).clicked() {
-                self.toggle_note_flag("Artificial harmonic", |n| &mut n.pinch_harmonic);
-                ui.close();
+            for (kind, name, shortcut) in [
+                (1u8, "Artificial Harmonic", sc(Act::ArtificialHarmonic)),
+                (2, "Tapped Harmonic", String::new()),
+                (9, "Pinch Harmonic", String::new()),
+                (3, "Semi Harmonic", String::new()),
+            ] {
+                let on = if kind == 9 { n.pinch_harmonic } else { n.fx.art_harmonic == kind };
+                if check(ui, on, name, &shortcut).clicked() {
+                    self.toggle_art_harmonic(kind);
+                    ui.close();
+                }
             }
         });
         ui.separator();

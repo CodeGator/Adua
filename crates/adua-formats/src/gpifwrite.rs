@@ -1557,11 +1557,17 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
     if n.hammer {
         x.push_str("<Property name=\"HopoOrigin\"><Enable/></Property>");
     }
-    if n.harmonic || n.pinch_harmonic {
+    if n.harmonic || n.pinch_harmonic || n.fx.art_harmonic != 0 {
+        let kind = match (n.pinch_harmonic, n.fx.art_harmonic) {
+            (true, _) => "Pinch",
+            (_, 1) => "Artificial",
+            (_, 2) => "Tap",
+            (_, 3) => "Semi",
+            _ => "Natural",
+        };
         let _ = write!(
             x,
-            "<Property name=\"HarmonicType\"><HType>{}</HType></Property><Property name=\"HarmonicFret\"><HFret>12</HFret></Property>",
-            if n.pinch_harmonic { "Pinch" } else { "Natural" }
+            "<Property name=\"HarmonicType\"><HType>{kind}</HType></Property><Property name=\"HarmonicFret\"><HFret>12</HFret></Property>"
         );
     }
     // Slides are bits of one number: 1 shift slide, 2 legato slide, 4 out
@@ -1996,6 +2002,29 @@ mod tests {
         // Without the hidden note, a bar of five points is Guitar Pro's three values.
         let squeezed = crate::gpif::parse_gpif(&xml).unwrap().tracks[0].bars[0].beats[2].fx.clone();
         assert_eq!(squeezed.whammy_points, [(0, 0), (40, -400), (60, 0)]);
+    }
+
+    /// Each kind of harmonic is written under its own name and read back as itself.
+    #[test]
+    fn each_kind_of_harmonic_round_trips_through_gp() {
+        let mut song = Song::demo();
+        let marks: [fn(&mut Note); 5] = [|n| n.harmonic = true, |n| n.fx.art_harmonic = 1, |n| n.fx.art_harmonic = 2, |n| n.pinch_harmonic = true, |n| n.fx.art_harmonic = 3];
+        for (i, mark) in marks.iter().enumerate() {
+            let mut note = Note::new(0, num::fit::<u8>(3 + i));
+            mark(&mut note);
+            song.tracks[0].bars[0].beats[i].notes = vec![note];
+        }
+        let xml = gpif_xml(&song);
+        for name in ["Natural", "Artificial", "Tap", "Pinch", "Semi"] {
+            assert!(xml.contains(&format!("<HType>{name}</HType>")), "{name}");
+        }
+        // Read from the XML alone, without the hidden note that held some of these before.
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        let got: Vec<_> = back.tracks[0].bars[0].beats.iter().take(5).map(|b| {
+            let n = &b.notes[0];
+            (n.harmonic, n.pinch_harmonic, n.fx.art_harmonic)
+        }).collect();
+        assert_eq!(got, [(true, false, 0), (false, false, 1), (false, false, 2), (false, true, 0), (false, false, 3)]);
     }
 
     /// Wah as Guitar Pro 8 writes it (from the person's GP8 file with an open

@@ -1463,6 +1463,24 @@ impl App {
         self.status = format!("{name}: {}.", if on { "on" } else { "off" });
     }
 
+    /// Gives the note (or each selected note) an artificial harmonic of one kind, which replaces any
+    /// other: 1 A.H., 2 T.H. (tapped), 3 S.H. (semi) or 9 P.H. (pinch). The kind it already has
+    /// is taken off.
+    pub(super) fn toggle_art_harmonic(&mut self, kind: u8) {
+        self.note_edit(move |x| {
+            let was = if kind == 9 { x.pinch_harmonic } else { x.fx.art_harmonic == kind };
+            x.pinch_harmonic = false;
+            x.fx.art_harmonic = 0;
+            if !was {
+                if kind == 9 {
+                    x.pinch_harmonic = true;
+                } else {
+                    x.fx.art_harmonic = kind;
+                }
+            }
+        });
+    }
+
     fn cycle_bend(&mut self) {
         if self.cur_beat().is_rest() {
             self.refuse("Put a note on this beat first.");

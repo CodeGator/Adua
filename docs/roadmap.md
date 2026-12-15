@@ -12,7 +12,7 @@ code** means found by reading it and not tried; **believed** means less sure tha
 code before starting an item, as one may be partly done.
 
 Suggested first: the rest of the Guitar Pro reading gaps that change what a song looks like (a grace
-note's length and dynamic), then the artificial and pinch harmonic split.
+note's length and dynamic), then the Guitar Pro 8 checks under "Still to check".
 
 ## Guitar Pro files
 
@@ -45,8 +45,13 @@ tests assert. None of those files is in the repository (their licences are uncle
   playing; where those versions keep them, if anywhere, hasn't been found.
 - [ ] Sound changes inside a bar are dropped (the model changes sound at the start of a bar). A
   change to the sound a track already has is ignored.
-- [ ] Artificial and pinch harmonics are one thing in the model (`pinch_harmonic`, as `.gp` already
-  had it), so a `.gp5` artificial harmonic saves back as a pinch one.
+- [ ] Harmonics: natural, artificial (A.H.), tapped, pinch and semi are told apart in every format
+  (checked on alphaTab's `harmonics` files in `.gp4`, `.gp5`, `.gpx` and `.gp`, which agree), and
+  saved as themselves. Left: a harmonic's own pitch or fret is not kept (GP4's three artificial
+  pitches 15, 17 and 22, GP5's pitch bytes, `HarmonicFret`), so every artificial harmonic sounds
+  and saves an octave above the fretted note, and a natural one is written at 12; `effects.gp` and
+  `effects.gpx` give two A.H. and no T.H. where `effects.gp5` has one of each (seen; not looked
+  into); none of the saved harmonic types has been opened in Guitar Pro.
 
 ### Saving, and opening then saving again
 
@@ -57,8 +62,6 @@ tests assert. None of those files is in the repository (their licences are uncle
   shape, only the usual dip on and off; the curve is played over the note's length, not the
   beat's; `.gp3` keeps only that there is a bar; the units (25 to a quarter tone, as for bends)
   are taken from alphaTab and sound right but are not checked against Guitar Pro (believed).
-- [ ] Tapped and semi harmonics (`NoteFx::art_harmonic`) are held only in the hidden note, so
-  Guitar Pro doesn't see them (believed; `gpifwrite.rs` doesn't write them the Guitar Pro way).
 - [ ] Bends and the whammy bar: both keep their points and have a window with a graph to draw them
   in (`curveedit.rs`), and are read, drawn, played and saved as drawn (checked on the 92 alphaTab
   files, `whammy-advanced.gp` and `tremolo.gp`). Left: Guitar Pro sees a `.gp` curve of four or more

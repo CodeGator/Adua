@@ -572,18 +572,7 @@ impl App {
                     for (k, lab) in [(1u8, "A.H. \u{2013} artificial"), (2, "T.H. \u{2013} tapped"), (9, "P.H. \u{2013} pinch"), (3, "S.H. \u{2013} semi")] {
                         let on = if k == 9 { n.pinch_harmonic } else { n.fx.art_harmonic == k };
                         if ui.selectable_label(on, lab).clicked() {
-                            self.note_edit(move |x| {
-                                let was = if k == 9 { x.pinch_harmonic } else { x.fx.art_harmonic == k };
-                                x.pinch_harmonic = false;
-                                x.fx.art_harmonic = 0;
-                                if !was {
-                                    if k == 9 {
-                                        x.pinch_harmonic = true;
-                                    } else {
-                                        x.fx.art_harmonic = k;
-                                    }
-                                }
-                            });
+                            self.toggle_art_harmonic(k);
                         }
                     }
                 });

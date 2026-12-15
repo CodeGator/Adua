@@ -292,6 +292,7 @@ fn harmonize(from: &Track, t: &Track, beat: &mut Beat, moment: Moment, interval:
         // Harmonics sound where the string allows, not where a harmony wants them.
         m.harmonic = false;
         m.pinch_harmonic = false;
+        m.fx.art_harmonic = 0;
         next.insert(source, (string, pitch));
         out.push(m);
     }

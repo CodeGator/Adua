@@ -1386,8 +1386,16 @@ fn read_beat(
             .get("HarmonicType")
             .map(|x| text(child(*x, "HType")))
             .unwrap_or_default();
-        if htype == "Pinch" || htype == "Artificial" {
+        // Guitar Pro 8's types: Natural, Artificial, Pinch, Tap, Semi and Feedback (a natural
+        // harmonic here).
+        if htype == "Pinch" {
             n.pinch_harmonic = true;
+        } else if htype == "Artificial" {
+            n.fx.art_harmonic = 1;
+        } else if htype == "Tap" {
+            n.fx.art_harmonic = 2;
+        } else if htype == "Semi" {
+            n.fx.art_harmonic = 3;
         } else {
             n.harmonic = p.contains_key("HarmonicType") || p.contains_key("HarmonicFret");
         }

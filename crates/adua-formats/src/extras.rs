@@ -6,6 +6,9 @@
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 
+/// Track, bar, voice, beat, string, bend amount and points (see `Extras::bends`).
+pub type BendEntry = (usize, usize, usize, usize, u8, u8, Vec<(u8, i16)>);
+
 /// Marks the model holds that a Guitar Pro file has no place for, saved beside the score.
 #[derive(Serialize, Deserialize, Default, Debug, PartialEq)]
 #[serde(default)]
@@ -14,7 +17,7 @@ pub struct Extras {
     pub notes: Vec<(usize, usize, usize, usize, u8, NoteFx)>,
     /// Track, bar, voice, beat, string, the bend's amount in quarter tones and its exact points:
     /// a `.gp` holds only three values of a bend.
-    pub bends: Vec<(usize, usize, usize, usize, u8, u8, Vec<(u8, i16)>)>,
+    pub bends: Vec<BendEntry>,
     /// Track, bar, voice, beat and the beat's marks.
     pub beats: Vec<(usize, usize, usize, usize, BeatFx)>,
     /// Track, bar and its repeat sign.
@@ -79,7 +82,17 @@ pub fn apply(song: &mut Song, x: &Extras) {
             let golpe = if b.fx.golpe != 0 { b.fx.golpe } else { fx.golpe };
             let scrape = if b.fx.scrape != 0 { b.fx.scrape } else { fx.scrape };
             let timer = b.fx.timer || fx.timer;
+            let read_whammy = b.fx.whammy.then(|| b.fx.whammy_shape());
             b.fx = fx.clone();
+            // The whammy bar Guitar Pro shows is the one that counts; ours, with its exact points,
+            // only fills in a bar of the same depth, which Guitar Pro holds in three values.
+            if let Some(read) = read_whammy {
+                let depth = |p: &[(u8, i16)]| p.iter().map(|q| q.1).min();
+                if !(fx.whammy && depth(&fx.whammy_shape()) == depth(&read)) {
+                    b.fx.whammy = true;
+                    b.fx.whammy_points = if read == WHAMMY_DIP { vec![] } else { read };
+                }
+            }
             b.fx.wah = wah;
             b.fx.arpeggio = arpeggio;
             b.fx.arp_len = arp_len;

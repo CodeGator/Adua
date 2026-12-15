@@ -2504,6 +2504,19 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
         label(p, my, if fx.wah == 1 { "o".into() } else { "+".into() }, bold(11.0 * fz));
     }
     if fx.whammy {
+        // The bar's graph: along the beat, deeper going down, with a line for the bar at rest.
+        let pts = fx.whammy_shape();
+        let (lo, hi) = pts.iter().fold((0i16, 0i16), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+        let (w, h) = (30.0 * z, 14.0 * z);
+        let (left, bottom) = (x - 2.0 * z, *my + 4.0 * z);
+        let at = |q: &(u8, i16)| {
+            let along = f32::from(q.0) / f32::from(adua_model::model::BEND_LENGTH);
+            Pos2::new(left + along * w, bottom - h + f32::from(hi - q.1) / f32::from((hi - lo).max(1)) * h)
+        };
+        let rest = bottom - h + f32::from(hi) / f32::from((hi - lo).max(1)) * h;
+        p.line_segment([Pos2::new(left, rest), Pos2::new(left + w, rest)], PStroke::new(0.6 * z, ink.gamma_multiply(0.5)));
+        p.add(Shape::line(pts.iter().map(at).collect(), PStroke::new(1.2 * z, ink)));
+        *my -= h + 2.0 * z;
         label(p, my, sym_text(st, crate::style::SYM_WHAMMY), sym_font(st, crate::style::SYM_WHAMMY, fz));
     }
     if fx.bridge_vibrato != 0 {

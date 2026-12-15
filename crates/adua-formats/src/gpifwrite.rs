@@ -1348,6 +1348,28 @@ fn write_beat_ex(
     if !grace && beat.fx.timer {
         let _ = write!(x, "<Timer>{}</Timer>", ids.beat_secs);
     }
+    // The whammy bar, as Guitar Pro 8 writes it: an origin, a middle and a destination, each with
+    // where along the beat (in percent) it is reached. A bar of other shapes is squeezed into
+    // those: its start, its deepest point (from where it gets there to where it leaves) and its end.
+    if !grace && beat.fx.whammy {
+        let pts = beat.fx.whammy_shape();
+        let deep = if pts.len() == 3 { pts[1].1 } else { pts.iter().map(|p| p.1).min().unwrap_or(0) };
+        let first = pts.iter().find(|p| p.1 == deep).map_or(0, |p| p.0);
+        let last = pts.iter().rfind(|p| p.1 == deep).map_or(0, |p| p.0);
+        let (start, end) = (pts.first().copied().unwrap_or((0, 0)), pts.last().copied().unwrap_or((60, 0)));
+        let percent = |at: u8| f32::from(at) * 100.0 / 60.0;
+        let _ = write!(
+            x,
+            "<Whammy originValue=\"{:.6}\" middleValue=\"{:.6}\" destinationValue=\"{:.6}\" originOffset=\"{:.6}\" middleOffset1=\"{:.6}\" middleOffset2=\"{:.6}\" destinationOffset=\"{:.6}\" />",
+            f32::from(start.1),
+            f32::from(deep),
+            f32::from(end.1),
+            percent(start.0),
+            percent(first),
+            percent(last),
+            percent(end.0),
+        );
+    }
     if !notes.is_empty() {
         let mut nids = vec![];
         // Where each note sits, for a staff Guitar Pro tunes.
@@ -1942,6 +1964,28 @@ mod tests {
         song.tracks[0].bars[0].beats[0].notes = vec![custom.clone()];
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert_eq!(back.tracks[0].bars[0].beats[0].notes[0].bend_points, custom.bend_points);
+    }
+
+    /// A whammy bar keeps its shape: Guitar Pro's three values from a `.gp` it wrote, and the exact
+    /// points from one this app wrote.
+    #[test]
+    fn whammy_shapes_round_trip_through_gp() {
+        let mut song = Song::demo();
+        let beats = &mut song.tracks[0].bars[0].beats;
+        beats[0].fx.whammy = true;
+        beats[1].fx.set_whammy_points(&[(0, -100), (36, -250), (60, -400)]);
+        beats[2].fx.set_whammy_points(&[(0, 0), (10, -200), (20, -100), (40, -400), (60, 0)]);
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Whammy originValue=\"0.000000\" middleValue=\"-100.000000\" destinationValue=\"0.000000\" originOffset=\"0.000000\" middleOffset1=\"50.000000\" middleOffset2=\"50.000000\" destinationOffset=\"100.000000\" />"));
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        let fx = |i: usize| back.tracks[0].bars[0].beats[i].fx.clone();
+        assert!(fx(0).whammy && fx(0).whammy_points.is_empty());
+        assert_eq!(fx(1).whammy_points, [(0, -100), (36, -250), (60, -400)]);
+        assert_eq!(fx(2).whammy_points, [(0, 0), (10, -200), (20, -100), (40, -400), (60, 0)]);
+        assert!(!fx(3).whammy);
+        // Without the hidden note, a bar of five points is Guitar Pro's three values.
+        let squeezed = crate::gpif::parse_gpif(&xml).unwrap().tracks[0].bars[0].beats[2].fx.clone();
+        assert_eq!(squeezed.whammy_points, [(0, 0), (40, -400), (60, 0)]);
     }
 
     /// Wah as Guitar Pro 8 writes it (from the person's GP8 file with an open

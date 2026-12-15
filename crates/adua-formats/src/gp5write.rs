@@ -477,13 +477,14 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
             w.u8(beat.technique.into());
         }
         if beat.fx.whammy {
-            // Only that there is a whammy bar effect is kept: write a dip and back.
+            // The tremolo bar: its points, or the usual dip and back.
+            let pts = beat.fx.whammy_shape();
             w.u8(6);
-            w.i32(-100);
-            w.i32(3);
-            for (pos, val) in [(0, 0), (30, -100), (60, 0)] {
-                w.i32(pos);
-                w.i32(val);
+            w.i32(i32::from(pts.iter().map(|p| p.1).min().unwrap_or(0)));
+            w.i32(num::fit::<i32>(pts.len()));
+            for (pos, val) in pts {
+                w.i32(i32::from(pos));
+                w.i32(i32::from(val));
                 w.u8(0);
             }
         }
@@ -918,6 +919,20 @@ mod tests {
         assert_eq!(beats[0].notes[0].bend_points, custom.bend_points);
         assert_eq!((beats[1].notes[0].bend, beats[1].notes[0].bend_kind), (4, 3));
         assert!(beats[1].notes[0].bend_points.is_empty());
+    }
+
+    #[test]
+    fn whammy_shapes_round_trip_through_gp5() {
+        let mut song = Song::new_blank();
+        let beats = &mut song.tracks[0].bars[0].beats;
+        beats.extend([Beat::rest(Dur::Quarter), Beat::rest(Dur::Quarter)]);
+        beats[0].fx.whammy = true;
+        beats[1].fx.set_whammy_points(&[(0, -100), (20, -300), (60, 0)]);
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let fx = |i: usize| back.tracks[0].bars[0].beats[i].fx.clone();
+        assert!(fx(0).whammy && fx(0).whammy_points.is_empty());
+        assert_eq!(fx(1).whammy_points, [(0, -100), (20, -300), (60, 0)]);
+        assert!(!fx(2).whammy);
     }
 
     #[test]

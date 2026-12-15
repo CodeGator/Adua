@@ -12,8 +12,8 @@ code** means found by reading it and not tried; **believed** means less sure tha
 code before starting an item, as one may be partly done.
 
 Suggested first: the rest of the Guitar Pro reading gaps that change what a song looks like (grace
-notes, track flags), then the whammy bar and bends, which lose the most when a
-`.gp` is opened in Adua and saved.
+notes, track flags), then the Bend and whammy windows, so a shape can be
+made in Adua and not only read.
 
 ## Guitar Pro files
 
@@ -51,11 +51,13 @@ tests assert. None of those files is in the repository (their licences are uncle
 
 ### Saving, and opening then saving again
 
-- [ ] Whammy bar: Guitar Pro 8 writes a curve (origin, middle and destination values and timings);
-  the model keeps only on or off. A `.gp5` we write gets a generic dip. A `.gp` or `.gpx` keeps the
-  flag in the hidden Adua note (`extras.rs`) that Guitar Pro skips, so a whammy bar in a GP8 file is
-  gone from the saved file, and one added in Adua is invisible in Guitar Pro (seen, in
-  `whammy-advanced.gp`).
+- [ ] Whammy bar: the beat keeps the bar's points (`BeatFx::whammy_points`), read from `.gp4`,
+  `.gp5` and `.gp`, drawn as a small graph, played and saved (checked on `whammy-advanced.gp` and
+  `tremolo.gp`). Left: Guitar Pro sees a bar of four or more points squeezed into three values
+  (Adua gets the exact ones back from the hidden note); there is no window to draw or edit a
+  shape, only the usual dip on and off; the curve is played over the note's length, not the
+  beat's; `.gp3` keeps only that there is a bar; the units (25 to a quarter tone, as for bends)
+  are taken from alphaTab and sound right but are not checked against Guitar Pro (believed).
 - [ ] Tapped and semi harmonics (`NoteFx::art_harmonic`) are held only in the hidden note, so
   Guitar Pro doesn't see them (believed; `gpifwrite.rs` doesn't write them the Guitar Pro way).
 - [ ] Bend shape and timing: a bend that is none of the four plain ones keeps its points (`Note::

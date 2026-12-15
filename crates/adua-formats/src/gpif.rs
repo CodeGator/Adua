@@ -1231,6 +1231,20 @@ fn read_beat(
         _ => 0,
     };
     beat.fx.timer = child(bt, "Timer").is_some();
+    // The whammy bar: three values with where along the beat each is reached, in percent.
+    if let Some(w) = child(bt, "Whammy") {
+        let at = |k: &str| w.attribute(k).and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0);
+        let point = |offset: &str, value: &str| (num::whole::<u8>((at(offset).clamp(0.0, 100.0) * 0.6).round()), num::whole::<i16>(at(value).round()));
+        let mut pts = vec![
+            point("originOffset", "originValue"),
+            point("middleOffset1", "middleValue"),
+            point("middleOffset2", "middleValue"),
+            point("destinationOffset", "destinationValue"),
+        ];
+        // Two values at one place are one point.
+        pts.dedup();
+        beat.fx.set_whammy_points(&pts);
+    }
     beat.fx.golpe = match text(child(bt, "Golpe")).as_str() {
         "Finger" => 1,
         "Thumb" => 2,

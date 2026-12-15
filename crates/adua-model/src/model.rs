@@ -376,6 +376,10 @@ pub struct BeatFx {
     pub arp_falls: f32,
     /// A whammy bar effect.
     pub whammy: bool,
+    /// Its exact shape, as Guitar Pro keeps it (how far along the beat, 0 to `BEND_LENGTH`, and how
+    /// far the bar goes, 25 to a quarter tone, below zero for a dive). Empty for the usual dip
+    /// of a whole tone and back, which `whammy` alone says.
+    pub whammy_points: Vec<(u8, i16)>,
     /// Bridge vibrato: 0 none, 1 slight, 2 wide.
     pub bridge_vibrato: u8,
     /// Grace notes of this beat are played on the beat.
@@ -412,6 +416,22 @@ pub struct BendCurve {
 }
 
 impl BendCurve {
+    /// The curve through points of (how far along, how high): None for fewer than two. Past
+    /// `BEND_PLAYED` points the first and last are kept and the rest spread.
+    pub fn of(pts: &[(u8, i16)]) -> Option<BendCurve> {
+        if pts.len() < 2 {
+            return None;
+        }
+        let mut out = BendCurve { n: 0, pts: [(0.0, 0.0); BEND_PLAYED] };
+        let n = pts.len().min(BEND_PLAYED);
+        for (i, slot) in out.pts.iter_mut().enumerate().take(n) {
+            let src = if pts.len() <= BEND_PLAYED { i } else { i * (pts.len() - 1) / (BEND_PLAYED - 1) };
+            let (at, v) = pts[src];
+            *slot = (f32::from(at) / f32::from(BEND_LENGTH), f32::from(v) / 50.0);
+        }
+        out.n = n;
+        Some(out)
+    }
     /// The points, in order.
     pub fn points(&self) -> &[(f32, f32)] {
         &self.pts[..self.n]
@@ -419,6 +439,30 @@ impl BendCurve {
     /// The pitch (semitones) a fraction of the way through the note; the last point holds on.
     pub fn at(&self, frac: f32) -> f32 {
         crate::midimap::curve_at(self.points(), frac)
+    }
+}
+
+/// The whammy bar's usual dip: down a whole tone and back.
+pub const WHAMMY_DIP: [(u8, i16); 3] = [(0, 0), (30, -100), (60, 0)];
+
+impl BeatFx {
+    /// Sets the whammy bar from Guitar Pro's points. A bar that never leaves rest is no whammy
+    /// bar effect; the usual dip keeps no points.
+    pub fn set_whammy_points(&mut self, points: &[(u8, i16)]) {
+        let mut pts: Vec<(u8, i16)> = points.iter().map(|&(at, v)| (at.min(BEND_LENGTH), v.clamp(-1200, 1200))).collect();
+        pts.sort_by_key(|p| p.0);
+        self.whammy = pts.iter().any(|p| p.1 != 0);
+        self.whammy_points = if self.whammy && pts != WHAMMY_DIP { pts } else { vec![] };
+    }
+
+    /// The points the whammy bar is written with: its own, or the usual dip.
+    pub fn whammy_shape(&self) -> Vec<(u8, i16)> {
+        if self.whammy_points.is_empty() { WHAMMY_DIP.to_vec() } else { self.whammy_points.clone() }
+    }
+
+    /// The whammy bar as the player follows it; None without one.
+    pub fn whammy_curve(&self) -> Option<BendCurve> {
+        self.whammy.then(|| BendCurve::of(&self.whammy_shape())).flatten()
     }
 }
 
@@ -487,20 +531,7 @@ impl Note {
 
     /// A custom bend as the player follows it; None for a plain one.
     pub fn bend_curve(&self) -> Option<BendCurve> {
-        if self.bend_points.len() < 2 {
-            return None;
-        }
-        let pts = &self.bend_points;
-        let mut out = BendCurve { n: 0, pts: [(0.0, 0.0); BEND_PLAYED] };
-        // Past the limit, keep the first and last points and spread the rest.
-        let n = pts.len().min(BEND_PLAYED);
-        for (i, slot) in out.pts.iter_mut().enumerate().take(n) {
-            let src = if pts.len() <= BEND_PLAYED { i } else { i * (pts.len() - 1) / (BEND_PLAYED - 1) };
-            let (at, v) = pts[src];
-            *slot = (f32::from(at) / f32::from(BEND_LENGTH), f32::from(v) / 50.0);
-        }
-        out.n = n;
-        Some(out)
+        BendCurve::of(&self.bend_points)
     }
 
     /// A plain note on a string and fret.

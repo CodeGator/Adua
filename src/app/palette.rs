@@ -603,7 +603,10 @@ impl App {
                 })
                 .clicked()
                 {
-                    self.beat_edit(|b| b.fx.whammy = !b.fx.whammy);
+                    self.beat_edit(|b| {
+                        b.fx.whammy = !b.fx.whammy;
+                        b.fx.whammy_points.clear();
+                    });
                 }
                 if paint_button(ui, has && (n.vibrato || n.wide_vibrato), "Left-hand vibrato: click for slight, again for wide, again for none (V)", |p, r, c| {
                     wave(p, Pos2::new(r.left(), r.center().y), Pos2::new(r.right(), r.center().y), if n.wide_vibrato { 3.0 } else { 2.0 }, 2.5, c, 1.4);

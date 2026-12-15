@@ -1234,6 +1234,7 @@ pub struct Voice {
     bend: f32,
     bend_shape: u8,
     bend_curve: Option<BendCurve>,
+    whammy: Option<BendCurve>,
     slide: f32,
     slide_in: f32,
     vibrato: bool,
@@ -1357,6 +1358,7 @@ impl Voice {
             bend: e.bend,
             bend_shape: e.bend_shape,
             bend_curve: e.bend_curve,
+            whammy: e.whammy,
             slide: e.slide,
             slide_in: e.slide_in,
             vibrato: e.vibrato
@@ -1419,6 +1421,9 @@ impl Voice {
                         _ => up,
                     };
             }
+        }
+        if let Some(w) = &self.whammy {
+            semis += w.at(tsec / lensec.max(0.01));
         }
         if self.slide_in != 0.0 {
             let p = (tsec / 0.08).min(1.0);
@@ -1634,6 +1639,7 @@ mod tests {
             fret: 0,
             bend_shape: 0,
             bend_curve: None,
+            whammy: None,
             slide_in: 0.0,
             rings_over: false,
             wide_vibrato: false,

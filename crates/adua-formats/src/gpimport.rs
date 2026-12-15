@@ -508,9 +508,11 @@ fn place_sound_changes(track: &mut Track, first: u8, changes: &[(usize, u8)]) {
     crate::sounds::place(track, &placed);
 }
 
-/// Reads a bend onto a note. Its points say its shape; Guitar Pro's type byte is only used when
-/// there are too few of them.
-fn read_bend(r: &mut R, n: &mut Note) -> Res<()> {
+type BendPoints = (u8, i32, Vec<(u8, i16)>);
+
+/// A bend or tremolo bar as Guitar Pro keeps it: its type, its height, then its points (how far
+/// along, 0 to 60, and how high, 25 to a quarter tone).
+fn read_bend_points(r: &mut R) -> Res<BendPoints> {
     let kind = r.u8()?;
     let total = r.i32()?;
     let count = r.i32()?.clamp(0, 64);
@@ -519,8 +521,15 @@ fn read_bend(r: &mut R, n: &mut Note) -> Res<()> {
         let at = r.i32()?;
         let val = r.i32()?;
         r.u8()?;
-        pts.push((num::fit::<u8>(at.clamp(0, 60)), num::fit::<i16>(val.clamp(-600, 600))));
+        pts.push((num::fit::<u8>(at.clamp(0, 60)), num::fit::<i16>(val.clamp(-1200, 1200))));
     }
+    Ok((kind, total, pts))
+}
+
+/// Reads a bend onto a note. Its points say its shape; Guitar Pro's type byte is only used when
+/// there are too few of them.
+fn read_bend(r: &mut R, n: &mut Note) -> Res<()> {
+    let (kind, total, pts) = read_bend_points(r)?;
     n.set_bend_points(&pts);
     if pts.len() < 2 {
         n.bend = num::whole::<u8>((total.max(0) as f32 / 25.0).round().clamp(0.0, 12.0));
@@ -643,7 +652,9 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
                 beat.technique = Technique::from(t);
             }
             if f2 & 0x04 != 0 {
-                read_bend(r, &mut Note::default())?;
+                // The tremolo bar. One without points is still a whammy bar effect.
+                let (_, _, pts) = read_bend_points(r)?;
+                beat.fx.set_whammy_points(&pts);
                 beat.fx.whammy = true;
             }
             if f1 & 0x40 != 0 {

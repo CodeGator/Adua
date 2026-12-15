@@ -622,7 +622,7 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                 .unwrap_or_default();
         }
         // Fermatas: offsets as a fraction of a whole note.
-        let fermata_ticks: Vec<u32> = child(*m, "Fermatas")
+        let fermata_ticks: Vec<(u32, f32)> = child(*m, "Fermatas")
             .map(|f| {
                 f.children()
                     .filter(|c| c.has_tag_name("Fermata"))
@@ -633,7 +633,11 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                             a.trim().parse::<u64>().ok()?,
                             b.trim().parse::<u64>().ok()?.max(1),
                         );
-                        Some(num::fit::<u32>(a * QUARTER as u64 * 4 / b))
+                        let len = text(child(c, "Length")).trim().parse::<f32>().ok().filter(|l| l.is_finite());
+                        Some((
+                            num::fit::<u32>(a * QUARTER as u64 * 4 / b),
+                            len.unwrap_or(Beat::FERMATA_MEDIUM).clamp(0.0, 1.0),
+                        ))
                     })
                     .collect()
             })
@@ -756,8 +760,9 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
             if ti == 0 {
                 let mut tick = 0;
                 for b in bar.beats.iter_mut() {
-                    if fermata_ticks.contains(&tick) {
+                    if let Some((_, len)) = fermata_ticks.iter().find(|(t, _)| *t == tick) {
                         b.fermata = true;
+                        b.fermata_len = *len;
                     }
                     tick += b.ticks();
                 }

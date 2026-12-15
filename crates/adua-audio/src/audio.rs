@@ -1291,7 +1291,8 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         len_ticks = len_ticks.max(QUARTER as f64 * 4.0);
     }
     if beat.fermata {
-        len_ticks *= 1.6;
+        // A medium fermata (0.5) holds 1.6 times as long, a short one 1.3 and a long one 1.9.
+        len_ticks *= 1.3 + f64::from(beat.fermata_len.clamp(0.0, 1.0)) * 0.6;
     }
     let stroke = if beat.stroke == Stroke::None
         && track.auto_brush
@@ -1671,6 +1672,20 @@ mod tests {
         assert_eq!(first(&|n| n.slide_out = true).0, -5.0);
         assert_eq!(first(&|n| n.fx.slide_in_above = true).1, 4.0);
         assert_eq!(first(&|n| n.slide_in = true).1, -4.0);
+    }
+
+    #[test]
+    fn a_longer_fermata_holds_the_note_longer() {
+        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        let held = |fermata: bool, len: f32| {
+            let mut song = Song::demo();
+            song.tracks[0].bars[0].pad_voices();
+            song.tracks[0].bars[0].voices[0] = vec![Beat { notes: vec![Note::new(0, 5)], fermata, fermata_len: len, ..Beat::rest(Dur::Quarter) }];
+            let sch = build_schedule(&song, 44100.0, &opt);
+            sch.events.iter().find(|e| e.track == 0 && e.fret == 5).map(|e| e.len).unwrap()
+        };
+        let (plain, short, medium, long) = (held(false, 0.5), held(true, 0.0), held(true, 0.5), held(true, 1.0));
+        assert!(plain < short && short < medium && medium < long, "{plain} {short} {medium} {long}");
     }
 
     #[test]

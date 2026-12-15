@@ -1131,7 +1131,7 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
     }
     let _ = write!(master, "<Bars>{}</Bars>", bar_ids.join(" "));
     // Fermatas over the beats of the first track that has them.
-    let fermatas: Vec<u32> = song
+    let fermatas: Vec<(u32, f32)> = song
         .tracks
         .first()
         .map(|t| {
@@ -1139,7 +1139,7 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
             let mut v = vec![];
             for b in &t.bars[bi].beats {
                 if b.fermata {
-                    v.push(tick);
+                    v.push((tick, b.fermata_len));
                 }
                 tick += b.ticks();
             }
@@ -1148,12 +1148,13 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
         .unwrap_or_default();
     if !fermatas.is_empty() {
         master.push_str("<Fermatas>");
-        for tk in fermatas {
+        for (tk, len) in fermatas {
             let _ = write!(
                 master,
-                "<Fermata><Type>Medium</Type><Offset>{}/{}</Offset><Length>0.5</Length></Fermata>",
+                "<Fermata><Type>Medium</Type><Offset>{}/{}</Offset><Length>{}</Length></Fermata>",
                 tk,
-                QUARTER * 4
+                QUARTER * 4,
+                len.clamp(0.0, 1.0)
             );
         }
         master.push_str("</Fermatas>");
@@ -2589,6 +2590,23 @@ mod tests {
                     &y.marker
                 )
             );
+        }
+    }
+
+    #[test]
+    fn a_fermatas_length_is_kept_in_gp_and_gpx() {
+        let mut song = Song::demo();
+        for (bar, len) in [(0, 0.0), (1, 0.5), (2, 1.0)] {
+            let b = &mut song.tracks[0].bars[bar].beats[0];
+            b.fermata = true;
+            b.fermata_len = len;
+        }
+        for back in [
+            crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap(),
+            crate::gpif::import_gpx(&crate::gpx::export_gpx(&song).unwrap()).unwrap(),
+        ] {
+            let got: Vec<f32> = (0..3).map(|i| back.tracks[0].bars[i].beats[0].fermata_len).collect();
+            assert_eq!(got, [0.0, 0.5, 1.0]);
         }
     }
 

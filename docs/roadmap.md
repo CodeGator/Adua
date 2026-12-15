@@ -74,8 +74,11 @@ tests assert. None of those files is in the repository (their licences are uncle
   but are not checked against Guitar Pro (believed); the windows have no playback preview and were
   tried by hand only in a few places; the `.gp` writing hasn't been opened in Guitar Pro (seen, in
   `bends-advanced.gp`).
-- [ ] Fermatas: a `Short` one with length 0 saves as `Medium` with length 0.5, and `fermata.gp` has
-  17 `<Fermata>` elements against 7 saved (seen; the 17 and 7 not looked into).
+- [ ] Fermatas: a beat keeps its fermata's length (`Beat::fermata_len`; Guitar Pro 8 writes short,
+  medium and long as `Medium` with length 0, 0.47 and 1), read from `.gp` and `.gpx`, written back
+  and played longer or shorter by it. Left: a fermata made in Adua is always a medium one (0.5);
+  there is no way to pick short or long, and `.gp5` has no fermata (believed). `fermata.gp` has 17
+  `<Fermata>` elements against 7 saved (seen; not looked into).
 - [ ] Chord diagrams: `chords.gp` (alphaTab's `guitarpro7`) has 20 `<Diagram>` elements: 8 in the
   track's collection and 12 in its working set (the chords the author keeps at hand, which beats
   don't refer to). The saved file had 16 because the working set was written as a copy of the

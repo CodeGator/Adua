@@ -1934,6 +1934,16 @@ mod tests {
         assert!(got.bend_points.is_empty());
     }
 
+    #[test]
+    fn a_bend_of_four_points_comes_back_whole_from_gp() {
+        let mut song = Song::demo();
+        let mut custom = Note::new(0, 7);
+        custom.set_bend_points(&[(0, 0), (10, 100), (30, 0), (50, 100), (60, 100)]);
+        song.tracks[0].bars[0].beats[0].notes = vec![custom.clone()];
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert_eq!(back.tracks[0].bars[0].beats[0].notes[0].bend_points, custom.bend_points);
+    }
+
     /// Wah as Guitar Pro 8 writes it (from the person's GP8 file with an open
     /// wah on the first bass note and a closed one on the second).
     #[test]

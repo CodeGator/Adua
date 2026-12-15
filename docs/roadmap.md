@@ -61,8 +61,10 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] Bend shape and timing: a bend that is none of the four plain ones keeps its points (`Note::
   bend_points`) in `.gp3` to `.gp5`, and is drawn, played and saved from them (checked on the 92
   alphaTab files: bend-release-bend, tremolo-style bends and bends from half to full all kept). Left:
-  a `.gp` holds only an origin, a middle and a destination value, so a bend of four or more points
-  saves squeezed into those (its peak, from where it reaches it to where it leaves); a plain bend's
+  a `.gp` holds only an origin, a middle and a destination value, so Guitar Pro sees a bend of four
+  or more points squeezed into those (its peak, from where it reaches it to where it leaves) and
+  Adua gets the exact points back from the hidden note (`extras.rs`), unless the amount was changed
+  in Guitar Pro; a plain bend's
   own timing isn't kept, only its four shapes; the player follows at most 8 points of a curve; and
   the Bend window shows only the four plain shapes (choosing one there replaces a shape of its own).
   The `.gp` writing hasn't been opened in Guitar Pro (seen, in `bends-advanced.gp`).

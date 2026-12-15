@@ -562,12 +562,14 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
     }
     w.u8(sflags);
     for (_, n) in &placed {
-        write_note(w, beat, n, t.instrument == Instrument::Drums, t.pitch(n) % 12);
+        // The string's own pitch class plus the fret, without a capo, as Guitar Pro names a harmonic by.
+        let played = t.pitch(n).saturating_sub(t.capo_at(n.string as usize)) % 12;
+        write_note(w, beat, n, t.instrument == Instrument::Drums, played);
     }
     w.i16(0);
 }
 
-/// Writes a note. `pitch_class` is that of its sounding pitch (0 for C), for an artificial harmonic.
+/// Writes a note. `pitch_class` is that of the note played (0 for C), for an artificial harmonic.
 fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
     let fx = n.bend > 0
         || n.hammer
@@ -731,11 +733,12 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
     if f2 & 0x10 != 0 {
         match (n.pinch_harmonic, n.fx.art_harmonic) {
             (true, _) => w.i8(4),
-            // Artificial: the harmonic's own pitch, an octave above the note fretted. It is
-            // named by its letter (C 0, D 2, E 4, F 5, G 7, A 9, B 11), whether it is sharp
-            // and how many octaves up it is (1, 8va).
+            // Artificial: the harmonic's own pitch, the place it is touched above the note fretted
+            // (12, an octave, unless it was set otherwise). It is named by its letter (C 0, D 2, E 4,
+            // F 5, G 7, A 9, B 11), whether it is sharp and how many octaves up it is (0 to 2).
             (_, 1) => {
-                let (letter, sharp) = match pitch_class {
+                let place = n.harmonic_frets();
+                let (letter, sharp) = match (pitch_class + place % 12) % 12 {
                     0 => (0, 0),
                     1 => (0, 1),
                     2 => (2, 0),
@@ -752,12 +755,13 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
                 w.i8(2);
                 w.u8(letter);
                 w.u8(sharp);
-                w.u8(1);
+                w.u8((place / 12).min(2));
             }
             // Tapped, with the fret it is tapped at, and semi.
             (_, 2) => {
                 w.i8(3);
-                w.u8(12);
+                // The fret it is tapped at: the note's own and the place above it.
+                w.u8(n.fret.saturating_add(n.harmonic_frets()));
             }
             (_, 3) => w.i8(5),
             _ => w.i8(1),
@@ -772,6 +776,29 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn where_a_harmonic_is_touched_round_trips_through_gp5_and_gp() {
+        // An artificial harmonic touched 12, 7, 5 and 24 frets above a note on the B string (the
+        // tuning's second string, fretted at 3 and 8), and a tapped one touched at 7.
+        let cases: [(u8, u8, u8); 6] = [(1, 12, 3), (1, 7, 3), (1, 5, 8), (1, 24, 3), (2, 7, 3), (2, 12, 8)];
+        for (kind, place, fret) in cases {
+            let mut song = Song::new_blank();
+            let mut n = Note::new(1, fret);
+            n.fx.art_harmonic = kind;
+            n.fx.harmonic_fret = if place == 12 { 0 } else { place };
+            song.tracks[0].bars[0].beats[0].notes = vec![n];
+            let up = natural_harmonic_semitones(place);
+            let gp5 = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+            let gp = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
+            for back in [gp5, gp] {
+                let got = &back.tracks[0].bars[0].beats[0].notes[0];
+                assert_eq!(got.fx.art_harmonic, kind, "kind {kind} place {place}");
+                // 19 may come back as 7 (the same sound).
+                assert_eq!(natural_harmonic_semitones(got.harmonic_frets()), up, "kind {kind} place {place} fret {fret}");
+            }
+        }
+    }
 
     #[test]
     fn the_last_bar_has_no_line_break_flag_like_guitar_pro() {

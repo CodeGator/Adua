@@ -47,14 +47,18 @@ tests assert. None of those files is in the repository (their licences are uncle
   (checked on alphaTab's `harmonics` files in `.gp4`, `.gp5`, `.gpx` and `.gp`, which agree), and
   saved as themselves. A natural harmonic sounds above the open string by its fret (12 the octave,
   7 and 19 an octave and a fifth, 5 and 24 two octaves, as alphaTab's table; it used to add an
-  octave to the fretted note at every fret) and is written to `.gp` with its own fret. Left: the
-  other types' own pitch or fret is not kept (GP4's three artificial pitches 15, 17 and 22, GP5's
-  pitch bytes, `HarmonicFret`), so every artificial, tapped and semi harmonic sounds and saves an
-  octave above the fretted note and pinch is 19 above; `effects.gp` and `effects.gpx` give two A.H.
-  and no T.H. where `effects.gp5` has one of each (seen; not looked into). Opened in Guitar Pro 8
-  (2026-12-15, `.gp`, one note per bar): natural, A.H., T.H., P.H. and S.H. each draw as their own
-  type, with the touch point as 17 on a 5; the `.gp5` we write shows the same. Not opened: the same
-  in a `.gpx`; the pitch of the natural harmonics played (listening file in `shots/`).
+  octave to the fretted note at every fret) and is written to `.gp` with its own fret. An
+  artificial, tapped or semi harmonic keeps where it is touched (`NoteFx::harmonic_fret`, frets
+  above the note, 12 unset): read from `.gp4` (codes 15, 17 and 22), `.gp5` (the pitch bytes; the
+  tapped byte is the fret tapped at, as `harmonics.gp5` and `harmonics.gp` agree) and `.gp`
+  (`HarmonicFret`), played by the same table, and written back. Left: pinch always sounds 19 above;
+  an artificial harmonic written as 19 above may come back as 7 (the same sound); a place between
+  the table's frets (such as 2.7) is rounded; the score still draws `<fret>` where Guitar Pro
+  draws the touch point (`<17>`); `effects.gp` and `effects.gpx` give two A.H. and no T.H. where
+  `effects.gp5` has one of each (seen; not looked into). Opened in Guitar Pro 8 (2026-12-15,
+  `.gp`, one note per bar): natural, A.H., T.H., P.H. and S.H. each draw as their own type, with
+  the touch point as 17 on a 5; the `.gp5` we write shows the same. Not opened: the same in a
+  `.gpx`; the pitch of the harmonics played (listening files in `shots/`).
 ### Saving, and opening then saving again
 
 - [ ] Whammy bar: the beat keeps the bar's points (`BeatFx::whammy_points`), read from `.gp4`,

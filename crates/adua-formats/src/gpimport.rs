@@ -747,7 +747,8 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
     let mut grace_on_beat = false;
     for s in 0..7usize {
         if sflags & (1 << (6 - s)) != 0 {
-            let note = read_note(r, v, s, last, &mut tremolo, &mut grace_on_beat)?;
+            let open = track.tuning.get(s).copied().map_or(40, |t| num::fit::<u8>(i32::from(t).clamp(0, 127)));
+            let note = read_note(r, v, s, open, last, &mut tremolo, &mut grace_on_beat)?;
             if let Some((mut note, dynv)) = note {
                 if beat_vibrato {
                     note.vibrato = true;
@@ -816,10 +817,12 @@ fn read_slide(n: &mut Note, st: i8, v: V) {
     n.fx.slide_in_above = bits & 0x20 != 0;
 }
 
+/// `open` is the pitch of the string played, for the pitch an artificial harmonic is named by.
 fn read_note(
     r: &mut R,
     v: V,
     s: usize,
+    open: u8,
     last: &mut [u8; 8],
     tremolo: &mut bool,
     grace_on_beat: &mut bool,
@@ -917,9 +920,16 @@ fn read_note(
             if f2 & 0x10 != 0 {
                 let h = r.i8()?;
                 match h {
-                    // Artificial (GP4 names its three pitches 15, 17 and 22: which one is lost)
-                    // and pinch.
-                    2 | 15 | 17 | 22 => n.fx.art_harmonic = 1,
+                    // Artificial (GP4 names three places to touch it: 5, 7 and 12 frets above the note
+                    // as 15, 17 and 22) and pinch.
+                    2 | 15 | 17 | 22 => {
+                        n.fx.art_harmonic = 1;
+                        n.fx.harmonic_fret = match h {
+                            15 => 5,
+                            17 => 7,
+                            _ => 0,
+                        };
+                    }
                     4 => n.pinch_harmonic = true,
                     3 => n.fx.art_harmonic = 2,
                     5 => n.fx.art_harmonic = 3,
@@ -927,9 +937,25 @@ fn read_note(
                 }
                 if v >= V::Gp50 {
                     if h == 2 {
-                        r.skip(3)?;
+                        // The harmonic's pitch class (C 0, D 2 ...), a sharp or flat, and the octave
+                        // sign (0 none, 1 8va, 2 15ma); the place it is touched is how far above the
+                        // fretted note that pitch is, as alphaTab works it out.
+                        let tone = i32::from(r.u8()?);
+                        let accidental = i32::from(r.i8()?);
+                        let octave = i32::from(r.u8()?);
+                        let played = (i32::from(n.fret) + i32::from(open)).rem_euclid(12);
+                        let mut target = tone + accidental + octave * 12;
+                        if target < played {
+                            target += 12;
+                        }
+                        let delta = (target - played).clamp(0, 127);
+                        n.fx.harmonic_fret = if delta == 12 { 0 } else { num::fit::<u8>(delta) };
                     } else if h == 3 {
-                        r.skip(1)?;
+                        // The fret it is tapped at, which is 12 above the note's for the usual one
+                        // (`harmonics.gp5` has 14 on a note at fret 2, where its `.gp` has 12).
+                        let tapped = r.u8()?;
+                        let place = if tapped >= n.fret { tapped - n.fret } else { tapped };
+                        n.fx.harmonic_fret = if place == 12 { 0 } else { place };
                     }
                 }
             }
@@ -997,13 +1023,34 @@ mod tests {
     }
 
     #[test]
+    fn a_gp5_tapped_harmonics_byte_is_the_fret_it_is_tapped_at() {
+        // A note at fret 2 tapped at fret 14 is the usual 12 above; at fret 9, 7 above.
+        for (tapped, place) in [(14u8, 0u8), (9, 7)] {
+            let bytes = [0x28u8, 0x01, 0x02, 0x00, 0x00, 0x10, 0x03, tapped];
+            let mut r = R { d: &bytes, p: 0 };
+            let (n, _) = read_note(&mut r, V::Gp50, 0, 40, &mut [0; 8], &mut false, &mut false).expect("a note").expect("kept");
+            assert_eq!((n.fx.art_harmonic, n.fx.harmonic_fret), (2, place), "tapped {tapped}");
+        }
+    }
+
+    #[test]
+    fn gp4_artificial_harmonics_keep_where_they_are_touched() {
+        for (code, place) in [(15u8, 5u8), (17, 7), (22, 0)] {
+            let bytes = [0x28u8, 0x01, 0x05, 0x00, 0x10, code];
+            let mut r = R { d: &bytes, p: 0 };
+            let (n, _) = read_note(&mut r, V::Gp4, 0, 40, &mut [0; 8], &mut false, &mut false).expect("a note").expect("kept");
+            assert_eq!((n.fx.art_harmonic, n.fx.harmonic_fret), (1, place), "code {code}");
+        }
+    }
+
+    #[test]
     fn gp4_harmonic_types_are_told_apart() {
         // A note with effects (flags 0x28: effects and a fret), then the second effect byte's
         // harmonic flag and the harmonic's type.
         for (code, natural, pinch, art) in [(1i8, true, false, 0u8), (3, false, false, 2), (4, false, true, 0), (5, false, false, 3), (15, false, false, 1), (17, false, false, 1), (22, false, false, 1)] {
             let bytes = [0x28u8, 0x01, 0x05, 0x00, 0x10, code as u8];
             let mut r = R { d: &bytes, p: 0 };
-            let (n, _) = read_note(&mut r, V::Gp4, 0, &mut [0; 8], &mut false, &mut false).expect("a note").expect("kept");
+            let (n, _) = read_note(&mut r, V::Gp4, 0, 40, &mut [0; 8], &mut false, &mut false).expect("a note").expect("kept");
             assert_eq!((n.harmonic, n.pinch_harmonic, n.fx.art_harmonic), (natural, pinch, art), "type {code}");
         }
     }
@@ -1011,7 +1058,7 @@ mod tests {
     fn note_with(version: V, bytes: &[u8]) -> (Note, bool, usize) {
         let mut r = R { d: bytes, p: 0 };
         let mut tremolo = false;
-        let (n, _) = read_note(&mut r, version, 0, &mut [0; 8], &mut tremolo, &mut false).expect("a note").expect("kept");
+        let (n, _) = read_note(&mut r, version, 0, 40, &mut [0; 8], &mut tremolo, &mut false).expect("a note").expect("kept");
         (n, tremolo, r.p)
     }
 

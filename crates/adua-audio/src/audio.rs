@@ -1323,8 +1323,9 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     if n.pinch_harmonic {
         p += 19.0;
     } else if n.fx.art_harmonic != 0 {
-        // Artificial, tapped and semi harmonics sound an octave above the fretted note.
-        p += 12.0;
+        // Artificial, tapped and semi harmonics sound above the fretted note: an octave, unless
+        // they are touched somewhere else.
+        p += f32::from(natural_harmonic_semitones(n.harmonic_frets()));
     }
     let (mix_volume, mix_pan) = track.mix_at(bi, bj);
     let mut vel = beat.dynamic.velocity() as f32 / 100.0 * mix_volume * hair;
@@ -1659,8 +1660,30 @@ mod tests {
         // Fret 7 is an octave and a fifth above the open string, fret 5 two octaves.
         assert_eq!(sounds(7, true), open + 19);
         assert_eq!(sounds(5, true), open + 24);
-        // A fret with no harmonic sounds as fretted.
-        assert_eq!(sounds(11, true), sounds(11, false));
+        // A fret with no node of its own gives the octave, as Guitar Pro does.
+        assert_eq!(sounds(11, true), open + 12);
+    }
+
+    #[test]
+    fn an_artificial_harmonic_sounds_where_it_is_touched() {
+        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        let pitch = |place: u8| {
+            let mut song = Song::demo();
+            let mut n = Note::new(0, 5);
+            n.fx.art_harmonic = 1;
+            n.fx.harmonic_fret = place;
+            song.tracks[0].bars[0].pad_voices();
+            song.tracks[0].bars[0].voices[0] = vec![Beat { notes: vec![n], ..Beat::rest(Dur::Whole) }];
+            let fretted = song.tracks[0].pitch(&Note::new(0, 5));
+            let sch = build_schedule(&song, 44100.0, &opt);
+            let e = sch.events.iter().find(|e| e.track == 0 && e.fret == 5).unwrap();
+            (e.midi.unwrap().pitch, fretted)
+        };
+        // Unset is the usual 12 frets above: an octave over the fretted note.
+        let (p, fretted) = pitch(0);
+        assert_eq!(p, fretted + 12);
+        assert_eq!(pitch(7).0, fretted + 19);
+        assert_eq!(pitch(5).0, fretted + 24);
     }
 
     #[test]

@@ -1418,6 +1418,15 @@ fn read_beat(
         } else {
             n.harmonic = p.contains_key("HarmonicType") || p.contains_key("HarmonicFret");
         }
+        // Where an artificial, tapped or semi harmonic is touched, in frets above the note (12, an
+        // octave, is the usual one and is left unset); a natural one goes by the note's own fret.
+        if n.fx.art_harmonic != 0
+            && let Some(hf) = p.get("HarmonicFret").and_then(|x| text(child(*x, "HFret")).trim().parse::<f32>().ok())
+            && hf.is_finite()
+        {
+            let rounded = num::whole::<u8>(hf.round().clamp(0.0, 127.0));
+            n.fx.harmonic_fret = if rounded == 12 { 0 } else { rounded };
+        }
         if let Some(sl) = p.get("Slide") {
             let flags = text(child(*sl, "Flags")).parse::<i32>().unwrap_or(0);
             n.fx.shift_slide = flags & 1 != 0;

@@ -1615,7 +1615,13 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
         };
         // A natural harmonic is named by the fret it is touched at; the others by the interval
         // above the fretted note, an octave (12) unless the song says otherwise.
-        let hfret = if kind == "Natural" { n.fret } else { 12 };
+        let hfret = if kind == "Natural" {
+            n.fret
+        } else if n.fx.art_harmonic != 0 {
+            n.harmonic_frets()
+        } else {
+            12
+        };
         let _ = write!(
             x,
             "<Property name=\"HarmonicType\"><HType>{kind}</HType></Property><Property name=\"HarmonicFret\"><HFret>{hfret}</HFret></Property>"

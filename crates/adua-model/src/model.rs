@@ -328,6 +328,10 @@ pub struct NoteFx {
     /// Artificial harmonic: 0 none, 1 A.H., 2 T.H. (tapped), 3 S.H. (semi).
     /// Pinch harmonics use `Note::pinch_harmonic`.
     pub art_harmonic: u8,
+    /// Where an artificial, tapped or semi harmonic is touched: this many frets above the fretted
+    /// note (0 is the usual 12, an octave). 7 and 5 give an octave and a fifth and two octaves.
+    /// See `natural_harmonic_semitones` for what each sounds like.
+    pub harmonic_fret: u8,
     /// 0 none, 1 upper mordent, 2 lower mordent, 3 turn, 4 inverted turn.
     pub ornament: u8,
     /// Left-hand tapping: the note sounds without being picked.
@@ -2034,20 +2038,26 @@ impl Default for Track {
     }
 }
 
-/// How many semitones above the open string a natural harmonic sounds when touched at a fret, or
-/// none where the fret has no harmonic (the note then sounds as fretted). Fret 12 gives the
-/// octave, 7 and 19 the octave and a fifth, 5 and 24 two octaves, and so on, as Guitar Pro plays
-/// them.
-pub fn natural_harmonic_semitones(fret: u8) -> Option<u8> {
+/// How many semitones a harmonic touched at a fret sounds above the open string (a natural
+/// harmonic) or above the fretted note (the others): fret 12 gives the octave, 7 and 19 an octave
+/// and a fifth, 5 and 24 two octaves, 4, 9 and 16 two octaves and a third, and so on. This is how
+/// alphaTab reads Guitar Pro's `.gp5` harmonics (a fret with no node of its own gives the octave).
+pub fn natural_harmonic_semitones(fret: u8) -> u8 {
     match fret {
-        2 | 8 | 17 | 22 => Some(36),
-        3 => Some(31),
-        4 | 9 | 16 => Some(28),
-        5 | 23 | 24 => Some(24),
-        6 | 10 | 14 | 15 => Some(34),
-        7 | 19 => Some(19),
-        12 => Some(12),
-        _ => None,
+        2 | 8 | 17 | 21 | 22 => 36,
+        3 => 31,
+        4 | 9 | 16 => 28,
+        5 | 24 => 24,
+        7 | 19 => 19,
+        10 | 14 | 15 => 34,
+        _ => 12,
+    }
+}
+
+impl Note {
+    /// The frets above the fretted note where an artificial, tapped or semi harmonic is touched.
+    pub fn harmonic_frets(&self) -> u8 {
+        if self.fx.harmonic_fret == 0 { 12 } else { self.fx.harmonic_fret }
     }
 }
 
@@ -2066,12 +2076,11 @@ impl Track {
     /// The MIDI note a natural harmonic sounds: the open string (with any capo) and the interval
     /// of its fret (`natural_harmonic_semitones`), or the fretted note where the fret has none.
     pub fn natural_harmonic_sound(&self, n: &Note) -> u8 {
-        match natural_harmonic_semitones(n.fret) {
-            Some(up) if self.instrument != Instrument::Drums => {
-                (u32::from(self.pitch(n)).saturating_sub(u32::from(n.fret)) + u32::from(up)).min(127) as u8
-            }
-            _ => self.sound(n),
+        if self.instrument == Instrument::Drums {
+            return self.sound(n);
         }
+        let up = natural_harmonic_semitones(n.fret);
+        (u32::from(self.pitch(n)).saturating_sub(u32::from(n.fret)) + u32::from(up)).min(127) as u8
     }
     /// The bar whose notes bar `bi` plays: itself, or the one its repeat sign stands for (and
     /// so on back, through a run of repeat signs).

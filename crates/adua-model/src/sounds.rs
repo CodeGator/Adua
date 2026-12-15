@@ -83,6 +83,35 @@ impl Track {
                 || (0..self.bars.len()).any(|b| (1..self.bars[b].beats.len()).any(|j| self.change_on_beat(b, j).is_some())))
     }
 
+    /// Every change after the start, as (bar, beat, sound), in song order. Beat 0 is the bar's own.
+    pub fn changes(&self) -> Vec<(usize, usize, usize)> {
+        let mut all = Vec::new();
+        for (i, b) in self.bars.iter().enumerate() {
+            for j in 0..b.beats.len().max(1) {
+                let k = if j == 0 { self.change_at(i) } else { self.change_on_beat(i, j) };
+                if let Some(k) = k.filter(|_| (i, j) != (0, 0)) {
+                    all.push((i, j, k));
+                }
+            }
+        }
+        all
+    }
+
+    /// Sets or takes away the change at a beat. Does nothing at the song's very start (that is
+    /// the starting sound) or where there is no such beat.
+    pub fn set_change(&mut self, bar: usize, beat: usize, k: Option<usize>) {
+        if (bar, beat) == (0, 0) {
+            return;
+        }
+        let k = k.map(crate::num::fit::<u8>);
+        let Some(b) = self.bars.get_mut(bar) else { return };
+        if beat == 0 {
+            b.sound = k;
+        } else if let Some(x) = b.beats.get_mut(beat) {
+            x.fx.sound = k;
+        }
+    }
+
     /// Sets the sound from the start of the song.
     pub fn set_start_sound(&mut self, k: usize) {
         self.start_sound = u8::try_from(k.min(self.sound_count() - 1)).unwrap_or(u8::MAX);
@@ -204,5 +233,18 @@ mod tests {
         // A change naming a sound the track doesn't have counts for nothing.
         t.bars[2].sound = Some(7);
         assert_eq!(t.sound_at(2), 0);
+    }
+
+    #[test]
+    fn changes_inside_bars_are_listed_and_set() {
+        let mut song = changing();
+        let t = &mut song.tracks[0];
+        assert_eq!(t.changes(), [(4, 0, 1), (8, 0, 0)]);
+        t.set_change(2, 1, Some(1));
+        t.set_change(0, 0, Some(1));
+        assert_eq!(t.changes(), [(2, 1, 1), (4, 0, 1), (8, 0, 0)]);
+        assert_eq!((t.sound_in(2, 0), t.sound_in(2, 1), t.sound_at(3)), (0, 1, 1));
+        t.set_change(2, 1, None);
+        assert_eq!(t.changes().len(), 2);
     }
 }

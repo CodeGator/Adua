@@ -1092,7 +1092,12 @@ fn the_sound_changes_window_works_with_the_current_track() {
     });
     r.frames(2);
     assert!(r.app.tools.sound_changes_open && r.app.file.song.tracks[0].switches());
-    // One undo step takes the whole edit back.
+    // A change inside a bar is listed and played, and Remove-ing it works through the window's edit.
+    r.app.edit(|s, t, _, _, _| s.tracks[t].set_change(1, 2, Some(1)));
+    r.frames(2);
+    assert_eq!(r.app.file.song.tracks[0].changes(), [(1, 2, 1), (4, 0, 1)]);
+    assert_eq!(r.app.file.song.tracks[0].sound_in(1, 2), 1);
+    r.app.do_undo();
     r.app.do_undo();
     assert!(!r.app.file.song.tracks[0].switches());
     r.key(Key::Escape, Modifiers::NONE);

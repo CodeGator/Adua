@@ -42,8 +42,8 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] Sound changes inside a bar are kept in `.gp3` to `.gp5` and `.gp` (on the beat,
   `BeatFx::sound`; in `.gp` a `Sound` automation counts quarter notes into the bar, and each beat
   carries a `Variation` naming the sound that plays it, as in a file saved by Guitar Pro 8), played
-  and written to MIDI files. Left: the Sound Changes window doesn't show or edit the ones inside
-  a bar; a change to the sound a track already has is ignored; a drum track's changes are still
+  and written to MIDI files, and listed and edited in the Sound Changes window (by bar and beat). Left:
+  a change to the sound a track already has is ignored; a drum track's changes are still
   kept as the file had them; the change is put on the first track voice's beat at or after its
   place, so one that falls between that voice's beats moves to the next; written to Guitar Pro 8
   but not yet opened there (see `shots/check-soundchange-inbar.gp`).

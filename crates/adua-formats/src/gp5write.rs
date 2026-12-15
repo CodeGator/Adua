@@ -418,7 +418,7 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
     if effects {
         flags |= 0x08;
     }
-    if tempo.is_some() || program.is_some() {
+    if tempo.is_some() || program.is_some() || beat.fx.mix.is_some() {
         flags |= 0x10;
     }
     if beat.tuplet > 0 {
@@ -501,17 +501,22 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
             w.u8(if beat.pick == PickStroke::Down { 2 } else { 1 });
         }
     }
-    if tempo.is_some() || program.is_some() {
-        // A mix table change carrying only the instrument and the tempo.
+    if tempo.is_some() || program.is_some() || beat.fx.mix.is_some() {
+        // A mix table change: the instrument, the tempo and the beat's volume, pan and effects.
+        let mix = beat.fx.mix.unwrap_or_default();
         w.i8(program.map_or(-1, |p| num::fit::<i8>(p.min(127))));
         for _ in 0..4 {
             w.i32(-1);
         }
-        for _ in 0..6 {
-            w.i8(-1);
+        let set = [mix.volume, mix.pan, mix.chorus, mix.reverb, mix.phaser, mix.tremolo];
+        for x in set {
+            w.i8(x.map_or(-1, |x| num::fit::<i8>(x.min(16))));
         }
         w.int_byte_str("");
         w.i32(tempo.map_or(-1, |bpm| bpm.clamp(20, 400) as i32));
+        for _ in set.iter().flatten() {
+            w.u8(mix.over);
+        }
         if tempo.is_some() {
             w.u8(0); // reached at once
             w.u8(0); // shown
@@ -938,6 +943,16 @@ mod tests {
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let g = &back.tracks[0].bars[0].beats[0].notes[0].fx;
         assert_eq!((g.grace_move, g.grace_len, g.grace_dyn, g.grace_dead), (1, 3, 7, true));
+    }
+
+    #[test]
+    fn a_mix_change_round_trips_through_gp5_and_sets_what_is_heard() {
+        let mut song = Song::new_blank();
+        song.tracks[0].bars[0].beats[0].fx.mix = Some(MixChange { volume: Some(4), pan: Some(16), reverb: Some(9), over: 2, ..MixChange::default() });
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let b = &back.tracks[0].bars[0];
+        assert_eq!(b.beats[0].fx.mix, song.tracks[0].bars[0].beats[0].fx.mix);
+        assert_eq!(back.tracks[0].mix_at(0, 0), (0.25, 1.0));
     }
 
     #[test]

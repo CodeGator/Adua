@@ -35,8 +35,9 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] Grace notes keep their fret, length, dynamic and how they move into the note in `.gp4` and
   `.gp5` (and, in `.gp5`, whether they are dead or on the beat), but `.gp` files keep only the
   fret; a trill's speed and a harmonic's pitch or fret are discarded (from the code).
-- [ ] Mix table changes other than instrument and tempo (volume, pan, chorus, reverb and so on) are
-  read and thrown away (from the code).
+- [ ] Mix table changes: volume and pan are read, played and saved in `.gp3` to `.gp5` (from the
+  beat they sit on, until the next one); chorus, reverb, phaser and tremolo are kept but not
+  heard, a change over several beats plays at once, and `.gp` files don't keep them.
 - [ ] Chord diagrams on top: `.gp5` has a per-track setting for whether a track's diagrams are
   drawn above the staff (`hide-diagrams.gp5`); it isn't read, so a track whose diagrams were hidden
   shows them (seen).

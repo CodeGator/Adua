@@ -256,7 +256,9 @@ pub fn levels(tracks: &[Track]) -> Vec<Level> {
 
 /// The song as it is scheduled for playing with a mixer that can still be moved: every track
 /// is there, muted or not, and one turned right down is scheduled at full volume, so that it
-/// can be turned up. With it, the volume each track's notes were scheduled at.
+/// can be turned up. With it, the volume each track's notes were scheduled at, then (after one
+/// for every track) the pan each track had, so that a pan the mixer hasn't moved leaves the notes
+/// to the pan a mix change in the score gave them.
 pub fn for_live_play(song: &Song) -> (Song, Vec<f32>) {
     let mut song = song.clone();
     for t in &mut song.tracks {
@@ -265,7 +267,7 @@ pub fn for_live_play(song: &Song) -> (Song, Vec<f32>) {
             t.volume = 1.0;
         }
     }
-    let at = song.tracks.iter().map(|t| t.volume).collect();
+    let at = song.tracks.iter().map(|t| t.volume).chain(song.tracks.iter().map(|t| t.pan)).collect();
     (song, at)
 }
 
@@ -336,7 +338,11 @@ impl Mix {
 /// How much louder than scheduled a track's notes are played now, and its pan.
 fn level_of(levels: &[Level], scheduled_at: &[f32], track: usize) -> (f32, Option<f32>) {
     match (levels.get(track), scheduled_at.get(track)) {
-        (Some(l), Some(&at)) if at > 0.0 => (l.volume / at, Some(l.pan)),
+        (Some(l), Some(&at)) if at > 0.0 => {
+            // The pan only takes over when the mixer has moved it from the track's own.
+            let unmoved = scheduled_at.get(levels.len() + track).is_some_and(|&p| (p - l.pan).abs() < 1e-4);
+            (l.volume / at, if unmoved { None } else { Some(l.pan) })
+        }
         _ => (1.0, None),
     }
 }
@@ -1319,7 +1325,8 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         // Artificial, tapped and semi harmonics sound an octave above the fretted note.
         p += 12.0;
     }
-    let mut vel = beat.dynamic.velocity() as f32 / 100.0 * track.volume * hair;
+    let (mix_volume, mix_pan) = track.mix_at(bi, bj);
+    let mut vel = beat.dynamic.velocity() as f32 / 100.0 * mix_volume * hair;
     if n.ghost {
         vel *= 0.5;
     }
@@ -1353,7 +1360,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         slide,
         vibrato: n.vibrato || n.wide_vibrato,
         vel,
-        pan: track.pan,
+        pan: mix_pan,
         timbre: Timbre::of_track(track),
         muted: n.palm_mute || track.palm_mute >= 0.5,
         dead: n.dead,

@@ -354,6 +354,59 @@ pub struct NoteFx {
     pub grace_dead: bool,
 }
 
+/// A mix table change on a beat: the settings it sets, each on Guitar Pro's 0 to 15 scale (pan has
+/// 8 in the middle), or None where it leaves a setting alone.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct MixChange {
+    /// The track's volume.
+    pub volume: Option<u8>,
+    /// Pan: 0 left, 8 middle, 16 right.
+    pub pan: Option<u8>,
+    /// Chorus.
+    pub chorus: Option<u8>,
+    /// Reverb.
+    pub reverb: Option<u8>,
+    /// Phaser.
+    pub phaser: Option<u8>,
+    /// Tremolo.
+    pub tremolo: Option<u8>,
+    /// Beats over which the change is reached (0 at once).
+    pub over: u8,
+}
+
+impl MixChange {
+    /// The track's volume (0 to 1) after the change, if it sets one.
+    pub fn volume_level(&self) -> Option<f32> {
+        self.volume.map(|v| (f32::from(v) / 16.0).clamp(0.0, 1.0))
+    }
+
+    /// The track's pan (-1 to 1) after the change, if it sets one.
+    pub fn pan_level(&self) -> Option<f32> {
+        self.pan.map(|p| ((f32::from(p) - 8.0) / 8.0).clamp(-1.0, 1.0))
+    }
+}
+
+impl Track {
+    /// The volume and pan in force at a beat: the track's own, until a mix change on or before it.
+    pub fn mix_at(&self, bar: usize, beat: usize) -> (f32, f32) {
+        let (mut vol, mut pan) = (None, None);
+        'scan: for (bi, b) in self.bars.iter().enumerate().take(bar + 1).rev() {
+            let upto = if bi == bar { beat + 1 } else { b.beats.len() };
+            for beat in b.beats.iter().take(upto).rev() {
+                if let Some(m) = &beat.fx.mix {
+                    vol = vol.or(m.volume_level());
+                    pan = pan.or(m.pan_level());
+                    if vol.is_some() && pan.is_some() {
+                        break 'scan;
+                    }
+                }
+            }
+        }
+        (vol.unwrap_or(self.volume), pan.unwrap_or(self.pan))
+    }
+}
+
 /// Further beat marks from the edition palette.
 #[derive(Clone, Serialize, Deserialize, Debug, PartialEq, Default)]
 #[serde(default)]
@@ -392,6 +445,8 @@ pub struct BeatFx {
     pub bridge_vibrato: u8,
     /// Grace notes of this beat are played on the beat.
     pub grace_on_beat: bool,
+    /// A change to the track's volume, pan and effects from this beat on (Guitar Pro's mix table).
+    pub mix: Option<MixChange>,
     /// Shown as slash notation.
     pub slash: bool,
     /// Barre on this fret (0 none); `half` for a half barre.

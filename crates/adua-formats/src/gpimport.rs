@@ -692,10 +692,24 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
             r.int_byte_str()?;
         }
         let tempo = r.i32()?;
+        let mut over = 0;
         for x in vals {
             if x >= 0 {
-                r.u8()?;
+                over = over.max(r.u8()?);
             }
+        }
+        let set = |i: usize| u8::try_from(vals[i]).ok().map(|x| x.min(16));
+        let mix = MixChange {
+            volume: set(0),
+            pan: set(1),
+            chorus: set(2),
+            reverb: set(3),
+            phaser: set(4),
+            tremolo: set(5),
+            over,
+        };
+        if mix != (MixChange { over, ..MixChange::default() }) {
+            beat.fx.mix = Some(mix);
         }
         if tempo >= 0 {
             r.u8()?;

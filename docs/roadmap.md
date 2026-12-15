@@ -11,8 +11,8 @@ Where an item says how sure we are: **seen** means seen in a real file or in the
 code** means found by reading it and not tried; **believed** means less sure than that. Check the
 code before starting an item, as one may be partly done.
 
-Suggested first: the Guitar Pro reading gaps that change what a song looks like (tuplets, chord
-diagrams, line breaks, slide kinds), then the whammy bar and bends, which lose the most when a
+Suggested first: the rest of the Guitar Pro reading gaps that change what a song looks like (grace
+notes, track flags), then the whammy bar and bends, which lose the most when a
 `.gp` is opened in Adua and saved.
 
 ## Guitar Pro files
@@ -24,15 +24,15 @@ tests assert. None of those files is in the repository (their licences are uncle
 
 ### Reading `.gp3` to `.gp5`
 
-- [ ] Tuplets other than 3, 5, 6, 7 and 9 come in as plain notes, so a bar's rhythm would be wrong
-  (`read_beat`; from the code).
-- [ ] Chord diagrams: only the chord name is read, so the diagram and fingering are lost, including
-  those the `.gp5` writer wrote (`read_chord`; from the code).
-- [ ] Line breaks: the flag after each bar is read and thrown away, though the writer saves it
-  (from the code).
-- [ ] Slide kinds: in from above or below, out up or down, shift and legato all read as one flag;
-  `NoteFx` already has `slide_in_above`, `slide_out_up` and `shift_slide` for them (seen, in
-  `slides.gp4`).
+- [ ] Chord diagrams: the fret on each string is read (and kept when it isn't just the beat's notes),
+  but not the first fret, barres, fingers or omitted strings. The new-format chord layout
+  (`read_chord`) has no real file in the repository to test the frets against; the byte positions
+  are the ones the reader already skipped over (from the code).
+- [ ] Line breaks: a bar a `.gp5` marks "keep together" (2) reads as no break; the model has no sign
+  for it.
+- [ ] A slide out upwards or in from above sets only its own flag, as the `.gp` reader does, so the
+  player doesn't slide for them (it reads `slide_out` and `slide_in`, which mean downwards and from
+  below); a `.gp3` slide is read as a legato slide (`slide`) as before (from the code).
 - [ ] Grace notes keep only their fret, not their length, position, dynamic or hammer; a trill's
   speed and a harmonic's pitch or fret are discarded (from the code).
 - [ ] Mix table changes other than instrument and tempo (volume, pan, chorus, reverb and so on) are

@@ -458,6 +458,19 @@ impl Default for Beat {
     }
 }
 
+/// How many plain notes a tuplet of `n` notes takes the time of (a triplet is 3 in the time of 2),
+/// or 0 when `n` isn't a tuplet. These are Guitar Pro's: 2 to 13.
+pub fn tuplet_time(n: u8) -> u32 {
+    match n {
+        2 | 4 => 3,
+        3 => 2,
+        5..=7 => 4,
+        8 => 6,
+        9..=13 => 8,
+        _ => 0,
+    }
+}
+
 impl Beat {
     /// A rest of this length.
     pub fn rest(dur: Dur) -> Beat {
@@ -527,13 +540,9 @@ impl Beat {
         } else if self.dotted {
             t = t * 3 / 2;
         }
-        match self.tuplet {
-            3 => t * 2 / 3,
-            5 => t * 4 / 5,
-            6 => t * 4 / 6,
-            7 => t * 4 / 7,
-            9 => t * 8 / 9,
-            _ => t,
+        match tuplet_time(self.tuplet) {
+            0 => t,
+            time => t * time / self.tuplet as u32,
         }
     }
     /// The note on a string.

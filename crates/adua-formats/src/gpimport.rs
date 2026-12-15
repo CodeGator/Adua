@@ -458,8 +458,11 @@ fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]
                 }
             }
             if v >= V::Gp50 && r.p < r.d.len() {
-                // The line break flag; Guitar Pro leaves it off the last bar of the file.
-                r.u8()?;
+                // The line break flag (0 none, 1 break, 2 keep together, which the model has no
+                // sign for); Guitar Pro leaves it off the last bar of the file.
+                if r.u8()? == 1 {
+                    mb.line_break = true;
+                }
             }
             if bar.beats.is_empty() {
                 bar.beats = vec![Beat::rest(Dur::Whole)];
@@ -529,32 +532,43 @@ fn bend_kind(guitar_pro_type: u8) -> u8 {
     }
 }
 
-fn read_chord(r: &mut R, v: V) -> Res<Option<String>> {
+/// A chord's name and, when the file gives one, its diagram: the frets from the highest string
+/// (-1 for a string not played), at most six.
+type Chord = (Option<String>, Option<Vec<i32>>);
+
+fn read_chord(r: &mut R, v: V) -> Res<Chord> {
     let header = r.u8()?;
+    let mut frets = vec![];
+    let name;
     if header & 0x01 == 0 {
-        let name = r.int_byte_str()?;
+        name = r.int_byte_str()?;
         let first = r.i32()?;
         if first != 0 {
-            r.skip(6 * 4)?;
+            for _ in 0..6 {
+                frets.push(r.i32()?);
+            }
         }
-        return Ok(Some(name));
-    }
-    if v == V::Gp3 {
+    } else if v == V::Gp3 {
         r.skip(25)?;
-        let name = r.byte_str(34)?;
+        name = r.byte_str(34)?;
         r.i32()?;
-        r.skip(6 * 4)?;
+        for _ in 0..6 {
+            frets.push(r.i32()?);
+        }
         r.skip(36)?;
-        Ok(Some(name))
     } else {
         r.skip(16)?;
-        let name = r.byte_str(21)?;
+        name = r.byte_str(21)?;
         r.skip(4)?;
         r.i32()?;
-        r.skip(7 * 4)?;
+        for _ in 0..7 {
+            frets.push(r.i32()?);
+        }
+        frets.truncate(6);
         r.skip(32)?;
-        Ok(Some(name))
     }
+    frets.iter_mut().for_each(|f| *f = (*f).clamp(-1, 96));
+    Ok((Some(name), Some(frets).filter(|f| f.iter().any(|&x| x >= 0))))
 }
 
 /// Reads a beat. A change of the track's instrument that comes with it is left in `program`.
@@ -569,13 +583,13 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
     beat.dotted = flags & 0x01 != 0;
     if flags & 0x20 != 0 {
         let t = r.i32()?;
-        beat.tuplet = match t {
-            3 | 5 | 6 | 7 | 9 => num::fit::<u8>(t),
-            _ => 0,
-        };
+        beat.tuplet = u8::try_from(t).ok().filter(|&n| tuplet_time(n) > 0).unwrap_or(0);
     }
+    let mut diagram: Option<Vec<i32>> = None;
     if flags & 0x02 != 0 {
-        beat.chord = read_chord(r, v)?.filter(|s| !s.trim().is_empty());
+        let (name, frets) = read_chord(r, v)?;
+        beat.chord = name.filter(|s| !s.trim().is_empty());
+        diagram = frets.filter(|_| beat.chord.is_some());
     }
     if flags & 0x04 != 0 {
         let t = r.int_byte_str()?;
@@ -708,6 +722,18 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
         }
     }
     beat.tremolo = tremolo;
+    if let Some(frets) = diagram.filter(|f| f.len() == 6 && n == 6) {
+        // Shown as a diagram. The file counts strings from the highest, the model from the lowest.
+        beat.chord_diagram = true;
+        let mut shape = [-1i8; 6];
+        for (i, &f) in frets.iter().enumerate() {
+            shape[5 - i] = num::fit::<i8>(f);
+        }
+        let from_notes = beat.diagram_frets(6);
+        if (0..6).any(|i| from_notes[5 - i] != u8::try_from(shape[i]).ok()) {
+            beat.chord_frets = Some(shape);
+        }
+    }
     if v >= V::Gp50 {
         let f2 = r.i16()?;
         if f2 & 0x0800 != 0 {
@@ -715,6 +741,32 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
         }
     }
     Ok(beat)
+}
+
+/// Sets a note's slide from Guitar Pro's slide byte. In `.gp5` it is a set of bits: 1 shift, 2
+/// legato, 4 out downwards, 8 out upwards, 16 in from below, 32 in from above. Before that it is
+/// one kind: 1 shift, 2 legato, 3 out downwards, 4 out upwards, -1 in from below, -2 in from above.
+/// They go where the `.gp` reader puts them: legato in `slide`, the rest in `NoteFx`.
+fn read_slide(n: &mut Note, st: i8, v: V) {
+    let bits = if v >= V::Gp50 {
+        st as u8
+    } else {
+        match st {
+            1 => 0x01,
+            2 => 0x02,
+            3 => 0x04,
+            4 => 0x08,
+            -1 => 0x10,
+            -2 => 0x20,
+            _ => 0,
+        }
+    };
+    n.fx.shift_slide = bits & 0x01 != 0;
+    n.slide = bits & 0x02 != 0;
+    n.slide_out = bits & 0x04 != 0;
+    n.fx.slide_out_up = bits & 0x08 != 0;
+    n.slide_in = bits & 0x10 != 0;
+    n.fx.slide_in_above = bits & 0x20 != 0;
 }
 
 fn read_note(
@@ -802,17 +854,7 @@ fn read_note(
             }
             if f2 & 0x08 != 0 {
                 let st = r.i8()?;
-                n.slide = if v >= V::Gp50 {
-                    st & 0x03 != 0
-                } else {
-                    st == 1 || st == 2
-                };
-                n.slide_out = if v >= V::Gp50 {
-                    st & 0x0C != 0
-                } else {
-                    st == 3 || st == 4
-                };
-                n.slide_in = if v >= V::Gp50 { st & 0x30 != 0 } else { st < 0 };
+                read_slide(&mut n, st, v);
             }
             if f2 & 0x10 != 0 {
                 let h = r.i8()?;
@@ -930,6 +972,85 @@ mod tests {
         assert_eq!((f.lh_finger, f.rh_finger), (1, 5));
         let f = note_with(V::Gp4, &[0xA0, 0x01, 0x05, 0xFF, 0x02]).0.fx;
         assert_eq!((f.lh_finger, f.rh_finger), (0, 3));
+    }
+
+    #[test]
+    fn slide_kinds_are_told_apart() {
+        // Note flags 0x28: a fret and effects; first effect byte 0, second 0x08 (a slide), then its byte.
+        let slide = |v: V, st: u8| {
+            // From .gp5 a byte (the note's flags 2) follows the fret.
+            let mut b = vec![0x28, 0x01, 0x05];
+            if v >= V::Gp50 {
+                b.push(0);
+            }
+            b.extend([0x00, 0x08, st]);
+            note_with(v, &b).0
+        };
+        let n = slide(V::Gp4, 1);
+        assert!(n.fx.shift_slide && !n.slide && !n.slide_out && !n.slide_in);
+        assert!(slide(V::Gp4, 2).slide);
+        let n = slide(V::Gp4, 3);
+        assert!(n.slide_out && !n.fx.slide_out_up);
+        let n = slide(V::Gp4, 4);
+        assert!(!n.slide_out && n.fx.slide_out_up);
+        let n = slide(V::Gp4, 0xFF);
+        assert!(n.slide_in && !n.fx.slide_in_above);
+        let n = slide(V::Gp4, 0xFE);
+        assert!(!n.slide_in && n.fx.slide_in_above);
+        // In .gp5 the byte is a set of bits.
+        let n = slide(V::Gp50, 0x08);
+        assert!(n.fx.slide_out_up && !n.slide_out && !n.slide);
+        let n = slide(V::Gp50, 0x20);
+        assert!(n.fx.slide_in_above && !n.slide_in);
+        let n = slide(V::Gp50, 0x03);
+        assert!(n.fx.shift_slide && n.slide);
+    }
+
+    #[test]
+    fn tuplets_other_than_the_usual_keep_their_length() {
+        // A quarter note flagged as a tuplet, then the tuplet's size, then no notes.
+        let tuplet = |n: i32| {
+            let mut b = vec![0x20, 0x00];
+            b.extend(n.to_le_bytes());
+            b.push(0x00);
+            beat_with(V::Gp4, &b).0
+        };
+        let eighth_in = |n: i32| {
+            let mut b = tuplet(n);
+            b.dur = Dur::Eighth;
+            b.ticks()
+        };
+        assert_eq!(tuplet(4).tuplet, 4);
+        assert_eq!(tuplet(2).ticks(), Dur::Quarter.ticks() * 3 / 2);
+        assert_eq!(tuplet(4).ticks(), Dur::Quarter.ticks() * 3 / 4);
+        assert_eq!(tuplet(11).ticks(), Dur::Quarter.ticks() * 8 / 11);
+        assert_eq!(eighth_in(3), Dur::Eighth.ticks() * 2 / 3);
+        // Something that isn't a tuplet is a plain note.
+        assert_eq!(tuplet(1).tuplet, 0);
+        assert_eq!(tuplet(40).tuplet, 0);
+    }
+
+    #[test]
+    fn a_chords_diagram_is_kept() {
+        // A rest with a chord: header 0, the name "G", the first fret and six frets from the
+        // highest string, then no notes.
+        let rest_with = |frets: [i32; 6]| {
+            let mut b = vec![0x42, 0x02, 0x00, 0x00];
+            b.extend(2i32.to_le_bytes());
+            b.extend([1, b'G']);
+            b.extend(1i32.to_le_bytes());
+            for f in frets {
+                b.extend(f.to_le_bytes());
+            }
+            b.push(0x00);
+            beat_with(V::Gp4, &b).0
+        };
+        let g = rest_with([3, 0, 0, 0, 2, 3]);
+        assert_eq!(g.chord.as_deref(), Some("G"));
+        assert!(g.chord_diagram);
+        assert_eq!(g.chord_frets, Some([3, 2, 0, 0, 0, 3]));
+        // Nothing played is no diagram.
+        assert!(!rest_with([-1; 6]).chord_diagram);
     }
 
     #[test]

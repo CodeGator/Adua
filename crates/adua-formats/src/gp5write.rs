@@ -562,6 +562,9 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
         || n.slide
         || n.slide_in
         || n.slide_out
+        || n.fx.shift_slide
+        || n.fx.slide_out_up
+        || n.fx.slide_in_above
         || n.harmonic
         || n.pinch_harmonic
         || n.fx.art_harmonic != 0
@@ -634,7 +637,13 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
     if beat.tremolo {
         f2 |= 0x04;
     }
-    if n.slide || n.slide_in || n.slide_out {
+    if n.slide
+        || n.slide_in
+        || n.slide_out
+        || n.fx.shift_slide
+        || n.fx.slide_out_up
+        || n.fx.slide_in_above
+    {
         f2 |= 0x08;
     }
     if n.harmonic || n.pinch_harmonic || n.fx.art_harmonic != 0 {
@@ -677,15 +686,26 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool) {
         w.u8(3);
     }
     if f2 & 0x08 != 0 {
+        // The bits Guitar Pro reads them from: 1 shift, 2 legato, 4 and 8 out down and up,
+        // 16 and 32 in from below and above.
         let mut st = 0i8;
-        if n.slide {
+        if n.fx.shift_slide {
             st |= 0x01;
+        }
+        if n.slide {
+            st |= 0x02;
         }
         if n.slide_out {
             st |= 0x04;
         }
+        if n.fx.slide_out_up {
+            st |= 0x08;
+        }
         if n.slide_in {
             st |= 0x10;
+        }
+        if n.fx.slide_in_above {
+            st |= 0x20;
         }
         w.i8(st);
     }
@@ -796,6 +816,61 @@ mod tests {
                 )
             );
         }
+    }
+
+    #[test]
+    fn slide_kinds_round_trip_through_gp5() {
+        let mut song = Song::new_blank();
+        let kinds: [fn(&mut Note); 6] = [
+            |n| n.fx.shift_slide = true,
+            |n| n.slide = true,
+            |n| n.slide_out = true,
+            |n| n.fx.slide_out_up = true,
+            |n| n.slide_in = true,
+            |n| n.fx.slide_in_above = true,
+        ];
+        for (i, k) in kinds.iter().enumerate() {
+            let mut n = Note::new(num::fit::<u8>(i), num::fit::<u8>(5 + i));
+            k(&mut n);
+            let beats = &mut song.tracks[0].bars[0].beats;
+            while beats.len() <= i {
+                beats.push(Beat::rest(Dur::Sixteenth));
+            }
+            beats[i].notes.push(n);
+        }
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let got: Vec<Note> = back.tracks[0].bars[0].beats.iter().flat_map(|b| b.notes.clone()).collect();
+        let want: Vec<Note> = song.tracks[0].bars[0].beats.iter().flat_map(|b| b.notes.clone()).collect();
+        assert_eq!(got.len(), want.len());
+        for (g, w) in got.iter().zip(&want) {
+            assert_eq!(
+                (g.slide, g.slide_in, g.slide_out, g.fx.shift_slide, g.fx.slide_in_above, g.fx.slide_out_up),
+                (w.slide, w.slide_in, w.slide_out, w.fx.shift_slide, w.fx.slide_in_above, w.fx.slide_out_up)
+            );
+        }
+    }
+
+    #[test]
+    fn line_breaks_come_back_from_gp5() {
+        let mut song = Song::new_blank();
+        let t = song.tracks[0].clone();
+        song.tracks[0].bars = vec![t.bars[0].clone(); 3];
+        song.master = vec![song.master[0].clone(); 3];
+        song.master[1].line_break = true;
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let marks: Vec<bool> = back.master.iter().map(|m| m.line_break).collect();
+        assert_eq!(marks, [false, true, false]);
+    }
+
+    #[test]
+    fn a_chords_diagram_round_trips_through_gp5() {
+        let mut song = Song::new_blank();
+        let beat = &mut song.tracks[0].bars[0].beats[0];
+        (beat.chord, beat.chord_diagram, beat.chord_frets) = (Some("G".into()), true, Some([3, 2, 0, 0, 0, 3]));
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let b = &back.tracks[0].bars[0].beats[0];
+        assert!(b.chord_diagram);
+        assert_eq!(b.chord_frets, Some([3, 2, 0, 0, 0, 3]));
     }
 
     #[test]

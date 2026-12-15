@@ -1169,7 +1169,7 @@ fn read_beat(
             beat.tuplet = t
                 .attribute("num")
                 .and_then(|x| x.parse::<u8>().ok())
-                .filter(|n| matches!(n, 3 | 5 | 6 | 7 | 9))
+                .filter(|&n| crate::model::tuplet_time(n) > 0)
                 .unwrap_or(0);
         }
     }

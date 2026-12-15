@@ -1176,11 +1176,7 @@ fn write_pools(x: &mut String, ids: &Ids) {
             x.push_str("<AugmentationDot count=\"1\"/>");
         }
         if *tup > 0 {
-            let den = match tup {
-                3 => 2,
-                5..=7 => 4,
-                _ => 8,
-            };
+            let den = crate::model::tuplet_time(*tup);
             let _ = write!(x, "<PrimaryTuplet num=\"{tup}\" den=\"{den}\"/>");
         }
         x.push_str("</Rhythm>\n");

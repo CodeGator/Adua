@@ -85,6 +85,9 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
     put("System/horizontalTrackNameOnFirstSystem", V::B(st.name_first_orient == 1));
     put("System/hideLyrics", V::B(st.lyrics_pos == 2));
     put("System/drawLyricsUpside", V::B(st.lyrics_pos == 1));
+    // Guitar Pro 8's own files say it for the staff too; without these it doesn't draw lyrics.
+    put("Staff/hideLyrics", V::B(st.lyrics_pos == 2));
+    put("Staff/drawLyricsUpside", V::B(st.lyrics_pos == 1));
     put("System/codaSplit", V::B(st.coda_space_on));
     put("System/codaSplitWidth", V::F(st.coda_space));
     put("Global/drawArpeggioArrow", V::B(st.arpeggio_arrow));

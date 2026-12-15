@@ -615,8 +615,32 @@ pub fn gpif_xml(song: &Song) -> String {
     gpif_xml_with(song, GpOptions::safe(song))
 }
 
+/// The song with each track's lyrics (the editor's text) set on the beats they fall on, where a beat
+/// has no syllable of its own.
+fn lyrics_on_beats(song: &Song) -> Song {
+    let mut out = song.clone();
+    for ti in 0..out.tracks.len() {
+        for ((bi, bj), syllable) in song.lyric_map(ti) {
+            if let Some(beat) = out.tracks[ti].bars.get_mut(bi).and_then(|b| b.beats.get_mut(bj))
+                && beat.lyric.is_none()
+            {
+                beat.lyric = Some(syllable);
+            }
+        }
+    }
+    out
+}
+
 /// The score of a .gp file as XML, written as the options say.
 pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
+    // Lyrics typed in the editor go on the beats too, as Guitar Pro 7 writes them.
+    let spread;
+    let song = if song.tracks.iter().any(|t| !t.lyrics.trim().is_empty()) {
+        spread = lyrics_on_beats(song);
+        &spread
+    } else {
+        song
+    };
     let mut x = String::with_capacity(256 * 1024);
     // Guitar Pro 8 shows numbered notation only in a file that requires revision 12026, and chord
     // names only in one that requires 12024 (with an older number it opens the file and ignores
@@ -1431,9 +1455,6 @@ fn write_beat_ex(
         if let Some(text) = &beat.text {
             let _ = write!(x, "<FreeText>{}</FreeText>", cdata(text));
         }
-        if let Some(l) = &beat.lyric {
-            let _ = write!(x, "<Lyrics><Line>{}</Line></Lyrics>", cdata(l));
-        }
         match beat.hairpin {
             Hairpin::Crescendo => x.push_str("<Hairpin>Crescendo</Hairpin>"),
             Hairpin::Diminuendo => x.push_str("<Hairpin>Decrescendo</Hairpin>"),
@@ -1546,6 +1567,10 @@ fn write_beat_ex(
     }
     if !props.is_empty() {
         let _ = write!(x, "<Properties>{props}</Properties>");
+    }
+    // The syllable sung on it, after the properties as Guitar Pro 7 writes it.
+    if marks && let Some(l) = &beat.lyric {
+        let _ = write!(x, "<Lyrics><Line>{}</Line></Lyrics>", cdata(l));
     }
     // With an arpeggio Guitar Pro 8 adds two settings after the properties
     // (most likely its speed and start, from the Arpeggio window); these are
@@ -3041,6 +3066,18 @@ mod tests {
         let back = crate::gpif::parse_gpif(&gpif_xml(&song)).expect("reads back");
         let got = &back.tracks[0].bars[4].beats[0].chord_look;
         assert_eq!(got.barres, look.barres);
+    }
+
+    #[test]
+    fn lyrics_typed_in_the_editor_are_also_written_on_the_beats() {
+        let mut song = Song::demo();
+        song.tracks[0].lyrics = "Row, row, row your boat gent-ly".into();
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Lyrics><Line><![CDATA[Row,]]></Line></Lyrics>"), "the first syllable is on its beat");
+        assert!(xml.contains("</Notes><Lyrics><Line>") || xml.contains("</Properties><Lyrics><Line>"), "after the beat's notes, as Guitar Pro 7 writes it");
+        assert_eq!(xml.matches("<Lyrics><Line>").count(), 7, "one beat for each syllable");
+        // The song itself is untouched.
+        assert!(song.tracks[0].bars[0].beats.iter().all(|b| b.lyric.is_none()));
     }
 
     #[test]

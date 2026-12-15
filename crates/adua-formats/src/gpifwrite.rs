@@ -523,9 +523,35 @@ fn diagram_xml(t: &Track, chord: &Chord) -> String {
     for (s, f) in &notes {
         let _ = write!(x, "<Fret string=\"{s}\" fret=\"{}\"/>", f.saturating_sub(base));
     }
+    // The fingers, with a barre as one finger on two strings at a fret (as Guitar Pro 7 draws it).
+    let look = beat.map(|b| &b.chord_look);
+    let fingered = look.is_some_and(|l| n == 6 && (!l.fingers.is_empty() || !l.barres.is_empty()));
+    if let Some(look) = look.filter(|_| fingered) {
+        x.push_str("<Fingering>");
+        for s in 0..n {
+            let fret = notes.iter().find(|p| p.0 == s).map(|p| p.1);
+            // Index on a barre's two ends when the finger isn't known; the thumb has no name we know.
+            let barre_end = look.barres.iter().any(|b| fret == Some(b.fret) && (usize::from(b.from) == s || usize::from(b.to) == s));
+            let finger = match look.fingers.get(s).copied().unwrap_or(-1) {
+                1 => "Index",
+                2 => "Middle",
+                3 => "Ring",
+                4 => "Pinky",
+                _ if barre_end => "Index",
+                _ => "None",
+            };
+            let shown = match fret {
+                None => 4_294_967_295,
+                Some(f) => u64::from(f.saturating_sub(base)),
+            };
+            let _ = write!(x, "<Position finger=\"{finger}\" fret=\"{shown}\" string=\"{s}\"/>");
+        }
+        x.push_str("</Fingering>");
+    }
+    let show_fingers = look.is_some_and(|l| fingered && l.show_fingers);
     let _ = write!(
         x,
-        "<Property name=\"ShowName\" type=\"bool\" value=\"{name_shown}\"/><Property name=\"ShowDiagram\" type=\"bool\" value=\"{show}\"/><Property name=\"ShowFingering\" type=\"bool\" value=\"false\"/></Diagram>"
+        "<Property name=\"ShowName\" type=\"bool\" value=\"{name_shown}\"/><Property name=\"ShowDiagram\" type=\"bool\" value=\"{show}\"/><Property name=\"ShowFingering\" type=\"bool\" value=\"{show_fingers}\"/></Diagram>"
     );
     x
 }
@@ -2981,6 +3007,25 @@ mod tests {
         let n = b.note_on(s0).expect("the note");
         assert!(!b.fx.grace_on_beat);
         assert_eq!((n.fx.grace_len, n.fx.grace_dyn, n.fx.grace_dead), (0, 0, false));
+    }
+
+    #[test]
+    fn a_chords_barres_and_fingers_survive_saving() {
+        let mut song = Song::demo();
+        let b = &mut song.tracks[0].bars[4].beats[0];
+        // A barre chord on the fifth fret: the index finger across all six strings.
+        let look = ChordLook { first_fret: 5, barres: vec![ChordBarre { fret: 5, from: 0, to: 5 }], fingers: vec![1, 3, 4, 2, 1, 1], show_fingers: true };
+        (b.chord_diagram, b.chord_frets, b.chord_look) = (true, Some([5, 7, 7, 6, 5, 5]), look.clone());
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Position finger=\"Index\" fret=\"1\" string=\"0\"/>"), "{xml}");
+        let back = crate::gpif::parse_gpif(&xml).expect("reads back");
+        assert_eq!(back.tracks[0].bars[4].beats[0].chord_look, look);
+        // Without fingers a barre still shows: the index finger goes on its two ends.
+        let b = &mut song.tracks[0].bars[4].beats[0];
+        b.chord_look.fingers.clear();
+        let back = crate::gpif::parse_gpif(&gpif_xml(&song)).expect("reads back");
+        let got = &back.tracks[0].bars[4].beats[0].chord_look;
+        assert_eq!(got.barres, look.barres);
     }
 
     #[test]

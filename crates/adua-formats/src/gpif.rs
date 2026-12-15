@@ -432,6 +432,8 @@ struct ChordItem {
     placed: Vec<(usize, u8)>,
     /// The fret the diagram starts at (0 when it starts at the nut).
     first_fret: u8,
+    /// Its barres, fingers and whether the fingers show (the first fret is `first_fret`).
+    look: ChordLook,
     /// The collection has another diagram under this name.
     shared: bool,
     /// What the item holds, as written in the file.
@@ -469,13 +471,58 @@ fn read_chord_item(item: Node, name: &str, xml: &str) -> ChordItem {
     placed.sort_unstable();
     let elements: Vec<Node> = item.children().filter(Node::is_element).collect();
     let inner = elements.first().zip(elements.last()).map_or("", |(a, b)| &xml[a.range().start..b.range().end]);
-    ChordItem { name: name.to_string(), show_diagram: shown("ShowDiagram", false), show_name: shown("ShowName", true), frets, placed, first_fret: diagram.and_then(|d| number(d, "baseFret")).filter(|&b| b > 0).map_or(0, |b| num::fit::<u8>(b.min(95) + 1)), shared: false, inner: inner.to_string() }
+    let look = diagram.map_or_else(ChordLook::default, |d| chord_look(d, &number, shown("ShowFingering", false)));
+    ChordItem { name: name.to_string(), look, show_diagram: shown("ShowDiagram", false), show_name: shown("ShowName", true), frets, placed, first_fret: diagram.and_then(|d| number(d, "baseFret")).filter(|&b| b > 0).map_or(0, |b| num::fit::<u8>(b.min(95) + 1)), shared: false, inner: inner.to_string() }
+}
+
+/// A six-string diagram's fingers and barres. Each `<Position>` names a finger, a fret counted from the
+/// diagram's first fret, and a string (0 the lowest); a finger on two strings at one fret is a barre.
+fn chord_look(d: Node, number: &dyn Fn(Node, &str) -> Option<i32>, show_fingers: bool) -> ChordLook {
+    let mut look = ChordLook::default();
+    if number(d, "stringCount") != Some(6) {
+        return look;
+    }
+    let base = number(d, "baseFret").unwrap_or(0).clamp(0, 96);
+    let mut fingers = vec![-1i8; 6];
+    let mut by_finger: Vec<(i8, u8, Vec<u8>)> = vec![];
+    for p in d.descendants().filter(|c| c.has_tag_name("Position")) {
+        let code = match p.attribute("finger") {
+            Some("Index") => 1,
+            Some("Middle") => 2,
+            Some("Ring") => 3,
+            Some("Pinky") => 4,
+            _ => continue,
+        };
+        let (Some(string), Some(fret)) = (number(p, "string").and_then(|s| usize::try_from(s).ok()).filter(|&s| s < 6), number(p, "fret").filter(|&f| (1..=96).contains(&f))) else {
+            continue;
+        };
+        let (string, fret) = (num::fit::<u8>(string), num::fit::<u8>((base + fret).min(127)));
+        fingers[usize::from(string)] = code;
+        match by_finger.iter_mut().find(|(c, f, _)| *c == code && *f == fret) {
+            Some(group) => group.2.push(string),
+            None => by_finger.push((code, fret, vec![string])),
+        }
+    }
+    for (_, fret, strings) in by_finger {
+        if let (Some(&from), Some(&to)) = (strings.iter().min(), strings.iter().max())
+            && from < to
+        {
+            look.barres.push(ChordBarre { fret, from, to });
+        }
+    }
+    if fingers.iter().any(|&f| f >= 0) {
+        look.fingers = fingers;
+        look.show_fingers = show_fingers;
+    }
+    look
 }
 
 /// Gives a beat the frets of its chord's diagram, where they aren't simply its notes.
 fn diagram_of(beat: &mut Beat, item: Option<&ChordItem>) {
     let Some(frets) = item.and_then(|c| c.frets).filter(|_| beat.chord.is_some()) else { return };
-    beat.chord_look.first_fret = item.map_or(0, |c| c.first_fret);
+    if let Some(c) = item {
+        beat.chord_look = ChordLook { first_fret: c.first_fret, ..c.look.clone() };
+    }
     let from_notes = beat.diagram_frets(6);
     // With two diagrams under the name, each beat holds its own, so they stay apart.
     let shared = item.is_some_and(|c| c.shared);

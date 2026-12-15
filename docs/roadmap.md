@@ -27,14 +27,16 @@ tests assert. None of those files is in the repository (their licences are uncle
 
 ### Reading `.gp3` to `.gp5`
 
-- [ ] Chord diagrams: the frets, the first fret, the barres and the fingers are read in `.gp4` and
-  `.gp5` (`ChordLook` on the beat; the layout checked on alphaTab's `chords.gp5`, whose C, Cm, D and
-  Dm shapes come out right, and read, written and read again with the same result). The score uses
-  the first fret and draws the barres. Left: the fingers are kept but not drawn (the diagram has no
-  room under it); omitted strings are not kept; `.gp3` and the old `.gp4`/`.gp5` layout keep only
-  the first fret; `.gp` keeps the first fret (`baseFret`) but not barres or fingers when the song
-  came from a `.gp5` (a `.gp` read and saved again keeps its own fingering as before); the `.gp5`
-  we write was not opened in Guitar Pro 8 for this.
+- [ ] Chord diagrams: the frets, the first fret, the barres and the fingers are read in `.gp4`,
+  `.gp5` and `.gp` (`ChordLook` on the beat). Checked on alphaTab's `chords.gp5` and `chords.gp`,
+  which now read as the same chords. In `.gp` a barre is one finger on two strings at a fret
+  (`<Fingering>`), and it is written that way. Opened in Guitar Pro 8 (2026-12-15): the `.gp5` we
+  write shows its barres and the "5fr" on the fifth-fret chords; the `.gp` we wrote at first showed the
+  first fret but no barres; with barres written (same day) it shows them too. The score uses the
+  first fret and draws the barres. Left: the fingers are kept but not drawn on our score (the diagram
+  has no room under it); omitted strings and a thumb are not kept; `.gp3` and the old `.gp4`/`.gp5`
+  layout keep only the first fret; `.gp` writing was not tried with a seven-string or other-tuned
+  track (six strings only).
 - [ ] Line breaks: a bar a `.gp5` marks "keep together" (2) is read as `line_join` (keep the next bar
   on the line) and written back as 2; tested on our own files only, as no real file with a 2 has been
   looked for. Left: whether `.gp` keeps `line_join` hasn't been looked at.
@@ -127,7 +129,12 @@ tests assert. None of those files is in the repository (their licences are uncle
   alphaTab's `drum-tabs.gp` and `drum-custom-lines.gp`). Left: Guitar Pro also writes a `String` on
   each drum note, the line of the drum tab it sits on (0 to 5; the kick is 1 to 4 in
   `drum-custom-lines.gp`), which we don't write or keep, and the drum files' other property counts
-  differ (not looked into).
+  differ (not looked into). Seen in GP8 (2026-12-15, `percussion-all`): opened from the `.gp5`, GP8
+  draws a drum tab lane under the staff (the MIDI numbers on six lines); our `.gp` has the staff
+  only, as our own drum tracks never have a tab. That lane would need the `String` line for each
+  drum and the track's tab switched on. Also seen: the original's last bar holds one quarter note in
+  4/4, which GP8 pads with a rest when it opens the `.gp5` and shades red in our `.gp`, which keeps
+  the notes as they are (the file's own, not a saving fault).
 
 ### Still to check
 
@@ -143,8 +150,10 @@ treat a difference as a lead until it has been looked at.
   worked out from `Demo v5.gp5` and has no test of its own.
 - [ ] A `.gpx` saved by Guitar Pro 6 itself. A `.gp5` and `.gp` we wrote have been opened in Guitar
   Pro 8 (2026-12-15: `Morning Walk`, dynamics, the five harmonic types, fermatas, chord diagrams and
-  note spelling, each listed above); what hasn't: bends, the whammy bar, drum tracks, tuplets,
-  lyrics and multi-track songs, and a `.gpx` of ours. Files made for these on 2026-12-15, a `.gp`
+  note spelling, each listed above); bends and the whammy bar (alphaTab's `bends` and `tremolo`
+  saved as `.gp`: the same in GP8 as the originals, 2026-12-15) and drum notes (`percussion-all`
+  saved as `.gp`: every note on the same line with the same head). What hasn't: tuplets, lyrics
+  and multi-track songs, and a `.gpx` of ours. Files made for these on 2026-12-15, a `.gp`
   and a `.gp5` of each, from alphaTab's `guitarpro5` files, waiting to be opened in Guitar Pro 8:
   `shots/check-chordlook` (chord first fret and barres), `check-bends`, `check-whammy` and
   `check-drums`.

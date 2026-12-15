@@ -575,7 +575,7 @@ fn read_chord(r: &mut R, v: V) -> Res<Chord> {
     if header & 0x01 == 0 {
         name = r.int_byte_str()?;
         let first = r.i32()?;
-        look.first_fret = u8::try_from(first).unwrap_or(0);
+        look.first_fret = u8::try_from(first).ok().filter(|&f| f > 1).unwrap_or(0);
         if first > 0 {
             for _ in 0..6 {
                 frets.push(r.i32()?);
@@ -584,7 +584,7 @@ fn read_chord(r: &mut R, v: V) -> Res<Chord> {
     } else if v == V::Gp3 {
         r.skip(25)?;
         name = r.byte_str(34)?;
-        look.first_fret = u8::try_from(r.i32()?).unwrap_or(0);
+        look.first_fret = u8::try_from(r.i32()?).ok().filter(|&f| f > 1).unwrap_or(0);
         for _ in 0..6 {
             frets.push(r.i32()?);
         }
@@ -593,7 +593,7 @@ fn read_chord(r: &mut R, v: V) -> Res<Chord> {
         r.skip(16)?;
         name = r.byte_str(21)?;
         r.skip(4)?;
-        look.first_fret = u8::try_from(r.i32()?).unwrap_or(0);
+        look.first_fret = u8::try_from(r.i32()?).ok().filter(|&f| f > 1).unwrap_or(0);
         for _ in 0..7 {
             frets.push(r.i32()?);
         }

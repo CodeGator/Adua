@@ -709,6 +709,15 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                             if let Some(n) = target {
                                 n.grace = Some(g.fret);
                                 n.fx.grace_dead = g.dead;
+                                n.fx.grace_move = if g.slide {
+                                    1
+                                } else if g.hammer {
+                                    3
+                                } else if g.bend > 0 {
+                                    2
+                                } else {
+                                    0
+                                };
                                 n.fx.grace_len = if grace_play.1 == Dur::Sixteenth { 3 } else { 0 };
                                 // Only a dynamic of its own is kept; the beat's is the usual.
                                 if grace_play.2 != beat_dynamic

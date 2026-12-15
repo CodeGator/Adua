@@ -1071,6 +1071,15 @@ fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: u
                             let mut m = Note::new(n.string, g);
                             m.tie = false;
                             m.dead = n.fx.grace_dead;
+                            // How it moves into the note is written on the grace note itself, as
+                            // Guitar Pro 7 does: a legato slide, a hammer-on, or a bend up to the
+                            // note's pitch (in quarter tones).
+                            match n.fx.grace_move {
+                                1 => m.slide = true,
+                                2 => m.bend = num::fit::<u8>(u32::from(n.fret.abs_diff(g).min(12)) * 2),
+                                3 => m.hammer = true,
+                                _ => {}
+                            }
                             Some(m)
                         })
                         .collect();
@@ -2930,11 +2939,23 @@ mod tests {
         let s0 = beat.notes[0].string;
         let n = &mut beat.notes[0];
         (n.grace, n.fx.grace_len, n.fx.grace_dyn, n.fx.grace_dead) = (Some(5), 3, 7, true);
+        n.fx.grace_move = 2;
         let back = crate::gpif::parse_gpif(&gpif_xml(&song)).expect("reads back");
         let b = &back.tracks[0].bars[2].beats[0];
         let n = b.note_on(s0).expect("the note");
         assert!(b.fx.grace_on_beat);
         assert_eq!((n.grace, n.fx.grace_len, n.fx.grace_dyn, n.fx.grace_dead), (Some(5), 3, 7, true));
+        assert_eq!(n.fx.grace_move, 2);
+        // The other two ways of moving into the note.
+        for mv in [1u8, 3] {
+            let mut song = Song::demo();
+            let n = &mut song.tracks[0].bars[2].beats[0].notes[0];
+            (n.grace, n.fx.grace_move) = (Some(5), mv);
+            let back = crate::gpif::parse_gpif(&gpif_xml(&song)).expect("reads back");
+            let n = back.tracks[0].bars[2].beats[0].note_on(s0).expect("the note");
+            assert_eq!(n.fx.grace_move, mv);
+            assert!(!n.slide && !n.hammer, "the grace note's move doesn't land on the note");
+        }
         // The usual grace note stays the usual one.
         let mut plain = Song::demo();
         plain.tracks[0].bars[2].beats[0].notes[0].grace = Some(5);

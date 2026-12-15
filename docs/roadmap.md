@@ -35,13 +35,14 @@ tests assert. None of those files is in the repository (their licences are uncle
   on the line) and written back as 2; tested on our own files only, as no real file with a 2 has been
   looked for. Left: whether `.gp` keeps `line_join` hasn't been looked at.
 - [ ] Grace notes keep their fret, length, dynamic, how they move into the note, whether they are
-  dead and whether they fall on the beat in `.gp4` and `.gp5`. `.gp` now keeps all of these but the
-  move: on the beat as `<GraceNotes>OnBeat</GraceNotes>`, the length as the grace beat's value (a
-  sixteenth for 3, else a thirty-second, so a 24th comes back as the usual), the dynamic as its
-  `<Dynamic>` (kept only when it differs from the beat's), dead as a dead note. Left: the move
-  (slide, bend, hammer-on) isn't in `.gp`; none of this was opened in Guitar Pro 8 or read from a
-  real Guitar Pro 8 grace note with one of these set (from the code); a trill's speed is
-  discarded (not looked at again).
+  dead and whether they fall on the beat in `.gp4`, `.gp5` and `.gp`. In `.gp` they are on the beat
+  as `<GraceNotes>OnBeat</GraceNotes>`, the length as the grace beat's value (a sixteenth for 3,
+  else a thirty-second, so a 24th comes back as the usual), the dynamic as its `<Dynamic>` (kept
+  only when it differs from the beat's), dead as a dead note, and the move on the grace note itself:
+  a legato slide, a hammer-on (`HopoOrigin`), or a bend up to the note's pitch. The slide matches
+  alphaTab's `grace.gp` (seen: it reads as `grace.gp5` does); the hammer-on and the bend are written
+  as Guitar Pro 7 writes them on any note, not seen on a grace note (from the code). Not opened in
+  Guitar Pro 8. A trill's speed is discarded (not looked at again).
 - [ ] Mix table changes: volume and pan are read, played and saved in `.gp3` to `.gp5` (from the
   beat they sit on, until the next one); chorus, reverb, phaser and tremolo are kept but not
   heard, a change over several beats plays at once, and `.gp` files don't keep them.

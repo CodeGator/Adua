@@ -1008,11 +1008,11 @@ fn freq_of(midi: f32) -> f32 {
 
 /// A short note for hearing what has just been entered on track `ti`.
 pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
-    let p = track.sound(n) as f32;
+    let p = if n.harmonic { track.natural_harmonic_sound(n) } else { track.sound(n) } as f32;
     NoteEvent {
         start: 0,
         len: num::whole::<u64>(sr * 0.6),
-        freq: freq_of(if n.harmonic { p + 12.0 } else { p }),
+        freq: freq_of(p),
         bend: 0.0,
         slide: 0.0,
         vibrato: false,
@@ -1033,7 +1033,7 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         rings_over: false,
         wide_vibrato: false,
         fade_in: false,
-        midi: MidiNote::of(track, if n.harmonic { p + 12.0 } else { p }),
+        midi: MidiNote::of(track, p),
     }
 }
 
@@ -1319,10 +1319,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
                 * 0.012
         }
     };
-    let mut p = track.sound(n) as f32;
-    if n.harmonic {
-        p += 12.0;
-    }
+    let mut p = if n.harmonic { track.natural_harmonic_sound(n) } else { track.sound(n) } as f32;
     if n.pinch_harmonic {
         p += 19.0;
     } else if n.fx.art_harmonic != 0 {
@@ -1644,6 +1641,26 @@ mod tests {
         assert!(buf.iter().all(|x| x.is_finite()));
         assert!(peak > 0.05, "too quiet: {peak}");
         assert!(peak <= 1.0);
+    }
+
+    #[test]
+    fn a_natural_harmonic_sounds_above_the_open_string_by_its_fret() {
+        let song = Song::demo();
+        let track = &song.tracks[0];
+        let sounds = |fret: u8, harmonic: bool| {
+            let mut n = Note::new(1, fret);
+            n.harmonic = harmonic;
+            note_preview(track, 0, &n, 44100.0).midi.map(|m| m.pitch).unwrap()
+        };
+        let open = track.pitch(&Note::new(1, 0));
+        // Fret 12 is the octave: the very pitch of the fretted note, not an octave above it.
+        assert_eq!(sounds(12, true), open + 12);
+        assert_eq!(sounds(12, true), sounds(12, false));
+        // Fret 7 is an octave and a fifth above the open string, fret 5 two octaves.
+        assert_eq!(sounds(7, true), open + 19);
+        assert_eq!(sounds(5, true), open + 24);
+        // A fret with no harmonic sounds as fretted.
+        assert_eq!(sounds(11, true), sounds(11, false));
     }
 
     #[test]

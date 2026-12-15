@@ -800,7 +800,6 @@ mod tests {
         "changed GPVersion",
         "changed Encoding/EncodingDescription",
         // Stays: the same value written another way, and a value Guitar Pro adds itself.
-        "changed MasterBars/MasterBar/Fermatas/Fermata/Offset",
         "lost Notes/Note/InstrumentArticulation",
         "lost Notes/Note/Properties/Property[Fret]",
         "lost Notes/Note/Properties/Property[Fret]/Fret",

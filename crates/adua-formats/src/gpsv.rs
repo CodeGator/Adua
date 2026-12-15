@@ -309,7 +309,8 @@ pub fn bar_spacing(view: &[u8]) -> Vec<BarSpacing> {
         .collect()
 }
 
-fn gcd(a: u32, b: u32) -> u32 {
+/// The greatest common divisor.
+pub(crate) fn gcd(a: u32, b: u32) -> u32 {
     if b == 0 { a } else { gcd(b, a % b) }
 }
 

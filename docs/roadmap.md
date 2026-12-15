@@ -39,23 +39,22 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] Chord diagrams on a track: a track's "Show diagrams" switch (`Track::hide_diagrams`, bit
   0x0040 of the `.gp5` track flags, checked on `hide-diagrams.gp5`) is read, drawn, saved to `.gp5`
   and set in the track panel. Left: `.gp` files don't keep it (the property hasn't been looked for).
-- [ ] Mute, solo and hidden tracks are read from `.gp5` only. `.gp3` and `.gp4` don't use those flag
-  bits (checked on 41 files: the "visible" bit is never set), so every track comes in shown and
-  playing; where those versions keep them, if anywhere, hasn't been found.
 - [ ] Sound changes inside a bar are kept in `.gp3` to `.gp5` (on the beat, `BeatFx::sound`), played
   and written to MIDI files, but `.gp` files keep only the changes at a bar's start, and the Sound
   Changes window doesn't show or edit the ones inside a bar. A change to the sound a track already
   has is ignored.
 - [ ] Harmonics: natural, artificial (A.H.), tapped, pinch and semi are told apart in every format
   (checked on alphaTab's `harmonics` files in `.gp4`, `.gp5`, `.gpx` and `.gp`, which agree), and
-  saved as themselves. Left: a harmonic's own pitch or fret is not kept (GP4's three artificial
-  pitches 15, 17 and 22, GP5's pitch bytes, `HarmonicFret`), so every artificial harmonic sounds
-  and saves an octave above the fretted note, and a natural one is written at 12; `effects.gp` and
-  `effects.gpx` give two A.H. and no T.H. where `effects.gp5` has one of each (seen; not looked
-  into). Opened in Guitar Pro 8 (2026-12-15, `.gp`, one note per bar): natural, A.H., T.H., P.H.
-  and S.H. each draw as their own type, with the touch point as 17 on a 5; the `.gp5` we write shows the same. Not opened: the same
-  in a `.gpx`.
-
+  saved as themselves. A natural harmonic sounds above the open string by its fret (12 the octave,
+  7 and 19 an octave and a fifth, 5 and 24 two octaves, as alphaTab's table; it used to add an
+  octave to the fretted note at every fret) and is written to `.gp` with its own fret. Left: the
+  other types' own pitch or fret is not kept (GP4's three artificial pitches 15, 17 and 22, GP5's
+  pitch bytes, `HarmonicFret`), so every artificial, tapped and semi harmonic sounds and saves an
+  octave above the fretted note and pinch is 19 above; `effects.gp` and `effects.gpx` give two A.H.
+  and no T.H. where `effects.gp5` has one of each (seen; not looked into). Opened in Guitar Pro 8
+  (2026-12-15, `.gp`, one note per bar): natural, A.H., T.H., P.H. and S.H. each draw as their own
+  type, with the touch point as 17 on a 5; the `.gp5` we write shows the same. Not opened: the same
+  in a `.gpx`; the pitch of the natural harmonics played (listening file in `shots/`).
 ### Saving, and opening then saving again
 
 - [ ] Whammy bar: the beat keeps the bar's points (`BeatFx::whammy_points`), read from `.gp4`,
@@ -75,11 +74,15 @@ tests assert. None of those files is in the repository (their licences are uncle
   but are not checked against Guitar Pro (believed); the windows have no playback preview and were
   tried by hand only in a few places; the `.gp` writing hasn't been opened in Guitar Pro (seen, in
   `bends-advanced.gp`).
-- [ ] Fermatas: a beat keeps its fermata's length (`Beat::fermata_len`; Guitar Pro 8 writes short,
-  medium and long as `Medium` with length 0, 0.47 and 1), read from `.gp` and `.gpx`, written back
-  and played longer or shorter by it. Left: a fermata made in Adua is always a medium one (0.5);
-  there is no way to pick short or long, and `.gp5` has no fermata (believed). `fermata.gp` has 17
-  `<Fermata>` elements against 7 saved (seen; not looked into).
+- [ ] Fermatas: a beat keeps its fermata's type (`Beat::fermata_kind`: short, medium or long, as
+  Guitar Pro 7 draws them) and length (`fermata_len`), read from `.gp` and `.gpx`, written back
+  and played longer or shorter by the length. The offset counts quarter notes from the bar's start
+  (as alphaTab reads it); it was read and written as whole notes, so only fermatas on a bar's first
+  beat came right (fixed). Left: a fermata sits on the first track's beats only, so one placed
+  between its beats (`1/2` and `1/8` in `fermata.gp`, over the second track's eighths) has no beat
+  to sit on and is dropped; Guitar Pro 8 writes all three kinds as `Medium` and tells them apart
+  by length (seen), so a fermata made in Adua is always a medium one (0.5); `.gp5` has none
+  (believed).
 - [ ] Chord diagrams: `chords.gp` (alphaTab's `guitarpro7`) has 20 `<Diagram>` elements: 8 in the
   track's collection and 12 in its working set (the chords the author keeps at hand, which beats
   don't refer to). The saved file now holds the same 20 (same names, frets, fingerings and bar

@@ -649,6 +649,9 @@ pub struct Beat {
     /// How long the fermata holds, as Guitar Pro writes it: 0 is a short one, about 0.5 a medium one
     /// and 1 a long one. Only used while `fermata` is set.
     pub fermata_len: f32,
+    /// The fermata's sign as Guitar Pro 7 draws it: 0 medium (round), 1 short (angular), 2 long
+    /// (square). Only used while `fermata` is set.
+    pub fermata_kind: u8,
     /// A crescendo or diminuendo.
     pub hairpin: Hairpin,
     /// The syllable sung on it.
@@ -711,6 +714,7 @@ impl Beat {
             double_dot: false,
             fermata: false,
             fermata_len: Beat::FERMATA_MEDIUM,
+            fermata_kind: 0,
             hairpin: Hairpin::None,
             lyric: None,
             chord_diagram: false,
@@ -2030,6 +2034,23 @@ impl Default for Track {
     }
 }
 
+/// How many semitones above the open string a natural harmonic sounds when touched at a fret, or
+/// none where the fret has no harmonic (the note then sounds as fretted). Fret 12 gives the
+/// octave, 7 and 19 the octave and a fifth, 5 and 24 two octaves, and so on, as Guitar Pro plays
+/// them.
+pub fn natural_harmonic_semitones(fret: u8) -> Option<u8> {
+    match fret {
+        2 | 8 | 17 | 22 => Some(36),
+        3 => Some(31),
+        4 | 9 | 16 => Some(28),
+        5 | 23 | 24 => Some(24),
+        6 | 10 | 14 | 15 => Some(34),
+        7 | 19 => Some(19),
+        12 => Some(12),
+        _ => None,
+    }
+}
+
 impl Track {
     /// The MIDI note of a note's string and fret, with any capo.
     pub fn pitch(&self, n: &Note) -> u8 {
@@ -2041,6 +2062,16 @@ impl Track {
     pub fn sound(&self, n: &Note) -> u8 {
         let p = self.pitch(n);
         if self.instrument == Instrument::Drums { drum_sound(p) } else { p }
+    }
+    /// The MIDI note a natural harmonic sounds: the open string (with any capo) and the interval
+    /// of its fret (`natural_harmonic_semitones`), or the fretted note where the fret has none.
+    pub fn natural_harmonic_sound(&self, n: &Note) -> u8 {
+        match natural_harmonic_semitones(n.fret) {
+            Some(up) if self.instrument != Instrument::Drums => {
+                (u32::from(self.pitch(n)).saturating_sub(u32::from(n.fret)) + u32::from(up)).min(127) as u8
+            }
+            _ => self.sound(n),
+        }
     }
     /// The bar whose notes bar `bi` plays: itself, or the one its repeat sign stands for (and
     /// so on back, through a run of repeat signs).

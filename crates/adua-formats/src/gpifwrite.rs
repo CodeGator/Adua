@@ -1162,7 +1162,7 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
     }
     let _ = write!(master, "<Bars>{}</Bars>", bar_ids.join(" "));
     // Fermatas over the beats of the first track that has them.
-    let fermatas: Vec<(u32, f32)> = song
+    let fermatas: Vec<(u32, f32, u8)> = song
         .tracks
         .first()
         .map(|t| {
@@ -1170,7 +1170,7 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
             let mut v = vec![];
             for b in &t.bars[bi].beats {
                 if b.fermata {
-                    v.push((tick, b.fermata_len));
+                    v.push((tick, b.fermata_len, b.fermata_kind));
                 }
                 tick += b.ticks();
             }
@@ -1179,12 +1179,20 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
         .unwrap_or_default();
     if !fermatas.is_empty() {
         master.push_str("<Fermatas>");
-        for (tk, len) in fermatas {
+        for (tk, len, kind) in fermatas {
+            // The offset counts quarter notes from the bar's start, as a fraction in lowest terms
+            // (`0/1`, `1/2`, `2/1`), as Guitar Pro writes it.
+            let g = crate::gpsv::gcd(tk, QUARTER).max(1);
             let _ = write!(
                 master,
-                "<Fermata><Type>Medium</Type><Offset>{}/{}</Offset><Length>{}</Length></Fermata>",
-                tk,
-                QUARTER * 4,
+                "<Fermata><Type>{}</Type><Offset>{}/{}</Offset><Length>{}</Length></Fermata>",
+                match kind {
+                    1 => "Short",
+                    2 => "Long",
+                    _ => "Medium",
+                },
+                tk / g,
+                QUARTER / g,
                 len.clamp(0.0, 1.0)
             );
         }
@@ -1605,9 +1613,12 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
             (_, 3) => "Semi",
             _ => "Natural",
         };
+        // A natural harmonic is named by the fret it is touched at; the others by the interval
+        // above the fretted note, an octave (12) unless the song says otherwise.
+        let hfret = if kind == "Natural" { n.fret } else { 12 };
         let _ = write!(
             x,
-            "<Property name=\"HarmonicType\"><HType>{kind}</HType></Property><Property name=\"HarmonicFret\"><HFret>12</HFret></Property>"
+            "<Property name=\"HarmonicType\"><HType>{kind}</HType></Property><Property name=\"HarmonicFret\"><HFret>{hfret}</HFret></Property>"
         );
     }
     // Slides are bits of one number: 1 shift slide, 2 legato slide, 4 out
@@ -2687,12 +2698,46 @@ mod tests {
     }
 
     #[test]
+    fn a_natural_harmonic_is_written_with_its_own_fret() {
+        use std::io::Read;
+        let mut song = Song::new_blank();
+        let mut n = Note::new(1, 7);
+        n.harmonic = true;
+        song.tracks[0].bars[0].beats[0].notes = vec![n];
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(export_gp(&song).unwrap())).unwrap();
+        let mut xml = String::new();
+        zip.by_name("Content/score.gpif").unwrap().read_to_string(&mut xml).unwrap();
+        assert!(xml.contains("<HType>Natural</HType>") && xml.contains("<HFret>7</HFret>"));
+    }
+
+    #[test]
+    fn a_fermatas_place_counts_quarter_notes_from_the_bars_start() {
+        use std::io::Read;
+        // Four quarter notes with a fermata on the second and the third.
+        let mut song = Song::new_blank();
+        let bar = &mut song.tracks[0].bars[0];
+        bar.beats = (0..4).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) }).collect();
+        bar.beats[1].fermata = true;
+        bar.beats[2].fermata = true;
+        let data = export_gp(&song).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&data)).unwrap();
+        let mut xml = String::new();
+        zip.by_name("Content/score.gpif").unwrap().read_to_string(&mut xml).unwrap();
+        // As Guitar Pro writes them: `1/1` is one quarter note in, `2/1` two.
+        assert!(xml.contains("<Offset>1/1</Offset>") && xml.contains("<Offset>2/1</Offset>"), "{xml}");
+        let back = crate::gpif::import_gp(&data).unwrap();
+        let held: Vec<bool> = back.tracks[0].bars[0].beats.iter().map(|b| b.fermata).collect();
+        assert_eq!(held, [false, true, true, false]);
+    }
+
+    #[test]
     fn a_fermatas_length_is_kept_in_gp_and_gpx() {
         let mut song = Song::demo();
-        for (bar, len) in [(0, 0.0), (1, 0.5), (2, 1.0)] {
+        for (bar, len, kind) in [(0, 0.0, 1), (1, 0.5, 0), (2, 1.0, 2)] {
             let b = &mut song.tracks[0].bars[bar].beats[0];
             b.fermata = true;
             b.fermata_len = len;
+            b.fermata_kind = kind;
         }
         for back in [
             crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap(),
@@ -2700,6 +2745,8 @@ mod tests {
         ] {
             let got: Vec<f32> = (0..3).map(|i| back.tracks[0].bars[i].beats[0].fermata_len).collect();
             assert_eq!(got, [0.0, 0.5, 1.0]);
+            let kinds: Vec<u8> = (0..3).map(|i| back.tracks[0].bars[i].beats[0].fermata_kind).collect();
+            assert_eq!(kinds, [1, 0, 2]);
         }
     }
 

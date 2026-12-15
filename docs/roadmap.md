@@ -81,10 +81,13 @@ tests assert. None of those files is in the repository (their licences are uncle
   `<Fermata>` elements against 7 saved (seen; not looked into).
 - [ ] Chord diagrams: `chords.gp` (alphaTab's `guitarpro7`) has 20 `<Diagram>` elements: 8 in the
   track's collection and 12 in its working set (the chords the author keeps at hand, which beats
-  don't refer to). The saved file had 16 because the working set was written as a copy of the
-  collection. Now the file's working-set chords the collection lacks are kept and written back
-  (tested on a made-up item, not re-run on `chords.gp`); its repeats of a collection chord are
-  not, so the count still differs.
+  don't refer to). The saved file now holds the same 20 (same names, frets, fingerings and bar
+  states), and GP8 draws it like the original (seen 2026-12-15, `check-chords.gp`). Left: GP8 has no
+  list of a track's stored chords that I could find, so the working set can't be seen there.
+- [ ] Spelling: a note's flat or sharp (`Note::spell`) is written in `.gp` and `.gpx` as it was
+  chosen (seen on `chords.gp`, where the Cm chord's E flat came back as D sharp; fixed, and GP8 now
+  draws the flat, 2026-12-15). A note with the automatic spelling is still written as a sharp,
+  whatever the key (not looked into).
 - [ ] Settings kept on beats and notes, not only on the song, track, master bar and bar:
   stem directions, per-beat pickup volume and tone, bar `XProperties` (`gp-keep-design.md` lists
   them; small playback and drawing differences).

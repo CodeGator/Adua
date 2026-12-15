@@ -84,6 +84,37 @@ fn pitch_parts(p: i32) -> (&'static str, &'static str, i32) {
     (s, a, p.div_euclid(12))
 }
 
+/// Like `pitch_parts`, but spelled as the note asks (`Note::spell`: 1 sharp, 2 flat, 3 double flat,
+/// 4 double sharp). A spelling that doesn't land on a natural note, or none, gives `pitch_parts`.
+fn spelled_parts(p: i32, spell: u8) -> (&'static str, &'static str, i32) {
+    const LETTERS: [Option<&str>; 12] = [
+        Some("C"),
+        None,
+        Some("D"),
+        None,
+        Some("E"),
+        Some("F"),
+        None,
+        Some("G"),
+        None,
+        Some("A"),
+        None,
+        Some("B"),
+    ];
+    let (acc, from) = match spell {
+        1 => ("#", -1),
+        2 => ("b", 1),
+        3 => ("bb", 2),
+        4 => ("x", -2),
+        _ => return pitch_parts(p),
+    };
+    let q = p + from;
+    match LETTERS[q.rem_euclid(12) as usize] {
+        Some(step) => (step, acc, q.div_euclid(12)),
+        None => pitch_parts(p),
+    }
+}
+
 /// A kept list of sounds with the first one's program, bank and label as they are now.
 fn with_sound(element: &str, patch: &Patch) -> String {
     let mut out = element.to_string();
@@ -1520,8 +1551,10 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
     }
     x.push_str("<Properties>");
     let written = pitch + t.written_shift();
-    let (step, accd, oct) = pitch_parts(pitch);
-    let (wstep, waccd, woct) = pitch_parts(written);
+    // The spelling is the written note's; a transposing track's sounding pitch (not a whole number of
+    // octaves away) is spelled plainly.
+    let (step, accd, oct) = if (written - pitch).rem_euclid(12) == 0 { spelled_parts(pitch, n.spell) } else { pitch_parts(pitch) };
+    let (wstep, waccd, woct) = spelled_parts(written, n.spell);
     // A drum note is drawn from its place in the kit, not from these.
     let lower = (t.instrument == Instrument::Drums) as i32;
     let (oct, woct) = (oct - lower, woct - lower);
@@ -2591,6 +2624,44 @@ mod tests {
                 )
             );
         }
+    }
+
+    #[test]
+    fn a_notes_chosen_spelling_is_kept_in_gp_and_gpx_and_never_changes_its_pitch() {
+        for fret in 0..12u8 {
+            for spell in 1..=4u8 {
+                let mut song = Song::new_blank();
+                let mut n = Note::new(1, fret);
+                n.spell = spell;
+                song.tracks[0].bars[0].beats[0].notes = vec![n];
+                let pitch = song.tracks[0].pitch(&song.tracks[0].bars[0].beats[0].notes[0]);
+                let gp = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+                let gpx = crate::gpif::import_gpx(&crate::gpx::export_gpx(&song).unwrap()).unwrap();
+                for back in [gp, gpx] {
+                    let got = &back.tracks[0].bars[0].beats[0].notes[0];
+                    assert_eq!(back.tracks[0].pitch(got), pitch, "fret {fret} spell {spell}");
+                    // Where the chosen spelling can be written, it comes back as chosen.
+                    let from: i32 = [0, -1, 1, 2, -2][spell as usize];
+                    if [0, 2, 4, 5, 7, 9, 11].contains(&(i32::from(pitch) + from).rem_euclid(12)) {
+                        assert_eq!(got.spell, spell, "fret {fret} spell {spell}");
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn a_flat_is_written_in_both_the_concert_and_the_written_pitch() {
+        use std::io::Read;
+        let mut song = Song::new_blank();
+        let mut n = Note::new(1, 4);
+        n.spell = 2;
+        song.tracks[0].bars[0].beats[0].notes = vec![n];
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(export_gp(&song).unwrap())).unwrap();
+        let mut xml = String::new();
+        zip.by_name("Content/score.gpif").unwrap().read_to_string(&mut xml).unwrap();
+        assert_eq!(xml.matches("<Accidental>b</Accidental>").count(), 2);
+        assert!(!xml.contains("<Accidental>#</Accidental>"));
     }
 
     #[test]

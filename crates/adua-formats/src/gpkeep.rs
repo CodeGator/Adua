@@ -800,15 +800,6 @@ mod tests {
         "changed Encoding/EncodingDescription",
         // Stays: the same value written another way, and a value Guitar Pro adds itself.
         "lost Notes/Note/InstrumentArticulation",
-        "lost Notes/Note/Properties/Property[String]",
-        "lost Notes/Note/Properties/Property[String]/String",
-        // Stays: Guitar Pro adds these to a drum track itself.
-        "lost Tracks/Track/Staves/Staff/Properties/Name",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[CapoFret]",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[FretCount]",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[PartialCapoFret]",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[PartialCapoStringFlags]",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[Tuning]",
         // Step 5, per-beat settings: not planned.
         "lost Beats/Beat/ConcertPitchStemOrientation",
         "lost Beats/Beat/TransposedPitchStemOrientation",

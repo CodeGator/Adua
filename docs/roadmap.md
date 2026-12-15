@@ -125,16 +125,18 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] Settings kept on beats and notes, not only on the song, track, master bar and bar:
   stem directions, per-beat pickup volume and tone, bar `XProperties` (`gp-keep-design.md` lists
   them; small playback and drawing differences).
-- [ ] Drum files: a drum note's `Fret` is written now, as its MIDI number (seen on every note of
-  alphaTab's `drum-tabs.gp` and `drum-custom-lines.gp`). Left: Guitar Pro also writes a `String` on
-  each drum note, the line of the drum tab it sits on (0 to 5; the kick is 1 to 4 in
-  `drum-custom-lines.gp`), which we don't write or keep, and the drum files' other property counts
-  differ (not looked into). Seen in GP8 (2026-12-15, `percussion-all`): opened from the `.gp5`, GP8
-  draws a drum tab lane under the staff (the MIDI numbers on six lines); our `.gp` has the staff
-  only, as our own drum tracks never have a tab. That lane would need the `String` line for each
-  drum and the track's tab switched on. Also seen: the original's last bar holds one quarter note in
-  4/4, which GP8 pads with a rest when it opens the `.gp5` and shades red in our `.gp`, which keeps
-  the notes as they are (the file's own, not a saving fault).
+- [ ] Drum files: a drum note's `Fret` is its MIDI number and its `String` the line of the drum tab
+  it sits on (`drums::tab_line`: 0 the kick and most sounds, 1 low toms, 2 high toms, 3 snare, 4
+  hi-hat, 5 cymbals; both read from every note of alphaTab's `drum-tabs.gp`), and a drum track's
+  staff and part configuration are written as Guitar Pro 8 writes them (checked against the owner's
+  `Drum check.gp`), so GP8 shows the drum tab lane. Seen in GP8 (2026-12-15, `percussion-all`):
+  opened from the `.gp5` GP8 draws that lane (all the numbers on one row, as a `.gp5` has no lines),
+  and our `.gp` had none before this; with it, GP8 draws the lane with the same numbers, spread
+  over the six lines by drum. Left: the line of a sound GP7 didn't use is 0; a kit with its own lines
+  (`drum-custom-lines.gp`, where the kick is on lines 1 to 4) comes back with the table's; the drum
+  files' other property counts differ (not looked into). Also seen: the original's last bar holds
+  one quarter note in 4/4, which GP8 pads with a rest when it opens the `.gp5` and shades red in
+  our `.gp`, which keeps the notes as they are (the file's own, not a saving fault).
 
 ### Still to check
 

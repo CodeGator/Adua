@@ -946,6 +946,10 @@ fn write_staves(x: &mut String, t: &Track, o: GpOptions, pitched: &Option<crate:
                 if staff == 1 { "Bass" } else { g.tuned_as },
             );
         }
+        if t.instrument == Instrument::Drums {
+            // As Guitar Pro 8 writes a drum track's staff: six "strings" for the lines of the drum tab.
+            x.push_str("<Property name=\"CapoFret\"><Fret>0</Fret></Property><Property name=\"FretCount\"><Number>24</Number></Property><Property name=\"PartialCapoFret\"><Fret>0</Fret></Property><Property name=\"PartialCapoStringFlags\"><Bitset></Bitset></Property><Property name=\"Tuning\"><Pitches>0 0 0 0 0 0</Pitches><Instrument>Undefined</Instrument><Label><![CDATA[]]></Label><LabelVisible>true</LabelVisible></Property>");
+        }
         if t.has_strings() {
             let pitches: Vec<String> = t.tuning.iter().rev().map(|p| p.to_string()).collect();
             let _ = write!(
@@ -997,6 +1001,9 @@ fn write_staves(x: &mut String, t: &Track, o: GpOptions, pitched: &Option<crate:
         x.push_str("</Items></Property>");
         if pitched.is_some() {
             let _ = write!(x, "<Property name=\"TuningFlat\"><Enable /></Property><Name>{}</Name>", cdata("Standard"));
+        }
+        if t.instrument == Instrument::Drums {
+            x.push_str("<Name><![CDATA[]]></Name>");
         }
         if t.has_strings() {
             if t.tuning_flat {
@@ -1678,6 +1685,10 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
         let _ = write!(x, "<Property name=\"Fret\"><Fret>{midi}</Fret></Property>");
     }
     let _ = write!(x, "<Property name=\"Midi\"><Number>{midi}</Number></Property>");
+    if t.instrument == Instrument::Drums {
+        // The line of the drum tab it sits on.
+        let _ = write!(x, "<Property name=\"String\"><String>{}</String></Property>", crate::drums::tab_line(num::fit::<u8>(midi)));
+    }
     if let Some((string, fret)) = place {
         let _ = write!(x, "<Property name=\"String\"><String>{string}</String></Property><Property name=\"Fret\"><Fret>{fret}</Fret></Property>");
     }
@@ -1788,6 +1799,8 @@ pub(crate) fn part_configuration(song: &Song) -> Vec<u8> {
         .iter()
         .map(|t| {
             let (std, tab) = crate::notation::staves(t, crate::notation::Notation::Both);
+            // A drum track has the tab of its lines, as in Guitar Pro 7's own drum files.
+            let tab = tab || t.instrument == Instrument::Drums;
             (if std { 1 } else { 0 }) | (if tab { 2 } else { 0 }) | (if crate::notation::has_numbered(t) { 8 } else { 0 })
         })
         .collect();
@@ -2532,7 +2545,9 @@ mod tests {
         song.master = vec![MasterBar::default()];
         song.tracks = vec![drums];
         let xml = gpif_xml(&song);
-        assert!(xml.contains("<Property name=\"Fret\"><Fret>38</Fret></Property><Property name=\"Midi\"><Number>38</Number>"));
+        assert!(xml.contains("<Property name=\"Fret\"><Fret>38</Fret></Property><Property name=\"Midi\"><Number>38</Number></Property><Property name=\"String\"><String>3</String>"), "the snare is on line 3 of the drum tab");
+        // The drum track shows its tab: staff and tab.
+        assert_eq!(part_configuration(&song)[9], 3);
         let back = crate::gpif::parse_gpif(&xml).unwrap();
         let t = &back.tracks[0];
         assert_eq!(t.pitch(&t.bars[0].beats[0].notes[0]), 38);

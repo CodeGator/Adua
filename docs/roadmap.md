@@ -14,6 +14,10 @@ code before starting an item, as one may be partly done.
 Suggested first: the Guitar Pro 8 checks under "Still to check" that are left (bends, the whammy
 bar, drum files and chord diagrams with barres saved to `.gp5` or `.gp`; a `.gpx` needs Guitar Pro 6).
 
+Two things can't go further without a file saved from Guitar Pro 8 (alphaTab's `.gp` samples have
+neither): one with a volume or pan change partway through a track (Mix table changes), and one with
+a track's Show Diagrams turned off (Chord diagrams on a track).
+
 ## Guitar Pro files
 
 Checked 2026-12-14 against real files from alphaTab's `test-data` and PyGuitarPro's `tests`: 215
@@ -51,7 +55,9 @@ tests assert. None of those files is in the repository (their licences are uncle
   writes one; the samples hold only `Tempo`, `Sound` and effect-parameter automations).
 - [ ] Chord diagrams on a track: a track's "Show diagrams" switch (`Track::hide_diagrams`, bit
   0x0040 of the `.gp5` track flags, checked on `hide-diagrams.gp5`) is read, drawn, saved to `.gp5`
-  and set in the track panel. Left: `.gp` files don't keep it (the property hasn't been looked for).
+  and set in the track panel. Left: `.gp` files don't keep it. The property was looked for in
+  alphaTab's 49 `.gp` files (2026-12-15) and none has one: none hides its diagrams, so it needs a file
+  saved from Guitar Pro 8 with Show Diagrams off.
 - [ ] Sound changes inside a bar are kept in `.gp3` to `.gp5` and `.gp` (on the beat,
   `BeatFx::sound`; in `.gp` a `Sound` automation counts quarter notes into the bar, and each beat
   carries a `Variation` naming the sound that plays it, as in a file saved by Guitar Pro 8), played

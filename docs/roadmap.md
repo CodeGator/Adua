@@ -12,9 +12,9 @@ code** means found by reading it and not tried; **believed** means less sure tha
 code before starting an item, as one may be partly done.
 
 Suggested first: the Guitar Pro 8 checks under "Still to check" that are left: the sound change
-tuplets, lyrics and multi-track songs; a `.gpx` needs Guitar Pro 6. Checked in GP8 already
-(2026-12-15): chord diagrams with barres in `.gp5` and `.gp`, bends, the whammy bar, the drum tab
-lane, grace notes in `.gp` and sound changes inside a bar. Put every
+lyrics and multi-track songs; a `.gpx` needs Guitar Pro 6. Checked in GP8 already (2026-12-15):
+chord diagrams with barres in `.gp5` and `.gp`, bends, the whammy bar, the drum tab lane, grace
+notes in `.gp`, sound changes inside a bar and tuplets. Put every
 file to open in `shots/`, references too.
 
 Two things can't go further without a file saved from Guitar Pro 8 (alphaTab's `.gp` samples have
@@ -160,9 +160,11 @@ treat a difference as a lead until it has been looked at.
 - [ ] A `.gpx` saved by Guitar Pro 6 itself. A `.gp5` and `.gp` we wrote have been opened in Guitar
   Pro 8 (2026-12-15: `Morning Walk`, dynamics, the five harmonic types, fermatas, chord diagrams and
   note spelling, each listed above); bends and the whammy bar (alphaTab's `bends` and `tremolo`
-  saved as `.gp`: the same in GP8 as the originals, 2026-12-15) and drum notes (`percussion-all`
-  saved as `.gp`: every note on the same line with the same head). What hasn't: tuplets, lyrics
-  and multi-track songs, and a `.gpx` of ours. Files made for these on 2026-12-15, a `.gp`
+  saved as `.gp`: the same in GP8 as the originals, 2026-12-15), drum notes (`percussion-all`
+  saved as `.gp`: every note on the same line with the same head) and tuplets (`tuplets` saved as
+  `.gp`: the triplet and the quintuplet with their brackets and frets; GP8 pads the first bar's
+  missing two beats with a rest when it opens the `.gp5`, which the file itself doesn't hold). What
+  hasn't: lyrics and multi-track songs, and a `.gpx` of ours. Files made for these on 2026-12-15, a `.gp`
   and a `.gp5` of each, from alphaTab's `guitarpro5` files, waiting to be opened in Guitar Pro 8:
   `shots/check-chordlook` (chord first fret and barres), `check-bends`, `check-whammy` and
   `check-drums`.

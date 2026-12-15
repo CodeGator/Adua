@@ -44,8 +44,11 @@ tests assert. None of those files is in the repository (their licences are uncle
   as Guitar Pro 7 writes them on any note, not seen on a grace note (from the code). Not opened in
   Guitar Pro 8. A trill's speed is discarded (not looked at again).
 - [ ] Mix table changes: volume and pan are read, played and saved in `.gp3` to `.gp5` (from the
-  beat they sit on, until the next one); chorus, reverb, phaser and tremolo are kept but not
-  heard, a change over several beats plays at once, and `.gp` files don't keep them.
+  beat they sit on, until the next one). A change that takes several beats now moves in even steps,
+  one a beat, from the level before it (a track's level is set at each note, so it is a staircase,
+  not a smooth fade). Left: chorus, reverb, phaser and tremolo are kept but not heard, and `.gp`
+  files don't keep any of it (no `.gp` file with a mix change was found to see how Guitar Pro 8
+  writes one; the samples hold only `Tempo`, `Sound` and effect-parameter automations).
 - [ ] Chord diagrams on a track: a track's "Show diagrams" switch (`Track::hide_diagrams`, bit
   0x0040 of the `.gp5` track flags, checked on `hide-diagrams.gp5`) is read, drawn, saved to `.gp5`
   and set in the track panel. Left: `.gp` files don't keep it (the property hasn't been looked for).

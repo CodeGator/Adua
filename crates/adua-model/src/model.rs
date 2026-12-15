@@ -393,21 +393,47 @@ impl MixChange {
 
 impl Track {
     /// The volume and pan in force at a beat: the track's own, until a mix change on or before it.
+    /// A change that takes several beats (`MixChange::over`) moves from the level before it to its
+    /// own in even steps, one a beat, and is there `over` beats after the beat it sits on.
     pub fn mix_at(&self, bar: usize, beat: usize) -> (f32, f32) {
-        let (mut vol, mut pan) = (None, None);
-        'scan: for (bi, b) in self.bars.iter().enumerate().take(bar + 1).rev() {
-            let upto = if bi == bar { beat + 1 } else { b.beats.len() };
-            for beat in b.beats.iter().take(upto).rev() {
-                if let Some(m) = &beat.fx.mix {
-                    vol = vol.or(m.volume_level());
-                    pan = pan.or(m.pan_level());
-                    if vol.is_some() && pan.is_some() {
-                        break 'scan;
-                    }
-                }
-            }
+        (
+            self.mix_level(bar, beat, MixChange::volume_level, self.volume),
+            self.mix_level(bar, beat, MixChange::pan_level, self.pan),
+        )
+    }
+
+    /// The beat before one in the first voice, going back over empty bars.
+    fn beat_before(&self, bar: usize, beat: usize) -> Option<(usize, usize)> {
+        if beat > 0 {
+            return Some((bar, beat - 1));
         }
-        (vol.unwrap_or(self.volume), pan.unwrap_or(self.pan))
+        (0..bar).rev().find_map(|k| self.bars[k].beats.len().checked_sub(1).map(|j| (k, j)))
+    }
+
+    /// One of the two levels (`pick` says which) at a beat; `own` is the track's when no change
+    /// sets it.
+    fn mix_level(&self, bar: usize, beat: usize, pick: fn(&MixChange) -> Option<f32>, own: f32) -> f32 {
+        let Some(last) = self.bars.len().checked_sub(1) else { return own };
+        let bar = bar.min(last);
+        let len = self.bars[bar].beats.len();
+        let mut at = if len > 0 { Some((bar, beat.min(len - 1))) } else { self.beat_before(bar, 0) };
+        let mut away = 0usize;
+        while let Some((bi, j)) = at {
+            if let Some(m) = self.bars[bi].beats[j].fx.mix.as_ref()
+                && let Some(target) = pick(m)
+            {
+                let over = usize::from(m.over);
+                if over == 0 || away >= over {
+                    return target;
+                }
+                let Some((pb, pj)) = self.beat_before(bi, j) else { return target };
+                let before = self.mix_level(pb, pj, pick, own);
+                return before + (target - before) * away as f32 / over as f32;
+            }
+            away += 1;
+            at = self.beat_before(bi, j);
+        }
+        own
     }
 }
 
@@ -3717,5 +3743,36 @@ mod view_layout_tests {
         let gone = t.bars.remove(1);
         assert_eq!(gone.layout.as_ref().unwrap().width_mm, 0.0);
         assert_eq!(t.bars[1].layout.as_ref().unwrap().width_mm, 55.0);
+    }
+}
+
+#[cfg(test)]
+mod mix_change_tests {
+    use super::*;
+
+    fn four_beats() -> Track {
+        let mut t = Song::new_blank().tracks[0].clone();
+        t.volume = 0.5;
+        t.bars = vec![Bar::new(vec![Beat::rest(Dur::Quarter); 4]), Bar::new(vec![Beat::rest(Dur::Quarter); 4])];
+        t
+    }
+
+    #[test]
+    fn a_change_over_several_beats_moves_a_step_a_beat() {
+        let mut t = four_beats();
+        t.bars[0].beats[1].fx.mix = Some(MixChange { volume: Some(16), over: 2, ..MixChange::default() });
+        let vol = |bar, beat| t.mix_at(bar, beat).0;
+        assert_eq!([vol(0, 0), vol(0, 1), vol(0, 2), vol(0, 3), vol(1, 0)], [0.5, 0.5, 0.75, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn a_change_at_once_and_one_starting_from_another_change() {
+        let mut t = four_beats();
+        t.bars[0].beats[0].fx.mix = Some(MixChange { volume: Some(8), pan: Some(16), ..MixChange::default() });
+        t.bars[1].beats[0].fx.mix = Some(MixChange { volume: Some(16), over: 4, ..MixChange::default() });
+        assert_eq!(t.mix_at(0, 0), (0.5, 1.0));
+        // Half way from 8/16 to 16/16 after two of four beats; the pan stays where it was set.
+        assert_eq!(t.mix_at(1, 2), (0.75, 1.0));
+        assert_eq!(t.mix_at(1, 3), (0.875, 1.0));
     }
 }

@@ -172,7 +172,7 @@ impl App {
         self.palette_effects(ui, &c);
         self.palette_notation_and_design(ui, &c);
         self.palette_automations(ui, &c);
-        ui.label(RichText::new("Click a string on the score and type fret numbers. Arrow keys move, F1 lists every shortcut.").size(11.0).color(Color32::from_gray(140)));
+        ui.label(RichText::new("Click a string on the score and type fret numbers. Arrow keys move, F1 opens the user guide.").size(11.0).color(Color32::from_gray(140)));
 
     }
 

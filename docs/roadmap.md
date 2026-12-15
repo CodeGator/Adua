@@ -125,7 +125,10 @@ treat a difference as a lead until it has been looked at.
 - [ ] A `.gpx` saved by Guitar Pro 6 itself. A `.gp5` and `.gp` we wrote have been opened in Guitar
   Pro 8 (2026-12-15: `Morning Walk`, dynamics, the five harmonic types, fermatas, chord diagrams and
   note spelling, each listed above); what hasn't: bends, the whammy bar, drum tracks, tuplets,
-  lyrics and multi-track songs, and a `.gpx` of ours.
+  lyrics and multi-track songs, and a `.gpx` of ours. Files made for these on 2026-12-15, a `.gp`
+  and a `.gp5` of each, from alphaTab's `guitarpro5` files, waiting to be opened in Guitar Pro 8:
+  `shots/check-chordlook` (chord first fret and barres), `check-bends`, `check-whammy` and
+  `check-drums`.
 - [ ] Opened in the app, played and drawn: none of the old files was; they were only loaded.
 - [ ] Compared by eye, not exhaustively: chord diagrams, drum tracks, multi-track songs and lyrics
   in `.gp3` to `.gp5`, and `.gpx` and `.gp` contents beyond opening. `fade-to-black.gp4` (10
@@ -158,13 +161,6 @@ treat a difference as a lead until it has been looked at.
 - [ ] MIDI output: a device keeps a lowered master volume if Adua is closed with it; the controller
   tops out at 127; a track's volume applies from the next note.
 - [ ] Tracks added or removed during playback are heard from the next Play (a removed one plays on).
-
-## Interface and help
-
-- [ ] The user guide doesn't mention the welcome tour yet.
-- [ ] F1 on the start screen: Help > Help Center is gone, F1 opens the guide on a score and the
-  keyboard shortcuts on the start screen and in a chord chart, so the menu's F1 is wrong on the
-  start screen. Making F1 open the guide everywhere was offered.
 
 ## AI assistant
 

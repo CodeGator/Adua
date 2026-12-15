@@ -249,7 +249,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
 const GUIDE: [(&str, &str); 39] = [
     (
         "The main screen",
-        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the Views list, which shows and hides the instrument views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
+        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the Views list, which shows and hides the instrument views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it. A short tour of the window is shown the first time Adua starts; Help \u{25B8} Take the Tour shows it again, and Preferences \u{25B8} General can show it at the next start.",
     ),
     (
         "Moving around",
@@ -277,7 +277,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Lyrics and chords",
-        "Track \u{25B8} Show Lyrics Editor: choose the bar the lyrics start at and type the words. Each syllable goes on the next beat with notes; separate syllables with a space or a hyphen, leave two spaces to skip a beat, join words with + to keep them together, and put [brackets] round text that isn't to be shown. Note \u{25B8} Chord ({Chord}) opens the chord window: build a chord by name, type and extension or type its name, pick a fingering, and show its diagram above the staff. The palette's Chords button lists the chords the track uses: click one to put it on the beat.",
+        "Track \u{25B8} Show Lyrics Editor: choose the bar the lyrics start at and type the words. Each syllable goes on the next beat with notes; separate syllables with a space or a hyphen, leave two spaces to skip a beat, join words with + to keep them together, and put [brackets] round text that isn't to be shown. Note \u{25B8} Chord ({Chord}) opens the chord window: build a chord by name, type and extension or type its name, pick a fingering, and show its diagram above the staff. The palette's Chords button lists the chords the track uses: click one to put it on the beat. A diagram from a Guitar Pro 4 or 5 file keeps the fret it starts at, and its barres are drawn across the strings.",
     ),
     (
         "Bars, repeats and directions",

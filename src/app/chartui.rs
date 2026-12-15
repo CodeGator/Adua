@@ -387,7 +387,7 @@ impl App {
             Act::Prefs => self.open_prefs(),
             Act::Undo => self.chart_undo(),
             Act::Redo => self.chart_redo(),
-            Act::Help => self.help.show_help = true,
+            Act::Help => self.help.guide_open = true,
             Act::Stylesheet => self.open_chart_style(0),
             Act::Automations => {
                 if let Some(st) = &mut self.chart {

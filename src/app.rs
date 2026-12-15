@@ -2316,7 +2316,7 @@ impl App {
                     Some(shortcuts::Act::Open) => self.request(Pending::Open),
                     Some(shortcuts::Act::Browse) => self.back_from_home(),
                     Some(shortcuts::Act::Prefs) => self.open_prefs(),
-                    Some(shortcuts::Act::Help) => self.help.show_help = true,
+                    Some(shortcuts::Act::Help) => self.help.guide_open = true,
                     _ => {}
                 }
             }

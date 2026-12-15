@@ -12,9 +12,9 @@ code** means found by reading it and not tried; **believed** means less sure tha
 code before starting an item, as one may be partly done.
 
 Suggested first: the Guitar Pro 8 checks under "Still to check" that are left: the sound change
-inside a bar (`shots/check-soundchange-inbar.gp`), grace notes saved to `.gp`, tuplets, lyrics and
-multi-track songs; a `.gpx` needs Guitar Pro 6. Checked in GP8 already (2026-12-15): chord
-diagrams with barres in `.gp5` and `.gp`, bends, the whammy bar and the drum tab lane. Put every
+inside a bar (`shots/check-soundchange-inbar.gp`), tuplets, lyrics and multi-track songs; a `.gpx`
+needs Guitar Pro 6. Checked in GP8 already (2026-12-15): chord diagrams with barres in `.gp5` and
+`.gp`, bends, the whammy bar, the drum tab lane and grace notes in `.gp`. Put every
 file to open in `shots/`, references too.
 
 Two things can't go further without a file saved from Guitar Pro 8 (alphaTab's `.gp` samples have
@@ -50,8 +50,11 @@ tests assert. None of those files is in the repository (their licences are uncle
   only when it differs from the beat's), dead as a dead note, and the move on the grace note itself:
   a legato slide, a hammer-on (`HopoOrigin`), or a bend up to the note's pitch. The slide matches
   alphaTab's `grace.gp` (seen: it reads as `grace.gp5` does); the hammer-on and the bend are written
-  as Guitar Pro 7 writes them on any note, not seen on a grace note (from the code). Not opened in
-  Guitar Pro 8. A trill's speed is discarded (not looked at again).
+  as Guitar Pro 7 writes them on any note, not seen on a grace note in a real file. Opened in
+  Guitar Pro 8 (2026-12-15): alphaTab's `grace` saved as `.gp` shows both grace notes before the
+  beat, the second sliding in; a file of our own (`check-grace-variants.gp`) shows a hammer-on
+  slur, a bend ("full") up into the note, a grace note on the beat (no slash), and a dead
+  sixteenth (an x) as written. A trill's speed is discarded (not looked at again).
 - [ ] Mix table changes: volume and pan are read, played and saved in `.gp3` to `.gp5` (from the
   beat they sit on, until the next one). A change that takes several beats now moves in even steps,
   one a beat, from the level before it (a track's level is set at each note, so it is a staircase,

@@ -11,13 +11,12 @@ Where an item says how sure we are: **seen** means seen in a real file or in the
 code** means found by reading it and not tried; **believed** means less sure than that. Check the
 code before starting an item, as one may be partly done.
 
-Suggested first: the Guitar Pro 8 checks under "Still to check" that are left: the sound change
-a `.gpx` (needs Guitar Pro 6), the `.gp5` we write for a multi-track song with silent bars, and
-the line fit noted under Still to check. Checked in GP8 already (2026-12-15): chord diagrams with
-barres in `.gp5` and `.gp`, bends, the whammy bar, the drum tab lane, grace notes in `.gp`, sound
-changes inside a bar, tuplets, lyrics and multi-track songs (the last two had faults: see Still to
-check). Put every
-file to open in `shots/`, references too.
+Suggested first: the one Guitar Pro 8 check left under "Still to check": a `.gpx` of ours (needs
+Guitar Pro 6). Checked in GP8 already (2026-12-15): chord diagrams with barres in `.gp5` and `.gp`,
+bends, the whammy bar, the drum tab lane, grace notes in `.gp`, sound changes inside a bar,
+tuplets, lyrics and multi-track songs (the last two had faults, now fixed: see Still to check; the
+Rhythm track's line fit differs only because GP8 lays out a `.gp5` its own way). Put every file to
+open in `shots/`, references too.
 
 Two things can't go further without a file saved from Guitar Pro 8 (alphaTab's `.gp` samples have
 neither): one with a volume or pan change partway through a track (Mix table changes), and one with

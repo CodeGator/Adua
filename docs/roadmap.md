@@ -11,8 +11,9 @@ Where an item says how sure we are: **seen** means seen in a real file or in the
 code** means found by reading it and not tried; **believed** means less sure than that. Check the
 code before starting an item, as one may be partly done.
 
-Suggested first: the rest of the Guitar Pro reading gaps that change what a song looks like (a grace
-note's length and dynamic), then the Guitar Pro 8 checks under "Still to check".
+Suggested first: the chord diagram gap in `.gp3` to `.gp5` (the first fret, barres and fingers;
+alphaTab's `chords.gp5` can test it), then the Guitar Pro 8 checks under "Still to check" that are
+left (bends, the whammy bar and drum files saved to `.gp`; a `.gpx` needs Guitar Pro 6).
 
 ## Guitar Pro files
 
@@ -107,7 +108,10 @@ treat a difference as a lead until it has been looked at.
 
 - [ ] No `.gp5` 5.00 file to test with: the 5.00 track header (15 bytes of sound bank, not 16) was
   worked out from `Demo v5.gp5` and has no test of its own.
-- [ ] A `.gpx` saved by Guitar Pro 6 itself, and a `.gp5` or `.gp` we wrote opened in Guitar Pro.
+- [ ] A `.gpx` saved by Guitar Pro 6 itself. A `.gp5` and `.gp` we wrote have been opened in Guitar
+  Pro 8 (2026-12-15: `Morning Walk`, dynamics, the five harmonic types, fermatas, chord diagrams and
+  note spelling, each listed above); what hasn't: bends, the whammy bar, drum tracks, tuplets,
+  lyrics and multi-track songs, and a `.gpx` of ours.
 - [ ] Opened in the app, played and drawn: none of the old files was; they were only loaded.
 - [ ] Compared by eye, not exhaustively: chord diagrams, drum tracks, multi-track songs and lyrics
   in `.gp3` to `.gp5`, and `.gpx` and `.gp` contents beyond opening. `fade-to-black.gp4` (10

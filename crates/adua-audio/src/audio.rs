@@ -1283,6 +1283,9 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     if n.slide_out && slide == 0.0 {
         slide = -5.0;
     }
+    if n.fx.slide_out_up && slide == 0.0 {
+        slide = 5.0;
+    }
     let soft = prev_hammer(song, ti, bi, bj, n.string) || n.fx.lh_tap;
     if n.let_ring || track.auto_let_ring {
         len_ticks = len_ticks.max(QUARTER as f64 * 4.0);
@@ -1373,7 +1376,13 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         bend_shape: n.bend_kind,
         bend_curve: n.bend_curve(),
         whammy: beat.fx.whammy_curve(),
-        slide_in: if n.slide_in { -4.0 } else { 0.0 },
+        slide_in: if n.slide_in {
+            -4.0
+        } else if n.fx.slide_in_above {
+            4.0
+        } else {
+            0.0
+        },
         wide_vibrato: n.wide_vibrato,
         fade_in: beat.fade_in || beat.fx.swell,
         midi: MidiNote::of(track, p),
@@ -1634,6 +1643,34 @@ mod tests {
         assert!(buf.iter().all(|x| x.is_finite()));
         assert!(peak > 0.05, "too quiet: {peak}");
         assert!(peak <= 1.0);
+    }
+
+    #[test]
+    fn slides_upwards_and_from_above_glide_too() {
+        let opt = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: Some((0, 1)),
+        };
+        let first = |edit: &dyn Fn(&mut Note)| {
+            let mut song = Song::demo();
+            let mut n = Note::new(0, 5);
+            edit(&mut n);
+            song.tracks[0].bars[0].pad_voices();
+            song.tracks[0].bars[0].voices[0] = vec![Beat {
+                notes: vec![n],
+                ..Beat::rest(Dur::Whole)
+            }];
+            let sch = build_schedule(&song, 44100.0, &opt);
+            sch.events.iter().find(|e| e.track == 0 && e.fret == 5).map(|e| (e.slide, e.slide_in)).unwrap()
+        };
+        assert_eq!(first(&|_| {}), (0.0, 0.0));
+        assert_eq!(first(&|n| n.fx.slide_out_up = true).0, 5.0);
+        assert_eq!(first(&|n| n.slide_out = true).0, -5.0);
+        assert_eq!(first(&|n| n.fx.slide_in_above = true).1, 4.0);
+        assert_eq!(first(&|n| n.slide_in = true).1, -4.0);
     }
 
     #[test]

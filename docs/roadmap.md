@@ -29,9 +29,6 @@ tests assert. None of those files is in the repository (their licences are uncle
   are the ones the reader already skipped over (from the code).
 - [ ] Line breaks: a bar a `.gp5` marks "keep together" (2) reads as no break; the model has no sign
   for it.
-- [ ] A slide out upwards or in from above sets only its own flag, as the `.gp` reader does, so the
-  player doesn't slide for them (it reads `slide_out` and `slide_in`, which mean downwards and from
-  below); a `.gp3` slide is read as a legato slide (`slide`) as before (from the code).
 - [ ] Grace notes keep their fret, length, dynamic and how they move into the note in `.gp4` and
   `.gp5` (and, in `.gp5`, whether they are dead or on the beat), but `.gp` files keep only the
   fret; a trill's speed and a harmonic's pitch or fret are discarded (from the code).

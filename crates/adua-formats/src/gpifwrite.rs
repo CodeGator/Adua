@@ -1645,11 +1645,13 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
         x,
         "<Property name=\"TransposedPitch\"><Pitch><Step>{wstep}</Step><Accidental>{waccd}</Accidental><Octave>{woct}</Octave></Pitch></Property>"
     );
-    let _ = write!(
-        x,
-        "<Property name=\"Midi\"><Number>{}</Number></Property>",
-        if t.instrument == Instrument::Drums { i32::from(crate::drums::file_number(num::fit::<u8>(pitch))) } else { pitch }
-    );
+    let midi = if t.instrument == Instrument::Drums { i32::from(crate::drums::file_number(num::fit::<u8>(pitch))) } else { pitch };
+    // A drum note's fret is its MIDI number, as in the drum files Guitar Pro 7 writes (seen on every
+    // note of alphaTab's `drum-tabs.gp` and `drum-custom-lines.gp`).
+    if t.instrument == Instrument::Drums {
+        let _ = write!(x, "<Property name=\"Fret\"><Fret>{midi}</Fret></Property>");
+    }
+    let _ = write!(x, "<Property name=\"Midi\"><Number>{midi}</Number></Property>");
     if let Some((string, fret)) = place {
         let _ = write!(x, "<Property name=\"String\"><String>{string}</String></Property><Property name=\"Fret\"><Fret>{fret}</Fret></Property>");
     }
@@ -2493,6 +2495,21 @@ mod tests {
         let back = crate::gpif::parse_gpif(&xml).unwrap();
         let ties = |s: &Song| s.tracks[0].bars[1].beats.iter().map(|b| b.notes.iter().any(|n| n.tie)).collect::<Vec<_>>();
         assert_eq!(ties(&back), ties(&song));
+    }
+
+    #[test]
+    fn a_drum_notes_fret_is_its_midi_number() {
+        let mut drums = crate::model::Track::of_instrument(Instrument::Drums, "Drums");
+        let snare = Note::new(0, 38 - drums.tuning[0]);
+        drums.bars = vec![Bar::new(vec![Beat { notes: vec![snare], ..Beat::rest(Dur::Whole) }])];
+        let mut song = Song::new_blank();
+        song.master = vec![MasterBar::default()];
+        song.tracks = vec![drums];
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<Property name=\"Fret\"><Fret>38</Fret></Property><Property name=\"Midi\"><Number>38</Number>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        let t = &back.tracks[0];
+        assert_eq!(t.pitch(&t.bars[0].beats[0].notes[0]), 38);
     }
 
     #[test]

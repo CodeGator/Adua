@@ -800,8 +800,6 @@ mod tests {
         "changed Encoding/EncodingDescription",
         // Stays: the same value written another way, and a value Guitar Pro adds itself.
         "lost Notes/Note/InstrumentArticulation",
-        "lost Notes/Note/Properties/Property[Fret]",
-        "lost Notes/Note/Properties/Property[Fret]/Fret",
         "lost Notes/Note/Properties/Property[String]",
         "lost Notes/Note/Properties/Property[String]/String",
         // Stays: Guitar Pro adds these to a drum track itself.

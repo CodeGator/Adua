@@ -68,8 +68,8 @@ tests assert. None of those files is in the repository (their licences are uncle
   (`HarmonicFret`), played by the same table, and written back. Left: pinch always sounds 19 above;
   an artificial harmonic written as 19 above may come back as 7 (the same sound); a place between
   the table's frets (such as 2.7) is rounded; the score still draws `<fret>` where Guitar Pro
-  draws the touch point (`<17>`); `effects.gp` and `effects.gpx` give two A.H. and no T.H. where
-  `effects.gp5` has one of each (seen; not looked into). Opened in Guitar Pro 8 (2026-12-15,
+  draws the touch point (`<17>`); `effects.gp` and `effects.gpx` hold two A.H. and no T.H. where `effects.gp5` has one of each; the
+  `.gp`'s own XML says `Artificial` for both (seen), so that is the file and not the reading. Opened in Guitar Pro 8 (2026-12-15,
   `.gp`, one note per bar): natural, A.H., T.H., P.H. and S.H. each draw as their own type, with
   the touch point as 17 on a 5; the `.gp5` we write shows the same. Not opened: the same in a
   `.gpx`; the pitch of the harmonics played (listening files in `shots/`).
@@ -114,8 +114,11 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] Settings kept on beats and notes, not only on the song, track, master bar and bar:
   stem directions, per-beat pickup volume and tone, bar `XProperties` (`gp-keep-design.md` lists
   them; small playback and drawing differences).
-- [ ] Drum files: notes' `Fret` properties aren't written (Guitar Pro 8 adds them) and the drum
-  files' other property counts differ (not looked into).
+- [ ] Drum files: a drum note's `Fret` is written now, as its MIDI number (seen on every note of
+  alphaTab's `drum-tabs.gp` and `drum-custom-lines.gp`). Left: Guitar Pro also writes a `String` on
+  each drum note, the line of the drum tab it sits on (0 to 5; the kick is 1 to 4 in
+  `drum-custom-lines.gp`), which we don't write or keep, and the drum files' other property counts
+  differ (not looked into).
 
 ### Still to check
 

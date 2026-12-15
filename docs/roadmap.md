@@ -38,9 +38,9 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] Mix table changes: volume and pan are read, played and saved in `.gp3` to `.gp5` (from the
   beat they sit on, until the next one); chorus, reverb, phaser and tremolo are kept but not
   heard, a change over several beats plays at once, and `.gp` files don't keep them.
-- [ ] Chord diagrams on top: `.gp5` has a per-track setting for whether a track's diagrams are
-  drawn above the staff (`hide-diagrams.gp5`); it isn't read, so a track whose diagrams were hidden
-  shows them (seen).
+- [ ] Chord diagrams on a track: a track's "Show diagrams" switch (`Track::hide_diagrams`, bit
+  0x0040 of the `.gp5` track flags, checked on `hide-diagrams.gp5`) is read, drawn, saved to `.gp5`
+  and set in the track panel. Left: `.gp` files don't keep it (the property hasn't been looked for).
 - [ ] Mute, solo and hidden tracks are read from `.gp5` only. `.gp3` and `.gp4` don't use those flag
   bits (checked on 41 files: the "visible" bit is never set), so every track comes in shown and
   playing; where those versions keep them, if anywhere, hasn't been found.

@@ -176,7 +176,7 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         // Numbered notation shown alone has no chord names, diagrams or text, as in Guitar Pro 8.
         if !g.num_only() {
             let mut above = y0 + g.chord_y;
-            if beat.has_diagram() && st.chords_in_score {
+            if beat.has_diagram() && st.chords_in_score && !c.song.tracks[c.ti].hide_diagrams {
                 let top = above - 46.0 * z * dk;
                 draw_diagram(
                     p,

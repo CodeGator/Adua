@@ -344,11 +344,13 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
         let col = [r.u8()?, r.u8()?, r.u8()?];
         r.u8()?;
         let mut shown = (true, true, false);
+        let mut hide_diagrams = false;
         let mut eq = [0.0f32; 3];
         // GP5's three equalizer bands go to Guitar Pro 8's Low, Medium and High.
         if v >= V::Gp50 {
             let f2 = r.i16()?;
             shown = (f2 & 0x0002 != 0, f2 & 0x0001 != 0, f2 & 0x0200 != 0);
+            hide_diagrams = f2 & 0x0040 == 0;
             r.u8()?;
             r.u8()?;
             // RSE settings.
@@ -402,6 +404,7 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
         t.show_std = shown.0 || !shown.1;
         t.show_tab = shown.1 || !shown.0;
         t.auto_let_ring = shown.2;
+        t.hide_diagrams = hide_diagrams;
         if !t.has_strings() && t.tuning.iter().all(|&x| x == 0) {
             // Saved by this app: the fret is the pitch.
             t.frets = 127;

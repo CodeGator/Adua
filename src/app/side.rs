@@ -373,6 +373,13 @@ impl App {
                     .on_hover_text("Play the first beat of every bar louder")
                     .changed();
                 ui.end_row();
+                field_label(ui, "Show diagrams:");
+                let mut show = !t.hide_diagrams;
+                if toggle_switch(ui, &mut show) {
+                    t.hide_diagrams = !show;
+                    changed = true;
+                }
+                ui.end_row();
                 field_label(ui, "Auto let ring:");
                 changed |= toggle_switch(ui, &mut t.auto_let_ring);
                 ui.end_row();

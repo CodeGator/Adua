@@ -1909,6 +1909,8 @@ pub struct Track {
     pub short_name: String,
     /// Let every note ring on.
     pub auto_let_ring: bool,
+    /// Chord diagrams are left off this track's staff (Guitar Pro's "Show diagrams" switch).
+    pub hide_diagrams: bool,
     /// Strum chords slightly, string after string, without a brush sign.
     pub auto_brush: bool,
     /// How the strings are played: see PLAYING_STYLES.
@@ -1991,6 +1993,7 @@ impl Default for Track {
             multirest: false,
             short_name: String::new(),
             auto_let_ring: false,
+            hide_diagrams: false,
             palm_mute: 0.0,
             accentuation: 0.0,
             lyrics: String::new(),

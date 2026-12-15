@@ -869,6 +869,7 @@ pub fn layout_ex(
             let (std, tab) = staves(t, notation);
             // Numbered notation shown alone has no diagrams over its beats.
             let diagrams = st.chords_in_score
+                && !t.hide_diagrams
                 && (std || tab)
                 && t.bars
                     .iter()
@@ -1531,7 +1532,7 @@ fn section_anchor(song: &Song, lay: &Layout, bl: &BarLay, y0: f32, z: f32) -> (f
     let words = !g0.num_only();
     let above = words && beats.iter().any(|b| b.chord.is_some() || b.text.is_some());
     let diagram =
-        words && beats.iter().any(|b| b.has_diagram()) && song.style.chords_in_score;
+        words && !song.tracks[lay.blocks[0].ti].hide_diagrams && beats.iter().any(|b| b.has_diagram()) && song.style.chords_in_score;
     let y = if diagram {
         y0 + g0.chord_y - 46.0 * z * song.style.chords_in_score_size / 9.0 - 18.0 * z
     } else if above {

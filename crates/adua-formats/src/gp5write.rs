@@ -335,6 +335,9 @@ fn write_tracks(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
         if t.show_std || !t.has_tab() {
             f2 |= 0x0002;
         }
+        if !t.hide_diagrams {
+            f2 |= 0x0040;
+        }
         if t.auto_let_ring {
             f2 |= 0x0200;
         }
@@ -910,6 +913,17 @@ mod tests {
         let b = &back.tracks[0].bars[0].beats[0];
         assert!(b.chord_diagram);
         assert_eq!(b.chord_frets, Some([3, 2, 0, 0, 0, 3]));
+    }
+
+    #[test]
+    fn a_tracks_hidden_diagrams_round_trip_through_gp5() {
+        let mut song = Song::new_blank();
+        let mut second = song.tracks[0].clone();
+        second.name = "Second".into();
+        song.tracks.push(second);
+        song.tracks[1].hide_diagrams = true;
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        assert!(!back.tracks[0].hide_diagrams && back.tracks[1].hide_diagrams);
     }
 
     #[test]

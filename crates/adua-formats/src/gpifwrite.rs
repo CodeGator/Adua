@@ -1107,7 +1107,26 @@ fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: u
                 };
                 let mut beat_ids = vec![];
                 let mut tick = 0;
-                for (j, beat) in bar.voice(v).iter().enumerate() {
+                // A voice holding one rest is a placeholder for a silent bar, of whatever length
+                // Guitar Pro 5 gave it; Guitar Pro 8 has no such thing, so the rest is written
+                // as long as the bar.
+                let own = bar.voice(v);
+                let filled: Vec<Beat>;
+                let beats: &[Beat] = match own.as_slice() {
+                    [only] if only.is_rest() && only.tuplet == 0 && only.ticks() != song.master[bi].ticks() => {
+                        filled = split_ticks(song.master[bi].ticks())
+                            .into_iter()
+                            .enumerate()
+                            .map(|(k, (dur, dotted))| {
+                                let first = Beat { dur, dotted, double_dot: false, ..only.clone() };
+                                if k == 0 { first } else { Beat { dotted, ..Beat::rest(dur) } }
+                            })
+                            .collect();
+                        &filled
+                    }
+                    _ => own.as_slice(),
+                };
+                for (j, beat) in beats.iter().enumerate() {
                     // The sound that plays this beat: a change within the bar takes effect on its beat.
                     if t.instrument != Instrument::Drums {
                         ids.variation = sound_at_tick(t, bi, tick);
@@ -3078,6 +3097,25 @@ mod tests {
         assert_eq!(xml.matches("<Lyrics><Line>").count(), 7, "one beat for each syllable");
         // The song itself is untouched.
         assert!(song.tracks[0].bars[0].beats.iter().all(|b| b.lyric.is_none()));
+    }
+
+    #[test]
+    fn a_silent_bars_placeholder_rest_is_written_as_long_as_the_bar() {
+        let mut song = Song::new_blank();
+        song.master = vec![MasterBar { num: 6, den: 8, ..MasterBar::default() }];
+        song.tracks.truncate(1);
+        // Guitar Pro 5 marks a silent bar with one empty beat, read here as a quarter rest.
+        song.tracks[0].bars = vec![Bar::new(vec![Beat::rest(Dur::Quarter)])];
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<NoteValue>Half</NoteValue><AugmentationDot count=\"1\"/>"), "a dotted half fills 6/8");
+        assert!(!xml.contains("<NoteValue>Quarter</NoteValue>"), "no quarter rest left");
+        // A bar of four quarters is untouched, and so is a short bar with real beats in it.
+        let mut song = Song::new_blank();
+        song.master.truncate(1);
+        song.tracks.truncate(1);
+        song.tracks[0].bars = vec![Bar::new(vec![Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) }])];
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<NoteValue>Quarter</NoteValue>"));
     }
 
     #[test]

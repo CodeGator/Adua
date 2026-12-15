@@ -12,9 +12,11 @@ code** means found by reading it and not tried; **believed** means less sure tha
 code before starting an item, as one may be partly done.
 
 Suggested first: the Guitar Pro 8 checks under "Still to check" that are left: the sound change
-multi-track songs; a `.gpx` needs Guitar Pro 6. Checked in GP8 already (2026-12-15): chord
-diagrams with barres in `.gp5` and `.gp`, bends, the whammy bar, the drum tab lane, grace notes in
-`.gp`, sound changes inside a bar, tuplets and lyrics (which had a fault: see Still to check). Put every
+a `.gpx` (needs Guitar Pro 6), the `.gp5` we write for a multi-track song with silent bars, and
+the line fit noted under Still to check. Checked in GP8 already (2026-12-15): chord diagrams with
+barres in `.gp5` and `.gp`, bends, the whammy bar, the drum tab lane, grace notes in `.gp`, sound
+changes inside a bar, tuplets, lyrics and multi-track songs (the last two had faults: see Still to
+check). Put every
 file to open in `shots/`, references too.
 
 Two things can't go further without a file saved from Guitar Pro 8 (alphaTab's `.gp` samples have
@@ -169,7 +171,18 @@ treat a difference as a lead until it has been looked at.
   alphaTab's `beat-lyrics.gp`), which they now are, and then shows all of them under the right notes
   (the staff-level `Staff/hideLyrics` keys were added first and did not change it alone). In a
   `.gp5` the editor's text is all there is (a `.gp` read back keeps a syllable per beat, which a
-  `.gp5` can't hold). What hasn't been checked: multi-track songs, and a `.gpx` of ours. Files made for these on 2026-12-15, a `.gp`
+  `.gp5` can't hold). Multi-track
+  songs (2026-12-15): alphaTab's `staves` saved as `.gp` shows each of its three tracks with its own
+  notation, as the original does; `serenade` (4 tracks, 78 bars, 6/8) showed every silent bar red in
+  GP8, because a `.gp5` marks a silent bar with one empty beat that we read as a quarter rest (the
+  model takes a voice with one rest as a placeholder of any length) and wrote as that quarter rest;
+  it is now written as long as the bar, and GP8 shows a full-bar rest (the `.gp5` we write has the
+  same quarter rest; its silent bars show as the original's do). Also seen: the Rhythm track fits
+  nine bars to a line when GP8 opens the original `.gp5` or our `.gp5`, and four when it opens a
+  `.gp`, ours or the one GP8 itself saves from the original (checked by swapping in its layout
+  lists, view files, stylesheet and multi-bar rest, none of which changed it), so that is GP8's
+  doing when it converts a `.gp5`, not something we write. What hasn't been checked: a
+  `.gpx` of ours. Files made for these on 2026-12-15, a `.gp`
   and a `.gp5` of each, from alphaTab's `guitarpro5` files, waiting to be opened in Guitar Pro 8:
   `shots/check-chordlook` (chord first fret and barres), `check-bends`, `check-whammy` and
   `check-drums`.

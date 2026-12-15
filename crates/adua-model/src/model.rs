@@ -447,6 +447,9 @@ pub struct BeatFx {
     pub grace_on_beat: bool,
     /// A change to the track's volume, pan and effects from this beat on (Guitar Pro's mix table).
     pub mix: Option<MixChange>,
+    /// The track changes to this sound of its own as this beat begins, part-way through a bar (a
+    /// change on a bar's first beat is the bar's `sound`; see `sounds.rs`).
+    pub sound: Option<u8>,
     /// Shown as slash notation.
     pub slash: bool,
     /// Barre on this fret (0 none); `half` for a half barre.

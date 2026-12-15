@@ -44,8 +44,10 @@ tests assert. None of those files is in the repository (their licences are uncle
 - [ ] Mute, solo and hidden tracks are read from `.gp5` only. `.gp3` and `.gp4` don't use those flag
   bits (checked on 41 files: the "visible" bit is never set), so every track comes in shown and
   playing; where those versions keep them, if anywhere, hasn't been found.
-- [ ] Sound changes inside a bar are dropped (the model changes sound at the start of a bar). A
-  change to the sound a track already has is ignored.
+- [ ] Sound changes inside a bar are kept in `.gp3` to `.gp5` (on the beat, `BeatFx::sound`), played
+  and written to MIDI files, but `.gp` files keep only the changes at a bar's start, and the Sound
+  Changes window doesn't show or edit the ones inside a bar. A change to the sound a track already
+  has is ignored.
 - [ ] Harmonics: natural, artificial (A.H.), tapped, pinch and semi are told apart in every format
   (checked on alphaTab's `harmonics` files in `.gp4`, `.gp5`, `.gpx` and `.gp`, which agree), and
   saved as themselves. Left: a harmonic's own pitch or fret is not kept (GP4's three artificial

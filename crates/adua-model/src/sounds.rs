@@ -38,20 +38,49 @@ impl Track {
         self.bars.get(bar).and_then(|b| b.sound).map(usize::from).filter(|&k| k < self.sound_count())
     }
 
+    /// The sound a track changes to part-way through bar `bar`, as its beat `beat` begins (not the
+    /// first beat: that is the bar's own change).
+    fn change_on_beat(&self, bar: usize, beat: usize) -> Option<usize> {
+        if beat == 0 {
+            return None;
+        }
+        let k = self.bars.get(bar)?.beats.get(beat)?.fx.sound.map(usize::from)?;
+        (k < self.sound_count()).then_some(k)
+    }
+
+    /// The last sound bar `bar` changes to, whether at its start or inside it.
+    fn last_change_in(&self, bar: usize) -> Option<usize> {
+        let beats = self.bars.get(bar).map_or(0, |b| b.beats.len());
+        (1..beats).rev().find_map(|j| self.change_on_beat(bar, j)).or_else(|| self.change_at(bar))
+    }
+
     /// The sound the song starts with. A change on the first bar takes the place of the
     /// starting choice, as when bars before it are deleted.
     pub fn first_sound(&self) -> usize {
         self.change_at(0).unwrap_or_else(|| Some(self.start_sound as usize).filter(|&k| k < self.sound_count()).unwrap_or(0))
     }
 
-    /// The sound bar `bar` is played with: that of the last change at or before it.
+    /// The sound bar `bar` begins with: that of the last change before it, or on its first beat.
     pub fn sound_at(&self, bar: usize) -> usize {
-        (1..=bar.min(self.bars.len().saturating_sub(1))).rev().find_map(|b| self.change_at(b)).unwrap_or_else(|| self.first_sound())
+        let last = bar.min(self.bars.len().saturating_sub(1));
+        self.change_at(last)
+            .filter(|_| last > 0)
+            .or_else(|| (0..last).rev().find_map(|b| self.last_change_in(b)))
+            .unwrap_or_else(|| self.first_sound())
+    }
+
+    /// The sound beat `beat` of bar `bar` is played with.
+    pub fn sound_in(&self, bar: usize, beat: usize) -> usize {
+        let last = beat.min(self.bars.get(bar).map_or(0, |b| b.beats.len().saturating_sub(1)));
+        (1..=last).rev().find_map(|j| self.change_on_beat(bar, j)).unwrap_or_else(|| self.sound_at(bar))
     }
 
     /// Whether any bar is played with another sound than the track's first.
     pub fn switches(&self) -> bool {
-        !self.sounds.is_empty() && (self.first_sound() != 0 || (1..self.bars.len()).any(|b| self.change_at(b).is_some()))
+        !self.sounds.is_empty()
+            && (self.first_sound() != 0
+                || (1..self.bars.len()).any(|b| self.change_at(b).is_some())
+                || (0..self.bars.len()).any(|b| (1..self.bars[b].beats.len()).any(|j| self.change_on_beat(b, j).is_some())))
     }
 
     /// Sets the sound from the start of the song.
@@ -79,6 +108,9 @@ impl Track {
         self.start_sound = if self.start_sound as usize == k { 0 } else { after(self.start_sound) };
         for b in &mut self.bars {
             b.sound = b.sound.filter(|&s| s as usize != k).map(after);
+            for beat in &mut b.beats {
+                beat.fx.sound = beat.fx.sound.filter(|&s| s as usize != k).map(after);
+            }
         }
     }
 

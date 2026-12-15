@@ -271,7 +271,7 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
         let switches = tr.switches();
         // The bank only where one is chosen, so other files stay as they were.
         let banked = (0..tr.sound_count()).any(|k| (tr.sound_patch(k).msb, tr.sound_patch(k).lsb) != (0, 0));
-        let sound_at = |bar: usize| if switches { tr.sound_at(bar) } else { 0 };
+        let sound_in = |bar: usize, beat: usize| if switches { tr.sound_in(bar, beat) } else { 0 };
         let choose = |ev: &mut Vec<(u32, Vec<u8>)>, at: u32, ch: u8, k: usize| {
             let [msb, lsb, program] = crate::midi::sound_messages(ch, &tr.sound_patch(k));
             if banked {
@@ -279,7 +279,7 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
             }
             ev.push((at, program));
         };
-        let mut sound = order.first().map_or(0, |&b| sound_at(b));
+        let mut sound = order.first().map_or(0, |&b| sound_in(b, 0));
         for ch in channels.all(tr.tuning.len()) {
             choose(&mut ev, 0, ch, sound);
             ev.push((
@@ -298,11 +298,15 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
         // Changes of sound along the way, ahead of the notes that need them.
         let mut at = 0u32;
         for &bi in &order {
-            if sound_at(bi) != sound {
-                sound = sound_at(bi);
-                for ch in channels.all(tr.tuning.len()) {
-                    choose(&mut ev, at, ch, sound);
+            let mut beat_at = at;
+            for (j, beat) in tr.played_bar(bi).beats.iter().enumerate() {
+                if sound_in(bi, j) != sound {
+                    sound = sound_in(bi, j);
+                    for ch in channels.all(tr.tuning.len()) {
+                        choose(&mut ev, beat_at, ch, sound);
+                    }
                 }
+                beat_at += beat.ticks();
             }
             at += song.master[bi].ticks();
         }

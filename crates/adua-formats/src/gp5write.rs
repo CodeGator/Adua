@@ -384,10 +384,17 @@ fn write_bars(w: &mut W, song: &Song, nbars: usize) {
                 w.i32(num::fit::<i32>(beats.len()));
                 for (j, beat) in beats.iter().enumerate() {
                     let first = v == 0 && j == 0 && bi > 0;
+                    let first_of_voice = v == 0 && (bi > 0 || j > 0);
                     let tempo = if ti == 0 && first { song.master[bi].tempo } else { None };
-                    // A track that changes sound says so on the first beat of the bar.
-                    let program = (first && t.instrument != Instrument::Drums && t.sound_at(bi) != t.sound_at(bi - 1))
-                        .then(|| t.sound_patch(t.sound_at(bi)).program);
+                    // A track that changes sound says so on the beat where it does.
+                    let now = t.sound_in(bi, j);
+                    let before = match (j, bi) {
+                        (0, 0) => now,
+                        (0, _) => t.sound_in(bi - 1, usize::MAX),
+                        _ => t.sound_in(bi, j - 1),
+                    };
+                    let program = (first_of_voice && t.instrument != Instrument::Drums && now != before)
+                        .then(|| t.sound_patch(now).program);
                     write_beat(w, t, beat, tempo, program);
                 }
             }
@@ -953,6 +960,21 @@ mod tests {
         let b = &back.tracks[0].bars[0];
         assert_eq!(b.beats[0].fx.mix, song.tracks[0].bars[0].beats[0].fx.mix);
         assert_eq!(back.tracks[0].mix_at(0, 0), (0.25, 1.0));
+    }
+
+    #[test]
+    fn a_sound_change_inside_a_bar_round_trips_through_gp5() {
+        let mut song = Song::new_blank();
+        song.tracks[0].add_sound(57);
+        let bar = Bar::new((0..4).map(|_| Beat::rest(Dur::Quarter)).collect());
+        song.tracks[0].bars = vec![bar.clone(), bar.clone(), bar];
+        song.master = vec![MasterBar::default(); 3];
+        song.tracks[0].bars[1].beats[2].fx.sound = Some(1);
+        song.tracks[0].bars[2].beats[1].fx.sound = Some(0);
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let t = &back.tracks[0];
+        let heard: Vec<usize> = (0..3).flat_map(|b| (0..4).map(move |j| (b, j))).map(|(b, j)| t.sound_in(b, j)).collect();
+        assert_eq!(heard, [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0]);
     }
 
     #[test]

@@ -431,8 +431,8 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
 fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track], programs: &[u8]) -> Res<()> {
     let ntracks = tracks.len();
     let mut last_fret = vec![[0u8; 8]; ntracks];
-    // Where each track changes its instrument: the bar and the program.
-    let mut changes: Vec<Vec<(usize, u8)>> = vec![vec![]; ntracks];
+    // Where each track changes its instrument: the bar, the beat in it and the program.
+    let mut changes: Vec<Vec<(usize, usize, u8)>> = vec![vec![]; ntracks];
     for (bi, mb) in master.iter_mut().enumerate() {
         for ti in 0..ntracks {
             let voices = if v >= V::Gp50 { 2 } else { 1 };
@@ -445,9 +445,8 @@ fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]
                 for k in 0..nb {
                     let mut program = None;
                     let beat = read_beat(r, v, &tracks[ti], &mut last_fret[ti], mb, &mut program)?;
-                    // Only a change at the start of a bar can be kept: Adua changes sounds by bar.
-                    if let Some(p) = program.filter(|_| voice == 0 && k == 0 && tracks[ti].instrument != Instrument::Drums) {
-                        changes[ti].push((bi, p));
+                    if let Some(p) = program.filter(|_| voice == 0 && tracks[ti].instrument != Instrument::Drums) {
+                        changes[ti].push((bi, k as usize, p));
                     }
                     if voice == 0 {
                         bar.beats.push(beat);
@@ -487,11 +486,12 @@ fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]
     Ok(())
 }
 
-/// Gives a track the sounds it changes to, which start at the bars named.
-fn place_sound_changes(track: &mut Track, first: u8, changes: &[(usize, u8)]) {
+/// Gives a track the sounds it changes to, which start at the bars and beats named.
+fn place_sound_changes(track: &mut Track, first: u8, changes: &[(usize, usize, u8)]) {
     let mut placed = vec![];
+    let mut inside = vec![];
     let mut playing = first;
-    for &(bar, program) in changes {
+    for &(bar, beat, program) in changes {
         // Changing to the sound it already has is nothing.
         if program == mem::replace(&mut playing, program) {
             continue;
@@ -503,9 +503,18 @@ fn place_sound_changes(track: &mut Track, first: u8, changes: &[(usize, u8)]) {
         } else {
             track.add_sound(program)
         };
-        placed.push((bar, num::fit::<u8>(k)));
+        if beat == 0 {
+            placed.push((bar, num::fit::<u8>(k)));
+        } else {
+            inside.push((bar, beat, num::fit::<u8>(k)));
+        }
     }
     crate::sounds::place(track, &placed);
+    for (bar, beat, k) in inside {
+        if let Some(b) = track.bars.get_mut(bar).and_then(|b| b.beats.get_mut(beat)) {
+            b.fx.sound = Some(k);
+        }
+    }
 }
 
 type BendPoints = (u8, i32, Vec<(u8, i16)>);
@@ -1171,13 +1180,13 @@ mod tests {
     fn instrument_changes_become_the_tracks_sounds() {
         let mut t = Track { bars: vec![Bar::new(vec![]); 12], ..Track::default() };
         // Starts on 30; goes to 48 at bar 3, to 48 again (nothing), back to 30, then to 27 and 48.
-        place_sound_changes(&mut t, 30, &[(2, 48), (4, 48), (6, 30), (8, 27), (10, 48)]);
+        place_sound_changes(&mut t, 30, &[(2, 0, 48), (4, 0, 48), (6, 0, 30), (8, 0, 27), (10, 0, 48)]);
         assert_eq!(t.sounds.iter().map(|s| s.patch.program).collect::<Vec<_>>(), [48, 27]);
         let heard: Vec<_> = (0..12).map(|b| t.sound_at(b)).collect();
         assert_eq!(heard, [0, 0, 1, 1, 1, 1, 0, 0, 2, 2, 1, 1]);
         // A change at the very start sets how the song begins.
         let mut t = Track { bars: vec![Bar::new(vec![]); 2], ..Track::default() };
-        place_sound_changes(&mut t, 30, &[(0, 48)]);
+        place_sound_changes(&mut t, 30, &[(0, 0, 48)]);
         assert_eq!(t.first_sound(), 1);
     }
 }

@@ -1205,7 +1205,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                 tick += bt;
             }
         }
-        crate::sound_changes::apply_to_events(song, bi, &mut events[first_of_bar..]);
+        crate::sound_changes::apply_to_events(song, bi, t, spt, &mut events[first_of_bar..]);
         t += num::whole::<u64>(bar_ticks as f64 * spt);
     }
     events.sort_by_key(|e| e.start);

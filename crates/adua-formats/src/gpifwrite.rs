@@ -504,7 +504,16 @@ fn diagram_xml(t: &Track, chord: &Chord) -> String {
     let notes: Vec<(usize, u8)> = beat.map(|b| diagram_frets(t, b)).unwrap_or_default();
     let fretted: Vec<u8> = notes.iter().map(|x| x.1).filter(|&f| f > 0).collect();
     let max = fretted.iter().copied().max().unwrap_or(0);
-    let base = if max <= 5 { 0 } else { fretted.iter().copied().min().unwrap_or(1).saturating_sub(1) };
+    let lowest = fretted.iter().copied().min().unwrap_or(1);
+    let first = beat.map_or(0, |b| b.chord_look.first_fret);
+    // As the diagram had it when the frets fit under it, else worked out.
+    let base = if first > 1 && lowest >= first && max < first + 5 {
+        first - 1
+    } else if max <= 5 {
+        0
+    } else {
+        lowest.saturating_sub(1)
+    };
     let show = beat.map(|b| b.chord_diagram).unwrap_or(false);
     let name_shown = !beat.map(|b| b.chord_name_hidden).unwrap_or(false);
     let mut x = format!(
@@ -2902,6 +2911,16 @@ mod tests {
             t.bars.push(Bar::empty());
         }
         assert_eq!(count(&gpif_xml(&back)), upper.len() + 1);
+    }
+
+    #[test]
+    fn a_chords_first_fret_survives_saving() {
+        let mut song = Song::demo();
+        let b = &mut song.tracks[0].bars[4].beats[0];
+        // Frets that would fit under the nut, but the diagram starts on the third fret.
+        (b.chord_diagram, b.chord_frets, b.chord_look.first_fret) = (true, Some([-1, 3, 5, 5, 4, -1]), 3);
+        let back = crate::gpif::parse_gpif(&gpif_xml(&song)).expect("reads back");
+        assert_eq!(back.tracks[0].bars[4].beats[0].chord_look.first_fret, 3);
     }
 
     #[test]

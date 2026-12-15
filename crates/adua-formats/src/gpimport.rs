@@ -563,15 +563,17 @@ fn bend_kind(guitar_pro_type: u8) -> u8 {
 
 /// A chord's name and, when the file gives one, its diagram: the frets from the highest string
 /// (-1 for a string not played), at most six.
-type Chord = (Option<String>, Option<Vec<i32>>);
+type Chord = (Option<String>, Option<Vec<i32>>, ChordLook);
 
 fn read_chord(r: &mut R, v: V) -> Res<Chord> {
     let header = r.u8()?;
     let mut frets = vec![];
     let name;
+    let mut look = ChordLook::default();
     if header & 0x01 == 0 {
         name = r.int_byte_str()?;
         let first = r.i32()?;
+        look.first_fret = u8::try_from(first).unwrap_or(0);
         if first > 0 {
             for _ in 0..6 {
                 frets.push(r.i32()?);
@@ -580,7 +582,7 @@ fn read_chord(r: &mut R, v: V) -> Res<Chord> {
     } else if v == V::Gp3 {
         r.skip(25)?;
         name = r.byte_str(34)?;
-        r.i32()?;
+        look.first_fret = u8::try_from(r.i32()?).unwrap_or(0);
         for _ in 0..6 {
             frets.push(r.i32()?);
         }
@@ -589,15 +591,38 @@ fn read_chord(r: &mut R, v: V) -> Res<Chord> {
         r.skip(16)?;
         name = r.byte_str(21)?;
         r.skip(4)?;
-        r.i32()?;
+        look.first_fret = u8::try_from(r.i32()?).unwrap_or(0);
         for _ in 0..7 {
             frets.push(r.i32()?);
         }
         frets.truncate(6);
-        r.skip(32)?;
+        // Barres: how many, then each one's fret, first string and last string (strings counted
+        // from the highest, 1 to 6, the first being the lower one).
+        let count = usize::from(r.u8()?).min(5);
+        let mut bytes = [[0u8; 5]; 3];
+        for row in &mut bytes {
+            for b in row.iter_mut() {
+                *b = r.u8()?;
+            }
+        }
+        for k in 0..count {
+            let (fret, from, to) = (bytes[0][k], bytes[1][k], bytes[2][k]);
+            if (1..=6).contains(&from) && (1..=6).contains(&to) && fret > 0 {
+                look.barres.push(ChordBarre { fret, from: 6 - from.max(to), to: 6 - from.min(to) });
+            }
+        }
+        r.skip(8)?; // the omitted strings (7) and one blank
+        let mut fingers = [-1i8; 7];
+        for f in &mut fingers {
+            *f = r.i8()?;
+        }
+        look.show_fingers = r.u8()? != 0;
+        if fingers[..6].iter().any(|&f| f >= 0) {
+            look.fingers = fingers[..6].iter().rev().map(|&f| if (0..=4).contains(&f) { f } else { -1 }).collect();
+        }
     }
     frets.iter_mut().for_each(|f| *f = (*f).clamp(-1, 96));
-    Ok((Some(name), Some(frets).filter(|f| f.iter().any(|&x| x >= 0))))
+    Ok((Some(name), Some(frets).filter(|f| f.iter().any(|&x| x >= 0)), look))
 }
 
 /// Reads a beat. A change of the track's instrument that comes with it is left in `program`.
@@ -615,8 +640,10 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
         beat.tuplet = u8::try_from(t).ok().filter(|&n| tuplet_time(n) > 0).unwrap_or(0);
     }
     let mut diagram: Option<Vec<i32>> = None;
+    let mut look = ChordLook::default();
     if flags & 0x02 != 0 {
-        let (name, frets) = read_chord(r, v)?;
+        let (name, frets, shape) = read_chord(r, v)?;
+        look = shape;
         beat.chord = name.filter(|s| !s.trim().is_empty());
         diagram = frets.filter(|_| beat.chord.is_some());
     }
@@ -777,6 +804,7 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
         for (i, &f) in frets.iter().enumerate() {
             shape[5 - i] = num::fit::<i8>(f);
         }
+        beat.chord_look = look;
         let from_notes = beat.diagram_frets(6);
         if (0..6).any(|i| from_notes[5 - i] != u8::try_from(shape[i]).ok()) {
             beat.chord_frets = Some(shape);

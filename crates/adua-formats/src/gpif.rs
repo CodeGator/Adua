@@ -430,6 +430,8 @@ struct ChordItem {
     frets: Option<[i8; 6]>,
     /// The diagram's frets whatever the strings, counted from the lowest.
     placed: Vec<(usize, u8)>,
+    /// The fret the diagram starts at (0 when it starts at the nut).
+    first_fret: u8,
     /// The collection has another diagram under this name.
     shared: bool,
     /// What the item holds, as written in the file.
@@ -467,12 +469,13 @@ fn read_chord_item(item: Node, name: &str, xml: &str) -> ChordItem {
     placed.sort_unstable();
     let elements: Vec<Node> = item.children().filter(Node::is_element).collect();
     let inner = elements.first().zip(elements.last()).map_or("", |(a, b)| &xml[a.range().start..b.range().end]);
-    ChordItem { name: name.to_string(), show_diagram: shown("ShowDiagram", false), show_name: shown("ShowName", true), frets, placed, shared: false, inner: inner.to_string() }
+    ChordItem { name: name.to_string(), show_diagram: shown("ShowDiagram", false), show_name: shown("ShowName", true), frets, placed, first_fret: diagram.and_then(|d| number(d, "baseFret")).filter(|&b| b > 0).map_or(0, |b| num::fit::<u8>(b.min(95) + 1)), shared: false, inner: inner.to_string() }
 }
 
 /// Gives a beat the frets of its chord's diagram, where they aren't simply its notes.
 fn diagram_of(beat: &mut Beat, item: Option<&ChordItem>) {
     let Some(frets) = item.and_then(|c| c.frets).filter(|_| beat.chord.is_some()) else { return };
+    beat.chord_look.first_fret = item.map_or(0, |c| c.first_fret);
     let from_notes = beat.diagram_frets(6);
     // With two diagrams under the name, each beat holds its own, so they stay apart.
     let shared = item.is_some_and(|c| c.shared);

@@ -447,16 +447,52 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
     }
     if let Some(name) = &beat.chord {
         // A chord name, with its diagram when shown.
-        w.u8(0);
-        w.int_byte_str(name);
-        if beat.chord_diagram && t.has_strings() && t.strings() <= 6 {
-            let shown = beat.diagram_frets(t.strings());
-            let first = shown.iter().flatten().copied().filter(|&f| f > 0).min().unwrap_or(1).max(1);
+        let shown = beat.diagram_frets(t.strings());
+        let fretted = || shown.iter().flatten().copied().filter(|&f| f > 0);
+        let look = &beat.chord_look;
+        // The first fret as the diagram had it, when the frets still fit under it.
+        let first = match look.first_fret {
+            f if f > 0 && fretted().all(|x| x >= f) => f,
+            _ => fretted().min().unwrap_or(1).max(1),
+        };
+        if beat.chord_diagram && t.strings() == 6 && !look.is_plain() {
+            // The newer layout, which has room for barres and fingers.
+            w.u8(1);
+            w.zeros(16);
+            w.byte_str(name, 21);
+            w.zeros(4);
+            w.i32(first as i32);
+            for s in 0..6usize {
+                w.i32(shown.get(s).copied().flatten().map(|f| f as i32).unwrap_or(-1));
+            }
+            w.i32(0);
+            let barres: Vec<&ChordBarre> = look.barres.iter().take(5).collect();
+            w.u8(num::fit::<u8>(barres.len()));
+            for row in 0..3 {
+                for k in 0..5 {
+                    w.u8(barres.get(k).map_or(0, |b| match row {
+                        0 => b.fret,
+                        1 => 6 - b.from,
+                        _ => 6 - b.to,
+                    }));
+                }
+            }
+            w.zeros(8);
+            for k in 0..7usize {
+                // The file counts from the highest string; the look from the lowest.
+                w.i8(if k < 6 { look.fingers.get(5 - k).copied().unwrap_or(-1) } else { -1 });
+            }
+            w.u8(u8::from(look.show_fingers));
+        } else if beat.chord_diagram && t.has_strings() && t.strings() <= 6 {
+            w.u8(0);
+            w.int_byte_str(name);
             w.i32(first as i32);
             for s in 0..6usize {
                 w.i32(shown.get(s).copied().flatten().map(|f| f as i32).unwrap_or(-1));
             }
         } else {
+            w.u8(0);
+            w.int_byte_str(name);
             w.i32(0);
         }
     }
@@ -940,6 +976,19 @@ mod tests {
         let b = &back.tracks[0].bars[0].beats[0];
         assert!(b.chord_diagram);
         assert_eq!(b.chord_frets, Some([3, 2, 0, 0, 0, 3]));
+    }
+
+    #[test]
+    fn a_chords_first_fret_barres_and_fingers_round_trip_through_gp5() {
+        let mut song = Song::new_blank();
+        let beat = &mut song.tracks[0].bars[0].beats[0];
+        // An F-shaped barre chord on the fifth fret: A minor at the fifth fret, lowest string first.
+        let look = ChordLook { first_fret: 5, barres: vec![ChordBarre { fret: 5, from: 0, to: 5 }], fingers: vec![1, 3, 4, 1, 1, 1], show_fingers: true };
+        (beat.chord, beat.chord_diagram, beat.chord_frets, beat.chord_look) = (Some("Am".into()), true, Some([5, 7, 7, 5, 5, 5]), look.clone());
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let b = &back.tracks[0].bars[0].beats[0];
+        assert_eq!(b.chord_frets, Some([5, 7, 7, 5, 5, 5]));
+        assert_eq!(b.chord_look, look);
     }
 
     #[test]

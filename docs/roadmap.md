@@ -11,9 +11,8 @@ Where an item says how sure we are: **seen** means seen in a real file or in the
 code** means found by reading it and not tried; **believed** means less sure than that. Check the
 code before starting an item, as one may be partly done.
 
-Suggested first: the chord diagram gap in `.gp3` to `.gp5` (the first fret, barres and fingers;
-alphaTab's `chords.gp5` can test it), then the Guitar Pro 8 checks under "Still to check" that are
-left (bends, the whammy bar and drum files saved to `.gp`; a `.gpx` needs Guitar Pro 6).
+Suggested first: the Guitar Pro 8 checks under "Still to check" that are left (bends, the whammy
+bar, drum files and chord diagrams with barres saved to `.gp5` or `.gp`; a `.gpx` needs Guitar Pro 6).
 
 ## Guitar Pro files
 
@@ -24,10 +23,14 @@ tests assert. None of those files is in the repository (their licences are uncle
 
 ### Reading `.gp3` to `.gp5`
 
-- [ ] Chord diagrams: the fret on each string is read (and kept when it isn't just the beat's notes),
-  but not the first fret, barres, fingers or omitted strings. The new-format chord layout
-  (`read_chord`) has no real file in the repository to test the frets against; the byte positions
-  are the ones the reader already skipped over (from the code).
+- [ ] Chord diagrams: the frets, the first fret, the barres and the fingers are read in `.gp4` and
+  `.gp5` (`ChordLook` on the beat; the layout checked on alphaTab's `chords.gp5`, whose C, Cm, D and
+  Dm shapes come out right, and read, written and read again with the same result). The score uses
+  the first fret and draws the barres. Left: the fingers are kept but not drawn (the diagram has no
+  room under it); omitted strings are not kept; `.gp3` and the old `.gp4`/`.gp5` layout keep only
+  the first fret; `.gp` keeps the first fret (`baseFret`) but not barres or fingers when the song
+  came from a `.gp5` (a `.gp` read and saved again keeps its own fingering as before); the `.gp5`
+  we write was not opened in Guitar Pro 8 for this.
 - [ ] Line breaks: a bar a `.gp5` marks "keep together" (2) reads as no break; the model has no sign
   for it.
 - [ ] Grace notes keep their fret, length, dynamic and how they move into the note in `.gp4` and

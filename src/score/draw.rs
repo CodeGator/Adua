@@ -2308,10 +2308,15 @@ pub fn draw_diagram(
     let shown = beat.diagram_frets(n);
     let fretted: Vec<u8> = shown.iter().flatten().copied().filter(|&f| f > 0).collect();
     let max = fretted.iter().copied().max().unwrap_or(0);
-    let base = if max <= 5 {
+    let look = &beat.chord_look;
+    let lowest = fretted.iter().copied().min().unwrap_or(1);
+    // Where the diagram starts: as the file says when the frets fit under it, else worked out.
+    let base = if look.first_fret > 0 && lowest >= look.first_fret && max < look.first_fret + 5 {
+        look.first_fret
+    } else if max <= 5 {
         1
     } else {
-        fretted.iter().copied().min().unwrap_or(1)
+        lowest
     };
     let line = PStroke::new(lw * z, ink);
     for s in 0..n {
@@ -2335,6 +2340,17 @@ pub fn draw_diagram(
             fid(7.5 * z),
             ink,
         );
+    }
+    // Barres: a bar across the strings it covers (the low string is on the left).
+    if n == 6 {
+        for b in &look.barres {
+            let row = i32::from(b.fret) - i32::from(base);
+            if (0..5).contains(&row) && b.from <= b.to && b.to < 6 {
+                let y = y0 + (row as f32 + 0.5) * fh;
+                let (xa, xb) = (left + f32::from(b.from) * gap, left + f32::from(b.to) * gap);
+                p.line_segment([Pos2::new(xa, y), Pos2::new(xb, y)], PStroke::new(dot * 1.6 * z, ink));
+            }
+        }
     }
     // Low string on the left.
     for s in 0..n {

@@ -471,6 +471,39 @@ pub struct BeatFx {
     pub force_group: bool,
 }
 
+/// A barre on a chord diagram: across the strings `from` to `to` (0 = the lowest string) at a fret.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
+pub struct ChordBarre {
+    /// The fret it lies across.
+    pub fret: u8,
+    /// The lowest string it covers.
+    pub from: u8,
+    /// The highest string it covers.
+    pub to: u8,
+}
+
+/// What a chord diagram shows besides which frets are pressed, as Guitar Pro keeps it.
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ChordLook {
+    /// The fret the diagram starts at (0 = work it out from the frets).
+    pub first_fret: u8,
+    /// The barres drawn across it.
+    pub barres: Vec<ChordBarre>,
+    /// The finger on each string from the lowest: 0 thumb, 1 to 4 the fingers, -1 none. Empty when
+    /// the file gave none.
+    pub fingers: Vec<i8>,
+    /// Whether the fingers are drawn in the dots.
+    pub show_fingers: bool,
+}
+
+impl ChordLook {
+    /// Whether it says nothing (what a chord has when nobody chose a look for it).
+    pub fn is_plain(&self) -> bool {
+        *self == ChordLook::default()
+    }
+}
+
 /// The length of a bend's timeline: Guitar Pro divides a note into 60 parts.
 pub const BEND_LENGTH: u8 = 60;
 
@@ -665,6 +698,8 @@ pub struct Beat {
     /// The fingering the chord's diagram shows (frets from the lowest string, -1 = not
     /// played), when it was chosen in the Chord window rather than made from the notes.
     pub chord_frets: Option<[i8; 6]>,
+    /// How that diagram is laid out beyond its frets: where it starts, its barres and fingers.
+    pub chord_look: ChordLook,
     /// The chord's name is left off the score (its diagram still shows).
     pub chord_name_hidden: bool,
     /// The pick stroke.
@@ -723,6 +758,7 @@ impl Beat {
             lyric: None,
             chord_diagram: false,
             chord_frets: None,
+            chord_look: ChordLook::default(),
             chord_name_hidden: false,
             pick: PickStroke::None,
             tremolo: false,

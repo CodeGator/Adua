@@ -819,6 +819,7 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
             let mut tuning_label = String::new();
             let mut tuning_label_visible = true;
             let mut chords = HashMap::new();
+            let mut palette: Vec<(String, String)> = vec![];
             for p in t.descendants().filter(|d| d.has_tag_name("Property")) {
                 match p.attribute("name") {
                     Some("Tuning") if tuning.is_empty() => {
@@ -848,10 +849,12 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                     Some("PartialCapoStringFlags") => partial_bits = text(child(p, "Bitset")),
                     Some("DiagramCollection") | Some("DiagramWorkingSet") => {
                         for it in p.descendants().filter(|d| d.has_tag_name("Item")) {
-                            if let (Some(id), Some(name)) =
-                                (it.attribute("id"), it.attribute("name"))
-                            {
+                            let Some(name) = it.attribute("name") else { continue };
+                            if let Some(id) = it.attribute("id") {
                                 chords.insert(id.to_string(), read_chord_item(it, name, xml));
+                            } else {
+                                // The working set: the chords the file's author keeps at hand.
+                                palette.push((name.to_string(), read_chord_item(it, name, xml).inner));
                             }
                         }
                     }
@@ -1066,7 +1069,11 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 tr.grand_staff = staves > 1 && tr.kind() == InstrumentType::Keyboard;
             }
             let bars = child(root, "MasterBars").map_or(0, |m| m.children().filter(|c| c.has_tag_name("MasterBar")).count());
-            let (kept, changes) = crate::gpkeep::read_track(t, xml, &tr, bars);
+            let (mut kept, changes) = crate::gpkeep::read_track(t, xml, &tr, bars);
+            // Only the working set's chords the collection doesn't have: it writes the others.
+            let shape = |inner: &str| inner.split("<Property").next().unwrap_or_default().to_string();
+            palette.retain(|(n, i)| !chords.values().any(|c| &c.name == n && shape(&c.inner) == shape(i)));
+            kept.keep_palette(palette);
             tr.kept = Some(crate::kept::Kept::new(kept));
             infos.push(TrackInfo {
                 keep,

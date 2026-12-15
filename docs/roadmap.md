@@ -77,8 +77,12 @@ tests assert. None of those files is in the repository (their licences are uncle
   `bends-advanced.gp`).
 - [ ] Fermatas: a `Short` one with length 0 saves as `Medium` with length 0.5, and `fermata.gp` has
   17 `<Fermata>` elements against 7 saved (seen; the 17 and 7 not looked into).
-- [ ] Chord diagrams: `chords.gp` has 20 `<Diagram>` elements, the saved file 16 (seen; cause not
-  looked into).
+- [ ] Chord diagrams: `chords.gp` (alphaTab's `guitarpro7`) has 20 `<Diagram>` elements: 8 in the
+  track's collection and 12 in its working set (the chords the author keeps at hand, which beats
+  don't refer to). The saved file had 16 because the working set was written as a copy of the
+  collection. Now the file's working-set chords the collection lacks are kept and written back
+  (tested on a made-up item, not re-run on `chords.gp`); its repeats of a collection chord are
+  not, so the count still differs.
 - [ ] Settings kept on beats and notes, not only on the song, track, master bar and bar:
   stem directions, per-beat pickup volume and tone, bar `XProperties` (`gp-keep-design.md` lists
   them; small playback and drawing differences).

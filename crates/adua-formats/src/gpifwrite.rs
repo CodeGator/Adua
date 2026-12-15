@@ -877,18 +877,21 @@ fn write_staves(x: &mut String, t: &Track, o: GpOptions, pitched: &Option<crate:
         // the working set too (there without ids).
         let diagrams: Vec<(String, String)> = chords_written(t, o)
             .iter()
-            .map(|c| {
-                let name = c.name.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
-                (name, chord_item(t, c))
-            })
+            .map(|c| (c.name.to_string(), chord_item(t, c)))
             .collect();
+        let escaped = |n: &str| n.replace('&', "&amp;").replace('"', "&quot;").replace('<', "&lt;");
         x.push_str("<Property name=\"ChordCollection\"><Items/></Property><Property name=\"ChordWorkingSet\"><Items/></Property><Property name=\"DiagramCollection\"><Items>");
         for (i, (name, diagram)) in diagrams.iter().enumerate() {
-            let _ = write!(x, "<Item id=\"{i}\" name=\"{name}\">{diagram}</Item>");
+            let _ = write!(x, "<Item id=\"{i}\" name=\"{}\">{diagram}</Item>", escaped(name));
         }
         x.push_str("</Items></Property><Property name=\"DiagramWorkingSet\"><Items>");
-        for (name, diagram) in &diagrams {
-            let _ = write!(x, "<Item name=\"{name}\">{diagram}</Item>");
+        let kept = crate::gpkeep::of_track(t).filter(|_| !diagrams.is_empty());
+        let working: Vec<(String, String)> = match kept {
+            Some(k) => k.working_set(&diagrams),
+            None => diagrams.clone(),
+        };
+        for (name, diagram) in &working {
+            let _ = write!(x, "<Item name=\"{}\">{diagram}</Item>", escaped(name));
         }
         x.push_str("</Items></Property>");
         if pitched.is_some() {
@@ -2733,6 +2736,24 @@ mod tests {
         }
         let saved = gpif_xml(&back);
         assert!(!saved.contains(theirs) && saved.contains(described));
+    }
+
+    #[test]
+    fn a_files_working_set_of_chords_is_kept() {
+        let first = gpif_xml(&Song::demo());
+        let at = first.find("<Property name=\"DiagramWorkingSet\"><Items>").expect("a working set") + "<Property name=\"DiagramWorkingSet\"><Items>".len();
+        let own = first[at..].matches("<Item name=").count();
+        let diagram = "<Diagram stringCount=\"6\" fretCount=\"5\" baseFret=\"0\" barsStates=\"1 1 1 1 1\"><Fret string=\"0\" fret=\"2\"/></Diagram>";
+        let file = format!("{}<Item name=\"Zz\">{diagram}</Item>{}", &first[..at], &first[at..]);
+        let back = crate::gpif::parse_gpif(&file).expect("reads back");
+        let saved = gpif_xml(&back);
+        let at = saved.find("<Property name=\"DiagramWorkingSet\"><Items>").expect("a working set");
+        assert_eq!(saved[at..].matches("<Item name=").count(), own + 1, "the chord only the file's set had stays");
+        assert!(saved[at..].contains("<Item name=\"Zz\">"));
+        // Saved again, it doesn't grow.
+        let again = gpif_xml(&crate::gpif::parse_gpif(&saved).expect("reads back"));
+        let at = again.find("<Property name=\"DiagramWorkingSet\"><Items>").expect("a working set");
+        assert_eq!(again[at..].matches("<Item name=").count(), own + 1);
     }
 
     #[test]

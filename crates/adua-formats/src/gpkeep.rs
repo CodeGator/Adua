@@ -561,6 +561,9 @@ pub struct KeptTrack {
     /// The lines the track had shown alone, once read (see `read_own_layouts`).
     opened_lines: Option<Vec<usize>>,
     chords: Vec<KeptChord>,
+    /// The chords of the file's working set that its collection doesn't have (name and `<Item>`
+    /// contents), in order.
+    palette: Vec<(String, String)>,
 }
 
 /// A chord as the file describes it: its diagram, with the fingering, and what it is made of.
@@ -640,11 +643,26 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
         bars_per_line: Some(elements(xml, node, &["SystemsDefautLayout", "SystemsLayout"])).filter(|e| !e.is_empty()),
         opened_lines: None,
         chords: vec![],
+        palette: vec![],
     };
     (kept, changes)
 }
 
 impl KeptTrack {
+    /// Keeps the file's working set of chords.
+    pub fn keep_palette(&mut self, palette: Vec<(String, String)>) {
+        self.palette = palette;
+    }
+
+    /// The working set to write: the chords of `ours` (name, `<Item>` contents), then the file's
+    /// own that aren't one of them with the same diagram.
+    pub fn working_set(&self, ours: &[(String, String)]) -> Vec<(String, String)> {
+        let shape = |inner: &str| inner.split("<Property").next().unwrap_or_default().to_string();
+        let mut out = ours.to_vec();
+        out.extend(self.palette.iter().filter(|(n, i)| !ours.iter().any(|(m, j)| n == m && shape(i) == shape(j))).cloned());
+        out
+    }
+
     /// The file's entry for this chord and diagram.
     pub fn chord(&self, name: &str, frets: &[(usize, u8)], shape: &str) -> Option<&KeptChord> {
         let named = || self.chords.iter().filter(|c| c.name == name);

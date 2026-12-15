@@ -88,6 +88,11 @@ tests assert. None of those files is in the repository (their licences are uncle
 
 ### Still to check
 
+- [ ] A `.gp5` we write opens in Guitar Pro 8 (seen 2026-12-15, `Morning Walk`) and keeps its
+  dynamics (heard in GP8 on `check-dynamics.gp5`, not drawn: GP8's stylesheet hides them by default and a `.gp5` has none; the
+  `.gp` we write turns them on; the same for alphaTab's `accentuations.gp5`). A `.gp5` has no place
+  for hairpins or fermatas (believed), so those are lost; the `.gp` keeps them.
+
 These are checks, not features; the method was a tag count before and after, which is crude, so
 treat a difference as a lead until it has been looked at.
 

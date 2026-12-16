@@ -15,8 +15,8 @@ git history if a detail is missed.
   0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip, unsigned, with GitHub's
   generated notes; the downloads were not installed by hand (checksums checked). The per-view Design
   layout has not been opened in Guitar Pro 8.
-- **Working branch:** `version-0.27.0`, made from `main` after 0.26.0; version bumped to 0.27.0.
-  **Branches on GitHub:** `main`, `release`, `version-0.27.0`.
+- **Working branch:** `0.27.0`, made from `main` after 0.26.0; version bumped to 0.27.0.
+  **Branches on GitHub:** `main`, `release`, `0.27.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.
@@ -93,7 +93,7 @@ git history if a detail is missed.
   commit and push, pull request into `main` with a merge commit, then
   `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
   workflow to draft the release, check the checksums, **publish it**. Then make the next
-  `version-X.Y.0` branch from `main`, switch to it, bump it with `cargo xtask version set`, and
+  `X.Y.0` branch (the bare version, no "version-" prefix) from `main`, switch to it, bump it with `cargo xtask version set`, and
   delete the merged branch locally and on GitHub. Details in `docs/releasing.md` (whose step of
   trying the MSI first the owner's flow leaves out unless they ask to test first).
 - **Files the owner is asked to open or save** go in `shots/` (ignored by git); give the full path.

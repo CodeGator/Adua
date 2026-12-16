@@ -1122,6 +1122,31 @@ struct BeatAt {
     sr: f32,
 }
 
+/// How much longer a fermata holds its note than it is written: 1.3 times (a short one) to 1.9
+/// (a long one), 1.6 for a medium one.
+fn fermata_factor(beat: &Beat) -> f64 {
+    1.3 + f64::from(beat.fermata_len.clamp(0.0, 1.0)) * 0.6
+}
+
+/// The pauses a bar's fermatas make: where each beat with one ends, and for how many ticks the
+/// music waits there. Fermatas sit on the first track's beats.
+fn fermata_pauses(bar: &Bar) -> Vec<(u32, f64)> {
+    let mut tick = 0;
+    let mut out = vec![];
+    for b in &bar.beats {
+        tick += b.ticks();
+        if b.fermata {
+            out.push((tick, f64::from(b.ticks()) * (fermata_factor(b) - 1.0)));
+        }
+    }
+    out
+}
+
+/// The ticks the pauses before `tick` have put in.
+fn paused_before(pauses: &[(u32, f64)], tick: u32) -> f64 {
+    pauses.iter().filter(|(end, _)| *end <= tick).map(|(_, extra)| extra).sum()
+}
+
 fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
     let mut events = vec![];
     let mut timeline = vec![];
@@ -1159,6 +1184,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
         let mb = &song.master[bi];
         let spt = sr as f64 * 60.0 / (tempos.at(bi) as f64 * speed) / QUARTER as f64;
         let bar_ticks = mb.ticks();
+        let pauses = song.tracks.first().map(|tr| fermata_pauses(tr.played_bar(bi))).unwrap_or_default();
         let first_of_bar = events.len();
         timeline.push(TimelineBar {
             start: t,
@@ -1169,8 +1195,9 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
         if opt.metronome {
             let beat_ticks = QUARTER * 4 / mb.den.max(1) as u32;
             for i in 0..mb.num as u32 {
+                let at = i * beat_ticks;
                 events.push(click(
-                    t + num::whole::<u64>(i as f64 * beat_ticks as f64 * spt),
+                    t + num::whole::<u64>((f64::from(at) + paused_before(&pauses, at)) * spt),
                     i == 0,
                     sr,
                 ));
@@ -1187,7 +1214,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             for (bj, beat) in bar.beats.iter().enumerate() {
                 let bt = beat.ticks();
                 // Swing (triplet feel) for plain eighth notes.
-                let (mut on_tick, mut swing_len) = (tick as f64, 0.0f64);
+                let (mut on_tick, mut swing_len) = (tick as f64 + paused_before(&pauses, tick), 0.0f64);
                 if mb.triplet_feel && beat.dur == Dur::Eighth && beat.tuplet == 0 && !beat.dotted {
                     if tick % QUARTER == QUARTER / 2 {
                         on_tick += 160.0;
@@ -1206,7 +1233,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             }
         }
         crate::sound_changes::apply_to_events(song, bi, t, spt, &mut events[first_of_bar..]);
-        t += num::whole::<u64>(bar_ticks as f64 * spt);
+        t += num::whole::<u64>((f64::from(bar_ticks) + paused_before(&pauses, bar_ticks)) * spt);
     }
     events.sort_by_key(|e| e.start);
     Schedule {
@@ -1291,8 +1318,8 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         len_ticks = len_ticks.max(QUARTER as f64 * 4.0);
     }
     if beat.fermata {
-        // A medium fermata (0.5) holds 1.6 times as long, a short one 1.3 and a long one 1.9.
-        len_ticks *= 1.3 + f64::from(beat.fermata_len.clamp(0.0, 1.0)) * 0.6;
+        // The music waits for it (see `fermata_pauses`), so the note rings through the wait.
+        len_ticks *= fermata_factor(beat);
     }
     let stroke = if beat.stroke == Stroke::None
         && track.auto_brush
@@ -1726,6 +1753,25 @@ mod tests {
         };
         let (plain, short, medium, long) = (held(false, 0.5), held(true, 0.0), held(true, 0.5), held(true, 1.0));
         assert!(plain < short && short < medium && medium < long, "{plain} {short} {medium} {long}");
+    }
+
+    #[test]
+    fn a_fermata_makes_the_music_wait() {
+        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        // The start of the note in the second bar, with the first bar's note held or not.
+        let second = |fermata: bool, len: f32| {
+            let mut song = Song::demo();
+            for (bi, fret) in [(0, 5), (1, 7)] {
+                song.tracks[0].bars[bi].pad_voices();
+                song.tracks[0].bars[bi].voices[0] = vec![Beat { notes: vec![Note::new(0, fret)], fermata: fermata && bi == 0, fermata_len: len, ..Beat::rest(Dur::Whole) }];
+            }
+            let sch = build_schedule(&song, 44100.0, &opt);
+            sch.events.iter().find(|e| e.track == 0 && e.fret == 7).map(|e| e.start).unwrap()
+        };
+        let (plain, short, medium, long) = (second(false, 0.5), second(true, 0.0), second(true, 0.5), second(true, 1.0));
+        assert!(plain < short && short < medium && medium < long, "{plain} {short} {medium} {long}");
+        // A medium one makes a whole note last 1.6 times as long.
+        assert!(medium.abs_diff(plain * 16 / 10) < 100, "{plain} {medium}");
     }
 
     #[test]

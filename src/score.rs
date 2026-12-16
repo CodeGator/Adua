@@ -180,7 +180,7 @@ impl Geom {
         let ts = 12.5 * z;
         let (std, tab) = staves(track, notation);
         let grand = std && track.grand();
-        let chord_y = top + if first { 26.0 } else { 16.0 } * z + 52.0 * z * diagrams;
+        let chord_y = top + if first { 26.0 } else { 16.0 } * z + (52.0 + draw::fingers_row(track)) * z * diagrams;
         let lyrics_above = lyrics && st.lyrics_pos == 1;
         let lyrics_below = lyrics && st.lyrics_pos == 0;
         let mut y = chord_y + 2.0 * z + if lyrics_above { 14.0 * z } else { 0.0 };
@@ -1534,7 +1534,7 @@ fn section_anchor(song: &Song, lay: &Layout, bl: &BarLay, y0: f32, z: f32) -> (f
     let diagram =
         words && !song.tracks[lay.blocks[0].ti].hide_diagrams && beats.iter().any(|b| b.has_diagram()) && song.style.chords_in_score;
     let y = if diagram {
-        y0 + g0.chord_y - 46.0 * z * song.style.chords_in_score_size / 9.0 - 18.0 * z
+        y0 + g0.chord_y - (46.0 + draw::fingers_row(&song.tracks[lay.blocks[0].ti])) * z * song.style.chords_in_score_size / 9.0 - 18.0 * z
     } else if above {
         y0 + g0.chord_y - 15.0 * z
     } else {

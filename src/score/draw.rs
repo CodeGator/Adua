@@ -177,7 +177,7 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         if !g.num_only() {
             let mut above = y0 + g.chord_y;
             if beat.has_diagram() && st.chords_in_score && !c.song.tracks[c.ti].hide_diagrams {
-                let top = above - 46.0 * z * dk;
+                let top = above - (46.0 + fingers_row(&c.song.tracks[c.ti])) * z * dk;
                 draw_diagram(
                     p,
                     &c.song.tracks[c.ti],
@@ -2283,6 +2283,19 @@ fn draw_let_ring(p: &Painter, c: &BarCtx, bar: &Bar) {
     }
 }
 
+/// Whether a diagram shows its fingers under the strings: a six-string track's, when the chord's
+/// look says to and gives some.
+fn shows_fingers(track: &Track, beat: &Beat) -> bool {
+    track.strings() == 6 && beat.chord_look.show_fingers && beat.chord_look.fingers.iter().any(|&f| f >= 0)
+}
+
+/// The room, in the diagram's own units, that finger numbers under the grid need on a track's
+/// score (0 when none of its diagrams shows any).
+pub fn fingers_row(track: &Track) -> f32 {
+    let any = track.bars.iter().any(|b| b.beats.iter().any(|x| x.has_diagram() && shows_fingers(track, x)));
+    if any { 8.0 } else { 0.0 }
+}
+
 /// A small chord diagram made from the beat's notes; `top` is its top centre.
 /// Style 0 Classic, 1 Jazz (light lines, small dots), 2 Rock (bold lines, big dots).
 pub fn draw_diagram(
@@ -2349,6 +2362,16 @@ pub fn draw_diagram(
                 let y = y0 + (row as f32 + 0.5) * fh;
                 let (xa, xb) = (left + f32::from(b.from) * gap, left + f32::from(b.to) * gap);
                 p.line_segment([Pos2::new(xa, y), Pos2::new(xb, y)], PStroke::new(dot * 1.6 * z, ink));
+            }
+        }
+    }
+    // The fingers under the strings: 1 to 4, T for the thumb (the low string is on the left).
+    if shows_fingers(track, beat) {
+        for (s, &finger) in look.fingers.iter().enumerate().take(6) {
+            let pressed = shown.get(5 - s).copied().flatten().is_some_and(|f| f > 0);
+            if pressed && (0..=4).contains(&finger) {
+                let label = if finger == 0 { "T".to_string() } else { finger.to_string() };
+                p.text(Pos2::new(left + s as f32 * gap, y0 + 5.0 * fh + 1.5 * z), Align2::CENTER_TOP, label, fid(7.0 * z), ink);
             }
         }
     }
@@ -2701,5 +2724,20 @@ mod tests {
         assert_eq!(dynamic_before(&track, 0, 0), None); // so the first note is marked
         assert_eq!(dynamic_before(&track, 2, 0), Some(Dynamic::F));
         assert_eq!(dynamic_before(&track, 2, 1), None);
+    }
+
+    #[test]
+    fn finger_numbers_make_room_only_when_a_diagram_shows_them() {
+        let mut beat = Beat::rest(crate::model::Dur::Quarter);
+        beat.notes = vec![Note::new(0, 3)];
+        beat.chord_diagram = true;
+        let mut track = Track { bars: vec![Bar::new(vec![beat])], ..Track::default() };
+        assert_eq!(fingers_row(&track), 0.0);
+        let look = &mut track.bars[0].beats[0].chord_look;
+        (look.fingers, look.show_fingers) = (vec![-1, 1, 2, -1, -1, -1], true);
+        assert_eq!(track.strings(), 6);
+        assert!(fingers_row(&track) > 0.0);
+        track.bars[0].beats[0].chord_look.show_fingers = false;
+        assert_eq!(fingers_row(&track), 0.0);
     }
 }

@@ -2906,6 +2906,35 @@ mod tests {
     }
 
     #[test]
+    fn a_fermata_between_the_first_tracks_beats_goes_on_the_beat_sounding_there() {
+        use std::io::{Read, Write};
+        let mut song = Song::new_blank();
+        let bar = &mut song.tracks[0].bars[0];
+        bar.beats = (0..4).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) }).collect();
+        bar.beats[1].fermata = true;
+        let data = export_gp(&song).unwrap();
+        // Move it to half way through the third quarter note (`5/2`), as another track's eighths could.
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&data)).unwrap();
+        let mut out = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
+        for i in 0..zip.len() {
+            let mut f = zip.by_index(i).unwrap();
+            let name = f.name().unwrap().to_string();
+            let mut bytes = vec![];
+            f.read_to_end(&mut bytes).unwrap();
+            if name == "Content/score.gpif" {
+                let xml = String::from_utf8(bytes).unwrap().replace("<Offset>1/1</Offset>", "<Offset>5/2</Offset>");
+                bytes = xml.into_bytes();
+            }
+            out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            out.write_all(&bytes).unwrap();
+        }
+        let moved = out.finish().unwrap().into_inner();
+        let back = crate::gpif::import_gp(&moved).unwrap();
+        let held: Vec<bool> = back.tracks[0].bars[0].beats.iter().map(|b| b.fermata).collect();
+        assert_eq!(held, [false, false, true, false]);
+    }
+
+    #[test]
     fn a_fermatas_length_is_kept_in_gp_and_gpx() {
         let mut song = Song::demo();
         for (bar, len, kind) in [(0, 0.0, 1), (1, 0.5, 0), (2, 1.0, 2)] {

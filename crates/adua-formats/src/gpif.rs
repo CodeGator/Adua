@@ -840,14 +840,19 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                 bar.beats = vec![Beat::rest(Dur::Whole)];
             }
             if ti == 0 {
+                // A fermata sits on the beat that starts at its place, or else on the beat sounding
+                // there (it is on the bar in Guitar Pro, which has beats on other tracks to put it on).
                 let mut tick = 0;
                 for b in bar.beats.iter_mut() {
-                    if let Some((_, len, kind)) = fermata_ticks.iter().find(|(t, ..)| *t == tick) {
+                    let end = tick + b.ticks();
+                    if let Some((_, len, kind)) = fermata_ticks.iter().find(|(t, ..)| *t == tick).or_else(|| {
+                        fermata_ticks.iter().find(|(t, ..)| *t > tick && *t < end)
+                    }) {
                         b.fermata = true;
                         b.fermata_len = *len;
                         b.fermata_kind = *kind;
                     }
-                    tick += b.ticks();
+                    tick = end;
                 }
             }
             tracks[ti].bars.push(bar);

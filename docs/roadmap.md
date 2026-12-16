@@ -24,8 +24,6 @@ and what it showed, is in `docs/gp-checks.md`. Put every file to open in `shots/
 
 ### Gaps a user could meet (most likely first)
 
-- [ ] Fermatas: one placed between the first track's beats is dropped; one made in Adua is always
-  the medium kind; `.gp5` has none (believed).
 - [ ] Chord diagrams: `.gp` writes a thumb as no finger (the name Guitar Pro 8 uses isn't known;
   needs a file with one).
 - [ ] Stem directions, per-beat pickup volume and tone, and bar `XProperties` are kept on the song,

@@ -9,13 +9,14 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.25.0, published 2026-12-09 (https://github.com/CodeGator/Adua/releases/tag/v0.25.0),
-  from PR #36: Power Tab and TablEdit import, sound labels, MusicXML clef changes, and a Design mode
-  layout for each view. Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished
-  drafts (tags kept). MSI and portable zip, unsigned, with GitHub's generated notes; the downloads
-  were not installed by hand. The per-view Design layout has not been opened in Guitar Pro 8.
-- **Working branch:** `version-0.26.0`, made from `main` after 0.25.0; version bumped to 0.26.0.
-  **Branches on GitHub:** `main`, `release`, `version-0.26.0`.
+- **Released:** v0.26.0, published 2026-12-16 (https://github.com/CodeGator/Adua/releases/tag/v0.26.0),
+  from PR #37: Guitar Pro file fidelity checked in GP8 (chord fingers, fermatas that make the music
+  wait, forced stems, bends, sounds in a bar and more). Releases 0.16.0 and later are published;
+  0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip, unsigned, with GitHub's
+  generated notes; the downloads were not installed by hand (checksums checked). The per-view Design
+  layout has not been opened in Guitar Pro 8.
+- **Working branch:** `version-0.27.0`, made from `main` after 0.26.0; version bumped to 0.27.0.
+  **Branches on GitHub:** `main`, `release`, `version-0.27.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.

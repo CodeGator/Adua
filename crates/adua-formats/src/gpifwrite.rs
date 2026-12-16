@@ -1549,6 +1549,15 @@ fn write_beat_ex(
             percent(end.0),
         );
     }
+    // A stem the person forced, as Guitar Pro 8 writes it (before the notes): its own choice stays
+    // undefined and the forced direction is the user's.
+    if marks && !notes.is_empty() && beat.fx.stem != 0 {
+        let dir = if beat.fx.stem == 1 { "Upward" } else { "Downward" };
+        let _ = write!(
+            x,
+            "<TransposedPitchStemOrientation>Undefined</TransposedPitchStemOrientation><UserTransposedPitchStemOrientation>{dir}</UserTransposedPitchStemOrientation><ConcertPitchStemOrientation>Undefined</ConcertPitchStemOrientation>"
+        );
+    }
     if !notes.is_empty() {
         let mut nids = vec![];
         // Where each note sits, for a staff Guitar Pro tunes.
@@ -1579,6 +1588,12 @@ fn write_beat_ex(
         Technique::Slap => props.push_str("<Property name=\"Slapped\"><Enable/></Property>"),
         Technique::Pop => props.push_str("<Property name=\"Popped\"><Enable/></Property>"),
         Technique::None => {}
+    }
+    // The pickup settings, when they aren't the usual 0.5.
+    if beat.fx.pickup_volume.is_some() || beat.fx.pickup_tone.is_some() {
+        for (name, v) in [("PrimaryPickupVolume", beat.fx.pickup_volume), ("PrimaryPickupTone", beat.fx.pickup_tone)] {
+            let _ = write!(props, "<Property name=\"{name}\"><Float>{:.6}</Float></Property>", v.unwrap_or(0.5).clamp(0.0, 1.0));
+        }
     }
     if !props.is_empty() {
         let _ = write!(x, "<Properties>{props}</Properties>");
@@ -2928,6 +2943,43 @@ mod tests {
         let back = crate::gpif::import_gp(&moved).unwrap();
         let held: Vec<bool> = back.tracks[0].bars[0].beats.iter().map(|b| b.fermata).collect();
         assert_eq!(held, [false, false, true, false]);
+    }
+
+    #[test]
+    fn a_beats_pickup_settings_are_kept_only_when_changed() {
+        let mut song = Song::new_blank();
+        let bar = &mut song.tracks[0].bars[0];
+        bar.beats = (0..3).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) }).collect();
+        bar.beats[1].fx.pickup_volume = Some(0.25);
+        bar.beats[2].fx.pickup_tone = Some(0.8);
+        for back in [
+            crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap(),
+            crate::gpif::import_gpx(&crate::gpx::export_gpx(&song).unwrap()).unwrap(),
+        ] {
+            let got: Vec<_> = back.tracks[0].bars[0].beats.iter().take(3).map(|b| (b.fx.pickup_volume, b.fx.pickup_tone)).collect();
+            assert_eq!(got, [(None, None), (Some(0.25), None), (None, Some(0.8))]);
+        }
+    }
+
+    #[test]
+    fn a_stem_forced_up_or_down_is_written() {
+        use std::io::Read;
+        let mut song = Song::new_blank();
+        let bar = &mut song.tracks[0].bars[0];
+        bar.beats = (0..3).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) }).collect();
+        bar.beats[0].fx.stem = 1;
+        bar.beats[1].fx.stem = 2;
+        let data = export_gp(&song).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&data)).unwrap();
+        let mut xml = String::new();
+        zip.by_name("Content/score.gpif").unwrap().read_to_string(&mut xml).unwrap();
+        assert_eq!(xml.matches("<UserTransposedPitchStemOrientation>Upward<").count(), 1);
+        assert_eq!(xml.matches("<UserTransposedPitchStemOrientation>Downward<").count(), 1);
+        assert_eq!(xml.matches("<UserTransposedPitchStemOrientation>").count(), 2, "an automatic stem writes none");
+        // And they come back.
+        let back = crate::gpif::import_gp(&data).unwrap();
+        let stems: Vec<u8> = back.tracks[0].bars[0].beats.iter().take(3).map(|b| b.fx.stem).collect();
+        assert_eq!(stems, [1, 2, 0]);
     }
 
     #[test]

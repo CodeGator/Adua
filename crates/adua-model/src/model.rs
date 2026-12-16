@@ -493,6 +493,11 @@ pub struct BeatFx {
     /// Beaming: 0 automatic, 1 force a beam to the previous beat, 2 break the
     /// beam before this beat, 3 break the secondary beams before it.
     pub beam: u8,
+    /// The pickup volume this beat is played with, 0 to 1 (None is the usual 0.5), as Guitar Pro
+    /// keeps it for each beat. Kept and saved, not heard.
+    pub pickup_volume: Option<f32>,
+    /// The pickup tone, 0 to 1 (None is the usual 0.5). Kept and saved, not heard.
+    pub pickup_tone: Option<f32>,
     /// Groups of the same tuplets are forced together.
     pub force_group: bool,
 }

@@ -1374,6 +1374,20 @@ fn read_beat(
             }
         }
     }
+    // A stem the person forced (Guitar Pro's own choice, in `TransposedPitchStemOrientation`, isn't).
+    beat.fx.stem = match text(child(bt, "UserTransposedPitchStemOrientation")).trim() {
+        "Upward" => 1,
+        "Downward" => 2,
+        _ => 0,
+    };
+    // The pickup settings: Guitar Pro writes them on every beat, at 0.5 unless they were changed.
+    let pickup = |name: &str| {
+        bp.get(name)
+            .and_then(|p| text(child(*p, "Float")).trim().parse::<f32>().ok())
+            .filter(|v| v.is_finite() && (v - 0.5).abs() > 0.0005)
+            .map(|v| v.clamp(0.0, 1.0))
+    };
+    (beat.fx.pickup_volume, beat.fx.pickup_tone) = (pickup("PrimaryPickupVolume"), pickup("PrimaryPickupTone"));
     if bp.contains_key("Tapped") {
         beat.technique = Technique::Tap;
     } else if bp.contains_key("Slapped") {

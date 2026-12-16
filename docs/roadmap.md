@@ -24,9 +24,6 @@ and what it showed, is in `docs/gp-checks.md`. Put every file to open in `shots/
 
 ### Gaps a user could meet (most likely first)
 
-- [ ] Stem directions, per-beat pickup volume and tone, and bar `XProperties` are kept on the song,
-  track, master bar and bar but not on beats and notes (`gp-keep-design.md` lists them; small
-  playback and drawing differences).
 - [ ] Bends and the whammy bar: the player follows at most 8 points of a curve; the whammy curve
   plays over the note's length, not the beat's; `.gp3` keeps only that there is a whammy bar;
   the whammy units (25 to a quarter tone) are from alphaTab, not checked against Guitar Pro

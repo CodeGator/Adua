@@ -193,3 +193,15 @@ Fingers were read and saved but not drawn. They are now drawn under each diagram
 thumb) when the chord's "show fingers" switch is on, on the diagrams at the top of the score and on
 those over the beats (which get a taller slot). Seen on `check-chordlook.gp5` in both places; the
 numbers of neighbouring diagrams run together in a tight bar. Accepted as it is by the owner.
+
+## Stem directions and pickup settings on beats (2026-12-16)
+
+A stem forced in Adua was lost on saving to `.gp`. Guitar Pro 8 records a forced stem as
+`UserTransposedPitchStemOrientation` (Upward or Downward) on the beat; `TransposedPitchStemOrientation`
+is its own automatic choice and is not a forced one (writing the forced direction there did
+nothing in GP8). In GP8 a forced stem acts on the whole beamed group, so forcing the 5th note down
+flips the 5th and 6th together and writes both beats; Adua forces one beat at a time and writes each
+beat as it is. Seen: a file edited in GP8 (the first bar's pairs forced up, down and up) reads as
+those stems, and the same stems written by Adua show the same in GP8. The beat's pickup volume and
+tone are written by GP8 on every beat at 0.5 and were 0.5 in all 19 GP8 files here; they are kept
+when they differ and not heard. A `.gp5` has no place for either.

@@ -709,12 +709,9 @@ pub struct Beat {
     pub double_dot: bool,
     /// Held with a fermata.
     pub fermata: bool,
-    /// How long the fermata holds, as Guitar Pro writes it: 0 is a short one, about 0.5 a medium one
-    /// and 1 a long one. Only used while `fermata` is set.
+    /// How long the fermata holds, as Guitar Pro 8 writes it: 0 is a short one, about 0.5 a medium one
+    /// and 1 a long one. Its sign follows from it (`fermata_kind`). Only used while `fermata` is set.
     pub fermata_len: f32,
-    /// The fermata's sign as Guitar Pro 7 draws it: 0 medium (round), 1 short (angular), 2 long
-    /// (square). Only used while `fermata` is set.
-    pub fermata_kind: u8,
     /// A crescendo or diminuendo.
     pub hairpin: Hairpin,
     /// The syllable sung on it.
@@ -765,6 +762,15 @@ impl Beat {
     /// The length of a medium fermata, which is what a new one gets.
     pub const FERMATA_MEDIUM: f32 = 0.5;
 
+    /// The fermata's sign, from its length: 0 medium (round), 1 short (angular), 2 long (square).
+    pub fn fermata_kind(&self) -> u8 {
+        match self.fermata_len {
+            l if l < 0.25 => 1,
+            l if l > 0.75 => 2,
+            _ => 0,
+        }
+    }
+
     /// A rest of this length.
     pub fn rest(dur: Dur) -> Beat {
         Beat {
@@ -779,7 +785,6 @@ impl Beat {
             double_dot: false,
             fermata: false,
             fermata_len: Beat::FERMATA_MEDIUM,
-            fermata_kind: 0,
             hairpin: Hairpin::None,
             lyric: None,
             chord_diagram: false,

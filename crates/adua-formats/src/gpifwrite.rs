@@ -1305,7 +1305,7 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
     }
     let _ = write!(master, "<Bars>{}</Bars>", bar_ids.join(" "));
     // Fermatas over the beats of the first track that has them.
-    let fermatas: Vec<(u32, f32, u8)> = song
+    let fermatas: Vec<(u32, f32)> = song
         .tracks
         .first()
         .map(|t| {
@@ -1313,7 +1313,7 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
             let mut v = vec![];
             for b in &t.bars[bi].beats {
                 if b.fermata {
-                    v.push((tick, b.fermata_len, b.fermata_kind));
+                    v.push((tick, b.fermata_len));
                 }
                 tick += b.ticks();
             }
@@ -1322,18 +1322,14 @@ fn write_master_bar(master: &mut String, song: &Song, bi: usize, bar_ids: &[Stri
         .unwrap_or_default();
     if !fermatas.is_empty() {
         master.push_str("<Fermatas>");
-        for (tk, len, kind) in fermatas {
+        for (tk, len) in fermatas {
             // The offset counts quarter notes from the bar's start, as a fraction in lowest terms
             // (`0/1`, `1/2`, `2/1`), as Guitar Pro writes it.
             let g = crate::gpsv::gcd(tk, QUARTER).max(1);
             let _ = write!(
                 master,
-                "<Fermata><Type>{}</Type><Offset>{}/{}</Offset><Length>{}</Length></Fermata>",
-                match kind {
-                    1 => "Short",
-                    2 => "Long",
-                    _ => "Medium",
-                },
+                // Guitar Pro 8 writes the type Medium for all of them; the length tells them apart.
+                "<Fermata><Type>Medium</Type><Offset>{}/{}</Offset><Length>{}</Length></Fermata>",
                 tk / g,
                 QUARTER / g,
                 len.clamp(0.0, 1.0)
@@ -2937,11 +2933,10 @@ mod tests {
     #[test]
     fn a_fermatas_length_is_kept_in_gp_and_gpx() {
         let mut song = Song::demo();
-        for (bar, len, kind) in [(0, 0.0, 1), (1, 0.5, 0), (2, 1.0, 2)] {
+        for (bar, len) in [(0, 0.0), (1, 0.5), (2, 1.0)] {
             let b = &mut song.tracks[0].bars[bar].beats[0];
             b.fermata = true;
             b.fermata_len = len;
-            b.fermata_kind = kind;
         }
         for back in [
             crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap(),
@@ -2949,7 +2944,7 @@ mod tests {
         ] {
             let got: Vec<f32> = (0..3).map(|i| back.tracks[0].bars[i].beats[0].fermata_len).collect();
             assert_eq!(got, [0.0, 0.5, 1.0]);
-            let kinds: Vec<u8> = (0..3).map(|i| back.tracks[0].bars[i].beats[0].fermata_kind).collect();
+            let kinds: Vec<u8> = (0..3).map(|i| back.tracks[0].bars[i].beats[0].fermata_kind()).collect();
             assert_eq!(kinds, [1, 0, 2]);
         }
     }

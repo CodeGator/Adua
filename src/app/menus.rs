@@ -580,8 +580,8 @@ impl App {
             ui.menu_button("Fermata Length", |ui| {
                 tick_column(ui);
                 for (label, kind, len) in [("Short", 1u8, 0.0f32), ("Medium", 0, Beat::FERMATA_MEDIUM), ("Long", 2, 1.0)] {
-                    if check(ui, cur.fermata_kind == kind, label, "").clicked() {
-                        self.beat_edit(|b| (b.fermata_kind, b.fermata_len) = (kind, len));
+                    if check(ui, cur.fermata_kind() == kind, label, "").clicked() {
+                        self.beat_edit(|b| b.fermata_len = len);
                         ui.close();
                     }
                 }

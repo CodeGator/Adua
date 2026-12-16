@@ -227,7 +227,7 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         if beat.fermata {
             let c0 = Pos2::new(x, my);
             // As Guitar Pro 7 draws them: a short one angular, a long one square, else round.
-            let pts: Vec<Pos2> = match beat.fermata_kind {
+            let pts: Vec<Pos2> = match beat.fermata_kind() {
                 1 => vec![Pos2::new(c0.x - 6.0 * z, c0.y), Pos2::new(c0.x, c0.y - 6.0 * z), Pos2::new(c0.x + 6.0 * z, c0.y)],
                 2 => vec![
                     Pos2::new(c0.x - 6.0 * z, c0.y),

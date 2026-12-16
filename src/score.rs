@@ -6,7 +6,7 @@ pub mod design;
 mod playing;
 use crate::num;
 pub use draw::{
-    draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
+    beam_groups, draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
     written_alter, written_name, drum_note, key_alter, jianpu_degree, jianpu_pitch,
 };
 

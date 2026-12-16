@@ -998,7 +998,7 @@ impl App {
                 })
                 .clicked()
                 {
-                    self.beat_edit(move |b| b.fx.stem = v);
+                    self.stem_edit(v);
                 }
             }
             if paint_button(ui, cur.fx.force_group, "Force groups of the same tuplets", |p, r, c| {

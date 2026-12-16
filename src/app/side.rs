@@ -88,6 +88,24 @@ impl App {
         self.edit(|s, t, b, j, _| f(&mut s.tracks[t].bars[b].beats[j]));
     }
 
+    /// Forces a stem direction (0 automatic, 1 up, 2 down) on the selected beats, or the current one.
+    /// As in Guitar Pro, a beamed group shares it, so every beat of a group a chosen beat is in takes it.
+    pub(super) fn stem_edit(&mut self, v: u8) {
+        let sel = self.selection();
+        self.edit(move |s, t, b, j, _| {
+            let spans: Vec<(usize, usize, usize)> = match sel {
+                Some((sa, sb)) => (sa.0..=sb.0)
+                    .map(|bi| (bi, if bi == sa.0 { sa.1 } else { 0 }, if bi == sb.0 { sb.1 } else { usize::MAX }))
+                    .collect(),
+                None => vec![(b, j, j)],
+            };
+            for (bi, from, to) in spans {
+                let mb = s.master[bi].clone();
+                force_stem(&mut s.tracks[t].bars[bi], &mb, from, to, v);
+            }
+        });
+    }
+
     pub(super) fn bar_edit(&mut self, f: impl FnOnce(&mut MasterBar)) {
         self.edit(|s, _, b, _, _| f(&mut s.master[b]));
     }
@@ -800,3 +818,38 @@ pub(super) const VOICE_COLORS: [Color32; VOICES] = [
     Color32::from_rgb(230, 120, 180),
     Color32::from_rgb(160, 120, 230),
 ];
+
+/// Forces stem direction `v` on the beats `from` to `to` of a bar, and on every beat of any beamed
+/// group one of them is in.
+fn force_stem(bar: &mut Bar, mb: &MasterBar, from: usize, to: usize, v: u8) {
+    let groups = crate::score::beam_groups(bar, mb);
+    let to = to.min(bar.beats.len().saturating_sub(1));
+    for k in from..=to {
+        bar.beats[k].fx.stem = v;
+        if let Some(group) = groups.iter().find(|g| g.contains(&k)) {
+            for &m in group {
+                bar.beats[m].fx.stem = v;
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod stem_tests {
+    use super::*;
+
+    #[test]
+    fn a_forced_stem_takes_the_whole_beamed_group() {
+        // Eight eighth notes in 4/4: four pairs.
+        let mut bar = Bar::new((0..8).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Eighth) }).collect());
+        let mb = MasterBar::default();
+        force_stem(&mut bar, &mb, 4, 4, 2);
+        let stems: Vec<u8> = bar.beats.iter().map(|b| b.fx.stem).collect();
+        assert_eq!(stems, [0, 0, 0, 0, 2, 2, 0, 0], "the fifth note's pair");
+        force_stem(&mut bar, &mb, 4, 4, 0);
+        assert!(bar.beats.iter().all(|b| b.fx.stem == 0), "automatic again for the pair");
+        // A selection of two pairs' notes, and a single quarter note that has no group.
+        force_stem(&mut bar, &mb, 1, 2, 1);
+        assert_eq!(bar.beats.iter().map(|b| b.fx.stem).collect::<Vec<_>>(), [1, 1, 1, 1, 0, 0, 0, 0]);
+    }
+}

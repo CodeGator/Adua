@@ -1249,7 +1249,9 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
             None => stem_up_of(&pos.iter().map(|(a, b, n)| (*a, *b, n)).collect::<Vec<_>>()),
         }
     };
-    let up = match beat.fx.stem {
+    // A stem forced on any beat of a beamed group is the group's, as in Guitar Pro.
+    let forced = group.and_then(|gr| gr.iter().map(|&j| bar.beats[j].fx.stem).find(|&s| s != 0)).unwrap_or(beat.fx.stem);
+    let up = match forced {
         1 => true,
         2 => false,
         _ => up,

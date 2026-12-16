@@ -46,8 +46,8 @@ git history if a detail is missed.
 - **Claude with an API key** was never asked a question (needs prepaid credits the owner won't
   buy). Don't spend time there.
 - **Guitar Pro file gaps** (older formats, and a `.gp` opened and saved again), the checks still to
-  do, and what isn't compared with Guitar Pro 8: all in `docs/roadmap.md`. How the checks were made
-  is in `docs/development.md`.
+  do, and what isn't compared with Guitar Pro 8: all in `docs/roadmap.md`; what each Guitar Pro 8
+  check showed is in `docs/gp-checks.md`. How the checks were made is in `docs/development.md`.
 - **Settings reset?** If settings ever look reset, see "Traps" (the 2026-11-23 incident) first.
 
 ## Decisions to keep (the owner's)

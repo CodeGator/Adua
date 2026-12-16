@@ -226,12 +226,22 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             };
         if beat.fermata {
             let c0 = Pos2::new(x, my);
-            let pts: Vec<Pos2> = (0..=12)
-                .map(|i| {
-                    let a = std::f32::consts::PI * i as f32 / 12.0;
-                    Pos2::new(c0.x - a.cos() * 6.0 * z, c0.y - a.sin() * 5.0 * z)
-                })
-                .collect();
+            // As Guitar Pro 7 draws them: a short one angular, a long one square, else round.
+            let pts: Vec<Pos2> = match beat.fermata_kind {
+                1 => vec![Pos2::new(c0.x - 6.0 * z, c0.y), Pos2::new(c0.x, c0.y - 6.0 * z), Pos2::new(c0.x + 6.0 * z, c0.y)],
+                2 => vec![
+                    Pos2::new(c0.x - 6.0 * z, c0.y),
+                    Pos2::new(c0.x - 6.0 * z, c0.y - 5.0 * z),
+                    Pos2::new(c0.x + 6.0 * z, c0.y - 5.0 * z),
+                    Pos2::new(c0.x + 6.0 * z, c0.y),
+                ],
+                _ => (0..=12)
+                    .map(|i| {
+                        let a = std::f32::consts::PI * i as f32 / 12.0;
+                        Pos2::new(c0.x - a.cos() * 6.0 * z, c0.y - a.sin() * 5.0 * z)
+                    })
+                    .collect(),
+            };
             p.add(Shape::line(pts, PStroke::new(1.3 * z, c.ink)));
             p.circle_filled(Pos2::new(c0.x, c0.y - 1.0 * z), 1.3 * z, c.ink);
             my -= 9.0 * z;

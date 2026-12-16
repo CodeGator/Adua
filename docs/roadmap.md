@@ -24,8 +24,6 @@ and what it showed, is in `docs/gp-checks.md`. Put every file to open in `shots/
 
 ### Gaps a user could meet (most likely first)
 
-- [ ] Chord diagrams: `.gp` writes a thumb as no finger (the name Guitar Pro 8 uses isn't known;
-  needs a file with one).
 - [ ] Stem directions, per-beat pickup volume and tone, and bar `XProperties` are kept on the song,
   track, master bar and bar but not on beats and notes (`gp-keep-design.md` lists them; small
   playback and drawing differences).
@@ -67,6 +65,8 @@ and what it showed, is in `docs/gp-checks.md`. Put every file to open in `shots/
   files don't keep mix table changes, and alphaTab's samples hold none to see how GP8 writes one.
 - [ ] A file saved from Guitar Pro 8 with a track's Show Diagrams off: `.gp` files don't keep it
   (none of alphaTab's 49 `.gp` files has one).
+- [ ] A file saved from Guitar Pro 8 with a thumb on a chord diagram: `.gp` writes a thumb as no
+  finger, as the name GP8 uses for it isn't known.
 - [ ] A `.gpx` saved by Guitar Pro 6 itself (a `.gpx` of ours opens in GP8).
 - [ ] A `.gp5` 5.00 file: the 5.00 track header (15 bytes of sound bank, not 16) was worked out
   from `Demo v5.gp5` and has no test of its own.

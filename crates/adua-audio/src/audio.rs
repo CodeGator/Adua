@@ -974,6 +974,33 @@ pub struct TimelineBar {
     pub ticks: u32,
     /// How many samples a tick lasts in it.
     pub samples_per_tick: f64,
+    /// Where each fermata's beat ends and for how many ticks the music waits there.
+    pub pauses: Vec<(u32, f64)>,
+}
+
+impl TimelineBar {
+    /// The sample a tick of the bar falls on, counting the fermata pauses before it.
+    pub fn sample_of(&self, tick: u32) -> u64 {
+        self.start + num::whole::<u64>((f64::from(tick) + paused_before(&self.pauses, tick)) * self.samples_per_tick)
+    }
+
+    /// The tick of the bar a sample falls on. While the music waits at a fermata it stays inside the
+    /// fermata's beat.
+    pub fn tick_at(&self, pos: u64) -> f64 {
+        let elapsed = pos.saturating_sub(self.start) as f64 / self.samples_per_tick;
+        let mut waited = 0.0;
+        for &(end, extra) in &self.pauses {
+            let from = f64::from(end) + waited;
+            if elapsed < from {
+                break;
+            }
+            if elapsed < from + extra {
+                return f64::from(end) - 0.5;
+            }
+            waited += extra;
+        }
+        elapsed - waited
+    }
 }
 
 /// A song turned into notes to play, with where in them each bar falls.
@@ -1143,7 +1170,7 @@ fn fermata_pauses(bar: &Bar) -> Vec<(u32, f64)> {
 }
 
 /// The ticks the pauses before `tick` have put in.
-fn paused_before(pauses: &[(u32, f64)], tick: u32) -> f64 {
+pub(crate) fn paused_before(pauses: &[(u32, f64)], tick: u32) -> f64 {
     pauses.iter().filter(|(end, _)| *end <= tick).map(|(_, extra)| extra).sum()
 }
 
@@ -1191,6 +1218,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             bar: bi,
             ticks: bar_ticks,
             samples_per_tick: spt,
+            pauses: pauses.clone(),
         });
         if opt.metronome {
             let beat_ticks = QUARTER * 4 / mb.den.max(1) as u32;
@@ -1232,7 +1260,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                 tick += bt;
             }
         }
-        crate::sound_changes::apply_to_events(song, bi, t, spt, &mut events[first_of_bar..]);
+        crate::sound_changes::apply_to_events(song, bi, t, spt, &pauses, &mut events[first_of_bar..]);
         t += num::whole::<u64>((f64::from(bar_ticks) + paused_before(&pauses, bar_ticks)) * spt);
     }
     events.sort_by_key(|e| e.start);
@@ -1772,6 +1800,20 @@ mod tests {
         assert!(plain < short && short < medium && medium < long, "{plain} {short} {medium} {long}");
         // A medium one makes a whole note last 1.6 times as long.
         assert!(medium.abs_diff(plain * 16 / 10) < 100, "{plain} {medium}");
+    }
+
+    #[test]
+    fn the_playing_position_waits_inside_a_fermatas_beat() {
+        // A bar of four quarters with a long fermata on the second (a wait of 0.9 of a quarter).
+        let bar = TimelineBar { start: 1000, bar: 0, ticks: 1920, samples_per_tick: 2.0, pauses: vec![(960, 0.9 * 480.0)] };
+        // Before it the position is as ever; during the wait it stays in the second beat.
+        assert!((bar.tick_at(1000 + 2 * 700) - 700.0).abs() < 0.01);
+        let waiting = bar.tick_at(1000 + 2 * (960 + 200));
+        assert!((480.0..960.0).contains(&waiting), "{waiting}");
+        // After it, the third beat starts the wait later, and a tick maps to the same sample.
+        let third = bar.sample_of(960);
+        assert!((bar.tick_at(third) - 960.0).abs() < 0.01 && third == 1000 + 2 * (960 + 432));
+        assert!((bar.tick_at(third + 2 * 100) - 1060.0).abs() < 0.01);
     }
 
     #[test]

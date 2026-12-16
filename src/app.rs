@@ -2016,8 +2016,7 @@ impl App {
         // Every track is scheduled, so that the mixer can still be moved while it plays.
         let (live, scheduled_at) = audio::for_live_play(&self.file.song);
         let mut sch = audio::build_schedule(&live, sr, &opt);
-        let at_tick =
-            |t: &audio::TimelineBar, tick: u32| t.start + num::whole::<u64>(tick as f64 * t.samples_per_tick);
+        let at_tick = |t: &audio::TimelineBar, tick: u32| t.sample_of(tick);
         let song_end = sch
             .timeline
             .last()
@@ -2269,7 +2268,7 @@ impl App {
         let idx = self.play.timeline.partition_point(|t| t.start <= pos);
         if idx > 0 {
             let tb = &self.play.timeline[idx - 1];
-            let exact = (pos - tb.start) as f64 / tb.samples_per_tick;
+            let exact = tb.tick_at(pos);
             self.play.tick = Some((tb.bar, num::single(exact)));
             let tick = num::whole::<u32>(exact);
             let beat_len = QUARTER * 4 / self.file.song.master[tb.bar].den.max(1) as u32;

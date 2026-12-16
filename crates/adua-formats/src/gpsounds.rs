@@ -19,10 +19,12 @@ pub fn identity(sound: Node) -> String {
     ["Path", "Name", "Role"].map(|tag| text(child(sound, tag))).join(";")
 }
 
-/// What a `<Track>` element of a score says: the further sounds, and the changes at the
-/// start of bars as (bar, sound). A change within a bar isn't shown here (it is kept with
-/// the file's other settings).
-pub fn read(track: Node) -> (Vec<TrackSound>, Vec<(usize, u8)>) {
+/// A change of sound within a bar, as (bar, quarter notes from its start, sound).
+pub type Inside = (usize, f64, u8);
+
+/// What a `<Track>` element of a score says: the further sounds, the changes at the start of
+/// bars as (bar, sound), and those within a bar (a position counts quarter notes into it).
+pub fn read(track: Node) -> (Vec<TrackSound>, Vec<(usize, u8)>, Vec<Inside>) {
     let sounds: Vec<Node> = child(track, "Sounds").map(|s| s.children().filter(|c| c.has_tag_name("Sound")).collect()).unwrap_or_default();
     let further = sounds
         .iter()
@@ -40,18 +42,21 @@ pub fn read(track: Node) -> (Vec<TrackSound>, Vec<(usize, u8)>) {
         })
         .collect();
     let names: Vec<String> = sounds.iter().map(|&s| identity(s)).collect();
-    let changes = child(track, "Automations")
+    let all: Vec<(usize, f64, u8)> = child(track, "Automations")
         .into_iter()
         .flat_map(|a| a.children().filter(|c| c.has_tag_name("Automation")))
-        .filter(|&a| text(child(a, "Type")) == "Sound" && matches!(text(child(a, "Position")).as_str(), "" | "0"))
+        .filter(|&a| text(child(a, "Type")) == "Sound")
         .filter_map(|a| {
             let bar = text(child(a, "Bar")).parse::<usize>().ok()?;
+            let at = text(child(a, "Position")).parse::<f64>().ok().filter(|p| p.is_finite() && *p >= 0.0).unwrap_or(0.0);
             let value = text(child(a, "Value"));
             let k = names.iter().position(|n| *n == value)?;
-            u8::try_from(k).ok().map(|k| (bar, k))
+            u8::try_from(k).ok().map(|k| (bar, at, k))
         })
         .collect();
-    (further, changes)
+    let changes = all.iter().filter(|c| c.1 == 0.0).map(|&(bar, _, k)| (bar, k)).collect();
+    let inside = all.into_iter().filter(|c| c.1 > 0.0).collect();
+    (further, changes, inside)
 }
 
 #[cfg(test)]
@@ -102,6 +107,28 @@ mod tests {
         edited.tracks[0].remove_sound(1);
         let xml = crate::gpifwrite::gpif_xml(&edited);
         assert!(!xml.contains("Trombone"));
+    }
+
+    #[test]
+    fn a_change_within_a_bar_is_read_played_and_written() {
+        // Saved by Guitar Pro 8: bar 1 of four quarter notes, a second sound from the third.
+        let data = crate::fixture("gp8/Sound change inside a bar.gp");
+        let song = crate::gpif::import_gp(&data).unwrap();
+        let t = &song.tracks[0];
+        assert_eq!(t.sound_count(), 2);
+        let on: Vec<Option<u8>> = t.bars[0].beats.iter().map(|b| b.fx.sound).collect();
+        assert_eq!(on, [None, None, Some(1), None]);
+        // Saved again, it says the same, two quarter notes in; and reads back the same.
+        let xml = crate::gpifwrite::gpif_xml(&song).replace('\r', "");
+        assert!(xml.contains("<Bar>0</Bar>\n<Position>2</Position>"), "{xml}");
+        let back = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
+        assert_eq!(back.tracks[0].bars[0].beats.iter().map(|b| b.fx.sound).collect::<Vec<_>>(), on);
+        // Moved by one beat here, the file follows.
+        let mut edited = song.clone();
+        edited.tracks[0].bars[0].beats[2].fx.sound = None;
+        edited.tracks[0].bars[0].beats[1].fx.sound = Some(1);
+        let xml = crate::gpifwrite::gpif_xml(&edited).replace('\r', "");
+        assert!(xml.contains("<Position>1</Position>") && !xml.contains("<Position>2</Position>"));
     }
 
     #[test]

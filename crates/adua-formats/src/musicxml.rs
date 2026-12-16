@@ -53,14 +53,7 @@ fn type_from_name(s: &str) -> Option<Dur> {
 
 /// Tuplets as (actual notes, normal notes).
 fn tuplet_ratio(t: u8) -> Option<(u8, u8)> {
-    match t {
-        3 => Some((3, 2)),
-        5 => Some((5, 4)),
-        6 => Some((6, 4)),
-        7 => Some((7, 4)),
-        9 => Some((9, 8)),
-        _ => None,
-    }
+    u8::try_from(crate::model::tuplet_time(t)).ok().filter(|&time| time > 0).map(|time| (t, time))
 }
 
 fn dynamic_name(d: Dynamic) -> &'static str {

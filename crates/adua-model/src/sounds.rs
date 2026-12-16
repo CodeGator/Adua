@@ -38,20 +38,78 @@ impl Track {
         self.bars.get(bar).and_then(|b| b.sound).map(usize::from).filter(|&k| k < self.sound_count())
     }
 
+    /// The sound a track changes to part-way through bar `bar`, as its beat `beat` begins (not the
+    /// first beat: that is the bar's own change).
+    fn change_on_beat(&self, bar: usize, beat: usize) -> Option<usize> {
+        if beat == 0 {
+            return None;
+        }
+        let k = self.bars.get(bar)?.beats.get(beat)?.fx.sound.map(usize::from)?;
+        (k < self.sound_count()).then_some(k)
+    }
+
+    /// The last sound bar `bar` changes to, whether at its start or inside it.
+    fn last_change_in(&self, bar: usize) -> Option<usize> {
+        let beats = self.bars.get(bar).map_or(0, |b| b.beats.len());
+        (1..beats).rev().find_map(|j| self.change_on_beat(bar, j)).or_else(|| self.change_at(bar))
+    }
+
     /// The sound the song starts with. A change on the first bar takes the place of the
     /// starting choice, as when bars before it are deleted.
     pub fn first_sound(&self) -> usize {
         self.change_at(0).unwrap_or_else(|| Some(self.start_sound as usize).filter(|&k| k < self.sound_count()).unwrap_or(0))
     }
 
-    /// The sound bar `bar` is played with: that of the last change at or before it.
+    /// The sound bar `bar` begins with: that of the last change before it, or on its first beat.
     pub fn sound_at(&self, bar: usize) -> usize {
-        (1..=bar.min(self.bars.len().saturating_sub(1))).rev().find_map(|b| self.change_at(b)).unwrap_or_else(|| self.first_sound())
+        let last = bar.min(self.bars.len().saturating_sub(1));
+        self.change_at(last)
+            .filter(|_| last > 0)
+            .or_else(|| (0..last).rev().find_map(|b| self.last_change_in(b)))
+            .unwrap_or_else(|| self.first_sound())
+    }
+
+    /// The sound beat `beat` of bar `bar` is played with.
+    pub fn sound_in(&self, bar: usize, beat: usize) -> usize {
+        let last = beat.min(self.bars.get(bar).map_or(0, |b| b.beats.len().saturating_sub(1)));
+        (1..=last).rev().find_map(|j| self.change_on_beat(bar, j)).unwrap_or_else(|| self.sound_at(bar))
     }
 
     /// Whether any bar is played with another sound than the track's first.
     pub fn switches(&self) -> bool {
-        !self.sounds.is_empty() && (self.first_sound() != 0 || (1..self.bars.len()).any(|b| self.change_at(b).is_some()))
+        !self.sounds.is_empty()
+            && (self.first_sound() != 0
+                || (1..self.bars.len()).any(|b| self.change_at(b).is_some())
+                || (0..self.bars.len()).any(|b| (1..self.bars[b].beats.len()).any(|j| self.change_on_beat(b, j).is_some())))
+    }
+
+    /// Every change after the start, as (bar, beat, sound), in song order. Beat 0 is the bar's own.
+    pub fn changes(&self) -> Vec<(usize, usize, usize)> {
+        let mut all = Vec::new();
+        for (i, b) in self.bars.iter().enumerate() {
+            for j in 0..b.beats.len().max(1) {
+                let k = if j == 0 { self.change_at(i) } else { self.change_on_beat(i, j) };
+                if let Some(k) = k.filter(|_| (i, j) != (0, 0)) {
+                    all.push((i, j, k));
+                }
+            }
+        }
+        all
+    }
+
+    /// Sets or takes away the change at a beat. Does nothing at the song's very start (that is
+    /// the starting sound) or where there is no such beat.
+    pub fn set_change(&mut self, bar: usize, beat: usize, k: Option<usize>) {
+        if (bar, beat) == (0, 0) {
+            return;
+        }
+        let k = k.map(crate::num::fit::<u8>);
+        let Some(b) = self.bars.get_mut(bar) else { return };
+        if beat == 0 {
+            b.sound = k;
+        } else if let Some(x) = b.beats.get_mut(beat) {
+            x.fx.sound = k;
+        }
     }
 
     /// Sets the sound from the start of the song.
@@ -79,6 +137,9 @@ impl Track {
         self.start_sound = if self.start_sound as usize == k { 0 } else { after(self.start_sound) };
         for b in &mut self.bars {
             b.sound = b.sound.filter(|&s| s as usize != k).map(after);
+            for beat in &mut b.beats {
+                beat.fx.sound = beat.fx.sound.filter(|&s| s as usize != k).map(after);
+            }
         }
     }
 
@@ -101,6 +162,25 @@ pub fn place(track: &mut Track, changes: &[(usize, u8)]) {
             track.start_sound = k;
         } else if let Some(b) = track.bars.get_mut(bar) {
             b.sound = Some(k);
+        }
+    }
+}
+
+/// Puts the changes within bars read from a file on the track, each as (bar, quarter notes from
+/// the bar's start, sound): on the first beat that begins at or after that place.
+pub fn place_inside(track: &mut Track, changes: &[(usize, f64, u8)]) {
+    for &(bar, quarters, k) in changes {
+        let want = crate::num::whole::<u32>((quarters * f64::from(crate::model::QUARTER)).round());
+        let Some(b) = track.bars.get_mut(bar) else { continue };
+        let mut start = 0;
+        let beat = b.beats.iter().position(|x| {
+            let here = start;
+            start += x.ticks();
+            here >= want
+        });
+        // The first beat's change is the bar's own, which is placed from its start.
+        if let Some(j) = beat.filter(|&j| j > 0) {
+            b.beats[j].fx.sound = Some(k);
         }
     }
 }
@@ -153,5 +233,18 @@ mod tests {
         // A change naming a sound the track doesn't have counts for nothing.
         t.bars[2].sound = Some(7);
         assert_eq!(t.sound_at(2), 0);
+    }
+
+    #[test]
+    fn changes_inside_bars_are_listed_and_set() {
+        let mut song = changing();
+        let t = &mut song.tracks[0];
+        assert_eq!(t.changes(), [(4, 0, 1), (8, 0, 0)]);
+        t.set_change(2, 1, Some(1));
+        t.set_change(0, 0, Some(1));
+        assert_eq!(t.changes(), [(2, 1, 1), (4, 0, 1), (8, 0, 0)]);
+        assert_eq!((t.sound_in(2, 0), t.sound_in(2, 1), t.sound_at(3)), (0, 1, 1));
+        t.set_change(2, 1, None);
+        assert_eq!(t.changes().len(), 2);
     }
 }

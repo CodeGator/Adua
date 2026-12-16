@@ -26,7 +26,7 @@ of ours, and one drum song of the owner's saved by Guitar Pro 7.
 | Volume, pan and master effect automations | GP7 file | The changes over time are gone |
 | Page header and footer text | GP7 file | Saved as empty |
 | Pickup bar (`Anacrusis`), `MultiVoice`, the key's flats choice (`TransposeAs`) | GP7 file | Reset |
-| Per-beat pickup volume and tone, stem directions, bar `XProperties` | up to 14 | Small playback and drawing differences |
+| Bar `XProperties` (per-beat pickup volume and tone and stem directions are kept since 2026-12-16) | up to 14 | Small playback and drawing differences |
 
 String and fret values on drum notes are also not written, but Guitar Pro 8 adds them itself.
 
@@ -105,7 +105,7 @@ Guitar Pro 8.
 | 2 | **Track settings:** sound engine, sounds, effects, mixer strip, instrument set, transposition. Nothing about the instrument is kept from files earlier versions of Adua wrote (sounds named `Midi/...`). **Built** | Medium |
 | 3 | **Settings tied to bars:** automations, flats choice, bar `XProperties`. **Built** | Medium |
 | 4 | **Layout:** bars per line, zoom, score views. **Built** | Medium |
-| 5 | **Per-beat settings** (pickup volume and tone, stem directions). **Not wanted** (owner) | Small gain |
+| 5 | **Per-beat settings** (pickup volume and tone, stem directions). **Built** 2026-12-16 (owner reversed the earlier "not wanted"), in `.gp` and `.gpx` | Small gain |
 
 Steps 1 and 2 recover most of what a person would notice.
 

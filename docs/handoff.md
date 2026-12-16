@@ -1,24 +1,21 @@
 # Handoff
 
-Trimmed 2026-12-09, after releasing 0.24.0 and starting `version-0.25.0`. What was built and
-released is in git history, the GitHub releases and the user guide, so this file keeps only what
-isn't there: where things stand, what is still open, rules and decisions to keep, and traps.
-Then read `docs/gp8-feature-gaps.md` (what is left to build) and `docs/ai-design.md` (the AI rules
-and ideas). The earlier, longer handoff is in git history if a detail is missed.
+Where the project stands, what is open about its state, rules and decisions to keep, and traps.
+What was built and released is in git history, the GitHub releases and the user guide. **Features
+and future work are in one list, `docs/roadmap.md`** (adopted 2026-12-14); also read
+`docs/ai-design.md` (the AI rules). **Keep this file short:** replace lines rather than adding
+sections; no history, test steps or quotes, as git has those. The earlier, longer handoffs are in
+git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.24.0, published 2026-12-07 (https://github.com/CodeGator/Adua/releases/tag/v0.24.0),
-  from PR #35. Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts
-  (tags kept). MSI and portable zip, unsigned, with GitHub's generated notes.
-- **Working branch:** `version-0.25.0`, made from `main` after 0.24.0; version bumped to 0.25.0.
-  Built (2026-12-09): **Power Tab import** (`crates/adua-formats/src/ptb.rs`) and
-  **TablEdit import** (`tef.rs`, format 3, TablEdit 2.x and later), each on File > Import, Open and
-  the Batch Converter. Read from the open-source Power Tab Editor's and MuseScore's readers; checked
-  against their test files (`shots/ptb` and `shots/tef`, git-ignored; the owner uses neither
-  program) and files the tests build themselves. The TablEdit import matches MuseScore's own
-  reading of all its sample files (pitch, length, dots, triplets, bar by bar, repeats, pickups,
-  keys, time signatures). **Branches on GitHub:** `main`, `release`, `version-0.25.0`.
+- **Released:** v0.25.0, published 2026-12-09 (https://github.com/CodeGator/Adua/releases/tag/v0.25.0),
+  from PR #36: Power Tab and TablEdit import, sound labels, MusicXML clef changes, and a Design mode
+  layout for each view. Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished
+  drafts (tags kept). MSI and portable zip, unsigned, with GitHub's generated notes; the downloads
+  were not installed by hand. The per-view Design layout has not been opened in Guitar Pro 8.
+- **Working branch:** `version-0.26.0`, made from `main` after 0.25.0; version bumped to 0.26.0.
+  **Branches on GitHub:** `main`, `release`, `version-0.26.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.
@@ -40,37 +37,24 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
 - **Not reported on by the owner:** the Sound Changes screens, the Progressions view in the Circle of Fifths, MIDI page turning (no real device
   and the owner has none; Bluetooth MIDI may not show on Windows; a device plugged in after Adua
   starts has to be chosen again), the app icon beside the name on the start screen, and Help >
-  Help Center being gone (F1 opens the guide on a score, Keyboard shortcuts on the start screen and
-  in a chord chart, so the menu's F1 is wrong on the start screen; making F1 open the guide
-  everywhere was offered).
+  Help Center being gone (F1 is under "Interface and help" in the roadmap).
 - **Never tried with hardware:** a MIDI keyboard (note entry; real-time recording isn't built), the
   tuner (the owner's microphone isn't working), Key & Capo's singing. **Don't ask the owner to test
   anything with the microphone until they say it works.**
-- **The tour** (below): the user guide doesn't mention it yet; not tried with a floated panel, a
-  customised layout or a chord chart open at start; the Preferences switch wasn't flipped by hand.
-- **Add Harmony:** warnings outside a singing range aren't built.
-- **MIDI output:** a device keeps a lowered master volume if Adua is closed with it; the controller
-  tops out at 127. A track's volume applies from the next note with a MIDI output.
-- **Tracks added or removed during playback** are heard from the next Play (a removed one plays on).
+- **The tour** (below): not tried with a floated panel, a customised layout or a chord chart open at
+  start; the Preferences switch wasn't flipped by hand.
 - **Claude with an API key** was never asked a question (needs prepaid credits the owner won't
   buy). Don't spend time there.
-- **Slow local answers:** about 100 s per answer from Ollama on an 8 GB card (RTX 3060 Ti); options
-  were an 8K context, a smaller model or `think: false` for qwen3 (not tried).
-- **Not compared with GP8:** dynamics under the staff touching the numbered-notation lane. The
-  Windows shortcuts for Action list and Expression text (Ctrl+Alt+E, Ctrl+Shift+E) are ours by
-  analogy with GP8's Mac ones. GP8 doesn't show "Force 11-16" as on after reopening, even from its
-  own file; ours does. Chord kinds other than major, minor, dim, 7, maj7, m7, m(maj7), m7b5 and 7b5
-  have no `<Chord>` description, so GP8's Transpose doesn't rename them (its wording hasn't been
-  seen).
+- **Guitar Pro file gaps** (older formats, and a `.gp` opened and saved again), the checks still to
+  do, and what isn't compared with Guitar Pro 8: all in `docs/roadmap.md`; what each Guitar Pro 8
+  check showed is in `docs/gp-checks.md`. How the checks were made is in `docs/development.md`.
 - **Settings reset?** If settings ever look reset, see "Traps" (the 2026-11-23 incident) first.
 
 ## Decisions to keep (the owner's)
 
-- **Dropped; don't raise again:** the drum stick/brush stroke types, own sounds for the
-  percussion that shares one noise, asking them to try Suggest Chords, the `*` once seen right after
-  opening a file, signing the installer (not anytime soon), grouping the last loose fields of `App`
-  (M9 is otherwise done) and lifting the `.gpx` size limit (see the gap list), a violin view,
-  password protection of files, and a Claude (API key) test.
+- **Features still to build** are in one list, `docs/roadmap.md`, which also holds what is shelved
+  (ask first) and what was put aside (don't raise again). Open items here are about the state of
+  things, not features. A feature is added to the roadmap, not to another list.
 - **Claude Code terms:** the owner is satisfied the integration complies with the terms, usage
   policies and applicable laws. **Don't recheck or raise it before releases** unless Adua's use of
   Claude changes.
@@ -82,13 +66,6 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
   key). The owner's settings: Claude Code on, Ollama off. What is sent with a question is in
   `ai_send`/`ai_context` (`aipanel.rs`) and `docs/ai-design.md`; the README must say what the AI
   sends.
-- **Shelved ideas; don't start unless asked:**
-  - *Songwriting tools* (lyric view with syllable counts, rhyme scheme and a rhyme finder; CMU
-    Pronouncing Dictionary, 2-clause BSD, American English only, no word frequencies chosen).
-  - *A chord chart from a song* (File > New Chord Chart from Song: chords on beats, joined lyric
-    syllables, section markers, play order, one-off copy; limits are one lyric line per track and no
-    chord guessing; medium effort).
-  - *Chart playback*, an idea recorder, drafts and spare lines, a song catalog.
 - **No numbered-notation check files are kept in the repository** (make one with
   `--convert demo:numbers <path>`). **Give the owner GP8 steps one at a time**; they aren't
   familiar with its numbered-notation feature.
@@ -108,7 +85,7 @@ and ideas). The earlier, longer handoff is in git history if a detail is missed.
 
 ## How we work here
 
-- **Never commit or push to `main`.** Work on the version branch (`version-0.25.0` now).
+- **Never commit or push to `main`.** Work on the version branch.
 - **Don't commit or push unless asked**; the owner says "commit that" or "push to github".
 - **"Release to GitHub"** (also "commit and release to github") means the whole checklist without
   stopping to ask in between, unless a step fails (a release was once wrongly left as a draft):

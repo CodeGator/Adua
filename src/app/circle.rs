@@ -15,6 +15,7 @@ use super::chordedit;
 use super::chordscales::{self, ChordScales, Mode};
 use crate::chordshape;
 use crate::progressions::{self, Step};
+use crate::strumming::{self, Per};
 use crate::theory::{self, KeyChord};
 use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, Vec2};
 
@@ -83,11 +84,16 @@ pub struct Circle {
     /// Your own progression in a major key, and in a minor one.
     mine: [Vec<Step>; 2],
     run: Option<Run>,
+    /// The choices for adding to the score are showing.
+    pub add_open: bool,
+    /// The strum pattern to write (its place in `strumming::PATTERNS`), or none for names only.
+    pattern: Option<usize>,
+    per: Per,
 }
 
 impl Default for Circle {
     fn default() -> Self {
-        Circle { open: false, key: 0, minor: false, chord: 0, sevenths: false, auto_strum: true, progressions: false, mine: Default::default(), run: None }
+        Circle { open: false, key: 0, minor: false, chord: 0, sevenths: false, auto_strum: true, progressions: false, mine: Default::default(), run: None, add_open: false, pattern: None, per: Per::Bar }
     }
 }
 
@@ -97,6 +103,8 @@ struct Cursor {
     bar: usize,
     key: i8,
     minor: bool,
+    /// The bar's time signature.
+    time: (u8, u8),
 }
 
 /// What the window needs to know about the song.
@@ -118,6 +126,8 @@ enum Act {
     ScaleOnNeck { root: u8, name: String, scale: usize },
     ChordOnNeck { root: u8, name: String, kind: usize },
     AddToChart(String),
+    /// Chords to write from the cursor's bar: each one's name and fingering.
+    AddToScore { chords: Vec<(String, Option<[i8; 6]>)>, pattern: Option<usize>, per: Per },
     Copy(String),
 }
 
@@ -550,6 +560,7 @@ impl Circle {
             let r = rect(x, 46.0, w, 26.0);
             if button(ui, r, label, self.progressions == progressions, true).clicked() && self.progressions != progressions {
                 self.progressions = progressions;
+                self.add_open = false;
                 self.run = None;
             }
             text(ui.painter(), r.center(), Align2::CENTER_CENTER, label, plain(13.5), Color32::WHITE);
@@ -669,6 +680,74 @@ impl Circle {
         }
     }
 
+    /// How a progression is written into the score: what goes in each bar and how long
+    /// each chord lasts. It covers the chords to add, over the bottom of the column.
+    fn add_panel(&mut self, ui: &mut Ui, origin: Pos2, cursor: Cursor, env: &Env, act: &mut Option<Act>) {
+        let rect = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(origin + Vec2::new(PANEL_X + x, y), Vec2::new(w, h));
+        let patterns = strumming::patterns_for(cursor.time.0, cursor.time.1);
+        // A pattern chosen for another time signature does not apply here.
+        let chosen = self.pattern.filter(|&i| strumming::PATTERNS.get(i).is_some_and(|p| (p.num, p.den) == cursor.time));
+        let which = self.minor as usize;
+        // A click anywhere else puts the choices away (the button that opened them is theirs).
+        let (panel, opener) = (rect(0.0, 262.0, PANEL_W, 278.0), rect(2.0 * 102.0, 546.0, 98.0, 34.0));
+        if ui.input(|i| i.pointer.any_click() && i.pointer.interact_pos().is_some_and(|at| !panel.contains(at) && !opener.contains(at))) {
+            self.add_open = false;
+            return;
+        }
+        // A click on the panel's empty parts must not reach the chords under it.
+        ui.interact(panel, ui.id().with("add-panel"), Sense::click());
+        ui.painter().rect_filled(panel, 6.0, Color32::from_rgb(36, 39, 46));
+        heading(ui.painter(), rect(0.0, 262.0, PANEL_W, 24.0), &format!("Add to the score from bar {}", cursor.bar + 1));
+        // The first choice is a whole row; the patterns share the rows below in two columns.
+        let pick = |ui: &mut Ui, r: Rect, id: usize, label: &str, on: bool| {
+            let hit = button(ui, r, ("how", id), on, true).clicked();
+            text(ui.painter(), Pos2::new(r.left() + 8.0, r.center().y), Align2::LEFT_CENTER, label, plain(12.5), Color32::WHITE);
+            hit
+        };
+        if pick(ui, rect(8.0, 292.0, PANEL_W - 16.0, 24.0), 0, "Chord names only, on the first beat of each bar", chosen.is_none()) {
+            self.pattern = None;
+        }
+        for (n, &index) in patterns.iter().enumerate().take(strumming::MOST_PER_SIGNATURE) {
+            let r = rect(8.0 + (n % 2) as f32 * 198.0, 320.0 + (n / 2) as f32 * 28.0, 194.0, 25.0);
+            if pick(ui, r, n + 1, strumming::PATTERNS[index].name, chosen == Some(index)) {
+                self.pattern = Some(index);
+            }
+        }
+        // How long each chord lasts. Two to a bar needs a pattern that splits in half.
+        let bar = cursor.time.0 as u32 * (crate::model::QUARTER * 4 / cursor.time.1.max(1) as u32);
+        let halves = chosen.is_some_and(|i| strumming::between(strumming::PATTERNS[i].slots, 0, bar / 2).is_some() && strumming::between(strumming::PATTERNS[i].slots, bar / 2, bar).is_some());
+        let per = if self.per == Per::Half && !halves { Per::Bar } else { self.per };
+        heading(ui.painter(), rect(0.0, 466.0, PANEL_W, 20.0), "How long each chord lasts");
+        for (i, (label, value, room)) in [("2 to a bar", Per::Half, halves), ("1 to a bar", Per::Bar, true), ("1 over 2 bars", Per::TwoBars, true)].into_iter().enumerate() {
+            let r = rect(8.0 + i as f32 * 130.0, 490.0, 126.0, 24.0);
+            let resp = button(ui, r, ("per", i), per == value, room);
+            let ink = if room { Color32::WHITE } else { Color32::from_gray(110) };
+            text(ui.painter(), r.center(), Align2::CENTER_CENTER, label, plain(13.0), ink);
+            if resp.clicked() {
+                self.per = value;
+            }
+        }
+        let chords: Vec<(String, Option<[i8; 6]>)> = self.mine[which]
+            .iter()
+            .map(|&s| {
+                let chord = self.step_chord(s);
+                let frets = Self::fingering(&chord, &env.tuning);
+                (chord.written, frets)
+            })
+            .collect();
+        for (i, (label, go)) in [("Add", true), ("Cancel", false)].into_iter().enumerate() {
+            let r = rect(8.0 + i as f32 * 130.0, 518.0, 126.0, 20.0);
+            let resp = button(ui, r, ("go", i), go, true);
+            text(ui.painter(), r.center(), Align2::CENTER_CENTER, label, plain(13.0), Color32::WHITE);
+            if resp.clicked() {
+                if go {
+                    *act = Some(Act::AddToScore { chords: chords.clone(), pattern: chosen, per });
+                }
+                self.add_open = false;
+            }
+        }
+    }
+
     /// The right-hand column's other view, below the title.
     fn progressions_panel(&mut self, ui: &mut Ui, origin: Pos2, env: &Env, act: &mut Option<Act>) {
         let rect = |x: f32, y: f32, w: f32, h: f32| Rect::from_min_size(origin + Vec2::new(PANEL_X + x, y), Vec2::new(w, h));
@@ -734,10 +813,9 @@ impl Circle {
             self.run = None;
         }
         // ---- chords to add to it
-        let last = self.mine[which].last().copied();
-        let hint = if last.is_some() { "Add a chord \u{2013} gold outlines often come next" } else { "Add a chord" };
+        let full = self.mine[which].len() >= MINE_MAX;
+        let hint = if full { "Your progression is full \u{2013} click a chord above to take it out" } else { "Add a chord" };
         heading(ui.painter(), rect(0.0, 432.0, PANEL_W, 22.0), hint);
-        let follow = last.map(|s| progressions::next(s, self.minor)).unwrap_or_default();
         let spelled = theory::key_scale(self.key, self.minor);
         let own = (0..7u8).map(|d| (Step::Own(d), d, 458.0));
         let borrowed = progressions::borrowed(self.minor).enumerate().map(|(i, s)| (s, num::fit::<u8>(i), 500.0));
@@ -745,16 +823,15 @@ impl Circle {
         for (step, column, y) in own.chain(borrowed) {
             let r = rect(column as f32 * 58.3, y, 54.0, 38.0);
             let chord = self.step_chord(step);
-            let room = self.mine[which].len() < MINE_MAX;
-            let resp = button(ui, r, ("add", num::whole::<u32>(y), column), false, room);
+            let resp = button(ui, r, ("add", num::whole::<u32>(y), column), false, !full);
             let resp = resp.on_hover_ui(|ui| diagram_card(ui, &chord, &env.tuning, &spelled));
             if resp.clicked() {
                 add = Some(step);
             }
-            if follow.contains(&step) {
-                ui.painter().rect_stroke(r, 5.0, Stroke::new(2.0, GOLD), egui::StrokeKind::Inside);
-            }
             chord_face(ui.painter(), r, &chord, GOLD);
+            if full {
+                ui.painter().rect_filled(r, 5.0, Color32::from_black_alpha(130));
+            }
         }
         let after = progressions::borrowed(self.minor).count() as f32 * 58.3;
         let p = ui.painter();
@@ -786,12 +863,29 @@ impl Circle {
             self.mine[which].clear();
             self.run = None;
         }
-        let tip = match &env.section {
-            Some(name) => format!("Add it to {name} as a line of bars"),
-            None => "With a chord chart open, adds it to the chosen section".to_string(),
-        };
-        if action(ui, 2, "Add to chart", any && env.section.is_some(), &tip) {
-            *act = Some(Act::AddToChart(line.clone()));
+        // One button for wherever the progression can go: a chart's section or the score.
+        match (&env.section, env.cursor) {
+            (Some(name), _) => {
+                if action(ui, 2, "Add to chart", any, &format!("Add it to {name} as a line of bars")) {
+                    *act = Some(Act::AddToChart(line.clone()));
+                }
+            }
+            (None, Some(c)) => {
+                let tip = format!("Write it into the score from bar {}, with chord names or a strum pattern", c.bar + 1);
+                if action(ui, 2, "Add to score", any, &tip) {
+                    self.add_open = !self.add_open;
+                }
+            }
+            (None, None) => {
+                action(ui, 2, "Add to score", false, "Open a score or a chord chart to add it to");
+            }
+        }
+        if self.add_open && any {
+            if let Some(c) = env.cursor {
+                self.add_panel(ui, origin, c, env, act);
+            }
+        } else {
+            self.add_open = false;
         }
         if action(ui, 3, "Copy", any, "Copy it as a line of bars, to paste into a chord chart") {
             *act = Some(Act::Copy(line));
@@ -828,7 +922,7 @@ impl App {
         let tr = self.tr();
         let cursor = self.circle_has_score().then(|| {
             let m = &self.file.song.master[self.cursor.bar];
-            Cursor { bar: self.cursor.bar, key: m.key, minor: m.key_minor }
+            Cursor { bar: self.cursor.bar, key: m.key, minor: m.key_minor, time: (m.num, m.den) }
         });
         // The current track's tuning when it is a six-string, else standard.
         let tuning: [i32; 6] = if !self.browse.show && tr.has_strings() && tr.strings() == 6 {
@@ -885,6 +979,7 @@ impl App {
                 raise_chord_scales(ctx);
             }
             Some(Act::AddToChart(line)) => self.add_bar_line(line),
+            Some(Act::AddToScore { chords, pattern, per }) => self.add_chords_to_score(chords, pattern, per),
             Some(Act::Copy(line)) => {
                 self.status = format!("Copied {line}");
                 ctx.copy_text(line);
@@ -910,12 +1005,78 @@ impl App {
         self.status = format!("Added the progression to {name}. Edit > Undo takes it back.");
     }
 
+    /// Writes chords into the current track from the cursor's bar, adding bars at the end
+    /// when the song runs out. With a strum pattern each chord's bars are replaced by the
+    /// pattern's beats; without one only the names go on, and the notes stay as they are.
+    fn add_chords_to_score(&mut self, chords: Vec<(String, Option<[i8; 6]>)>, pattern: Option<usize>, per: Per) {
+        if chords.is_empty() {
+            return;
+        }
+        let tr = self.tr();
+        if pattern.is_some() && (!tr.has_strings() || tr.strings() != 6) {
+            self.refuse("Strum patterns are written on a six-string track.");
+            return;
+        }
+        let pattern = pattern.and_then(|i| strumming::PATTERNS.get(i));
+        // Two to a bar means a pattern that splits in half; names alone can't.
+        let per = if per == Per::Half && pattern.is_none() { Per::Bar } else { per };
+        let (first, count) = (self.cursor.bar, chords.len());
+        let places = strumming::places(count, per);
+        self.edit(move |s, t, _, _, _| {
+            for place in &places {
+                while first + place.bar >= s.bar_count() {
+                    let at = s.bar_count();
+                    super::new_bar_at(s, at);
+                }
+            }
+            for bar in 0..=places.last().map_or(0, |p| p.bar) {
+                let mine: Vec<_> = places.iter().filter(|p| p.bar == bar).collect();
+                let m = &s.master[first + bar];
+                let ticks = m.ticks();
+                let fits = pattern.filter(|p| (p.num, p.den) == (m.num, m.den));
+                // The bar written from the pattern, when every chord in it can be.
+                let written: Option<Vec<_>> = fits.and_then(|p| {
+                    let mut beats = Vec::new();
+                    for place in &mine {
+                        let (from, to) = match place.part {
+                            strumming::Part::Whole => (0, ticks),
+                            strumming::Part::FirstHalf => (0, ticks / 2),
+                            strumming::Part::SecondHalf => (ticks / 2, ticks),
+                        };
+                        let slots = strumming::between(p.slots, from, to)?;
+                        let (name, frets) = &chords[place.chord];
+                        beats.extend(strumming::beats(&slots, *frets, place.named.then_some(name.as_str())));
+                    }
+                    Some(beats)
+                });
+                let target = &mut s.tracks[t].bars[first + bar];
+                match written {
+                    Some(beats) => target.beats = beats,
+                    None => {
+                        // Just the name, on the bar's first beat.
+                        if let (Some(place), Some(beat)) = (mine.iter().find(|p| p.named), target.beats.first_mut()) {
+                            beat.chord = Some(chords[place.chord].0.clone());
+                        }
+                    }
+                }
+            }
+        });
+        let bars = per_bars(count, per);
+        let what = if pattern.is_some() { "Wrote" } else { "Named" };
+        self.status = format!("{what} {count} chord{} over {bars} bar{} from bar {}. Edit > Undo takes it back.", if count == 1 { "" } else { "s" }, if bars == 1 { "" } else { "s" }, first + 1);
+    }
+
     /// Sets the key signature from the cursor's bar to the next change.
     fn set_key_here(&mut self, key: i8, minor: bool) {
         let bar = self.cursor.bar;
         self.edit(move |s, _, _, _, _| super::popups::set_key(s, bar, key, minor, true));
         self.status = format!("Set the key to {} from bar {}.", key_title(key, minor), bar + 1);
     }
+}
+
+/// How many bars `count` chords take.
+fn per_bars(count: usize, per: Per) -> usize {
+    strumming::places(count, per).last().map_or(0, |p| p.bar + 1)
 }
 
 /// Brings Chords & Scales in front of this window.

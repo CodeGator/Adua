@@ -6,7 +6,7 @@ pub mod design;
 mod playing;
 use crate::num;
 pub use draw::{
-    draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
+    beam_groups, draw_diagram, key_positions, note_staff_pos, roman, staff_pos_name, staff_pos_pitch,
     written_alter, written_name, drum_note, key_alter, jianpu_degree, jianpu_pitch,
 };
 
@@ -180,7 +180,7 @@ impl Geom {
         let ts = 12.5 * z;
         let (std, tab) = staves(track, notation);
         let grand = std && track.grand();
-        let chord_y = top + if first { 26.0 } else { 16.0 } * z + 52.0 * z * diagrams;
+        let chord_y = top + if first { 26.0 } else { 16.0 } * z + (52.0 + draw::fingers_row(track)) * z * diagrams;
         let lyrics_above = lyrics && st.lyrics_pos == 1;
         let lyrics_below = lyrics && st.lyrics_pos == 0;
         let mut y = chord_y + 2.0 * z + if lyrics_above { 14.0 * z } else { 0.0 };
@@ -869,6 +869,7 @@ pub fn layout_ex(
             let (std, tab) = staves(t, notation);
             // Numbered notation shown alone has no diagrams over its beats.
             let diagrams = st.chords_in_score
+                && !t.hide_diagrams
                 && (std || tab)
                 && t.bars
                     .iter()
@@ -1531,9 +1532,9 @@ fn section_anchor(song: &Song, lay: &Layout, bl: &BarLay, y0: f32, z: f32) -> (f
     let words = !g0.num_only();
     let above = words && beats.iter().any(|b| b.chord.is_some() || b.text.is_some());
     let diagram =
-        words && beats.iter().any(|b| b.has_diagram()) && song.style.chords_in_score;
+        words && !song.tracks[lay.blocks[0].ti].hide_diagrams && beats.iter().any(|b| b.has_diagram()) && song.style.chords_in_score;
     let y = if diagram {
-        y0 + g0.chord_y - 46.0 * z * song.style.chords_in_score_size / 9.0 - 18.0 * z
+        y0 + g0.chord_y - (46.0 + draw::fingers_row(&song.tracks[lay.blocks[0].ti])) * z * song.style.chords_in_score_size / 9.0 - 18.0 * z
     } else if above {
         y0 + g0.chord_y - 15.0 * z
     } else {

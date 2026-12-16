@@ -32,6 +32,7 @@ mod expression;
 mod dockui;
 mod float;
 mod chordedit;
+mod curveedit;
 mod chordlib;
 mod clipmenu;
 mod cursor;
@@ -213,6 +214,23 @@ fn file_name_of(p: &std::path::Path) -> String {
     p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default()
 }
 
+/// Puts an empty bar at `at` in every track, set up like the bar it takes the place of.
+fn new_bar_at(s: &mut Song, at: usize) {
+    let mut mb = s.master[at.min(s.master.len() - 1)].clone();
+    mb.pickup = false;
+    mb.kept = None;
+    mb.reset_spacing();
+    mb.marker = None;
+    mb.repeat_open = false;
+    mb.repeat_close = 0;
+    mb.tempo = None;
+    s.master.insert(at, mb);
+    for t in &mut s.tracks {
+        let clef = t.bars.get(at.saturating_sub(1)).and_then(|b| b.clef);
+        t.bars.insert(at, Bar { clef, ..Bar::empty() });
+    }
+}
+
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, launch: LaunchOptions) -> App {
         App::with_ctx(&cc.egui_ctx, launch)
@@ -389,6 +407,7 @@ impl App {
                 transpose: true,
                 text: String::new(),
                 until_next: true,
+                curve: vec![],
             },
             goto: state::GotoWindow {
                 open: false,
@@ -640,6 +659,7 @@ impl App {
                 "beat" => app.open_popup(popups::Popup::Text),
                 "section" => app.open_popup(popups::Popup::Section),
                 "bend" => app.open_popup(popups::Popup::Bend),
+                "whammy" => app.open_popup(popups::Popup::Whammy),
                 "screen" => app.view.mode = 3,
                 "grid" => app.view.mode = 2,
                 "guide" => app.help.guide_open = true,
@@ -1443,6 +1463,24 @@ impl App {
         self.status = format!("{name}: {}.", if on { "on" } else { "off" });
     }
 
+    /// Gives the note (or each selected note) an artificial harmonic of one kind, which replaces any
+    /// other: 1 A.H., 2 T.H. (tapped), 3 S.H. (semi) or 9 P.H. (pinch). The kind it already has
+    /// is taken off.
+    pub(super) fn toggle_art_harmonic(&mut self, kind: u8) {
+        self.note_edit(move |x| {
+            let was = if kind == 9 { x.pinch_harmonic } else { x.fx.art_harmonic == kind };
+            x.pinch_harmonic = false;
+            x.fx.art_harmonic = 0;
+            if !was {
+                if kind == 9 {
+                    x.pinch_harmonic = true;
+                } else {
+                    x.fx.art_harmonic = kind;
+                }
+            }
+        });
+    }
+
     fn cycle_bend(&mut self) {
         if self.cur_beat().is_rest() {
             self.refuse("Put a note on this beat first.");
@@ -1463,6 +1501,7 @@ impl App {
                 6 => 8,
                 _ => 0,
             };
+            n.bend_points.clear();
         });
     }
 
@@ -1480,21 +1519,7 @@ impl App {
     }
 
     fn insert_bar(&mut self, at: usize) {
-        self.edit(|s, _, _, _, _| {
-            let mut mb = s.master[at.min(s.master.len() - 1)].clone();
-            mb.pickup = false;
-            mb.kept = None;
-            mb.reset_spacing();
-            mb.marker = None;
-            mb.repeat_open = false;
-            mb.repeat_close = 0;
-            mb.tempo = None;
-            s.master.insert(at, mb);
-            for t in &mut s.tracks {
-                let clef = t.bars.get(at.saturating_sub(1)).and_then(|b| b.clef);
-                t.bars.insert(at, Bar { clef, ..Bar::empty() });
-            }
-        });
+        self.edit(|s, _, _, _, _| new_bar_at(s, at));
         self.goto_bar(at);
         self.status = format!("Inserted bar {}.", at + 1);
     }
@@ -1991,8 +2016,7 @@ impl App {
         // Every track is scheduled, so that the mixer can still be moved while it plays.
         let (live, scheduled_at) = audio::for_live_play(&self.file.song);
         let mut sch = audio::build_schedule(&live, sr, &opt);
-        let at_tick =
-            |t: &audio::TimelineBar, tick: u32| t.start + num::whole::<u64>(tick as f64 * t.samples_per_tick);
+        let at_tick = |t: &audio::TimelineBar, tick: u32| t.sample_of(tick);
         let song_end = sch
             .timeline
             .last()
@@ -2244,7 +2268,7 @@ impl App {
         let idx = self.play.timeline.partition_point(|t| t.start <= pos);
         if idx > 0 {
             let tb = &self.play.timeline[idx - 1];
-            let exact = (pos - tb.start) as f64 / tb.samples_per_tick;
+            let exact = tb.tick_at(pos);
             self.play.tick = Some((tb.bar, num::single(exact)));
             let tick = num::whole::<u32>(exact);
             let beat_len = QUARTER * 4 / self.file.song.master[tb.bar].den.max(1) as u32;
@@ -2291,7 +2315,7 @@ impl App {
                     Some(shortcuts::Act::Open) => self.request(Pending::Open),
                     Some(shortcuts::Act::Browse) => self.back_from_home(),
                     Some(shortcuts::Act::Prefs) => self.open_prefs(),
-                    Some(shortcuts::Act::Help) => self.help.show_help = true,
+                    Some(shortcuts::Act::Help) => self.help.guide_open = true,
                     _ => {}
                 }
             }

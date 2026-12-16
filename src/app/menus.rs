@@ -575,6 +575,18 @@ impl App {
             self.beat_edit(|b| b.fermata = !b.fermata);
             ui.close();
         }
+        // A fermata's sign and how long it holds, as Guitar Pro keeps them.
+        ui.add_enabled_ui(cur.fermata, |ui| {
+            ui.menu_button("Fermata Length", |ui| {
+                tick_column(ui);
+                for (label, kind, len) in [("Short", 1u8, 0.0f32), ("Medium", 0, Beat::FERMATA_MEDIUM), ("Long", 2, 1.0)] {
+                    if check(ui, cur.fermata_kind() == kind, label, "").clicked() {
+                        self.beat_edit(|b| b.fermata_len = len);
+                        ui.close();
+                    }
+                }
+            });
+        });
         ui.separator();
         ui.add_enabled_ui(has, |ui| {
             ui.menu_button("Accidentals", |ui| {
@@ -719,6 +731,10 @@ impl App {
                 self.open_popup(Popup::Bend);
                 ui.close();
             }
+            if check(ui, cur.fx.whammy, "Whammy Bar...", "").clicked() {
+                self.open_popup(Popup::Whammy);
+                ui.close();
+            }
             ui.menu_button("Slide", |ui| {
                 tick_column(ui);
                 if check(ui, n.slide, "Legato Slide", &sc(Act::Slide)).clicked() {
@@ -750,9 +766,17 @@ impl App {
                 self.toggle_note_flag("Natural harmonic", |n| &mut n.harmonic);
                 ui.close();
             }
-            if check(ui, n.pinch_harmonic, "Artificial Harmonic", &sc(Act::ArtificialHarmonic)).clicked() {
-                self.toggle_note_flag("Artificial harmonic", |n| &mut n.pinch_harmonic);
-                ui.close();
+            for (kind, name, shortcut) in [
+                (1u8, "Artificial Harmonic", sc(Act::ArtificialHarmonic)),
+                (2, "Tapped Harmonic", String::new()),
+                (9, "Pinch Harmonic", String::new()),
+                (3, "Semi Harmonic", String::new()),
+            ] {
+                let on = if kind == 9 { n.pinch_harmonic } else { n.fx.art_harmonic == kind };
+                if check(ui, on, name, &shortcut).clicked() {
+                    self.toggle_art_harmonic(kind);
+                    ui.close();
+                }
             }
         });
         ui.separator();

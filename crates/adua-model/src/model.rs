@@ -262,6 +262,11 @@ pub struct Note {
     pub pinch_harmonic: bool,
     /// 0 bend, 1 bend and release, 2 pre-bend, 3 pre-bend and release.
     pub bend_kind: u8,
+    /// The exact shape of a bend that isn't just one of those four as the player makes it (a
+    /// bend with its own timing, or bend, release and bend again), as Guitar Pro keeps it: (how far along the note, 0 to
+    /// `BEND_LENGTH`, and how high, 25 to a quarter tone). Empty for a plain bend, which
+    /// `bend` and `bend_kind` say all of. `bend` and `bend_kind` still say roughly what it is.
+    pub bend_points: Vec<(u8, i16)>,
     /// Slides in from below or above.
     pub slide_in: bool,
     /// Slides out at its end.
@@ -323,6 +328,10 @@ pub struct NoteFx {
     /// Artificial harmonic: 0 none, 1 A.H., 2 T.H. (tapped), 3 S.H. (semi).
     /// Pinch harmonics use `Note::pinch_harmonic`.
     pub art_harmonic: u8,
+    /// Where an artificial, tapped or semi harmonic is touched: this many frets above the fretted
+    /// note (0 is the usual 12, an octave). 7 and 5 give an octave and a fifth and two octaves.
+    /// See `natural_harmonic_semitones` for what each sounds like.
+    pub harmonic_fret: u8,
     /// 0 none, 1 upper mordent, 2 lower mordent, 3 turn, 4 inverted turn.
     pub ornament: u8,
     /// Left-hand tapping: the note sounds without being picked.
@@ -339,6 +348,93 @@ pub struct NoteFx {
     pub rh_finger: u8,
     /// Show the string number (circled) on the notation.
     pub string_number: bool,
+    /// How the grace note moves into the note: 0 not at all, 1 slide, 2 bend, 3 hammer-on.
+    pub grace_move: u8,
+    /// The grace note's length as Guitar Pro keeps it: 0 or 1 a 32nd, 2 a 24th, 3 a 16th.
+    pub grace_len: u8,
+    /// The grace note's dynamic as Guitar Pro numbers it (1 ppp to 8 fff); 0 for the usual.
+    pub grace_dyn: u8,
+    /// The grace note is dead (muted).
+    pub grace_dead: bool,
+}
+
+/// A mix table change on a beat: the settings it sets, each on Guitar Pro's 0 to 15 scale (pan has
+/// 8 in the middle), or None where it leaves a setting alone.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct MixChange {
+    /// The track's volume.
+    pub volume: Option<u8>,
+    /// Pan: 0 left, 8 middle, 16 right.
+    pub pan: Option<u8>,
+    /// Chorus.
+    pub chorus: Option<u8>,
+    /// Reverb.
+    pub reverb: Option<u8>,
+    /// Phaser.
+    pub phaser: Option<u8>,
+    /// Tremolo.
+    pub tremolo: Option<u8>,
+    /// Beats over which the change is reached (0 at once).
+    pub over: u8,
+}
+
+impl MixChange {
+    /// The track's volume (0 to 1) after the change, if it sets one.
+    pub fn volume_level(&self) -> Option<f32> {
+        self.volume.map(|v| (f32::from(v) / 16.0).clamp(0.0, 1.0))
+    }
+
+    /// The track's pan (-1 to 1) after the change, if it sets one.
+    pub fn pan_level(&self) -> Option<f32> {
+        self.pan.map(|p| ((f32::from(p) - 8.0) / 8.0).clamp(-1.0, 1.0))
+    }
+}
+
+impl Track {
+    /// The volume and pan in force at a beat: the track's own, until a mix change on or before it.
+    /// A change that takes several beats (`MixChange::over`) moves from the level before it to its
+    /// own in even steps, one a beat, and is there `over` beats after the beat it sits on.
+    pub fn mix_at(&self, bar: usize, beat: usize) -> (f32, f32) {
+        (
+            self.mix_level(bar, beat, MixChange::volume_level, self.volume),
+            self.mix_level(bar, beat, MixChange::pan_level, self.pan),
+        )
+    }
+
+    /// The beat before one in the first voice, going back over empty bars.
+    fn beat_before(&self, bar: usize, beat: usize) -> Option<(usize, usize)> {
+        if beat > 0 {
+            return Some((bar, beat - 1));
+        }
+        (0..bar).rev().find_map(|k| self.bars[k].beats.len().checked_sub(1).map(|j| (k, j)))
+    }
+
+    /// One of the two levels (`pick` says which) at a beat; `own` is the track's when no change
+    /// sets it.
+    fn mix_level(&self, bar: usize, beat: usize, pick: fn(&MixChange) -> Option<f32>, own: f32) -> f32 {
+        let Some(last) = self.bars.len().checked_sub(1) else { return own };
+        let bar = bar.min(last);
+        let len = self.bars[bar].beats.len();
+        let mut at = if len > 0 { Some((bar, beat.min(len - 1))) } else { self.beat_before(bar, 0) };
+        let mut away = 0usize;
+        while let Some((bi, j)) = at {
+            if let Some(m) = self.bars[bi].beats[j].fx.mix.as_ref()
+                && let Some(target) = pick(m)
+            {
+                let over = usize::from(m.over);
+                if over == 0 || away >= over {
+                    return target;
+                }
+                let Some((pb, pj)) = self.beat_before(bi, j) else { return target };
+                let before = self.mix_level(pb, pj, pick, own);
+                return before + (target - before) * away as f32 / over as f32;
+            }
+            away += 1;
+            at = self.beat_before(bi, j);
+        }
+        own
+    }
 }
 
 /// Further beat marks from the edition palette.
@@ -371,10 +467,19 @@ pub struct BeatFx {
     pub arp_falls: f32,
     /// A whammy bar effect.
     pub whammy: bool,
+    /// Its exact shape, as Guitar Pro keeps it (how far along the beat, 0 to `BEND_LENGTH`, and how
+    /// far the bar goes, 25 to a quarter tone, below zero for a dive). Empty for the usual dip
+    /// of a whole tone and back, which `whammy` alone says.
+    pub whammy_points: Vec<(u8, i16)>,
     /// Bridge vibrato: 0 none, 1 slight, 2 wide.
     pub bridge_vibrato: u8,
     /// Grace notes of this beat are played on the beat.
     pub grace_on_beat: bool,
+    /// A change to the track's volume, pan and effects from this beat on (Guitar Pro's mix table).
+    pub mix: Option<MixChange>,
+    /// The track changes to this sound of its own as this beat begins, part-way through a bar (a
+    /// change on a bar's first beat is the bar's `sound`; see `sounds.rs`).
+    pub sound: Option<u8>,
     /// Shown as slash notation.
     pub slash: bool,
     /// Barre on this fret (0 none); `half` for a half barre.
@@ -388,11 +493,193 @@ pub struct BeatFx {
     /// Beaming: 0 automatic, 1 force a beam to the previous beat, 2 break the
     /// beam before this beat, 3 break the secondary beams before it.
     pub beam: u8,
+    /// The pickup volume this beat is played with, 0 to 1 (None is the usual 0.5), as Guitar Pro
+    /// keeps it for each beat. Kept and saved, not heard.
+    pub pickup_volume: Option<f32>,
+    /// The pickup tone, 0 to 1 (None is the usual 0.5). Kept and saved, not heard.
+    pub pickup_tone: Option<f32>,
     /// Groups of the same tuplets are forced together.
     pub force_group: bool,
 }
 
+/// A barre on a chord diagram: across the strings `from` to `to` (0 = the lowest string) at a fret.
+#[derive(Clone, Copy, Serialize, Deserialize, Debug, PartialEq, Eq)]
+pub struct ChordBarre {
+    /// The fret it lies across.
+    pub fret: u8,
+    /// The lowest string it covers.
+    pub from: u8,
+    /// The highest string it covers.
+    pub to: u8,
+}
+
+/// What a chord diagram shows besides which frets are pressed, as Guitar Pro keeps it.
+#[derive(Clone, Serialize, Deserialize, Debug, Default, PartialEq)]
+#[serde(default)]
+pub struct ChordLook {
+    /// The fret the diagram starts at (0 = work it out from the frets).
+    pub first_fret: u8,
+    /// The barres drawn across it.
+    pub barres: Vec<ChordBarre>,
+    /// The finger on each string from the lowest: 0 thumb, 1 to 4 the fingers, -1 none. Empty when
+    /// the file gave none.
+    pub fingers: Vec<i8>,
+    /// Whether the fingers are drawn in the dots.
+    pub show_fingers: bool,
+}
+
+impl ChordLook {
+    /// Whether it says nothing (what a chord has when nobody chose a look for it).
+    pub fn is_plain(&self) -> bool {
+        *self == ChordLook::default()
+    }
+}
+
+/// The length of a bend's timeline: Guitar Pro divides a note into 60 parts.
+pub const BEND_LENGTH: u8 = 60;
+
+/// How many points of a custom bend the player follows.
+pub const BEND_PLAYED: usize = 8;
+
+/// A bend's points as the player follows them: (fraction of the note, semitones), at most
+/// `BEND_PLAYED` of them, so it can be copied without allocating.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct BendCurve {
+    n: usize,
+    pts: [(f32, f32); BEND_PLAYED],
+}
+
+impl BendCurve {
+    /// The curve through points of (how far along, how high): None for fewer than two. Past
+    /// `BEND_PLAYED` points the first and last are kept and the rest spread.
+    pub fn of(pts: &[(u8, i16)]) -> Option<BendCurve> {
+        if pts.len() < 2 {
+            return None;
+        }
+        let mut out = BendCurve { n: 0, pts: [(0.0, 0.0); BEND_PLAYED] };
+        let n = pts.len().min(BEND_PLAYED);
+        for (i, slot) in out.pts.iter_mut().enumerate().take(n) {
+            let src = if pts.len() <= BEND_PLAYED { i } else { i * (pts.len() - 1) / (BEND_PLAYED - 1) };
+            let (at, v) = pts[src];
+            *slot = (f32::from(at) / f32::from(BEND_LENGTH), f32::from(v) / 50.0);
+        }
+        out.n = n;
+        Some(out)
+    }
+    /// The points, in order.
+    pub fn points(&self) -> &[(f32, f32)] {
+        &self.pts[..self.n]
+    }
+    /// The pitch (semitones) a fraction of the way through the note; the last point holds on.
+    pub fn at(&self, frac: f32) -> f32 {
+        crate::midimap::curve_at(self.points(), frac)
+    }
+}
+
+/// The whammy bar's usual dip: down a whole tone and back.
+pub const WHAMMY_DIP: [(u8, i16); 3] = [(0, 0), (30, -100), (60, 0)];
+
+impl BeatFx {
+    /// Sets the whammy bar from Guitar Pro's points. A bar that never leaves rest is no whammy
+    /// bar effect; the usual dip keeps no points.
+    pub fn set_whammy_points(&mut self, points: &[(u8, i16)]) {
+        let mut pts: Vec<(u8, i16)> = points.iter().map(|&(at, v)| (at.min(BEND_LENGTH), v.clamp(-1200, 1200))).collect();
+        pts.sort_by_key(|p| p.0);
+        self.whammy = pts.iter().any(|p| p.1 != 0);
+        self.whammy_points = if self.whammy && pts != WHAMMY_DIP { pts } else { vec![] };
+    }
+
+    /// The points the whammy bar is written with: its own, or the usual dip.
+    pub fn whammy_shape(&self) -> Vec<(u8, i16)> {
+        if self.whammy_points.is_empty() { WHAMMY_DIP.to_vec() } else { self.whammy_points.clone() }
+    }
+
+    /// The whammy bar as the player follows it; None without one.
+    pub fn whammy_curve(&self) -> Option<BendCurve> {
+        self.whammy.then(|| BendCurve::of(&self.whammy_shape())).flatten()
+    }
+}
+
+/// Which of the four plain bends a bend's points make, by their heights alone and not their
+/// timing: 0 bend, 1 bend and release, 2 pre-bend, 3 pre-bend and release. None for any other
+/// shape (bend, release and bend again; a bend by halves).
+pub fn plain_bend_kind(points: &[(u8, i16)]) -> Option<u8> {
+    let peak = points.iter().map(|p| p.1).max().unwrap_or(0);
+    // false is rest pitch, true the peak.
+    let mut heights: Vec<bool> = vec![];
+    for p in points {
+        if p.1 != peak && p.1 != 0 {
+            return None;
+        }
+        let high = p.1 == peak;
+        if heights.last() != Some(&high) {
+            heights.push(high);
+        }
+    }
+    match heights.as_slice() {
+        [false, true] => Some(0),
+        [false, true, false] => Some(1),
+        [true] => Some(2),
+        [true, false] => Some(3),
+        _ => None,
+    }
+}
+
+/// The points of a plain bend of `bend` quarter tones: it reaches its height, or goes back from it,
+/// by the middle of the note.
+pub fn plain_bend_points(bend: u8, kind: u8) -> Vec<(u8, i16)> {
+    let v = i16::from(bend) * 25;
+    match kind {
+        1 => vec![(0, 0), (30, v), (60, 0)],
+        2 => vec![(0, v), (60, v)],
+        3 => vec![(0, v), (30, 0), (60, 0)],
+        _ => vec![(0, 0), (30, v), (60, v)],
+    }
+}
+
 impl Note {
+    /// Sets a bend from Guitar Pro's points (see `bend_points`). `bend` and `bend_kind` follow
+    /// from them. The points are dropped when they are just a plain bend as the player makes it.
+    pub fn set_bend_points(&mut self, points: &[(u8, i16)]) {
+        let mut pts: Vec<(u8, i16)> = points.iter().map(|&(at, v)| (at.min(BEND_LENGTH), v.clamp(-600, 600))).collect();
+        pts.sort_by_key(|p| p.0);
+        let peak = pts.iter().map(|p| p.1).max().unwrap_or(0).max(0);
+        self.bend = u8::try_from((peak + 12) / 25).unwrap_or(0).min(12);
+        self.bend_points.clear();
+        if self.bend == 0 || pts.len() < 2 {
+            return;
+        }
+        self.bend_kind = plain_bend_kind(&pts).unwrap_or_else(|| {
+            let starts_bent = pts.first().is_some_and(|p| p.1 > 0);
+            let ends_low = pts.last().is_some_and(|p| p.1 < peak);
+            match (starts_bent, ends_low) {
+                (false, false) => 0,
+                (false, true) => 1,
+                (true, false) => 2,
+                (true, true) => 3,
+            }
+        });
+        if pts != plain_bend_points(self.bend, self.bend_kind) {
+            self.bend_points = pts;
+        }
+    }
+
+    /// Whether the bend is none of the four plain ones, which are drawn as a curved arrow.
+    pub fn has_own_shape(&self) -> bool {
+        self.bend > 0 && !self.bend_points.is_empty() && plain_bend_kind(&self.bend_points).is_none()
+    }
+
+    /// The points a bend is written with: its own when it has them, otherwise those of its
+    /// `bend` and `bend_kind`.
+    pub fn bend_shape(&self) -> Vec<(u8, i16)> {
+        if self.bend_points.is_empty() { plain_bend_points(self.bend, self.bend_kind) } else { self.bend_points.clone() }
+    }
+
+    /// A custom bend as the player follows it; None for a plain one.
+    pub fn bend_curve(&self) -> Option<BendCurve> {
+        BendCurve::of(&self.bend_points)
+    }
+
     /// A plain note on a string and fret.
     pub fn new(string: u8, fret: u8) -> Note {
         Note {
@@ -427,6 +714,9 @@ pub struct Beat {
     pub double_dot: bool,
     /// Held with a fermata.
     pub fermata: bool,
+    /// How long the fermata holds, as Guitar Pro 8 writes it: 0 is a short one, about 0.5 a medium one
+    /// and 1 a long one. Its sign follows from it (`fermata_kind`). Only used while `fermata` is set.
+    pub fermata_len: f32,
     /// A crescendo or diminuendo.
     pub hairpin: Hairpin,
     /// The syllable sung on it.
@@ -436,6 +726,8 @@ pub struct Beat {
     /// The fingering the chord's diagram shows (frets from the lowest string, -1 = not
     /// played), when it was chosen in the Chord window rather than made from the notes.
     pub chord_frets: Option<[i8; 6]>,
+    /// How that diagram is laid out beyond its frets: where it starts, its barres and fingers.
+    pub chord_look: ChordLook,
     /// The chord's name is left off the score (its diagram still shows).
     pub chord_name_hidden: bool,
     /// The pick stroke.
@@ -458,7 +750,32 @@ impl Default for Beat {
     }
 }
 
+/// How many plain notes a tuplet of `n` notes takes the time of (a triplet is 3 in the time of 2),
+/// or 0 when `n` isn't a tuplet. These are Guitar Pro's: 2 to 13.
+pub fn tuplet_time(n: u8) -> u32 {
+    match n {
+        2 | 4 => 3,
+        3 => 2,
+        5..=7 => 4,
+        8 => 6,
+        9..=13 => 8,
+        _ => 0,
+    }
+}
+
 impl Beat {
+    /// The length of a medium fermata, which is what a new one gets.
+    pub const FERMATA_MEDIUM: f32 = 0.5;
+
+    /// The fermata's sign, from its length: 0 medium (round), 1 short (angular), 2 long (square).
+    pub fn fermata_kind(&self) -> u8 {
+        match self.fermata_len {
+            l if l < 0.25 => 1,
+            l if l > 0.75 => 2,
+            _ => 0,
+        }
+    }
+
     /// A rest of this length.
     pub fn rest(dur: Dur) -> Beat {
         Beat {
@@ -472,10 +789,12 @@ impl Beat {
             dynamic: Dynamic::Mf,
             double_dot: false,
             fermata: false,
+            fermata_len: Beat::FERMATA_MEDIUM,
             hairpin: Hairpin::None,
             lyric: None,
             chord_diagram: false,
             chord_frets: None,
+            chord_look: ChordLook::default(),
             chord_name_hidden: false,
             pick: PickStroke::None,
             tremolo: false,
@@ -527,13 +846,9 @@ impl Beat {
         } else if self.dotted {
             t = t * 3 / 2;
         }
-        match self.tuplet {
-            3 => t * 2 / 3,
-            5 => t * 4 / 5,
-            6 => t * 4 / 6,
-            7 => t * 4 / 7,
-            9 => t * 8 / 9,
-            _ => t,
+        match tuplet_time(self.tuplet) {
+            0 => t,
+            time => t * time / self.tuplet as u32,
         }
     }
     /// The note on a string.
@@ -1681,6 +1996,8 @@ pub struct Track {
     pub short_name: String,
     /// Let every note ring on.
     pub auto_let_ring: bool,
+    /// Chord diagrams are left off this track's staff (Guitar Pro's "Show diagrams" switch).
+    pub hide_diagrams: bool,
     /// Strum chords slightly, string after string, without a brush sign.
     pub auto_brush: bool,
     /// How the strings are played: see PLAYING_STYLES.
@@ -1763,6 +2080,7 @@ impl Default for Track {
             multirest: false,
             short_name: String::new(),
             auto_let_ring: false,
+            hide_diagrams: false,
             palm_mute: 0.0,
             accentuation: 0.0,
             lyrics: String::new(),
@@ -1792,6 +2110,29 @@ impl Default for Track {
     }
 }
 
+/// How many semitones a harmonic touched at a fret sounds above the open string (a natural
+/// harmonic) or above the fretted note (the others): fret 12 gives the octave, 7 and 19 an octave
+/// and a fifth, 5 and 24 two octaves, 4, 9 and 16 two octaves and a third, and so on. This is how
+/// alphaTab reads Guitar Pro's `.gp5` harmonics (a fret with no node of its own gives the octave).
+pub fn natural_harmonic_semitones(fret: u8) -> u8 {
+    match fret {
+        2 | 8 | 17 | 21 | 22 => 36,
+        3 => 31,
+        4 | 9 | 16 => 28,
+        5 | 24 => 24,
+        7 | 19 => 19,
+        10 | 14 | 15 => 34,
+        _ => 12,
+    }
+}
+
+impl Note {
+    /// The frets above the fretted note where an artificial, tapped or semi harmonic is touched.
+    pub fn harmonic_frets(&self) -> u8 {
+        if self.fx.harmonic_fret == 0 { 12 } else { self.fx.harmonic_fret }
+    }
+}
+
 impl Track {
     /// The MIDI note of a note's string and fret, with any capo.
     pub fn pitch(&self, n: &Note) -> u8 {
@@ -1803,6 +2144,15 @@ impl Track {
     pub fn sound(&self, n: &Note) -> u8 {
         let p = self.pitch(n);
         if self.instrument == Instrument::Drums { drum_sound(p) } else { p }
+    }
+    /// The MIDI note a natural harmonic sounds: the open string (with any capo) and the interval
+    /// of its fret (`natural_harmonic_semitones`), or the fretted note where the fret has none.
+    pub fn natural_harmonic_sound(&self, n: &Note) -> u8 {
+        if self.instrument == Instrument::Drums {
+            return self.sound(n);
+        }
+        let up = natural_harmonic_semitones(n.fret);
+        (u32::from(self.pitch(n)).saturating_sub(u32::from(n.fret)) + u32::from(up)).min(127) as u8
     }
     /// The bar whose notes bar `bi` plays: itself, or the one its repeat sign stands for (and
     /// so on back, through a run of repeat signs).
@@ -3403,5 +3753,36 @@ mod view_layout_tests {
         let gone = t.bars.remove(1);
         assert_eq!(gone.layout.as_ref().unwrap().width_mm, 0.0);
         assert_eq!(t.bars[1].layout.as_ref().unwrap().width_mm, 55.0);
+    }
+}
+
+#[cfg(test)]
+mod mix_change_tests {
+    use super::*;
+
+    fn four_beats() -> Track {
+        let mut t = Song::new_blank().tracks[0].clone();
+        t.volume = 0.5;
+        t.bars = vec![Bar::new(vec![Beat::rest(Dur::Quarter); 4]), Bar::new(vec![Beat::rest(Dur::Quarter); 4])];
+        t
+    }
+
+    #[test]
+    fn a_change_over_several_beats_moves_a_step_a_beat() {
+        let mut t = four_beats();
+        t.bars[0].beats[1].fx.mix = Some(MixChange { volume: Some(16), over: 2, ..MixChange::default() });
+        let vol = |bar, beat| t.mix_at(bar, beat).0;
+        assert_eq!([vol(0, 0), vol(0, 1), vol(0, 2), vol(0, 3), vol(1, 0)], [0.5, 0.5, 0.75, 1.0, 1.0]);
+    }
+
+    #[test]
+    fn a_change_at_once_and_one_starting_from_another_change() {
+        let mut t = four_beats();
+        t.bars[0].beats[0].fx.mix = Some(MixChange { volume: Some(8), pan: Some(16), ..MixChange::default() });
+        t.bars[1].beats[0].fx.mix = Some(MixChange { volume: Some(16), over: 4, ..MixChange::default() });
+        assert_eq!(t.mix_at(0, 0), (0.5, 1.0));
+        // Half way from 8/16 to 16/16 after two of four beats; the pan stays where it was set.
+        assert_eq!(t.mix_at(1, 2), (0.75, 1.0));
+        assert_eq!(t.mix_at(1, 3), (0.875, 1.0));
     }
 }

@@ -561,6 +561,9 @@ pub struct KeptTrack {
     /// The lines the track had shown alone, once read (see `read_own_layouts`).
     opened_lines: Option<Vec<usize>>,
     chords: Vec<KeptChord>,
+    /// The chords of the file's working set that its collection doesn't have (name and `<Item>`
+    /// contents), in order.
+    palette: Vec<(String, String)>,
 }
 
 /// A chord as the file describes it: its diagram, with the fingering, and what it is made of.
@@ -640,11 +643,26 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
         bars_per_line: Some(elements(xml, node, &["SystemsDefautLayout", "SystemsLayout"])).filter(|e| !e.is_empty()),
         opened_lines: None,
         chords: vec![],
+        palette: vec![],
     };
     (kept, changes)
 }
 
 impl KeptTrack {
+    /// Keeps the file's working set of chords.
+    pub fn keep_palette(&mut self, palette: Vec<(String, String)>) {
+        self.palette = palette;
+    }
+
+    /// The working set to write: the chords of `ours` (name, `<Item>` contents), then the file's
+    /// own that aren't one of them with the same diagram.
+    pub fn working_set(&self, ours: &[(String, String)]) -> Vec<(String, String)> {
+        let shape = |inner: &str| inner.split("<Property").next().unwrap_or_default().to_string();
+        let mut out = ours.to_vec();
+        out.extend(self.palette.iter().filter(|(n, i)| !ours.iter().any(|(m, j)| n == m && shape(i) == shape(j))).cloned());
+        out
+    }
+
     /// The file's entry for this chord and diagram.
     pub fn chord(&self, name: &str, frets: &[(usize, u8)], shape: &str) -> Option<&KeptChord> {
         let named = || self.chords.iter().filter(|c| c.name == name);
@@ -710,21 +728,20 @@ impl KeptTrack {
     /// The changes of sound to write. `wanted` are those the song holds at the start of bars,
     /// as (bar, sound), each in the file's own words if it is one the file had. Changes within
     /// a bar stay, where their bars now are, while the track has their sound (`has`).
-    pub fn automations(&self, track: &Track, wanted: &[(usize, String)], has: impl Fn(&str) -> bool) -> Vec<(usize, String)> {
+    pub fn automations(&self, track: &Track, wanted: &[crate::gpifwrite::SoundAt], _has: impl Fn(&str) -> bool) -> Vec<(usize, String)> {
         let start = self.automations.iter().flat_map(|(_, start)| start.iter().map(|c| (0, c)));
         let later = track.bars.iter().enumerate().flat_map(|(i, bar)| of_bar(bar).into_iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
         let read: Vec<(usize, &Change)> = if self.sounds(track).is_some() { start.chain(later).collect() } else { vec![] };
         let mut out: Vec<(usize, String)> = wanted
             .iter()
-            .map(|(bar, sound)| {
-                let theirs = read.iter().find(|(b, c)| b == bar && c.on_the_bar && c.sound.as_ref() == Some(sound));
-                (*bar, theirs.map_or_else(|| crate::gpifwrite::sound_change(*bar, sound), |(b, c)| c.at(*b)))
+            .map(|(bar, ticks, sound)| {
+                // One within a bar is written afresh; one at a bar's start as the file had it.
+                let theirs = read.iter().find(|(b, c)| *ticks == 0 && b == bar && c.on_the_bar && c.sound.as_ref() == Some(sound));
+                (*bar, theirs.map_or_else(|| crate::gpifwrite::sound_change_at(*bar, *ticks, sound), |(b, c)| c.at(*b)))
             })
             .collect();
-        let others = read.iter().filter(|(_, c)| match &c.sound {
-            Some(sound) => !c.on_the_bar && has(sound),
-            None => true,
-        });
+        // A change of sound within a bar is the song's own now (in `wanted`), not the file's.
+        let others = read.iter().filter(|(_, c)| c.sound.is_none());
         out.extend(others.map(|(b, c)| (*b, c.at(*b))));
         out
     }
@@ -782,19 +799,7 @@ mod tests {
         "changed GPVersion",
         "changed Encoding/EncodingDescription",
         // Stays: the same value written another way, and a value Guitar Pro adds itself.
-        "changed MasterBars/MasterBar/Fermatas/Fermata/Offset",
         "lost Notes/Note/InstrumentArticulation",
-        "lost Notes/Note/Properties/Property[Fret]",
-        "lost Notes/Note/Properties/Property[Fret]/Fret",
-        "lost Notes/Note/Properties/Property[String]",
-        "lost Notes/Note/Properties/Property[String]/String",
-        // Stays: Guitar Pro adds these to a drum track itself.
-        "lost Tracks/Track/Staves/Staff/Properties/Name",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[CapoFret]",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[FretCount]",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[PartialCapoFret]",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[PartialCapoStringFlags]",
-        "lost Tracks/Track/Staves/Staff/Properties/Property[Tuning]",
         // Step 5, per-beat settings: not planned.
         "lost Beats/Beat/ConcertPitchStemOrientation",
         "lost Beats/Beat/TransposedPitchStemOrientation",

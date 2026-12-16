@@ -1092,7 +1092,12 @@ fn the_sound_changes_window_works_with_the_current_track() {
     });
     r.frames(2);
     assert!(r.app.tools.sound_changes_open && r.app.file.song.tracks[0].switches());
-    // One undo step takes the whole edit back.
+    // A change inside a bar is listed and played, and Remove-ing it works through the window's edit.
+    r.app.edit(|s, t, _, _, _| s.tracks[t].set_change(1, 2, Some(1)));
+    r.frames(2);
+    assert_eq!(r.app.file.song.tracks[0].changes(), [(1, 2, 1), (4, 0, 1)]);
+    assert_eq!(r.app.file.song.tracks[0].sound_in(1, 2), 1);
+    r.app.do_undo();
     r.app.do_undo();
     assert!(!r.app.file.song.tracks[0].switches());
     r.key(Key::Escape, Modifiers::NONE);
@@ -1590,6 +1595,82 @@ fn the_clef_window_changes_the_clef_with_or_without_moving_the_notes() {
     assert!(r.app.file.song == song && r.app.pop.which.is_none());
 }
 
+/// Ctrl+Alt+Y is the artificial harmonic (A.H.), not the pinch one; each kind replaces the others
+/// and chosen again it goes.
+#[test]
+fn the_artificial_harmonic_key_makes_an_artificial_harmonic() {
+    let mut r = song_with_a_note();
+    let kinds = |r: &Rig| {
+        let n = &r.app.cur_beat().notes[0];
+        (n.fx.art_harmonic, n.pinch_harmonic, n.harmonic)
+    };
+    press(&mut r, Key::Y, CA);
+    assert_eq!(kinds(&r), (1, false, false), "A.H.");
+    r.app.toggle_art_harmonic(9);
+    assert_eq!(kinds(&r), (0, true, false), "pinch replaces it");
+    r.app.toggle_art_harmonic(2);
+    assert_eq!(kinds(&r), (2, false, false), "tapped replaces that");
+    r.app.toggle_art_harmonic(2);
+    assert_eq!(kinds(&r), (0, false, false), "chosen again it goes");
+    press(&mut r, Key::Y, Modifiers::NONE);
+    assert_eq!(kinds(&r), (0, false, true), "Y is still the natural harmonic");
+}
+
+/// The Bend and Whammy Bar windows: a curve drawn in them is what the note or beat gets, one
+/// undo step takes it back, and Escape leaves things as they were.
+#[test]
+fn the_bend_and_whammy_windows_apply_the_curve_drawn() {
+    let mut r = song_with_a_note();
+    r.app.open_popup(super::popups::Popup::Bend);
+    r.frames(2);
+    assert_eq!(r.app.pop.curve, crate::model::plain_bend_points(4, 0), "a new bend starts as a full bend");
+    let before = r.app.file.song.clone();
+    r.app.pop.curve = vec![(0, 0), (10, 100), (30, 0), (50, 150)];
+    r.key(Key::Escape, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.file.song == before && r.app.pop.which.is_none(), "Escape leaves the note alone");
+    r.app.open_popup(super::popups::Popup::Bend);
+    r.app.pop.curve = vec![(0, 0), (10, 100), (30, 0), (50, 150)];
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    let n = r.app.cur_beat().notes[0].clone();
+    assert_eq!((n.bend, n.bend_points.clone()), (6, vec![(0, 0), (10, 100), (30, 0), (50, 150)]));
+    assert!(n.has_own_shape());
+    // Opening it again shows what was drawn.
+    r.app.open_popup(super::popups::Popup::Bend);
+    assert_eq!(r.app.pop.curve, n.bend_points);
+    r.app.pop.which = None;
+    r.app.do_undo();
+    assert_eq!(r.app.cur_beat().notes[0].bend, 0, "one undo takes the bend back");
+    // A plain bend chosen in the window keeps no points of its own.
+    r.app.open_popup(super::popups::Popup::Bend);
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    let n = r.app.cur_beat().notes[0].clone();
+    assert_eq!((n.bend, n.bend_kind, n.bend_points.is_empty()), (4, 0, true));
+
+    r.app.open_popup(super::popups::Popup::Whammy);
+    r.frames(2);
+    assert_eq!(r.app.pop.curve, crate::model::WHAMMY_DIP.to_vec(), "a new whammy bar starts as the usual dip");
+    r.app.pop.curve = vec![(0, 0), (20, -300), (60, 100)];
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    let fx = r.app.cur_beat().fx.clone();
+    assert!(fx.whammy && fx.whammy_points == [(0, 0), (20, -300), (60, 100)]);
+    r.app.open_popup(super::popups::Popup::Whammy);
+    assert_eq!(r.app.pop.curve, fx.whammy_points, "opened again, it shows what was drawn");
+    // The usual dip keeps no points; a flat curve is no whammy bar.
+    r.app.pop.curve = crate::model::WHAMMY_DIP.to_vec();
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    assert!(r.app.cur_beat().fx.whammy && r.app.cur_beat().fx.whammy_points.is_empty());
+    r.app.open_popup(super::popups::Popup::Whammy);
+    r.app.pop.curve = vec![(0, 0), (60, 0)];
+    r.key(Key::Enter, Modifiers::NONE);
+    r.frames(2);
+    assert!(!r.app.cur_beat().fx.whammy);
+}
+
 /// The menus on the start screen offer these windows, which need no song on show.
 #[test]
 fn the_start_screens_menu_windows_show_there() {
@@ -1687,6 +1768,89 @@ fn a_progression_goes_into_a_chord_chart_from_the_circle() {
     // One undo step.
     assert_eq!(st.undo.len(), 1);
     assert!(st.undo[0] == before);
+}
+
+#[test]
+fn a_progression_names_the_bars_of_the_score_from_the_circle() {
+    let mut r = on_the_demo();
+    let bars = r.app.file.song.bar_count();
+    // Start on the last bar, so the song has to grow.
+    r.app.cursor.bar = bars - 1;
+    r.app.open_circle();
+    r.app.tools.circle.key = 2;
+    r.app.tools.circle.minor = false;
+    r.app.tools.circle.progressions = true;
+    r.frames(3);
+    let window = r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Circle of Fifths")))).expect("the window shows");
+    let content = window.left_bottom() + Vec2::new((window.width() - 968.0) * 0.5, -(window.width() - 968.0) * 0.5 - 584.0);
+    let click = |r: &mut Rig, x: f32, y: f32| {
+        r.click(content.x + 564.0 + x, content.y + y);
+        r.frames(2);
+    };
+    // The + beside the second preset (Pop): D, A, Bm, G.
+    click(&mut r, 389.0, 166.0);
+    let song = r.app.file.song.clone();
+    // Add to score opens the choices; the default is names only, then Add.
+    click(&mut r, 253.0, 563.0);
+    assert!(r.app.tools.circle.add_open);
+    // A click anywhere outside the choices puts them away; the button brings them back.
+    click(&mut r, 150.0, 120.0);
+    assert!(!r.app.tools.circle.add_open);
+    click(&mut r, 253.0, 563.0);
+    assert!(r.app.tools.circle.add_open);
+    click(&mut r, 71.0, 528.0);
+    assert!(!r.app.tools.circle.add_open);
+    let s = &r.app.file.song;
+    assert_eq!(s.bar_count(), bars + 3);
+    for (i, name) in ["D", "A", "Bm", "G"].into_iter().enumerate() {
+        assert_eq!(s.tracks[r.app.cursor.track].bars[bars - 1 + i].beats[0].chord.as_deref(), Some(name));
+    }
+    // One undo step.
+    r.app.do_undo();
+    assert!(r.app.file.song == song);
+}
+
+#[test]
+fn a_progression_is_strummed_into_the_score_from_the_circle() {
+    let mut r = on_the_demo();
+    let (bars, track) = (r.app.file.song.bar_count(), r.app.cursor.track);
+    r.app.cursor.bar = bars - 1;
+    r.app.open_circle();
+    r.app.tools.circle.key = 2;
+    r.app.tools.circle.minor = false;
+    r.app.tools.circle.progressions = true;
+    r.frames(3);
+    let (m, tuning) = (r.app.file.song.master[bars - 1].clone(), r.app.file.song.tracks[track].strings());
+    assert_eq!((m.num, m.den, tuning), (4, 4, 6), "the demo's last bar is 4/4 on six strings");
+    let window = r.ctx.memory(|m| m.area_rect(egui::Id::new(Some("Circle of Fifths")))).expect("the window shows");
+    let content = window.left_bottom() + Vec2::new((window.width() - 968.0) * 0.5, -(window.width() - 968.0) * 0.5 - 584.0);
+    let click = |r: &mut Rig, x: f32, y: f32| {
+        r.click(content.x + 564.0 + x, content.y + y);
+        r.frames(2);
+    };
+    // Pop: D, A, Bm, G.
+    click(&mut r, 389.0, 166.0);
+    let song = r.app.file.song.clone();
+    click(&mut r, 253.0, 563.0);
+    // "Down-up eighths" is the second pattern, top right; the chords last half a bar each.
+    click(&mut r, 300.0, 332.0);
+    click(&mut r, 8.0 + 12.0, 490.0 + 12.0);
+    click(&mut r, 71.0, 528.0);
+    let s = &r.app.file.song;
+    assert_eq!(s.bar_count(), bars + 1, "four chords, two to a bar: two bars from the last");
+    let first = &s.tracks[track].bars[bars - 1].beats;
+    assert_eq!(first.len(), 8);
+    assert_eq!((first[0].chord.as_deref(), first[4].chord.as_deref()), (Some("D"), Some("A")));
+    assert_eq!(first[0].stroke, crate::model::Stroke::Down);
+    assert_eq!(first[1].stroke, crate::model::Stroke::Up);
+    assert_eq!(s.tracks[track].bars[bars].beats[0].chord.as_deref(), Some("Bm"));
+    assert_eq!(s.tracks[track].bars[bars].beats[4].chord.as_deref(), Some("G"));
+    for i in [bars - 1, bars] {
+        assert_eq!(s.tracks[track].bars[i].ticks(), s.master[i].ticks(), "bar {i} fills its time signature");
+    }
+    // One undo step.
+    r.app.do_undo();
+    assert!(r.app.file.song == song);
 }
 
 #[test]

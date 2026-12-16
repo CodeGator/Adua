@@ -3,14 +3,38 @@
 
 use crate::audio::{NoteEvent, Timbre};
 use crate::model::Song;
+use crate::num;
 
-/// Gives the notes of bar `bar` the sound their track has there, on the built-in sound and
-/// for a MIDI device. Tracks that never change are left as they are.
-pub fn apply_to_events(song: &Song, bar: usize, events: &mut [NoteEvent]) {
+/// Gives the notes of bar `bar`, which starts at sample `bar_start` with `spt` samples to a tick,
+/// the sound their track has there, on the built-in sound and for a MIDI device. A change part-way
+/// through the bar applies from its beat on (`pauses` are the bar's fermata waits). Tracks that
+/// never change are left as they are.
+pub fn apply_to_events(song: &Song, bar: usize, bar_start: u64, spt: f64, pauses: &[(u32, f64)], events: &mut [NoteEvent]) {
     let switching: Vec<bool> = song.tracks.iter().map(|t| t.switches()).collect();
+    // For each switching track, the sound at the bar's start and where it changes inside the bar.
+    let inside: Vec<Vec<(u64, usize)>> = song
+        .tracks
+        .iter()
+        .map(|t| {
+            let mut found = vec![];
+            if t.switches() {
+                let mut tick = 0u32;
+                for (j, beat) in t.played_bar(bar).beats.iter().enumerate() {
+                    if j > 0 && t.sound_in(bar, j) != t.sound_in(bar, j - 1) {
+                        found.push((bar_start + num::whole::<u64>((f64::from(tick) + crate::audio::paused_before(pauses, tick)) * spt), t.sound_in(bar, j)));
+                    }
+                    tick += beat.ticks();
+                }
+            }
+            found
+        })
+        .collect();
     for e in events {
         let Some(track) = song.tracks.get(e.track).filter(|_| switching.get(e.track) == Some(&true)) else { continue };
-        let k = track.sound_at(bar);
+        let k = inside
+            .get(e.track)
+            .and_then(|c| c.iter().rev().find(|(at, _)| *at <= e.start))
+            .map_or_else(|| track.sound_at(bar), |&(_, k)| k);
         let patch = track.sound_patch(k);
         if k != 0 {
             e.timbre = Timbre::of_program(track.instrument, patch.program);

@@ -80,6 +80,21 @@ pub fn file_number(p: u8) -> u8 {
     if p == TINKLE_BELL { 83 } else { p }
 }
 
+/// The line of Guitar Pro's drum tab a sound is written on (0 to 5), by the number a file gives it:
+/// 0 the kick and most other sounds, 1 the low toms, 2 the high toms, 3 the snare, 4 the hi-hat and
+/// 5 the cymbals. Read from every note of a drum file Guitar Pro 7 wrote (alphaTab's
+/// `drum-tabs.gp`); a number it didn't use is on line 0.
+pub fn tab_line(file_number: u8) -> u8 {
+    match file_number {
+        37 | 38 | 60 | 73 | 74 | 76 => 3,
+        41 | 43 | 45 | 62 | 63 | 65 => 1,
+        47 | 48 | 50 | 77 => 2,
+        42 | 44 | 46 | 54 | 68 => 4,
+        49 | 51 | 52 | 53 | 55 | 56 | 57 | 59 | 67 | 71 | 72 => 5,
+        _ => 0,
+    }
+}
+
 /// Every sound, by number.
 pub const SOUNDS: [DrumSound; 96] = [
     s(29, "Ride (choke)", 6, Cross, 59),

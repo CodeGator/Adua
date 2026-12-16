@@ -4,7 +4,7 @@
 
 use crate::num;
 use super::App;
-use crate::model::{BarClef, ClefSign};
+use crate::model::{BarClef, ClefSign, Note};
 use egui::{Align2, Key, RichText, Vec2};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -17,6 +17,7 @@ pub enum Popup {
     Endings,
     Text,
     Bend,
+    Whammy,
     Trill,
     Grace,
     ArpeggioUp,
@@ -35,6 +36,7 @@ impl Popup {
             Popup::Endings => "Alternate Endings",
             Popup::Text => "Text",
             Popup::Bend => "Bend",
+            Popup::Whammy => "Whammy Bar",
             Popup::Trill => "Trill",
             Popup::Grace => "Grace Note",
             Popup::ArpeggioUp | Popup::ArpeggioDown => "Arpeggio",
@@ -86,6 +88,73 @@ fn bend_name(q: u8) -> String {
     }
 }
 
+/// The Bend window's graph, with the shapes and sizes to start from.
+fn bend_body(ui: &mut egui::Ui, curve: &mut Vec<(u8, i16)>) {
+    use super::curveedit::{curve_editor, scaled};
+    use crate::model::{plain_bend_kind, plain_bend_points};
+    let peak = curve.iter().map(|p| p.1).max().unwrap_or(0).max(0);
+    let amount = u8::try_from((peak + 12) / 25).unwrap_or(0);
+    curve_editor(ui, egui::Id::new("bend-curve"), curve, 0, 300);
+    ui.add_space(4.0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Shape:");
+        let kind = plain_bend_kind(curve);
+        for (k, label) in [(0u8, "Bend"), (1, "Bend + release"), (2, "Pre-bend"), (3, "Pre-bend + release")] {
+            if ui.selectable_label(kind == Some(k) && *curve == plain_bend_points(amount, k), label).clicked() {
+                *curve = plain_bend_points(amount.max(1), k);
+            }
+        }
+        if ui.button("Bend, release, bend").clicked() {
+            let v = i16::from(amount.max(1)) * 25;
+            *curve = vec![(0, 0), (15, v), (30, 0), (45, v), (60, v)];
+        }
+    });
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Amount:");
+        for q in [1u8, 2, 4, 6, 8] {
+            if ui.selectable_label(amount == q, bend_name(q)).clicked() {
+                *curve = scaled(curve, i16::from(q) * 25);
+            }
+        }
+    });
+}
+
+/// The Whammy Bar window's graph, with the shapes and depths to start from.
+fn whammy_body(ui: &mut egui::Ui, curve: &mut Vec<(u8, i16)>) {
+    use super::curveedit::{curve_editor, scaled, tones};
+    use crate::model::WHAMMY_DIP;
+    // Four tones down and two up, or as far as a shape read from a file goes.
+    let lowest = curve.iter().map(|p| p.1).min().unwrap_or(0);
+    let highest = curve.iter().map(|p| p.1).max().unwrap_or(0);
+    let (floor, top) = ((lowest.div_euclid(100) * 100).min(-400), (highest + 99).div_euclid(100) * 100);
+    curve_editor(ui, egui::Id::new("whammy-curve"), curve, floor, top.max(200));
+    ui.add_space(4.0);
+    let shapes: [(&str, Vec<(u8, i16)>); 5] = [
+        ("Dip", WHAMMY_DIP.to_vec()),
+        ("Dive", vec![(0, 0), (60, -200)]),
+        ("Pre-dive", vec![(0, -100), (60, -400)]),
+        ("Dive and hold", vec![(0, 0), (15, -200), (60, -200)]),
+        ("Shake", (0..=12u8).map(|i| (i * 5, if i % 2 == 0 { 0 } else { -100 })).collect()),
+    ];
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Shape:");
+        for (label, points) in shapes {
+            if ui.button(label).clicked() {
+                *curve = points;
+            }
+        }
+    });
+    let deepest = curve.iter().map(|p| p.1).min().unwrap_or(0);
+    ui.horizontal_wrapped(|ui| {
+        ui.label("Depth:");
+        for h in [50i16, 100, 150, 200, 300] {
+            if ui.selectable_label(deepest == -h, format!("{} tone{}", tones(h), if h > 100 { "s" } else { "" })).clicked() {
+                *curve = scaled(curve, -h);
+            }
+        }
+    });
+}
+
 impl App {
     /// Opens a popup with a copy of the current bar, beat and note to edit.
     pub(super) fn open_popup(&mut self, kind: Popup) {
@@ -102,7 +171,11 @@ impl App {
         }
         let mut note = note.unwrap_or_default();
         match kind {
-            Popup::Bend if note.bend == 0 => note.bend = 4,
+            Popup::Bend if note.bend == 0 => {
+                note.bend = 4;
+                note.bend_kind = 0;
+                note.bend_points.clear();
+            }
             Popup::Trill if note.trill == 0 => note.trill = (note.fret + 2).min(30),
             Popup::Grace if note.grace.is_none() => note.grace = Some(note.fret.saturating_sub(2)),
             _ => {}
@@ -147,6 +220,11 @@ impl App {
             beat.fx.arp_len = 0;
             beat.fx.arp_falls = 0.0;
         }
+        self.pop.curve = match kind {
+            Popup::Bend => note.bend_shape(),
+            _ if beat.fx.whammy => beat.fx.whammy_shape(),
+            _ => crate::model::WHAMMY_DIP.to_vec(),
+        };
         self.pop.bar = mb;
         self.pop.beat = beat;
         self.pop.note = note;
@@ -280,28 +358,15 @@ impl App {
                             ))
                             .weak(),
                         );
-                        egui::Grid::new("bendg").num_columns(2).show(ui, |ui| {
-                            ui.label("Type:");
-                            ui.horizontal_wrapped(|ui| {
-                                for (v, l) in [
-                                    (0u8, "Bend"),
-                                    (1, "Bend + release"),
-                                    (2, "Pre-bend"),
-                                    (3, "Pre-bend + release"),
-                                ] {
-                                    ui.radio_value(&mut self.pop.note.bend_kind, v, l);
-                                }
-                            });
-                            ui.end_row();
-                            ui.label("Amount:");
-                            ui.horizontal_wrapped(|ui| {
-                                for q in [1u8, 2, 4, 6, 8] {
-                                    ui.radio_value(&mut self.pop.note.bend, q, bend_name(q));
-                                }
-                            });
-                            ui.end_row();
-                        });
+                        bend_body(ui, &mut self.pop.curve);
                         if ui.button("Remove the bend").clicked() {
+                            remove = true;
+                        }
+                    }
+                    Popup::Whammy => {
+                        ui.label(RichText::new(format!("Bar {bar_no}, beat {}", self.cursor.beat + 1)).weak());
+                        whammy_body(ui, &mut self.pop.curve);
+                        if ui.button("Remove the whammy bar").clicked() {
                             remove = true;
                         }
                     }
@@ -399,7 +464,12 @@ impl App {
             Popup::Bend => self.edit(move |so, t, b, j, _| {
                 if let Some(n) = so.tracks[t].bars[b].beats[j].note_on_mut(s) {
                     n.bend = 0;
+                    n.bend_points.clear();
                 }
+            }),
+            Popup::Whammy => self.beat_edit(|b| {
+                b.fx.whammy = false;
+                b.fx.whammy_points.clear();
             }),
             Popup::Trill => self.edit(move |so, t, b, j, _| {
                 if let Some(n) = so.tracks[t].bars[b].beats[j].note_on_mut(s) {
@@ -434,6 +504,11 @@ impl App {
                 b.fx.arp_len = len;
                 b.fx.arp_falls = falls;
             });
+            return;
+        }
+        if kind == Popup::Whammy {
+            let points = self.pop.curve.clone();
+            self.beat_edit(move |b| b.fx.set_whammy_points(&points));
             return;
         }
         match kind {
@@ -472,14 +547,19 @@ impl App {
             // Handled above.
             Popup::ArpeggioUp | Popup::ArpeggioDown => {}
             Popup::Clef => self.change_clef(self.pop.clef, self.pop.transpose),
+            Popup::Whammy => {}
             Popup::Bend | Popup::Trill | Popup::Grace => {
                 let s = note.string;
+                // What the curve drawn makes of the bend: its amount, its kind and its points.
+                let mut shaped = Note::default();
+                shaped.set_bend_points(&self.pop.curve);
                 self.edit(move |so, t, b, j, _| {
                     if let Some(n) = so.tracks[t].bars[b].beats[j].note_on_mut(s) {
                         match kind {
                             Popup::Bend => {
-                                n.bend = note.bend;
-                                n.bend_kind = note.bend_kind;
+                                n.bend = shaped.bend;
+                                n.bend_kind = shaped.bend_kind;
+                                n.bend_points = std::mem::take(&mut shaped.bend_points);
                             }
                             Popup::Trill => n.trill = note.trill,
                             _ => n.grace = note.grace,

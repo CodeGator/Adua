@@ -22,6 +22,7 @@ mod recovery;
 mod render;
 mod score;
 mod setlist;
+mod strumming;
 mod surroundings;
 mod theory;
 mod updater;

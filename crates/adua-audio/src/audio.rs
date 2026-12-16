@@ -151,6 +151,10 @@ pub struct NoteEvent {
     pub rings_over: bool,
     /// 0 bend up, 1 bend and release, 2 pre-bend, 3 pre-bend and release.
     pub bend_shape: u8,
+    /// The exact shape of a bend that is none of those four.
+    pub bend_curve: Option<BendCurve>,
+    /// The whammy bar of its beat, over the length of the note.
+    pub whammy: Option<BendCurve>,
     /// Starting pitch offset (semitones) that glides to the note.
     pub slide_in: f32,
     /// Whether the vibrato is a wide one.
@@ -165,7 +169,7 @@ pub struct NoteEvent {
 impl NoteEvent {
     /// Its pitch moves while it sounds (bend, slide or vibrato).
     fn moves(&self) -> bool {
-        self.bend != 0.0 || self.slide != 0.0 || self.slide_in != 0.0 || self.vibrato
+        self.bend != 0.0 || self.whammy.is_some() || self.slide != 0.0 || self.slide_in != 0.0 || self.vibrato
     }
 }
 
@@ -252,7 +256,9 @@ pub fn levels(tracks: &[Track]) -> Vec<Level> {
 
 /// The song as it is scheduled for playing with a mixer that can still be moved: every track
 /// is there, muted or not, and one turned right down is scheduled at full volume, so that it
-/// can be turned up. With it, the volume each track's notes were scheduled at.
+/// can be turned up. With it, the volume each track's notes were scheduled at, then (after one
+/// for every track) the pan each track had, so that a pan the mixer hasn't moved leaves the notes
+/// to the pan a mix change in the score gave them.
 pub fn for_live_play(song: &Song) -> (Song, Vec<f32>) {
     let mut song = song.clone();
     for t in &mut song.tracks {
@@ -261,7 +267,7 @@ pub fn for_live_play(song: &Song) -> (Song, Vec<f32>) {
             t.volume = 1.0;
         }
     }
-    let at = song.tracks.iter().map(|t| t.volume).collect();
+    let at = song.tracks.iter().map(|t| t.volume).chain(song.tracks.iter().map(|t| t.pan)).collect();
     (song, at)
 }
 
@@ -332,7 +338,11 @@ impl Mix {
 /// How much louder than scheduled a track's notes are played now, and its pan.
 fn level_of(levels: &[Level], scheduled_at: &[f32], track: usize) -> (f32, Option<f32>) {
     match (levels.get(track), scheduled_at.get(track)) {
-        (Some(l), Some(&at)) if at > 0.0 => (l.volume / at, Some(l.pan)),
+        (Some(l), Some(&at)) if at > 0.0 => {
+            // The pan only takes over when the mixer has moved it from the track's own.
+            let unmoved = scheduled_at.get(levels.len() + track).is_some_and(|&p| (p - l.pan).abs() < 1e-4);
+            (l.volume / at, if unmoved { None } else { Some(l.pan) })
+        }
         _ => (1.0, None),
     }
 }
@@ -372,6 +382,8 @@ fn midi_bend(events: &[NoteEvent], idx: usize, sr: f32) -> Bend {
     let curve = crate::midi::pitch_curve(
         e.bend,
         e.bend_shape,
+        e.bend_curve.as_ref(),
+        e.whammy.as_ref(),
         e.slide,
         e.slide_in,
         e.vibrato.then_some(depth),
@@ -962,6 +974,33 @@ pub struct TimelineBar {
     pub ticks: u32,
     /// How many samples a tick lasts in it.
     pub samples_per_tick: f64,
+    /// Where each fermata's beat ends and for how many ticks the music waits there.
+    pub pauses: Vec<(u32, f64)>,
+}
+
+impl TimelineBar {
+    /// The sample a tick of the bar falls on, counting the fermata pauses before it.
+    pub fn sample_of(&self, tick: u32) -> u64 {
+        self.start + num::whole::<u64>((f64::from(tick) + paused_before(&self.pauses, tick)) * self.samples_per_tick)
+    }
+
+    /// The tick of the bar a sample falls on. While the music waits at a fermata it stays inside the
+    /// fermata's beat.
+    pub fn tick_at(&self, pos: u64) -> f64 {
+        let elapsed = pos.saturating_sub(self.start) as f64 / self.samples_per_tick;
+        let mut waited = 0.0;
+        for &(end, extra) in &self.pauses {
+            let from = f64::from(end) + waited;
+            if elapsed < from {
+                break;
+            }
+            if elapsed < from + extra {
+                return f64::from(end) - 0.5;
+            }
+            waited += extra;
+        }
+        elapsed - waited
+    }
 }
 
 /// A song turned into notes to play, with where in them each bar falls.
@@ -996,11 +1035,11 @@ fn freq_of(midi: f32) -> f32 {
 
 /// A short note for hearing what has just been entered on track `ti`.
 pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
-    let p = track.sound(n) as f32;
+    let p = if n.harmonic { track.natural_harmonic_sound(n) } else { track.sound(n) } as f32;
     NoteEvent {
         start: 0,
         len: num::whole::<u64>(sr * 0.6),
-        freq: freq_of(if n.harmonic { p + 12.0 } else { p }),
+        freq: freq_of(p),
         bend: 0.0,
         slide: 0.0,
         vibrato: false,
@@ -1015,11 +1054,13 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         string: n.string,
         fret: n.fret,
         bend_shape: 0,
+        bend_curve: None,
+        whammy: None,
         slide_in: 0.0,
         rings_over: false,
         wide_vibrato: false,
         fade_in: false,
-        midi: MidiNote::of(track, if n.harmonic { p + 12.0 } else { p }),
+        midi: MidiNote::of(track, p),
     }
 }
 
@@ -1108,6 +1149,31 @@ struct BeatAt {
     sr: f32,
 }
 
+/// How much longer a fermata holds its note than it is written: 1.3 times (a short one) to 1.9
+/// (a long one), 1.6 for a medium one.
+fn fermata_factor(beat: &Beat) -> f64 {
+    1.3 + f64::from(beat.fermata_len.clamp(0.0, 1.0)) * 0.6
+}
+
+/// The pauses a bar's fermatas make: where each beat with one ends, and for how many ticks the
+/// music waits there. Fermatas sit on the first track's beats.
+fn fermata_pauses(bar: &Bar) -> Vec<(u32, f64)> {
+    let mut tick = 0;
+    let mut out = vec![];
+    for b in &bar.beats {
+        tick += b.ticks();
+        if b.fermata {
+            out.push((tick, f64::from(b.ticks()) * (fermata_factor(b) - 1.0)));
+        }
+    }
+    out
+}
+
+/// The ticks the pauses before `tick` have put in.
+pub(crate) fn paused_before(pauses: &[(u32, f64)], tick: u32) -> f64 {
+    pauses.iter().filter(|(end, _)| *end <= tick).map(|(_, extra)| extra).sum()
+}
+
 fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
     let mut events = vec![];
     let mut timeline = vec![];
@@ -1145,18 +1211,21 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
         let mb = &song.master[bi];
         let spt = sr as f64 * 60.0 / (tempos.at(bi) as f64 * speed) / QUARTER as f64;
         let bar_ticks = mb.ticks();
+        let pauses = song.tracks.first().map(|tr| fermata_pauses(tr.played_bar(bi))).unwrap_or_default();
         let first_of_bar = events.len();
         timeline.push(TimelineBar {
             start: t,
             bar: bi,
             ticks: bar_ticks,
             samples_per_tick: spt,
+            pauses: pauses.clone(),
         });
         if opt.metronome {
             let beat_ticks = QUARTER * 4 / mb.den.max(1) as u32;
             for i in 0..mb.num as u32 {
+                let at = i * beat_ticks;
                 events.push(click(
-                    t + num::whole::<u64>(i as f64 * beat_ticks as f64 * spt),
+                    t + num::whole::<u64>((f64::from(at) + paused_before(&pauses, at)) * spt),
                     i == 0,
                     sr,
                 ));
@@ -1173,7 +1242,7 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             for (bj, beat) in bar.beats.iter().enumerate() {
                 let bt = beat.ticks();
                 // Swing (triplet feel) for plain eighth notes.
-                let (mut on_tick, mut swing_len) = (tick as f64, 0.0f64);
+                let (mut on_tick, mut swing_len) = (tick as f64 + paused_before(&pauses, tick), 0.0f64);
                 if mb.triplet_feel && beat.dur == Dur::Eighth && beat.tuplet == 0 && !beat.dotted {
                     if tick % QUARTER == QUARTER / 2 {
                         on_tick += 160.0;
@@ -1191,8 +1260,8 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                 tick += bt;
             }
         }
-        crate::sound_changes::apply_to_events(song, bi, &mut events[first_of_bar..]);
-        t += num::whole::<u64>(bar_ticks as f64 * spt);
+        crate::sound_changes::apply_to_events(song, bi, t, spt, &pauses, &mut events[first_of_bar..]);
+        t += num::whole::<u64>((f64::from(bar_ticks) + paused_before(&pauses, bar_ticks)) * spt);
     }
     events.sort_by_key(|e| e.start);
     Schedule {
@@ -1269,12 +1338,16 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     if n.slide_out && slide == 0.0 {
         slide = -5.0;
     }
+    if n.fx.slide_out_up && slide == 0.0 {
+        slide = 5.0;
+    }
     let soft = prev_hammer(song, ti, bi, bj, n.string) || n.fx.lh_tap;
     if n.let_ring || track.auto_let_ring {
         len_ticks = len_ticks.max(QUARTER as f64 * 4.0);
     }
     if beat.fermata {
-        len_ticks *= 1.6;
+        // The music waits for it (see `fermata_pauses`), so the note rings through the wait.
+        len_ticks *= fermata_factor(beat);
     }
     let stroke = if beat.stroke == Stroke::None
         && track.auto_brush
@@ -1301,14 +1374,16 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
                 * 0.012
         }
     };
-    let mut p = track.sound(n) as f32;
-    if n.harmonic {
-        p += 12.0;
-    }
+    let mut p = if n.harmonic { track.natural_harmonic_sound(n) } else { track.sound(n) } as f32;
     if n.pinch_harmonic {
         p += 19.0;
+    } else if n.fx.art_harmonic != 0 {
+        // Artificial, tapped and semi harmonics sound above the fretted note: an octave, unless
+        // they are touched somewhere else.
+        p += f32::from(natural_harmonic_semitones(n.harmonic_frets()));
     }
-    let mut vel = beat.dynamic.velocity() as f32 / 100.0 * track.volume * hair;
+    let (mix_volume, mix_pan) = track.mix_at(bi, bj);
+    let mut vel = beat.dynamic.velocity() as f32 / 100.0 * mix_volume * hair;
     if n.ghost {
         vel *= 0.5;
     }
@@ -1342,36 +1417,52 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         slide,
         vibrato: n.vibrato || n.wide_vibrato,
         vel,
-        pan: track.pan,
+        pan: mix_pan,
         timbre: Timbre::of_track(track),
         muted: n.palm_mute || track.palm_mute >= 0.5,
         dead: n.dead,
-        harmonic: n.harmonic || n.pinch_harmonic,
+        harmonic: n.harmonic || n.pinch_harmonic || n.fx.art_harmonic != 0,
         soft_attack: soft || beat.technique == Technique::Tap || track.playing_style == 2,
         track: ti,
         string: n.string,
         fret: n.fret,
         rings_over: track.rings_over(),
         bend_shape: n.bend_kind,
-        slide_in: if n.slide_in { -4.0 } else { 0.0 },
+        bend_curve: n.bend_curve(),
+        whammy: beat.fx.whammy_curve(),
+        slide_in: if n.slide_in {
+            -4.0
+        } else if n.fx.slide_in_above {
+            4.0
+        } else {
+            0.0
+        },
         wide_vibrato: n.wide_vibrato,
         fade_in: beat.fade_in || beat.fx.swell,
         midi: MidiNote::of(track, p),
     };
     // Grace note just before the beat.
     if let Some(g) = n.grace {
-        let gl = num::whole::<u64>(QUARTER as f64 / 8.0 * spt);
+        let share = match n.fx.grace_len {
+            2 => 6.0,
+            3 => 4.0,
+            _ => 8.0,
+        };
+        let gl = num::whole::<u64>(QUARTER as f64 / share * spt);
         let gp = track.sound(&Note { fret: g, ..n.clone() }) as f32;
         events.push(NoteEvent {
             start: start.saturating_sub(gl),
             len: gl.max(1),
             freq: freq_of(gp),
             bend: 0.0,
-            slide: 0.0,
+            // Moving into the note by a slide: glide to its pitch.
+            slide: if n.fx.grace_move == 1 { p - gp } else { 0.0 },
             vibrato: false,
             slide_in: 0.0,
             fade_in: false,
             bend_shape: 0,
+            bend_curve: None,
+        whammy: None,
             fret: g,
             vel: vel * 0.8,
             midi: MidiNote::of(track, gp),
@@ -1449,6 +1540,8 @@ fn click(at: u64, strong: bool, sr: f32) -> NoteEvent {
         string: 255,
         fret: 0,
         bend_shape: 0,
+        bend_curve: None,
+        whammy: None,
         slide_in: 0.0,
         rings_over: false,
         wide_vibrato: false,
@@ -1604,6 +1697,123 @@ mod tests {
         assert!(buf.iter().all(|x| x.is_finite()));
         assert!(peak > 0.05, "too quiet: {peak}");
         assert!(peak <= 1.0);
+    }
+
+    #[test]
+    fn a_natural_harmonic_sounds_above_the_open_string_by_its_fret() {
+        let song = Song::demo();
+        let track = &song.tracks[0];
+        let sounds = |fret: u8, harmonic: bool| {
+            let mut n = Note::new(1, fret);
+            n.harmonic = harmonic;
+            note_preview(track, 0, &n, 44100.0).midi.map(|m| m.pitch).unwrap()
+        };
+        let open = track.pitch(&Note::new(1, 0));
+        // Fret 12 is the octave: the very pitch of the fretted note, not an octave above it.
+        assert_eq!(sounds(12, true), open + 12);
+        assert_eq!(sounds(12, true), sounds(12, false));
+        // Fret 7 is an octave and a fifth above the open string, fret 5 two octaves.
+        assert_eq!(sounds(7, true), open + 19);
+        assert_eq!(sounds(5, true), open + 24);
+        // A fret with no node of its own gives the octave, as Guitar Pro does.
+        assert_eq!(sounds(11, true), open + 12);
+    }
+
+    #[test]
+    fn an_artificial_harmonic_sounds_where_it_is_touched() {
+        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        let pitch = |place: u8| {
+            let mut song = Song::demo();
+            let mut n = Note::new(0, 5);
+            n.fx.art_harmonic = 1;
+            n.fx.harmonic_fret = place;
+            song.tracks[0].bars[0].pad_voices();
+            song.tracks[0].bars[0].voices[0] = vec![Beat { notes: vec![n], ..Beat::rest(Dur::Whole) }];
+            let fretted = song.tracks[0].pitch(&Note::new(0, 5));
+            let sch = build_schedule(&song, 44100.0, &opt);
+            let e = sch.events.iter().find(|e| e.track == 0 && e.fret == 5).unwrap();
+            (e.midi.unwrap().pitch, fretted)
+        };
+        // Unset is the usual 12 frets above: an octave over the fretted note.
+        let (p, fretted) = pitch(0);
+        assert_eq!(p, fretted + 12);
+        assert_eq!(pitch(7).0, fretted + 19);
+        assert_eq!(pitch(5).0, fretted + 24);
+    }
+
+    #[test]
+    fn slides_upwards_and_from_above_glide_too() {
+        let opt = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: Some((0, 1)),
+        };
+        let first = |edit: &dyn Fn(&mut Note)| {
+            let mut song = Song::demo();
+            let mut n = Note::new(0, 5);
+            edit(&mut n);
+            song.tracks[0].bars[0].pad_voices();
+            song.tracks[0].bars[0].voices[0] = vec![Beat {
+                notes: vec![n],
+                ..Beat::rest(Dur::Whole)
+            }];
+            let sch = build_schedule(&song, 44100.0, &opt);
+            sch.events.iter().find(|e| e.track == 0 && e.fret == 5).map(|e| (e.slide, e.slide_in)).unwrap()
+        };
+        assert_eq!(first(&|_| {}), (0.0, 0.0));
+        assert_eq!(first(&|n| n.fx.slide_out_up = true).0, 5.0);
+        assert_eq!(first(&|n| n.slide_out = true).0, -5.0);
+        assert_eq!(first(&|n| n.fx.slide_in_above = true).1, 4.0);
+        assert_eq!(first(&|n| n.slide_in = true).1, -4.0);
+    }
+
+    #[test]
+    fn a_longer_fermata_holds_the_note_longer() {
+        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        let held = |fermata: bool, len: f32| {
+            let mut song = Song::demo();
+            song.tracks[0].bars[0].pad_voices();
+            song.tracks[0].bars[0].voices[0] = vec![Beat { notes: vec![Note::new(0, 5)], fermata, fermata_len: len, ..Beat::rest(Dur::Quarter) }];
+            let sch = build_schedule(&song, 44100.0, &opt);
+            sch.events.iter().find(|e| e.track == 0 && e.fret == 5).map(|e| e.len).unwrap()
+        };
+        let (plain, short, medium, long) = (held(false, 0.5), held(true, 0.0), held(true, 0.5), held(true, 1.0));
+        assert!(plain < short && short < medium && medium < long, "{plain} {short} {medium} {long}");
+    }
+
+    #[test]
+    fn a_fermata_makes_the_music_wait() {
+        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        // The start of the note in the second bar, with the first bar's note held or not.
+        let second = |fermata: bool, len: f32| {
+            let mut song = Song::demo();
+            for (bi, fret) in [(0, 5), (1, 7)] {
+                song.tracks[0].bars[bi].pad_voices();
+                song.tracks[0].bars[bi].voices[0] = vec![Beat { notes: vec![Note::new(0, fret)], fermata: fermata && bi == 0, fermata_len: len, ..Beat::rest(Dur::Whole) }];
+            }
+            let sch = build_schedule(&song, 44100.0, &opt);
+            sch.events.iter().find(|e| e.track == 0 && e.fret == 7).map(|e| e.start).unwrap()
+        };
+        let (plain, short, medium, long) = (second(false, 0.5), second(true, 0.0), second(true, 0.5), second(true, 1.0));
+        assert!(plain < short && short < medium && medium < long, "{plain} {short} {medium} {long}");
+        // A medium one makes a whole note last 1.6 times as long.
+        assert!(medium.abs_diff(plain * 16 / 10) < 100, "{plain} {medium}");
+    }
+
+    #[test]
+    fn the_playing_position_waits_inside_a_fermatas_beat() {
+        // A bar of four quarters with a long fermata on the second (a wait of 0.9 of a quarter).
+        let bar = TimelineBar { start: 1000, bar: 0, ticks: 1920, samples_per_tick: 2.0, pauses: vec![(960, 0.9 * 480.0)] };
+        // Before it the position is as ever; during the wait it stays in the second beat.
+        assert!((bar.tick_at(1000 + 2 * 700) - 700.0).abs() < 0.01);
+        let waiting = bar.tick_at(1000 + 2 * (960 + 200));
+        assert!((480.0..960.0).contains(&waiting), "{waiting}");
+        // After it, the third beat starts the wait later, and a tick maps to the same sample.
+        let third = bar.sample_of(960);
+        assert!((bar.tick_at(third) - 960.0).abs() < 0.01 && third == 1000 + 2 * (960 + 432));
+        assert!((bar.tick_at(third + 2 * 100) - 1060.0).abs() < 0.01);
     }
 
     #[test]

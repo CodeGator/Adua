@@ -176,8 +176,8 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
         // Numbered notation shown alone has no chord names, diagrams or text, as in Guitar Pro 8.
         if !g.num_only() {
             let mut above = y0 + g.chord_y;
-            if beat.has_diagram() && st.chords_in_score {
-                let top = above - 46.0 * z * dk;
+            if beat.has_diagram() && st.chords_in_score && !c.song.tracks[c.ti].hide_diagrams {
+                let top = above - (46.0 + fingers_row(&c.song.tracks[c.ti])) * z * dk;
                 draw_diagram(
                     p,
                     &c.song.tracks[c.ti],
@@ -226,12 +226,22 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             };
         if beat.fermata {
             let c0 = Pos2::new(x, my);
-            let pts: Vec<Pos2> = (0..=12)
-                .map(|i| {
-                    let a = std::f32::consts::PI * i as f32 / 12.0;
-                    Pos2::new(c0.x - a.cos() * 6.0 * z, c0.y - a.sin() * 5.0 * z)
-                })
-                .collect();
+            // As Guitar Pro 7 draws them: a short one angular, a long one square, else round.
+            let pts: Vec<Pos2> = match beat.fermata_kind() {
+                1 => vec![Pos2::new(c0.x - 6.0 * z, c0.y), Pos2::new(c0.x, c0.y - 6.0 * z), Pos2::new(c0.x + 6.0 * z, c0.y)],
+                2 => vec![
+                    Pos2::new(c0.x - 6.0 * z, c0.y),
+                    Pos2::new(c0.x - 6.0 * z, c0.y - 5.0 * z),
+                    Pos2::new(c0.x + 6.0 * z, c0.y - 5.0 * z),
+                    Pos2::new(c0.x + 6.0 * z, c0.y),
+                ],
+                _ => (0..=12)
+                    .map(|i| {
+                        let a = std::f32::consts::PI * i as f32 / 12.0;
+                        Pos2::new(c0.x - a.cos() * 6.0 * z, c0.y - a.sin() * 5.0 * z)
+                    })
+                    .collect(),
+            };
             p.add(Shape::line(pts, PStroke::new(1.3 * z, c.ink)));
             p.circle_filled(Pos2::new(c0.x, c0.y - 1.0 * z), 1.3 * z, c.ink);
             my -= 9.0 * z;
@@ -1239,7 +1249,9 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
             None => stem_up_of(&pos.iter().map(|(a, b, n)| (*a, *b, n)).collect::<Vec<_>>()),
         }
     };
-    let up = match beat.fx.stem {
+    // A stem forced on any beat of a beamed group is the group's, as in Guitar Pro.
+    let forced = group.and_then(|gr| gr.iter().map(|&j| bar.beats[j].fx.stem).find(|&s| s != 0)).unwrap_or(beat.fx.stem);
+    let up = match forced {
         1 => true,
         2 => false,
         _ => up,
@@ -1759,7 +1771,7 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
         } else {
             format!("{}", n.fret)
         };
-        let label = if n.pinch_harmonic {
+        let label = if n.pinch_harmonic || n.fx.art_harmonic == 1 {
             format!("<{}>", n.fret)
         } else {
             label
@@ -2004,11 +2016,56 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
     }
 }
 
+/// A bend of its own shape: a line through its points, as high above the note as it bends, with
+/// an arrow where it ends and the height at its peak.
+fn draw_bend_curve(p: &Painter, c: &BarCtx, n: &Note, right: f32, y: f32) {
+    let z = c.z;
+    let top = c.y0 + c.g.lane_top + 4.0 * z;
+    let rise = (y - top).max(8.0 * z);
+    let peak = n.bend_points.iter().map(|q| q.1).max().unwrap_or(1).max(1);
+    let width = 34.0 * z;
+    let st = PStroke::new(1.1 * z, c.ink);
+    let at = |q: &(u8, i16)| {
+        let along = f32::from(q.0) / f32::from(adua_model::model::BEND_LENGTH);
+        Pos2::new(right + 2.0 * z + along * width, y - 4.0 * z - f32::from(q.1.max(0)) / f32::from(peak) * rise)
+    };
+    let pts: Vec<Pos2> = n.bend_points.iter().map(at).collect();
+    for w in pts.windows(2) {
+        p.line_segment([w[0], w[1]], st);
+    }
+    if let [.., a, b] = pts.as_slice() {
+        // The arrow points the way the bend ends.
+        let dir = if b.y <= a.y { -1.0 } else { 1.0 };
+        p.add(Shape::convex_polygon(
+            vec![
+                Pos2::new(b.x - 3.0 * z, b.y - dir * 1.0 * z),
+                Pos2::new(b.x + 3.0 * z, b.y - dir * 1.0 * z),
+                Pos2::new(b.x, b.y + dir * 4.0 * z),
+            ],
+            c.ink,
+            PStroke::NONE,
+        ));
+    }
+    if let Some(high) = pts.iter().min_by(|a, b| a.y.total_cmp(&b.y)) {
+        let lab = match n.bend {
+            1 => "¼".to_string(),
+            2 => "½".to_string(),
+            4 => "full".to_string(),
+            6 => "1½".to_string(),
+            8 => "2".to_string(),
+            q => format!("{}", q as f32 / 4.0),
+        };
+        p.text(Pos2::new(high.x, high.y - 2.0 * z), Align2::CENTER_BOTTOM, lab, fid(9.0 * z), c.ink);
+    }
+}
+
 fn draw_bend(p: &Painter, c: &BarCtx, n: &Note, right: f32, x: f32, y: f32) {
     let g = &c.g;
     let z = c.z;
     let y0 = c.y0;
-    if n.bend > 0 {
+    if n.has_own_shape() {
+        draw_bend_curve(p, c, n, right, y);
+    } else if n.bend > 0 {
         let top = y0 + g.lane_top - 2.0 * z;
         let a = Pos2::new(right, y);
         let b = Pos2::new(right + 10.0 * z, top + 6.0 * z);
@@ -2238,6 +2295,19 @@ fn draw_let_ring(p: &Painter, c: &BarCtx, bar: &Bar) {
     }
 }
 
+/// Whether a diagram shows its fingers under the strings: a six-string track's, when the chord's
+/// look says to and gives some.
+fn shows_fingers(track: &Track, beat: &Beat) -> bool {
+    track.strings() == 6 && beat.chord_look.show_fingers && beat.chord_look.fingers.iter().any(|&f| f >= 0)
+}
+
+/// The room, in the diagram's own units, that finger numbers under the grid need on a track's
+/// score (0 when none of its diagrams shows any).
+pub fn fingers_row(track: &Track) -> f32 {
+    let any = track.bars.iter().any(|b| b.beats.iter().any(|x| x.has_diagram() && shows_fingers(track, x)));
+    if any { 8.0 } else { 0.0 }
+}
+
 /// A small chord diagram made from the beat's notes; `top` is its top centre.
 /// Style 0 Classic, 1 Jazz (light lines, small dots), 2 Rock (bold lines, big dots).
 pub fn draw_diagram(
@@ -2263,10 +2333,15 @@ pub fn draw_diagram(
     let shown = beat.diagram_frets(n);
     let fretted: Vec<u8> = shown.iter().flatten().copied().filter(|&f| f > 0).collect();
     let max = fretted.iter().copied().max().unwrap_or(0);
-    let base = if max <= 5 {
+    let look = &beat.chord_look;
+    let lowest = fretted.iter().copied().min().unwrap_or(1);
+    // Where the diagram starts: as the file says when the frets fit under it, else worked out.
+    let base = if look.first_fret > 0 && lowest >= look.first_fret && max < look.first_fret + 5 {
+        look.first_fret
+    } else if max <= 5 {
         1
     } else {
-        fretted.iter().copied().min().unwrap_or(1)
+        lowest
     };
     let line = PStroke::new(lw * z, ink);
     for s in 0..n {
@@ -2290,6 +2365,27 @@ pub fn draw_diagram(
             fid(7.5 * z),
             ink,
         );
+    }
+    // Barres: a bar across the strings it covers (the low string is on the left).
+    if n == 6 {
+        for b in &look.barres {
+            let row = i32::from(b.fret) - i32::from(base);
+            if (0..5).contains(&row) && b.from <= b.to && b.to < 6 {
+                let y = y0 + (row as f32 + 0.5) * fh;
+                let (xa, xb) = (left + f32::from(b.from) * gap, left + f32::from(b.to) * gap);
+                p.line_segment([Pos2::new(xa, y), Pos2::new(xb, y)], PStroke::new(dot * 1.6 * z, ink));
+            }
+        }
+    }
+    // The fingers under the strings: 1 to 4, T for the thumb (the low string is on the left).
+    if shows_fingers(track, beat) {
+        for (s, &finger) in look.fingers.iter().enumerate().take(6) {
+            let pressed = shown.get(5 - s).copied().flatten().is_some_and(|f| f > 0);
+            if pressed && (0..=4).contains(&finger) {
+                let label = if finger == 0 { "T".to_string() } else { finger.to_string() };
+                p.text(Pos2::new(left + s as f32 * gap, y0 + 5.0 * fh + 1.5 * z), Align2::CENTER_TOP, label, fid(7.0 * z), ink);
+            }
+        }
     }
     // Low string on the left.
     for s in 0..n {
@@ -2459,6 +2555,19 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
         label(p, my, if fx.wah == 1 { "o".into() } else { "+".into() }, bold(11.0 * fz));
     }
     if fx.whammy {
+        // The bar's graph: along the beat, deeper going down, with a line for the bar at rest.
+        let pts = fx.whammy_shape();
+        let (lo, hi) = pts.iter().fold((0i16, 0i16), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+        let (w, h) = (30.0 * z, 14.0 * z);
+        let (left, bottom) = (x - 2.0 * z, *my + 4.0 * z);
+        let at = |q: &(u8, i16)| {
+            let along = f32::from(q.0) / f32::from(adua_model::model::BEND_LENGTH);
+            Pos2::new(left + along * w, bottom - h + f32::from(hi - q.1) / f32::from((hi - lo).max(1)) * h)
+        };
+        let rest = bottom - h + f32::from(hi) / f32::from((hi - lo).max(1)) * h;
+        p.line_segment([Pos2::new(left, rest), Pos2::new(left + w, rest)], PStroke::new(0.6 * z, ink.gamma_multiply(0.5)));
+        p.add(Shape::line(pts.iter().map(at).collect(), PStroke::new(1.2 * z, ink)));
+        *my -= h + 2.0 * z;
         label(p, my, sym_text(st, crate::style::SYM_WHAMMY), sym_font(st, crate::style::SYM_WHAMMY, fz));
     }
     if fx.bridge_vibrato != 0 {
@@ -2627,5 +2736,20 @@ mod tests {
         assert_eq!(dynamic_before(&track, 0, 0), None); // so the first note is marked
         assert_eq!(dynamic_before(&track, 2, 0), Some(Dynamic::F));
         assert_eq!(dynamic_before(&track, 2, 1), None);
+    }
+
+    #[test]
+    fn finger_numbers_make_room_only_when_a_diagram_shows_them() {
+        let mut beat = Beat::rest(crate::model::Dur::Quarter);
+        beat.notes = vec![Note::new(0, 3)];
+        beat.chord_diagram = true;
+        let mut track = Track { bars: vec![Bar::new(vec![beat])], ..Track::default() };
+        assert_eq!(fingers_row(&track), 0.0);
+        let look = &mut track.bars[0].beats[0].chord_look;
+        (look.fingers, look.show_fingers) = (vec![-1, 1, 2, -1, -1, -1], true);
+        assert_eq!(track.strings(), 6);
+        assert!(fingers_row(&track) > 0.0);
+        track.bars[0].beats[0].chord_look.show_fingers = false;
+        assert_eq!(fingers_row(&track), 0.0);
     }
 }

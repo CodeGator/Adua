@@ -249,7 +249,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
 const GUIDE: [(&str, &str); 39] = [
     (
         "The main screen",
-        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the Views list, which shows and hides the instrument views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it.",
+        "The toolbar is at the top: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, undo and redo, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, tuner, metronome, count-in and playback speed, and on the right the notation choice and the Views list, which shows and hides the instrument views. Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, only the File, Tools and Help menus work. With a score or chord chart open, Back at its top left ({Browse} again) returns to it. A short tour of the window is shown the first time Adua starts; Help \u{25B8} Take the Tour shows it again, and Preferences \u{25B8} General can show it at the next start.",
     ),
     (
         "Moving around",
@@ -269,7 +269,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Effects and symbols",
-        "Use the palette, the Note and Effects menus or the shortcuts: hammer-on ({Hammer}), slide ({Slide}), bend ({Bend}), vibrato ({Vibrato}), palm mute ({PalmMuteNote}), let ring ({LetRing}), dead note ({DeadNote}), ghost note ({Ghost}), harmonic ({NaturalHarmonic}), trill ({Trill}), fermata ({Fermata}) and text above the beat ({Text}). The Note menu also has durations, dynamics, accidentals, semitone and octave moves, pickstrokes and octave signs; grace notes, tremolo, tapping, slap, pop, brush strokes and fade in are in the Effects menu.",
+        "Use the palette, the Note and Effects menus or the shortcuts: hammer-on ({Hammer}), slide ({Slide}), bend ({Bend}), vibrato ({Vibrato}), palm mute ({PalmMuteNote}), let ring ({LetRing}), dead note ({DeadNote}), ghost note ({Ghost}), harmonic ({NaturalHarmonic}), trill ({Trill}), fermata ({Fermata}; Note > Fermata Length makes it short, medium or long, which changes how long it holds) and text above the beat ({Text}). The Note menu also has durations, dynamics, accidentals, semitone and octave moves, pickstrokes and octave signs; grace notes, tremolo, tapping, slap, pop, brush strokes and fade in are in the Effects menu. Bend (palette, Effects menu or {Bend}) and Whammy Bar (palette or Effects menu) open a window with a graph of the curve along the note or beat: choose a shape and a size to start from, then drag a point to move it, click an empty place to add one and right-click a point to remove it. The curve is drawn on the score, played and saved as you shaped it; .gc, .gp5 and .gp files keep it, though Guitar Pro itself holds only three values of a .gp curve. {TremoloBar} turns the usual whammy dip on or off.",
     ),
     (
         "Audio note settings",
@@ -277,7 +277,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Lyrics and chords",
-        "Track \u{25B8} Show Lyrics Editor: choose the bar the lyrics start at and type the words. Each syllable goes on the next beat with notes; separate syllables with a space or a hyphen, leave two spaces to skip a beat, join words with + to keep them together, and put [brackets] round text that isn't to be shown. Note \u{25B8} Chord ({Chord}) opens the chord window: build a chord by name, type and extension or type its name, pick a fingering, and show its diagram above the staff. The palette's Chords button lists the chords the track uses: click one to put it on the beat.",
+        "Track \u{25B8} Show Lyrics Editor: choose the bar the lyrics start at and type the words. Each syllable goes on the next beat with notes; separate syllables with a space or a hyphen, leave two spaces to skip a beat, join words with + to keep them together, and put [brackets] round text that isn't to be shown. Note \u{25B8} Chord ({Chord}) opens the chord window: build a chord by name, type and extension or type its name, pick a fingering, and show its diagram above the staff. The palette's Chords button lists the chords the track uses: click one to put it on the beat. A diagram from a Guitar Pro 4 or 5 file keeps the fret it starts at, and its barres are drawn across the strings.",
     ),
     (
         "Bars, repeats and directions",
@@ -297,7 +297,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Changing instruments during a song",
-        "A track can change its sound partway through, such as a guitar that becomes a trombone for a verse. In the TRACK settings, under SOUNDS, press + Add Sound and choose the sound from its list; the \u{2715} beside it takes it off again. Then press Changes: the Sound Changes window lists the sound at the start and each bar where it changes. Click a bar in the score and press Add a Change at that bar, choose the sound for each row, drag or type a bar number to move a change, or Remove it. A change begins with its bar and lasts until the next one, and the score names the new sound under the track's staff at that bar. Playback, MIDI output and MIDI export follow the changes, and .gp files keep them as Guitar Pro 8 does. Changes within a bar made in Guitar Pro are kept when saving but aren't listed or played here. Older .gp5 files and MusicXML can't hold them, and drum tracks have one kit.",
+        "A track can change its sound partway through, such as a guitar that becomes a trombone for a verse. In the TRACK settings, under SOUNDS, press + Add Sound and choose the sound from its list; the \u{2715} beside it takes it off again. Then press Changes: the Sound Changes window lists the sound at the start and each bar where it changes. Click a note in the score and press Add a Change there, choose the sound for each row, drag or type a bar or beat number to move a change, or Remove it. A change begins at its beat and lasts until the next one, and the score names the new sound under the track's staff at that bar. Playback, MIDI output and MIDI export follow the changes, and .gp files keep them as Guitar Pro 8 does. Older .gp5 files and MusicXML can't hold them, and drum tracks have one kit.",
     ),
     (
         "Tuning and the tuner",
@@ -357,7 +357,7 @@ const GUIDE: [(&str, &str); 39] = [
     ),
     (
         "Progressions",
-        "In Tools \u{25B8} Circle of Fifths, the Progressions button beside the key's name shows progressions in that key; Key goes back. Click one of the common ones to hear it, and click it again to stop. As each step sounds it lights up on the wheel and in the list (a diminished one has no place on the wheel). Choose another key on the wheel and they all move to it; a minor key has its own set. Triads and 7ths change how full they are. To make your own, up to eight long, click the buttons along the bottom, or press + beside a common one to add all of it. Gold outlines mark what often follows your last step: a habit of popular songs, not a rule. The second row is borrowed from outside the key. Rest the pointer on one of those buttons to see its diagram, and click a step of yours to take it out. Play and Clear act on your progression. Add to chart puts it at the end of the chosen section of the chart on show as a line of bars, one to a bar, and Edit \u{25B8} Undo takes it back; Copy puts the same line on the clipboard. Your progression is kept, apart for major and minor keys, until you close Adua.",
+        "In Tools \u{25B8} Circle of Fifths, the Progressions button beside the key's name shows progressions in that key; Key goes back. Click one of the common ones to hear it, and click it again to stop. As each step sounds it lights up on the wheel and in the list (a diminished one has no place on the wheel). Choose another key on the wheel and they all move to it; a minor key has its own set. Triads and 7ths change how full they are. To make your own, up to eight long, click the buttons along the bottom, or press + beside a common one to add all of it. The second row is borrowed from outside the key. Rest the pointer on one of those buttons to see its diagram, and click a step of yours to take it out. Play and Clear act on your progression. Add to chart puts it at the end of the chosen section of the chart on show as a line of bars, one to a bar, and Edit \u{25B8} Undo takes it back; Copy puts the same line on the clipboard. Your progression is kept, apart for major and minor keys, until you close Adua.",
     ),
     (
         "Ear training",
@@ -820,6 +820,7 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Drums", "readme/kit.png"),
     picture!("Drums", "readme/drums.png"),
     picture!("Effects and symbols", "guide/bend.png"),
+    picture!("Effects and symbols", "guide/whammy.png"),
     picture!("Audio note settings", "guide/audio-note-settings.png"),
     picture!("Lyrics and chords", "guide/chord.png"),
     picture!("Bars, repeats and directions", "guide/directions.png"),

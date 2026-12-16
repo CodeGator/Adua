@@ -172,7 +172,7 @@ impl App {
         self.palette_effects(ui, &c);
         self.palette_notation_and_design(ui, &c);
         self.palette_automations(ui, &c);
-        ui.label(RichText::new("Click a string on the score and type fret numbers. Arrow keys move, F1 lists every shortcut.").size(11.0).color(Color32::from_gray(140)));
+        ui.label(RichText::new("Click a string on the score and type fret numbers. Arrow keys move, F1 opens the user guide.").size(11.0).color(Color32::from_gray(140)));
 
     }
 
@@ -572,18 +572,7 @@ impl App {
                     for (k, lab) in [(1u8, "A.H. \u{2013} artificial"), (2, "T.H. \u{2013} tapped"), (9, "P.H. \u{2013} pinch"), (3, "S.H. \u{2013} semi")] {
                         let on = if k == 9 { n.pinch_harmonic } else { n.fx.art_harmonic == k };
                         if ui.selectable_label(on, lab).clicked() {
-                            self.note_edit(move |x| {
-                                let was = if k == 9 { x.pinch_harmonic } else { x.fx.art_harmonic == k };
-                                x.pinch_harmonic = false;
-                                x.fx.art_harmonic = 0;
-                                if !was {
-                                    if k == 9 {
-                                        x.pinch_harmonic = true;
-                                    } else {
-                                        x.fx.art_harmonic = k;
-                                    }
-                                }
-                            });
+                            self.toggle_art_harmonic(k);
                         }
                     }
                 });
@@ -596,14 +585,14 @@ impl App {
                 {
                     self.open_popup(Popup::Bend);
                 }
-                if paint_button(ui, cur.fx.whammy, "Whammy bar", |p, r, c| {
+                if paint_button(ui, cur.fx.whammy, "Whammy bar\u{2026} (Ctrl+Alt+V turns the usual dip on or off)", |p, r, c| {
                     p.line_segment([Pos2::new(r.left() + 1.0, r.top() + 7.0), Pos2::new(r.center().x, r.bottom())], st(c, 1.3));
                     p.line_segment([Pos2::new(r.center().x, r.bottom()), Pos2::new(r.right() - 1.0, r.top() + 7.0)], st(c, 1.3));
                     small(p, Pos2::new(r.center().x, r.top() + 3.0), "x", 10.0, c);
                 })
                 .clicked()
                 {
-                    self.beat_edit(|b| b.fx.whammy = !b.fx.whammy);
+                    self.open_popup(Popup::Whammy);
                 }
                 if paint_button(ui, has && (n.vibrato || n.wide_vibrato), "Left-hand vibrato: click for slight, again for wide, again for none (V)", |p, r, c| {
                     wave(p, Pos2::new(r.left(), r.center().y), Pos2::new(r.right(), r.center().y), if n.wide_vibrato { 3.0 } else { 2.0 }, 2.5, c, 1.4);
@@ -1009,7 +998,7 @@ impl App {
                 })
                 .clicked()
                 {
-                    self.beat_edit(move |b| b.fx.stem = v);
+                    self.stem_edit(v);
                 }
             }
             if paint_button(ui, cur.fx.force_group, "Force groups of the same tuplets", |p, r, c| {

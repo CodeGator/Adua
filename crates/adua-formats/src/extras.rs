@@ -6,12 +6,18 @@
 use crate::model::*;
 use serde::{Deserialize, Serialize};
 
+/// Track, bar, voice, beat, string, bend amount and points (see `Extras::bends`).
+pub type BendEntry = (usize, usize, usize, usize, u8, u8, Vec<(u8, i16)>);
+
 /// Marks the model holds that a Guitar Pro file has no place for, saved beside the score.
 #[derive(Serialize, Deserialize, Default, Debug, PartialEq)]
 #[serde(default)]
 pub struct Extras {
     /// Track, bar, voice, beat, string and the note's marks.
     pub notes: Vec<(usize, usize, usize, usize, u8, NoteFx)>,
+    /// Track, bar, voice, beat, string, the bend's amount in quarter tones and its exact points:
+    /// a `.gp` holds only three values of a bend.
+    pub bends: Vec<BendEntry>,
     /// Track, bar, voice, beat and the beat's marks.
     pub beats: Vec<(usize, usize, usize, usize, BeatFx)>,
     /// Track, bar and its repeat sign.
@@ -23,7 +29,7 @@ pub struct Extras {
 impl Extras {
     /// Whether there is nothing to save.
     pub fn is_empty(&self) -> bool {
-        self.notes.is_empty() && self.beats.is_empty() && self.similes.is_empty() && self.free_time.is_empty()
+        self.notes.is_empty() && self.bends.is_empty() && self.beats.is_empty() && self.similes.is_empty() && self.free_time.is_empty()
     }
 }
 
@@ -43,6 +49,10 @@ pub fn collect(song: &Song) -> Extras {
                         x.beats.push((ti, bi, v, j, fx));
                     }
                     for n in &b.notes {
+                        // A .gp holds three values of a bend: what it can't, the note keeps.
+                        if n.has_own_shape() || n.bend_points.len() > 4 {
+                            x.bends.push((ti, bi, v, j, n.string, n.bend, n.bend_points.clone()));
+                        }
                         // Legato is written the Guitar Pro way (see gpifwrite).
                         let fx = NoteFx { legato: false, shift_slide: false, slide_out_up: false, slide_in_above: false, lh_finger: 0, rh_finger: 0, ..n.fx.clone() };
                         if fx != NoteFx::default() {
@@ -73,7 +83,17 @@ pub fn apply(song: &mut Song, x: &Extras) {
             let golpe = if b.fx.golpe != 0 { b.fx.golpe } else { fx.golpe };
             let scrape = if b.fx.scrape != 0 { b.fx.scrape } else { fx.scrape };
             let timer = b.fx.timer || fx.timer;
+            let read_whammy = b.fx.whammy.then(|| b.fx.whammy_shape());
             b.fx = fx.clone();
+            // The whammy bar Guitar Pro shows is the one that counts; ours, with its exact points,
+            // only fills in a bar of the same depth, which Guitar Pro holds in three values.
+            if let Some(read) = read_whammy {
+                let depth = |p: &[(u8, i16)]| p.iter().map(|q| q.1).min();
+                if !(fx.whammy && depth(&fx.whammy_shape()) == depth(&read)) {
+                    b.fx.whammy = true;
+                    b.fx.whammy_points = if read == WHAMMY_DIP { vec![] } else { read };
+                }
+            }
             b.fx.wah = wah;
             b.fx.arpeggio = arpeggio;
             b.fx.arp_len = arp_len;
@@ -89,11 +109,24 @@ pub fn apply(song: &mut Song, x: &Extras) {
             let keep = n.fx.clone();
             n.fx = fx.clone();
             n.fx.legato = keep.legato || fx.legato;
+            // Harmonics are written the Guitar Pro way now; files saved before had tapped and semi
+            // ones only here.
+            n.fx.art_harmonic = if keep.art_harmonic != 0 { keep.art_harmonic } else { fx.art_harmonic };
             n.fx.shift_slide = keep.shift_slide || fx.shift_slide;
             n.fx.slide_out_up = keep.slide_out_up || fx.slide_out_up;
             n.fx.slide_in_above = keep.slide_in_above || fx.slide_in_above;
             n.fx.lh_finger = if keep.lh_finger != 0 { keep.lh_finger } else { fx.lh_finger };
             n.fx.rh_finger = if keep.rh_finger != 0 { keep.rh_finger } else { fx.rh_finger };
+        }
+    }
+    for (ti, bi, v, j, s, amount, points) in &x.bends {
+        if let Some(n) = beat_mut(song, *ti, *bi, *v, *j).and_then(|b| b.note_on_mut(*s)) {
+            // Only while the bend is still the amount that was saved: if it was changed in Guitar
+            // Pro, what it shows is what counts.
+            if n.bend == *amount {
+                n.set_bend_points(points);
+                n.bend = *amount;
+            }
         }
     }
     for &bi in &x.free_time {

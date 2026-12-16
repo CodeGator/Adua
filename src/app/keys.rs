@@ -336,7 +336,10 @@ impl App {
             Vibrato => self.toggle_note_flag("Vibrato", |n| &mut n.vibrato),
             WhammyVibrato => self.beat_edit(|b| b.fx.bridge_vibrato = if b.fx.bridge_vibrato == 1 { 0 } else { 1 }),
             WideWhammyVibrato => self.beat_edit(|b| b.fx.bridge_vibrato = if b.fx.bridge_vibrato == 2 { 0 } else { 2 }),
-            TremoloBar => self.beat_edit(|b| b.fx.whammy = !b.fx.whammy),
+            TremoloBar => self.beat_edit(|b| {
+                b.fx.whammy = !b.fx.whammy;
+                b.fx.whammy_points.clear();
+            }),
             Trill => self.open_popup(Popup::Trill),
             TremoloPicking => self.beat_edit(|b| b.tremolo = !b.tremolo),
             PalmMuteNote => self.toggle_note_flag("Palm mute", |n| &mut n.palm_mute),
@@ -350,7 +353,7 @@ impl App {
             }
             LetRing => self.toggle_note_flag("Let ring", |n| &mut n.let_ring),
             NaturalHarmonic => self.toggle_note_flag("Natural harmonic", |n| &mut n.harmonic),
-            ArtificialHarmonic => self.toggle_note_flag("Artificial harmonic", |n| &mut n.pinch_harmonic),
+            ArtificialHarmonic => self.toggle_art_harmonic(1),
             Tapping => self.beat_edit(|b| b.technique = if b.technique == Technique::Tap { Technique::None } else { Technique::Tap }),
             LhTapping => self.toggle_note_flag("Left-hand tapping", |n| &mut n.fx.lh_tap),
             Slap => self.beat_edit(|b| b.technique = if b.technique == Technique::Slap { Technique::None } else { Technique::Slap }),

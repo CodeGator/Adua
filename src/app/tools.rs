@@ -594,7 +594,7 @@ impl App {
     }
 
     /// Opens the command palette in a mode, which is a first character: "@" is the action list
-    /// (the menu commands), ">" is expression text. Asking again for the mode it is in closes it.
+    /// (the commands), ">" is expression text. Asking again for the mode it is in closes it.
     pub(super) fn open_palette_with(&mut self, prefix: &str) {
         if self.cmdbar.open && self.cmdbar.text.starts_with(prefix) {
             self.cmdbar.open = false;
@@ -644,7 +644,7 @@ impl App {
                 .collect(),
         };
         let hint = match mode {
-            Some('@') => "Type a menu action, e.g. fretboard, multitrack, save\u{2026}",
+            Some('@') => "Type a command, e.g. fretboard, multitrack, save\u{2026}",
             Some(_) => "Type an expression, e.g. ff, G maj, 8va, coda, or any text\u{2026}",
             None => "Type a command, e.g. palm, fermata, add-bar (@ actions, > expression)\u{2026}",
         };

@@ -104,7 +104,7 @@ Click the open tab again to fold the ribbon up when you want more room.",
         screen: Screen::Score,
         target: None,
         title: "Find anything",
-        body: "Press {palette} to open the command palette: type a few letters of anything Adua can do, from a technique to a menu command, and run it from there.\n\nThe ribbon's tabs and Help > Shortcuts list the rest.",
+        body: "Press {palette} to open the command palette: type a few letters of anything Adua can do, from a technique to a ribbon button, and run it from there.\n\nThe ribbon's tabs and Help > Shortcuts list the rest.",
     },
     Step {
         screen: Screen::Score,

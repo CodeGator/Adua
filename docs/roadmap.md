@@ -30,12 +30,17 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   `.gp3` to `.gp5` (`place_sound_changes`), by design: it sounds the same, and old files may repeat
   the instrument on every mix-table change. None of the 22 `.gp5` files in `shots/old` has one
   (2026-12-17); to be counted again on real old files before deciding.
-- [ ] Old files opened in the app: drawn 2026-12-17, all 96 of alphaTab's `.gp3` to `.gp5` files
-  (`--export`, no errors), and about 25 looked at by eye (the effects, bends, harmonics, chords, key
-  signature, directions, staves, strokes, slides and multi-track files, and the 12-track
-  `nightwish.gp5`): they draw as they should (two flaws found there, the direction signs that collided in narrow bars and a
-  list of track names that ran off the page, are fixed). The `.gp3` and `.gp4` files and the PyGuitarPro set (`fade-to-black.gp4`, 10 tracks and 216 bars)
-  were not looked at by eye; none was played.
+- [ ] Old files opened in the app: all 135 `.gp3` to `.gp5` files of alphaTab (96) and PyGuitarPro (39)
+  were drawn (`--export`), turned into a playing schedule and into a MIDI file on 2026-12-17, with
+  no failure, and about 45 of them were looked at by eye (effects, bends, harmonics, chords, keys,
+  directions, staves, voices, ties, slides, strokes and the 12-track `nightwish.gp5`); they draw as
+  they should (three flaws found there, a tempo and section name that overlapped, direction signs
+  that collided and a track list that ran off the page, are fixed). Left: none was listened to;
+  `fade-to-black.gp4` (10 tracks, 216 bars) isn't among the files fetched; alphaTab's
+  `notes` and `fingering` files hold more beats than their bar's time signature (28 notes in one
+  4/4 bar), which we draw in one bar and schedule past its end (Guitar Pro itself marks such a
+  bar); and in `alternate-endings-section-error.gp5` the second bar is an "ending 2" with no repeat
+  at all, which we skip (only 1 of 2 bars plays), not known to be what Guitar Pro does.
 
 ### Small or rare
 

@@ -1742,7 +1742,8 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
     let _ = write!(x, "<Property name=\"Midi\"><Number>{midi}</Number></Property>");
     if t.instrument == Instrument::Drums {
         // The line of the drum tab it sits on.
-        let _ = write!(x, "<Property name=\"String\"><String>{}</String></Property>", crate::drums::tab_line(num::fit::<u8>(midi)));
+        let line = n.fx.drum_line.checked_sub(1).unwrap_or_else(|| crate::drums::tab_line(num::fit::<u8>(midi)));
+        let _ = write!(x, "<Property name=\"String\"><String>{line}</String></Property>");
     }
     if let Some((string, fret)) = place {
         let _ = write!(x, "<Property name=\"String\"><String>{string}</String></Property><Property name=\"Fret\"><Fret>{fret}</Fret></Property>");
@@ -2961,6 +2962,35 @@ mod tests {
         assert_eq!(held, [false, true, true, false]);
     }
 
+    /// `Drum check.gp` was saved by Guitar Pro 8.1.5 with a note of every drum sound: the drum-tab
+    /// line it gave each (0 for those Guitar Pro 7 never used) is the one `tab_line` gives.
+    #[test]
+    fn drum_tab_lines_are_those_guitar_pro_8_gave_every_sound() {
+        use std::io::Read;
+        let data = crate::fixture("gp8/Drum check.gp");
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&data)).unwrap();
+        let mut xml = String::new();
+        zip.by_name("Content/score.gpif").unwrap().read_to_string(&mut xml).unwrap();
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let mut seen = std::collections::BTreeMap::new();
+        for note in doc.descendants().filter(|n| n.has_tag_name("Note")) {
+            let prop = |name: &str| {
+                note.descendants()
+                    .find(|p| p.has_tag_name("Property") && p.attribute("name") == Some(name))
+                    .and_then(|p| p.first_element_child().and_then(|c| c.text()))
+                    .and_then(|t| t.trim().parse::<u8>().ok())
+            };
+            if let (Some(fret), Some(line)) = (prop("Fret"), prop("String")) {
+                seen.insert(fret, line);
+            }
+        }
+        // Every sound of the kit but a few Guitar Pro 8 doesn't list (32, 88 to 90) is in the file.
+        assert!(seen.len() >= 90, "{} sounds", seen.len());
+        for (fret, line) in seen {
+            assert_eq!(crate::drums::tab_line(fret), line, "sound {fret}");
+        }
+    }
+
     #[test]
     fn a_fermata_between_the_first_tracks_beats_goes_on_the_beat_sounding_there() {
         use std::io::{Read, Write};
@@ -3362,6 +3392,45 @@ mod tests {
         let xml = gpif_xml(&song).replace("<Number>91</Number>", "<Number>38</Number>");
         let back = crate::gpif::parse_gpif(&xml).expect("reads back");
         assert_eq!(back.tracks[0].pitch(&back.tracks[0].bars[0].beats[0].notes[0]), 91);
+    }
+
+    #[test]
+    fn a_drum_note_keeps_its_own_line_of_the_drum_tab() {
+        let mut song = Song::new_blank();
+        let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
+        // The kick on the table's line (0), then on the lines 0 to 3.
+        let kick = |line: u8| {
+            let mut n = Note::new(0, 36);
+            n.fx.drum_line = line;
+            Bar::new(vec![Beat { notes: vec![n], ..Beat::rest(Dur::Whole) }])
+        };
+        drums.bars = (0..5).map(kick).collect();
+        song.master = vec![MasterBar::default(); 5];
+        song.tracks = vec![drums];
+        let xml = gpif_xml(&song);
+        let lines: Vec<&str> = xml.split("<Property name=\"String\"><String>").skip(1).map(|s| s.split('<').next().unwrap_or("")).collect();
+        assert_eq!(lines, ["0", "0", "1", "2", "3"]);
+        let back = crate::gpif::parse_gpif(&xml).expect("reads back");
+        let kept: Vec<u8> = back.tracks[0].bars.iter().map(|b| b.beats[0].notes[0].fx.drum_line).collect();
+        // Line 0 is the table's for a kick (36), so it is not kept as one of the note's own.
+        assert_eq!(kept, [0, 0, 2, 3, 4]);
+    }
+
+    /// alphaTab's `drum-custom-lines.gp` (kept in `shots/`, not in the repository): the same kick on
+    /// lines 4, 3, 2 and 1.
+    #[test]
+    fn the_custom_lines_of_alphatab_are_read_and_written_back() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/drum-custom-lines.gp");
+        let Ok(data) = std::fs::read(path) else { return };
+        let song = crate::gpif::import_gp(&data).unwrap();
+        let lines = |s: &Song| -> Vec<(u8, u8)> {
+            let t = &s.tracks[0];
+            t.bars.iter().flat_map(|b| b.beats.iter()).flat_map(|b| b.notes.iter()).map(|n| (t.pitch(n), n.fx.drum_line)).collect()
+        };
+        let read = lines(&song);
+        assert_eq!(read, [(36, 5), (36, 4), (36, 3), (36, 2)]);
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert_eq!(lines(&back), read);
     }
 
     #[test]

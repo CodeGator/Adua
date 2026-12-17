@@ -83,7 +83,8 @@ pub fn file_number(p: u8) -> u8 {
 /// The line of Guitar Pro's drum tab a sound is written on (0 to 5), by the number a file gives it:
 /// 0 the kick and most other sounds, 1 the low toms, 2 the high toms, 3 the snare, 4 the hi-hat and
 /// 5 the cymbals. Read from every note of a drum file Guitar Pro 7 wrote (alphaTab's
-/// `drum-tabs.gp`); a number it didn't use is on line 0.
+/// `drum-tabs.gp`); a number it didn't use is on line 0, as Guitar Pro 8 writes it (checked on
+/// every sound of `Drum check.gp`).
 pub fn tab_line(file_number: u8) -> u8 {
     match file_number {
         37 | 38 | 60 | 73 | 74 | 76 => 3,

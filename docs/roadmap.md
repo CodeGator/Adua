@@ -25,11 +25,15 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 
 ### Gaps a user could meet (most likely first)
 
-- [ ] Sound changes inside a bar: a change to the sound a track already has is ignored; a drum
-  track's are kept as the file had them; a change between a voice's beats moves to the next beat.
-- [ ] Drum files: the drum-tab line of a sound Guitar Pro 7 didn't use is 0; a kit with its own
-  lines (`drum-custom-lines.gp`) comes back with the table's; the drum files' other property counts
-  differ (not looked into).
+- [ ] Sound changes inside a bar: a change between a voice's beats moves to the next beat (it would
+  need changes stored by tick, not by beat); a drum track's are kept as the file had them (see
+  "Only if a file turns up"). A change to the sound a track already has is dropped when reading
+  `.gp3` to `.gp5` (`place_sound_changes`), by design: it sounds the same, and old files may repeat
+  the instrument on every mix-table change. None of the 22 `.gp5` files in `shots/old` has one
+  (2026-12-17); to be counted again on real old files before deciding.
+- [ ] Drum files: the drum files' other property counts differ (not looked into). A drum note's own
+  line of the drum tab is kept in `.gp` (`NoteFx::drum_line`, seen in GP8 2026-12-17) but cannot yet be
+  set by hand in the app.
 - [ ] Old files opened in the app: none of the 215 was played and drawn, only loaded; compared by
   eye, not exhaustively (`fade-to-black.gp4`, 10 tracks and 216 bars, wasn't checked bar by bar).
 
@@ -51,6 +55,10 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   none only comes from older Adua files or other programs and plays as thirty-second notes. A speed
   other than the four marks of GP8's slider (1/32 to 1/4) is read as the nearest; `.gp5` has no
   eighth or quarter notes (written as sixteenth), and `.gp` no sixty-fourth (written as thirty-second). Our `.gp` trills open in Guitar Pro 8 and look right (2026-12-17).
+- [ ] Empty bars: a bar with no beats in a `.gp` file (voices `-1 -1 -1 -1`, as in the second bar of
+  `drum-custom-lines.gp`) is read as a whole rest and written back as one, so Guitar Pro 8 shows a
+  rest where the original is blank (seen 2026-12-17). Writing every whole-rest bar as empty would
+  lose the rests files hold on purpose; the model would have to remember the bar was empty.
 - [ ] Not compared with Guitar Pro 8: dynamics under the staff touching the numbered-notation
   lane; the Windows shortcuts for Action list and Expression text (Ctrl+Alt+E, Ctrl+Shift+E), ours
   by analogy with GP8's Mac ones; "Force 11-16" shows as on after reopening in Adua but not in GP8;

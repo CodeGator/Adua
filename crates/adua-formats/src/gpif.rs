@@ -1466,6 +1466,11 @@ fn read_beat(
             Note::new(num::fit::<u8>(nstr - 1 - s), f.clamp(0, 36) as u8)
         };
         n.dead = p.contains_key("Muted");
+        // A drum note's own line of the drum tab, where it isn't the one its sound usually has.
+        if virt && !kit.is_empty() {
+            let line = p.get("String").and_then(|x| text(child(*x, "String")).parse::<u8>().ok()).filter(|&l| l < 16);
+            n.fx.drum_line = line.filter(|&l| l != crate::drums::tab_line(crate::drums::file_number(n.fret))).map_or(0, |l| l + 1);
+        }
         // The spelling the file chose: a flat or a sharp on the staff.
         if let Some(pt) = p
             .get("TransposedPitch")

@@ -360,6 +360,10 @@ pub struct NoteFx {
     pub grace_dyn: u8,
     /// The grace note is dead (muted).
     pub grace_dead: bool,
+    /// The line of Guitar Pro's drum tab a drum note sits on, plus one; 0 for the line the table
+    /// gives its sound (`drums::tab_line`). A `.gp` file keeps one per note, so a kit can put the
+    /// same drum on different lines (`drum-custom-lines.gp`).
+    pub drum_line: u8,
 }
 
 /// A mix table change on a beat: the settings it sets, each on Guitar Pro's 0 to 15 scale (pan has

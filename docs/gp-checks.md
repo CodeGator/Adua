@@ -139,9 +139,14 @@ tests assert. None of those files is in the repository (their licences are uncle
   `Drum check.gp`), so GP8 shows the drum tab lane. Seen in GP8 (2026-12-15, `percussion-all`):
   opened from the `.gp5` GP8 draws that lane (all the numbers on one row, as a `.gp5` has no lines),
   and our `.gp` had none before this; with it, GP8 draws the lane with the same numbers, spread
-  over the six lines by drum. Left: the line of a sound GP7 didn't use is 0; a kit with its own lines
-  (`drum-custom-lines.gp`, where the kick is on lines 1 to 4) comes back with the table's; the drum
-  files' other property counts differ (not looked into). Also seen: the original's last bar holds
+  over the six lines by drum. The line of a sound GP7 didn't use is 0, as GP8 itself writes it:
+  `Drum check.gp` (saved by GP8 8.1.5) holds a note of every sound and `tab_line` matches all of
+  them (a test, 2026-12-17). A note's own line is kept (2026-12-17): in
+  `drum-custom-lines.gp` the line is a property of each note, not of the kit (one kick, MIDI 36,
+  on lines 4, 3, 2 and 1, one per beat), so `NoteFx::drum_line` holds it where it differs from the
+  table's and the writer gives it back (tests, including one on that file when it is in `shots/`).
+  Opened in GP8 (2026-12-17): the original and our saved copy show the four kicks on the same four lines. In the copy the empty second bar shows a rest (the original's is blank); the stems are up in both. The app has no way to move a note to another line. Left:
+  the drum files' other property counts differ (not looked into). Also seen: the original's last bar holds
   one quarter note in 4/4, which GP8 pads with a rest when it opens the `.gp5` and shades red in
   our `.gp`, which keeps the notes as they are (the file's own, not a saving fault).
 

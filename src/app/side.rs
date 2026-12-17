@@ -356,8 +356,8 @@ impl App {
         if self.keep_pitch && (t.tuning != old_tuning || t.capo != old_capo) {
             super::actions::refit_track(t, &old_tuning, old_capo);
         }
-        heading(ui, "SOUNDS");
-        changed |= sound_rows(ui, t, fw, &mut self.show_bank, &mut self.tools.sound_changes_open);
+        changed |= sounds_heading(ui, t, &mut self.tools.sound_changes_open);
+        changed |= sound_rows(ui, t, fw, &mut self.show_bank);
         heading(ui, "INTERPRETATION");
         egui::Grid::new("interp")
             .num_columns(2)
@@ -654,18 +654,41 @@ fn sound_menu(ui: &mut Ui, number: usize, now: u8) -> Option<u8> {
     chosen
 }
 
+/// The SOUNDS heading with, at its right, the buttons to add a sound (+) and to change between
+/// them during the song (A, which opens the window: `changes_open`). Returns whether the track
+/// was changed.
+fn sounds_heading(ui: &mut Ui, t: &mut Track, changes_open: &mut bool) -> bool {
+    let mut changed = false;
+    ui.add_space(6.0);
+    ui.horizontal(|ui| {
+        ui.label(RichText::new("SOUNDS").size(15.0).family(FontFamily::Name("bold".into())).color(Color32::from_gray(235)));
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let drums = t.kind() == InstrumentType::Drums;
+            let (hover, off) = if drums { ("Sound Automations: choose where the kit changes", "A file with several kits for the track has changes to choose") } else { ("Sound Automations: choose where the sound changes", "Add a second sound first") };
+            if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new(RichText::new("A").strong())).on_hover_text(hover).on_disabled_hover_text(off).clicked() {
+                *changes_open = true;
+            }
+            // A drum track's kits are the ones its file gave it.
+            if !drums && ui.button(RichText::new("+").strong()).on_hover_text("Another sound for the track to change to during the song").clicked() {
+                // Something clearly different to start from: an overdriven guitar, or a piano on
+                // a track that already plays one.
+                t.add_sound(if t.program() == 29 { 0 } else { 29 });
+                changed = true;
+            }
+        });
+    });
+    ui.add_space(2.0);
+    changed
+}
+
 /// The track's sounds, as in Guitar Pro 8: each chosen by family, the first with its bank and
-/// score label under the second row, then buttons to add a sound and to change between them
-/// during the song (`changes_open`). Returns whether the track was changed.
-fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool, changes_open: &mut bool) -> bool {
+/// score label under the second row. Returns whether the track was changed.
+fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> bool {
     if t.kind() == InstrumentType::Drums {
         // The kits a file gives the track, which change during the song but all play as the one kit.
         for k in 0..t.sound_count() {
             ui.add_enabled(false, egui::Button::new(format!("{}. {}", k + 1, t.sound_name(k))).min_size(Vec2::new(width - 10.0, 0.0)))
                 .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
-        }
-        if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new(egui::RichText::new("A").strong())).on_hover_text("Sound Automations: choose where the kit changes").on_disabled_hover_text("A file with several kits for the track has changes to choose").clicked() {
-            *changes_open = true;
         }
         return false;
     }
@@ -716,17 +739,6 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool, chan
         t.remove_sound(k);
         changed = true;
     }
-    ui.horizontal(|ui| {
-        if ui.button(egui::RichText::new("+").strong()).on_hover_text("Another sound for the track to change to during the song").clicked() {
-            // Something clearly different to start from: an overdriven guitar, or a piano on
-            // a track that already plays one.
-            t.add_sound(if t.program() == 29 { 0 } else { 29 });
-            changed = true;
-        }
-        if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new(egui::RichText::new("A").strong())).on_hover_text("Sound Automations: choose where the sound changes").on_disabled_hover_text("Add a second sound first").clicked() {
-            *changes_open = true;
-        }
-    });
     changed
 }
 

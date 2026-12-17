@@ -35,7 +35,10 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   no failure, and about 45 of them were looked at by eye (effects, bends, harmonics, chords, keys,
   directions, staves, voices, ties, slides, strokes and the 12-track `nightwish.gp5`); they draw as
   they should (three flaws found there, a tempo and section name that overlapped, direction signs
-  that collided and a track list that ran off the page, are fixed). Left: none was listened to;
+  that collided and a track list that ran off the page, are fixed). The pitches scheduled were compared with the score's, bar by bar: 27 files differ in
+  122 track-bars, all explained (harmonics, grace notes, tremolo picking, trills repeating a note);
+  `Effects.gp3`/`4`/`5` bar 5 has a trill from fret 18 to a stored fret 1, which is what the file
+  holds (read as alphaTab and PyGuitarPro do). Left: none was listened to;
   `fade-to-black.gp4` (10 tracks, 216 bars) isn't among the files fetched; alphaTab's
   `notes` and `fingering` files hold more beats than their bar's time signature (28 notes in one
   4/4 bar), which we draw in one bar and schedule past its end (Guitar Pro itself marks such a

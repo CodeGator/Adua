@@ -723,7 +723,7 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool, chan
             t.add_sound(if t.program() == 29 { 0 } else { 29 });
             changed = true;
         }
-        if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new("Changes\u{2026}")).on_hover_text("Choose the bars where the sound changes").on_disabled_hover_text("Add a second sound first").clicked() {
+        if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new(egui::RichText::new("A").strong())).on_hover_text("Sound Automations: choose where the sound changes").on_disabled_hover_text("Add a second sound first").clicked() {
             *changes_open = true;
         }
     });

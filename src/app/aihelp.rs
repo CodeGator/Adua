@@ -76,7 +76,7 @@ mod tests {
     fn guide() -> Vec<(String, String)> {
         [
             ("Bars, repeats and directions", "Repeat open and repeat close mark repeats. Bar > Insert bar changes every track."),
-            ("Tracks and the mixer", "Add tracks from the Track menu. The Track tab sets the name, tuning, capo and sound."),
+            ("Tracks and the mixer", "Add tracks from the Track tab. The Track tab sets the name, tuning, capo and sound."),
             ("Playing back", "Play plays from the cursor. Loop repeats the selection. The metronome is in the toolbar."),
             ("Lyrics and chords", "Type the words, separate syllables with spaces or hyphens."),
         ]

@@ -667,6 +667,7 @@ impl App {
             .show(ui, |ui| {
                 self.ribbon_ui(ui)
             });
+        self.tour.anchor(super::tour::Target::Ribbon, menu.response.rect);
         self.backstage_ui(&ctx, menu.response.rect.bottom());
         if self.browse.show {
             // The open files stay in their tabs while the start screen shows.

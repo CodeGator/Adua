@@ -16,13 +16,15 @@ use egui::{Align2, Color32, Pos2, Rect, RichText, Stroke, Vec2};
 use std::collections::HashMap;
 
 /// The tour's version: people who last saw an older one are shown it again.
-pub const VERSION: u32 = 1;
+pub const VERSION: u32 = 2;
 
 /// A part of the window a step can point at.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Target {
     /// The start screen's New, Open and chord chart buttons, and its lists.
     StartScreen,
+    /// The ribbon: its tabs and the commands of the tab shown.
+    Ribbon,
     Score,
     Palette,
     /// Play, loop, metronome and speed in the toolbar.
@@ -47,18 +49,26 @@ struct Step {
     body: &'static str,
 }
 
-const STEPS: [Step; 9] = [
+const STEPS: [Step; 10] = [
     Step {
         screen: Screen::Start,
         target: None,
         title: "Welcome to Adua",
-        body: "Adua writes, edits and plays music in tablature and standard notation, and makes chord charts.\n\nThis tour takes about a minute. You can leave it at any time with Esc, and bring it back from the Help menu.",
+        body: "Adua writes, edits and plays music in tablature and standard notation, and makes chord charts.\n\nThis tour takes about a minute. You can leave it at any time with Esc, and bring it back from the Help tab.",
     },
     Step {
         screen: Screen::Start,
         target: Some(Target::StartScreen),
         title: "Start here",
         body: "Start a new song or chord chart, or open a song you already have: Adua reads Guitar Pro, MusicXML, MIDI and text tab files.\n\nBelow, your recent files, the templates and some examples are one click away.",
+    },
+    Step {
+        screen: Screen::Score,
+        target: Some(Target::Ribbon),
+        title: "The ribbon",
+        body: "Every command is here. File opens the file commands: new, open, save, import, export and print. The other tabs hold what you do to the song, as groups of buttons: Note, Bar, Effects, Track and so on.
+
+Click the open tab again to fold the ribbon up when you want more room.",
     },
     Step {
         screen: Screen::Score,
@@ -94,13 +104,13 @@ const STEPS: [Step; 9] = [
         screen: Screen::Score,
         target: None,
         title: "Find anything",
-        body: "Press {palette} to open the command palette: type a few letters of anything Adua can do, from a technique to a menu command, and run it from there.\n\nThe menus and Help > Keyboard Shortcuts list the rest.",
+        body: "Press {palette} to open the command palette: type a few letters of anything Adua can do, from a technique to a menu command, and run it from there.\n\nThe ribbon's tabs and Help > Shortcuts list the rest.",
     },
     Step {
         screen: Screen::Score,
         target: None,
         title: "That's the tour",
-        body: "There is more to find: harmony, chord charts, ear training, the tuner, printing and an optional assistant. The User Guide in the Help menu covers all of it.\n\nTake this tour again any time from Help > Take the Tour.",
+        body: "There is more to find: harmony, chord charts, ear training, the tuner, printing and an optional assistant. The User Guide on the Help tab covers all of it.\n\nTake this tour again any time from Help > Take the Tour.",
     },
 ];
 

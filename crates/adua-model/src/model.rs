@@ -2475,10 +2475,12 @@ impl Song {
         Self::lines_of(&marks)
     }
 
-    /// The lines pinned by these (break, join) marks, one for each bar.
+    /// The lines pinned by these (break, join) marks, one for each bar, or `None` unless all are.
     fn lines_of(marks: &[(bool, bool)]) -> Option<Vec<usize>> {
         let n = marks.len();
-        let pinned = marks.iter().any(|m| m.1) || (n > 1 && marks[..n - 1].iter().all(|m| m.0));
+        // Pinned means every bar but the last either ends its line or joins the next, as `set_lines`
+        // leaves them. A lone "keep together" (from a `.gp5`) leaves the other lines to the page.
+        let pinned = n > 1 && marks[..n - 1].iter().all(|m| m.0 || m.1);
         if !pinned {
             return None;
         }

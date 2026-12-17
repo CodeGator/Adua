@@ -2127,6 +2127,21 @@ mod tests {
         }
     }
 
+    /// A bar marked "keep together" (from a `.gp5`) without every line being pinned must not turn
+    /// into one line holding the whole song when saved as `.gp`.
+    #[test]
+    fn a_lone_keep_together_does_not_pin_every_line() {
+        let mut song = Song::demo();
+        song.master[3].line_join = true;
+        assert_eq!(song.explicit_lines(), None);
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert_eq!(back.explicit_lines(), None);
+        // Pinned all the way, the lines are kept.
+        assert!(song.set_lines(&[4, 4, song.bar_count() - 8]));
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert_eq!(back.explicit_lines(), song.explicit_lines());
+    }
+
     /// What made Guitar Pro 8 open our files (checked by the person on 12 Nov
     /// 2026: the old layout crashed it, this one opens): the stylesheet and
     /// layout parts are present, and every chord name has a diagram.

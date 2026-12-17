@@ -3144,7 +3144,12 @@ mod hit_tests {
 
     #[test]
     fn a_drum_track_has_a_strip_of_six_lines_with_each_drum_on_its_own() {
-        let song = crate::gpif::import_gp(&crate::fixture("gp8/Drum check.gp")).unwrap();
+        let mut song = crate::gpif::import_gp(&crate::fixture("gp8/Drum check.gp")).unwrap();
+        // Guitar Pro 8 has the strip off in this file (its tab button is not lit), so there is none.
+        assert!(!song.tracks[0].drum_tab());
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        assert!(!lay.systems[0].blocks[0].g.drum);
+        song.tracks[0].show_tab = true;
         let track = &song.tracks[0];
         let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
         let sys = &lay.systems[lay.bar_pos[0].0];

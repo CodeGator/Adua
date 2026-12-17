@@ -1869,8 +1869,8 @@ pub(crate) fn part_configuration(song: &Song) -> Vec<u8> {
         .iter()
         .map(|t| {
             let (std, tab) = crate::notation::staves(t, crate::notation::Notation::Both);
-            // A drum track has the tab of its lines, as in Guitar Pro 7's own drum files.
-            let tab = tab || t.instrument == Instrument::Drums;
+            // A drum track's tab is the strip of its lines, which it shows unless it is turned off.
+            let tab = tab || t.drum_tab();
             (if std { 1 } else { 0 }) | (if tab { 2 } else { 0 }) | (if crate::notation::has_numbered(t) { 8 } else { 0 })
         })
         .collect();
@@ -3631,6 +3631,23 @@ mod tests {
         // As Guitar Pro stores it, with the lower staff's voice first, it opens with both hands.
         let back = crate::gpif::parse_gpif(&xml).unwrap();
         assert_eq!(hands(&back.tracks[0]).len(), 2);
+    }
+
+    #[test]
+    fn a_drum_tracks_tab_is_on_or_off_as_the_file_says() {
+        // Guitar Pro 8 saved this one with the tab button of its drum track off (part flag 1, not 3).
+        let data = crate::fixture("gp8/Drum check.gp");
+        let mut song = crate::gpif::import_gp(&data).unwrap();
+        assert!(!song.tracks[0].show_tab);
+        let part = |s: &Song| part_configuration(s)[9];
+        assert_eq!(part(&song), 1);
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert!(!back.tracks[0].show_tab);
+        // Turned on, it is written as the other of alphaTab's drum files has it (flag 3), and comes back on.
+        song.tracks[0].show_tab = true;
+        assert_eq!(part(&song), 3);
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert!(back.tracks[0].show_tab);
     }
 
     #[test]

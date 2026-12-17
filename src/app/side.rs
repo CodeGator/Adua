@@ -222,13 +222,16 @@ impl App {
             ui.spacing_mut().item_spacing.x = 2.0;
             let strings = kind == InstrumentType::Stringed;
             // Tablature, standard notation, then the kinds not built yet.
-            let tab = ui.add_enabled(
-                strings,
-                egui::Button::selectable(t.has_tab(), "TAB").frame_when_inactive(true),
-            );
+            let drums = kind == InstrumentType::Drums;
+            let tab = if drums {
+                // A drum track's tab button is Guitar Pro 8's picture: three lines with a 5.
+                super::icons::notation_button(ui, t.drum_tab(), true, 32.0, super::icons::icon_drum_tab)
+            } else {
+                ui.add_enabled(strings, egui::Button::selectable(t.has_tab(), "TAB").frame_when_inactive(true))
+            };
             if tab
-                .on_hover_text("Tablature")
-                .on_disabled_hover_text("Only stringed instruments have tablature. A drum track's tab strip follows the notation view, as in Guitar Pro 8")
+                .on_hover_text(if drums { "Drum tab: each drum's number on a line" } else { "Tablature" })
+                .on_disabled_hover_text("Only stringed instruments and drums have tablature")
                 .clicked()
             {
                 t.show_tab = !t.show_tab;
@@ -238,12 +241,7 @@ impl App {
                 changed = true;
             }
             let std_on = crate::score::staves(t, crate::score::Notation::Both).0;
-            if ui
-                .add(
-                    egui::Button::selectable(std_on, "\u{2669}")
-                        .frame_when_inactive(true)
-                        .min_size(Vec2::new(22.0, 0.0)),
-                )
+            if super::icons::notation_button(ui, std_on, true, 30.0, super::icons::icon_standard)
                 .on_hover_text(if kind == InstrumentType::Drums {
                     "Percussion staff"
                 } else {
@@ -258,19 +256,18 @@ impl App {
                 }
                 changed = true;
             }
-            ui.add_enabled(false, egui::Button::new("/").min_size(Vec2::new(18.0, 0.0)))
+            super::icons::notation_button(ui, false, false, 30.0, super::icons::icon_slash)
                 .on_disabled_hover_text("Slash notation isn't available yet");
-            let num_ok = kind != InstrumentType::Drums;
-            if ui
-                .add_enabled(
-                    num_ok,
-                    egui::Button::selectable(t.show_num && num_ok, "2")
-                        .frame_when_inactive(true)
-                        .min_size(Vec2::new(18.0, 0.0)),
-                )
-                .on_hover_text("Numbered (jianpu) notation")
-                .on_disabled_hover_text("Drums have no numbered notation")
-                .clicked()
+            // Drums have neither numbered notation nor a grand staff, so their buttons are not shown.
+            if !drums
+                && ui
+                    .add(
+                        egui::Button::selectable(t.show_num, "2")
+                            .frame_when_inactive(true)
+                            .min_size(Vec2::new(18.0, 0.0)),
+                    )
+                    .on_hover_text("Numbered (jianpu) notation")
+                    .clicked()
             {
                 t.show_num = !t.show_num;
                 // One kind of notation always stays on.
@@ -278,6 +275,9 @@ impl App {
                     t.show_std = true;
                 }
                 changed = true;
+            }
+            if drums {
+                return;
             }
             ui.add_space(4.0);
             // One staff or a grand staff (keyboards).

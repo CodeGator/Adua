@@ -81,6 +81,10 @@ pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
                 if t.has_strings() {
                     t.show_std = f & 1 != 0;
                     t.show_tab = f & 2 != 0;
+                } else if t.instrument == Instrument::Drums {
+                    // A drum track's tab is the strip of its lines, on or off like any tablature.
+                    t.show_tab = f & 2 != 0;
+                    t.show_std = true;
                 } else {
                     t.show_std = f & 1 != 0 || !t.show_num;
                 }

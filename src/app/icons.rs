@@ -141,6 +141,51 @@ pub fn note_icon_button(ui: &mut Ui, d: Dur, on: bool) -> egui::Response {
     resp
 }
 
+/// The drum tab button of Guitar Pro 8: three horizontal lines with a 5 in the middle.
+pub fn icon_drum_tab(p: &egui::Painter, r: Rect, c: Color32) {
+    let s = PStroke::new(1.2, c);
+    let mid = r.center();
+    let half = r.width().min(22.0) * 0.5;
+    for dy in [-4.5, 0.0, 4.5] {
+        let y = mid.y + dy;
+        // The lines stop short of the number.
+        p.line_segment([Pos2::new(mid.x - half, y), Pos2::new(mid.x - 4.0, y)], s);
+        p.line_segment([Pos2::new(mid.x + 4.0, y), Pos2::new(mid.x + half, y)], s);
+    }
+    p.text(mid, Align2::CENTER_CENTER, "5", FontId::proportional(11.0), c);
+}
+
+/// A button of the notation row: a picture on a toggle button, in the ink the button's state gives.
+pub fn notation_button(ui: &mut Ui, on: bool, enabled: bool, width: f32, icon: Icon) -> egui::Response {
+    let resp = ui.add_enabled(enabled, egui::Button::selectable(on, "").frame_when_inactive(true).min_size(Vec2::new(width, 0.0)));
+    let ink = ui.style().interact_selectable(&resp, on).fg_stroke.color;
+    icon(ui.painter(), resp.rect, ink);
+    resp
+}
+
+/// Standard notation, as Guitar Pro 8 pictures it: four lines with a note in front of them.
+pub fn icon_standard(p: &egui::Painter, r: Rect, c: Color32) {
+    let s = PStroke::new(1.0, c);
+    let mid = r.center();
+    for k in 0..4 {
+        let y = mid.y - 5.25 + k as f32 * 3.5;
+        p.line_segment([Pos2::new(mid.x - 2.0, y), Pos2::new(mid.x + 8.0, y)], s);
+    }
+    // The note: a head on the second line from the bottom, and its stem.
+    let head = Pos2::new(mid.x - 6.5, mid.y + 1.75);
+    p.add(egui::Shape::ellipse_filled(head, Vec2::new(2.6, 1.9), c));
+    p.line_segment([Pos2::new(head.x + 2.4, head.y), Pos2::new(head.x + 2.4, head.y - 9.0)], PStroke::new(1.2, c));
+}
+
+/// Slash notation, as Guitar Pro 8 pictures it: one line with a slash note in front of it.
+pub fn icon_slash(p: &egui::Painter, r: Rect, c: Color32) {
+    let mid = r.center();
+    p.line_segment([Pos2::new(mid.x - 2.0, mid.y), Pos2::new(mid.x + 8.0, mid.y)], PStroke::new(1.0, c));
+    // The slash with its stem.
+    p.line_segment([Pos2::new(mid.x - 8.5, mid.y + 4.0), Pos2::new(mid.x - 3.5, mid.y - 3.5)], PStroke::new(2.4, c));
+    p.line_segment([Pos2::new(mid.x - 3.5, mid.y - 3.5), Pos2::new(mid.x - 3.5, mid.y - 8.0)], PStroke::new(1.2, c));
+}
+
 pub fn icon_home(p: &egui::Painter, r: Rect, c: Color32) {
     let s = PStroke::new(1.6, c);
     p.add(egui::Shape::closed_line(

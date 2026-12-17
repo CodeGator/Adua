@@ -664,7 +664,7 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool, chan
             ui.add_enabled(false, egui::Button::new(format!("{}. {}", k + 1, t.sound_name(k))).min_size(Vec2::new(width - 10.0, 0.0)))
                 .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
         }
-        if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new("Changes…")).on_hover_text("Choose the bars where the kit changes").on_disabled_hover_text("A file with several kits for the track has changes to choose").clicked() {
+        if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new(egui::RichText::new("A").strong())).on_hover_text("Sound Automations: choose where the kit changes").on_disabled_hover_text("A file with several kits for the track has changes to choose").clicked() {
             *changes_open = true;
         }
         return false;

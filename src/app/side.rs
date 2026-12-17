@@ -717,7 +717,7 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool, chan
         changed = true;
     }
     ui.horizontal(|ui| {
-        if ui.button("+ Add Sound").on_hover_text("Another sound for the track to change to during the song").clicked() {
+        if ui.button(egui::RichText::new("+").strong()).on_hover_text("Another sound for the track to change to during the song").clicked() {
             // Something clearly different to start from: an overdriven guitar, or a piano on
             // a track that already plays one.
             t.add_sound(if t.program() == 29 { 0 } else { 29 });

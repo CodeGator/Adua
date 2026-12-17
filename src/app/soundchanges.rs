@@ -1,10 +1,10 @@
-//! The Sound Changes window: the bars where the current track changes to another of its
+//! The Sound Automations window: the bars where the current track changes to another of its
 //! sounds, after Guitar Pro 8's Sound Automations window.
 
 use super::App;
 use egui::{Align2, Context, RichText, Vec2};
 
-const TITLE: &str = "Sound Changes";
+const TITLE: &str = "Sound Automations";
 
 /// What a click in the window asks for. Bars and beats count from 0; a change is at (bar, beat),
 /// beat 0 being the bar's own start.
@@ -53,7 +53,7 @@ impl App {
                 ui.label(RichText::new(format!("Change the sound of \u{201C}{track}\u{201D} during the song. A change begins at its beat and lasts until the next.")).size(13.0));
                 ui.add_space(6.0);
                 if names.len() < 2 {
-                    ui.label(RichText::new("First give the track a second sound: Add Sound, under SOUNDS in the TRACK settings.").size(15.0));
+                    ui.label(RichText::new("First give the track a second sound: the + button, under SOUNDS in the TRACK settings.").size(15.0));
                     return;
                 }
                 egui::ScrollArea::vertical().max_height(320.0).show(ui, |ui| {

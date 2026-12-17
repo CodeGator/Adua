@@ -307,7 +307,7 @@ pub(super) struct ToolWindows {
     pub(super) special_paste: Option<clipmenu::SpecialPaste>,
     /// The Preferences window, while open.
     pub(super) prefs_dlg: Option<prefs::PrefsDlg>,
-    /// The Sound Changes window is open.
+    /// The Sound Automations window is open.
     pub(super) sound_changes_open: bool,
     /// The Ear Training tool.
     pub(super) ear: earui::Ear,

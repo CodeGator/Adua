@@ -1601,14 +1601,15 @@ fn read_beat(
 /// The id of the note property that holds a trill's speed.
 const TRILL_SPEED_PROPERTY: &str = "688062467";
 
-/// A trill's speed from Guitar Pro 8's number for it: 480 for eighth notes, 238 sixteenth, 117
-/// thirty-second and 30 sixty-fourth (seen on `trills.gp`), the nearest of them for another.
+/// A trill's speed from Guitar Pro 8's number for it, which comes from a slider with a mark for
+/// each of four notes: 30 thirty-second (the far left), 117 sixteenth, 238 eighth and 480 quarter
+/// (the far right), as seen on `Trill speeds.gp`. The nearest mark for any other number.
 fn trill_period_of(v: i32) -> u8 {
     match v {
-        360.. => 4,
-        170..=359 => 1,
-        70..=169 => 2,
-        _ => 3,
+        360.. => 5,
+        170..=359 => 4,
+        70..=169 => 1,
+        _ => 2,
     }
 }
 

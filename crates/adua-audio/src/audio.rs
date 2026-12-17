@@ -1477,8 +1477,8 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     if beat.tremolo || n.trill > 0 {
         // Repeated notes (tremolo picking) or alternating notes (trill).
         let step_ticks = if n.trill > 0 {
-            // Eighth, sixteenth, thirty-second (the usual) or sixty-fourth notes.
-            QUARTER as f64 / match n.trill_period { 4 => 2.0, 1 => 4.0, 3 => 16.0, _ => 8.0 }
+            // Quarter, eighth, sixteenth, thirty-second (the usual) or sixty-fourth notes.
+            QUARTER as f64 / match n.trill_period { 5 => 1.0, 4 => 2.0, 1 => 4.0, 3 => 16.0, _ => 8.0 }
         } else {
             QUARTER as f64 / 4.0
         };

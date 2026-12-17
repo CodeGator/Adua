@@ -383,9 +383,9 @@ impl App {
                             ui.label("Trill with fret");
                             ui.add(egui::DragValue::new(&mut self.pop.note.trill).range(1..=30));
                         });
-                        ui.horizontal(|ui| {
+                        ui.horizontal_wrapped(|ui| {
                             ui.label("Speed");
-                            for (period, name) in [(4, "Eighth"), (1, "Sixteenth"), (0, "Thirty-second"), (3, "Sixty-fourth")] {
+                            for (period, name) in [(5, "Quarter"), (4, "Eighth"), (1, "Sixteenth"), (0, "Thirty-second"), (3, "Sixty-fourth")] {
                                 let now = self.pop.note.trill_period;
                                 let on = now == period || (period == 0 && now == 2);
                                 if ui.selectable_label(on, name).clicked() {

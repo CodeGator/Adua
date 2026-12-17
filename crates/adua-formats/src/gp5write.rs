@@ -806,9 +806,9 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
     }
     if n.trill > 0 {
         w.u8(n.trill);
-        // Eighth notes (4) have no place here: the nearest is sixteenth.
+        // Eighth and quarter notes (4 and 5) have no place here: the nearest is sixteenth.
         w.u8(match n.trill_period {
-            1 | 4 => 1,
+            1 | 4 | 5 => 1,
             3 => 3,
             _ => 2,
         });

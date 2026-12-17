@@ -1842,12 +1842,12 @@ fn write_note(ids: &mut Ids, t: &Track, beat: &Beat, n: &Note, key: i8, place: O
     let _ = beat;
     x.push_str("</Properties>");
     if n.trill > 0 && n.trill_period != 0 {
-        // The trill's speed, in Guitar Pro 8's numbers for each (see `gpif::trill_period_of`).
+        // The trill's speed, in Guitar Pro 8's numbers for each (see `gpif::trill_period_of`; the slider has no mark faster than a thirty-second).
         let speed = match n.trill_period {
-            4 => 480,
-            1 => 238,
-            3 => 30,
-            _ => 117,
+            5 => 480,
+            4 => 238,
+            1 => 117,
+            _ => 30,
         };
         let _ = write!(x, "<XProperties><XProperty id=\"688062467\"><Int>{speed}</Int></XProperty></XProperties>");
     }
@@ -2812,7 +2812,7 @@ mod tests {
         assert!(!bar.beats[1].notes.iter().any(|n| n.fx.legato));
     }
 
-    /// Trills as Guitar Pro 8 saves them: four quarter notes set to 1/64, 1/32, 1/16 and 1/8 (the
+    /// Trills as Guitar Pro 8 saves them: four quarter notes set to 1/32, 1/16, 1/8 and 1/4 (the
     /// owner's file `Trill speeds.gp`); each is read, and written back the same.
     #[test]
     fn trills_and_their_speeds_read_and_write_like_guitar_pro() {
@@ -2821,7 +2821,7 @@ mod tests {
         let seen = |song: &Song| {
             song.tracks[0].bars[0].beats.iter().map(|b| (b.notes[0].fret, b.notes[0].trill, b.notes[0].trill_period)).collect::<Vec<_>>()
         };
-        let want = vec![(3, 5, 3), (0, 2, 2), (2, 4, 1), (0, 2, 4)];
+        let want = vec![(3, 5, 2), (0, 2, 1), (2, 4, 4), (0, 2, 5)];
         assert_eq!(seen(&song), want);
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert_eq!(seen(&back), want);

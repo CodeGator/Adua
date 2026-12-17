@@ -310,6 +310,9 @@ fn write_tracks(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
         if t.mute {
             f1 |= 0x20;
         }
+        if t.tuning_label_visible {
+            f1 |= 0x80;
+        }
         w.u8(f1);
         w.byte_str(&t.name, 40);
         let n = t.strings().clamp(1, 7);
@@ -1014,6 +1017,19 @@ mod tests {
         let b = &back.tracks[0].bars[0].beats[0];
         assert_eq!(b.chord_frets, Some([5, 7, 7, 5, 5, 5]));
         assert_eq!(b.chord_look, look);
+    }
+
+    #[test]
+    fn a_tracks_hidden_tuning_round_trips_through_gp5() {
+        // Guitar Pro 5 says in each track whether its tuning is written above the score (bit 128 of
+        // the track's first byte; alphaTab's `hide-tuning.gp5` has one track each way).
+        let mut song = Song::new_blank();
+        let mut second = song.tracks[0].clone();
+        second.name = "Second".into();
+        song.tracks.push(second);
+        song.tracks[1].tuning_label_visible = false;
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        assert_eq!((back.tracks[0].tuning_label_visible, back.tracks[1].tuning_label_visible), (true, false));
     }
 
     #[test]

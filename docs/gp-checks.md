@@ -84,6 +84,14 @@ tests assert. None of those files is in the repository (their licences are uncle
   `.gp`, one note per bar): natural, A.H., T.H., P.H. and S.H. each draw as their own type, with
   the touch point as 17 on a 5; the `.gp5` we write shows the same. Not opened: the same in a
   `.gpx`; the pitch of the harmonics played (listening files in `shots/`).
+- [ ] **Hidden tuning in `.gp5`** (2026-12-17, from alphaTab's reading, not seen in Guitar Pro): bit 128 of a
+  track's first byte says whether its tuning is written above the score. Of the 96 tracks in
+  alphaTab's `.gp5` files 22 have it, and its `hide-tuning.gp5` has one track each way; in the 53
+  tracks of its `.gp3` and `.gp4` files it is never set (the formats have no such setting), so only
+  `.gp5` uses it. Read, drawn and written as `tuning_label_visible`, which a `.gp` file already
+  kept (`LabelVisible`). A `.gp5` saved by an older Adua, which never wrote the bit, opens with
+  its tunings hidden.
+
 ### Saving, and opening then saving again
 
 - [ ] Whammy bar: the beat keeps the bar's points (`BeatFx::whammy_points`), read from `.gp4`,

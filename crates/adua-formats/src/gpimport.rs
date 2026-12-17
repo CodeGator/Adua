@@ -390,6 +390,8 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
             mute: v >= V::Gp50 && flags & 0x20 != 0,
             solo: v >= V::Gp50 && flags & 0x10 != 0,
             visible: v < V::Gp50 || flags & 0x08 != 0,
+            // Whether the tuning is written above the track (the same unreliable bit in older files).
+            tuning_label_visible: v < V::Gp50 || flags & 0x80 != 0,
             bars: vec![],
             ..Track::default()
         };

@@ -42,6 +42,16 @@ impl Track {
         }
     }
 
+    /// The name of sound `k` as the track shows it: a drum track's kit by its own name, any other
+    /// sound by its General MIDI instrument.
+    pub fn sound_name(&self, k: usize) -> String {
+        let own = if k == 0 { self.patch().label } else { k.checked_sub(1).and_then(|i| self.sounds.get(i)).map(|s| if s.name.trim().is_empty() { s.patch.label.clone() } else { s.name.clone() }).unwrap_or_default() };
+        if self.kind() == crate::model::InstrumentType::Drums {
+            return if own.trim().is_empty() { "Drum Kit".to_string() } else { own };
+        }
+        crate::gm::name(self.sound_patch(k).program).to_string()
+    }
+
     /// A change that names a sound the track has. (A bar pasted from another track may name
     /// one it doesn't.)
     fn change_at(&self, bar: usize) -> Option<usize> {
@@ -190,7 +200,8 @@ impl Track {
     /// The track as it sounds in bar `bar`, for playing a single note there.
     pub fn as_heard_at(&self, bar: usize) -> std::borrow::Cow<'_, Track> {
         let k = self.sound_at(bar);
-        if k == 0 {
+        // A drum track's other sounds are other kits, which play as the one kit.
+        if k == 0 || self.kind() == crate::model::InstrumentType::Drums {
             return std::borrow::Cow::Borrowed(self);
         }
         let mut t = self.clone();

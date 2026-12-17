@@ -659,8 +659,14 @@ fn sound_menu(ui: &mut Ui, number: usize, now: u8) -> Option<u8> {
 /// during the song (`changes_open`). Returns whether the track was changed.
 fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool, changes_open: &mut bool) -> bool {
     if t.kind() == InstrumentType::Drums {
-        ui.add_enabled(false, egui::Button::new("1. Drum Kit").min_size(Vec2::new(width - 10.0, 0.0)))
-            .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
+        // The kits a file gives the track, which change during the song but all play as the one kit.
+        for k in 0..t.sound_count() {
+            ui.add_enabled(false, egui::Button::new(format!("{}. {}", k + 1, t.sound_name(k))).min_size(Vec2::new(width - 10.0, 0.0)))
+                .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
+        }
+        if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new("Changes…")).on_hover_text("Choose the bars where the kit changes").on_disabled_hover_text("A file with several kits for the track has changes to choose").clicked() {
+            *changes_open = true;
+        }
         return false;
     }
     let was = t.patch();

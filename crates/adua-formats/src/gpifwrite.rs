@@ -882,13 +882,7 @@ fn write_sounds(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrac
             format!("<Sounds><Sound><Name>{sound_name}</Name><Label>{shown}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>{lsb}</LSB><MSB>{msb}</MSB><Program>{program}</Program></MIDI>{patch}</Sound></Sounds>")
         }
     };
-    // A drum track's kit is written as it is.
-    let (element, names) = if drum {
-        let first = with_further_sounds(&element, t).1.into_iter().take(1).collect();
-        (element, first)
-    } else {
-        with_further_sounds(&element, t)
-    };
+    let (element, names) = with_further_sounds(&element, t);
     x.push_str(&element);
     // How the changes name the sounds: at the start, then on the bars that change.
     let first_name = names.first().cloned().unwrap_or_else(|| format!("{sound};{sound_name};Factory"));
@@ -896,12 +890,10 @@ fn write_sounds(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrac
     let mut wanted = vec![(0, 0, name_of(t.first_sound()))];
     wanted.extend(t.bars.iter().enumerate().skip(1).filter_map(|(i, b)| b.sound.map(usize::from).filter(|&k| k < names.len()).map(|k| (i, 0, name_of(k)))));
     // Those within a bar, on a beat after its first or inside one.
-    if !drum {
-        for i in 0..t.bars.len() {
-            for (tick, k) in t.changes_in_bar(i) {
-                if k < names.len() {
-                    wanted.push((i, tick, name_of(k)));
-                }
+    for i in 0..t.bars.len() {
+        for (tick, k) in t.changes_in_bar(i) {
+            if k < names.len() {
+                wanted.push((i, tick, name_of(k)));
             }
         }
     }
@@ -1033,7 +1025,6 @@ fn write_staves(x: &mut String, t: &Track, o: GpOptions, pitched: &Option<crate:
 }
 
 fn write_automations(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrack>, sound_changes: (Vec<SoundAt>, Vec<String>)) {
-    let drum = t.instrument == Instrument::Drums;
     let (mut wanted, names) = sound_changes;
     // A file that listed no changes is given none, until the song has some.
     if kept.is_some_and(|k| k.sounds(t).is_some() && !k.has_automations()) && !t.switches() {
@@ -1041,8 +1032,6 @@ fn write_automations(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::Kep
     }
     let has = |sound: &str| names.is_empty() || names.iter().any(|n| n == sound);
     let mut list = match kept {
-        // A drum track's changes stay as the file had them.
-        Some(k) if drum && k.sounds(t).is_some() => k.changes_as_read(t),
         Some(k) => k.automations(t, &wanted, has),
         None => wanted.iter().map(|(bar, ticks, sound)| (*bar, sound_change_at(*bar, *ticks, sound))).collect(),
     };
@@ -1068,7 +1057,7 @@ fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: u
         };
         ids.kit = from_file[ti].clone();
         // Guitar Pro also notes on every beat which of the track's sounds plays it.
-        ids.variation = if t.instrument == Instrument::Drums { 0 } else { t.sound_at(bi) };
+        ids.variation = t.sound_at(bi);
         for (low, clef) in staves {
             let strings = tunings.get((low == Some(true)) as usize).map(Vec::as_slice);
             let bar = &t.bars[bi];
@@ -3656,6 +3645,24 @@ mod tests {
             .collect();
         let kit = |name: &str| format!("Drums/Drums/Drumkit;{name};Factory");
         assert_eq!(changes, [("0".to_string(), kit("Drumkit")), ("1".to_string(), kit("Jazz")), ("2".to_string(), kit("Metal"))]);
+    }
+
+    /// The kits of that file are the drum track's sounds: listed by name, changed by hand, and the
+    /// file saved says so (and still plays as the one kit).
+    #[test]
+    fn a_drum_tracks_kits_are_sounds_that_can_be_changed() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/sound-drum-kits.gp");
+        let Ok(data) = std::fs::read(path) else { return };
+        let mut song = crate::gpif::import_gp(&data).unwrap();
+        let t = &mut song.tracks[1];
+        assert_eq!((0..t.sound_count()).map(|k| t.sound_name(k)).collect::<Vec<_>>(), ["Drumkit", "Jazz", "Metal"]);
+        assert_eq!(t.changes(), [(1, 0, 1), (2, 0, 2)]);
+        // Metal from the second bar on, and no change at the third.
+        t.set_change(1, 0, Some(2));
+        t.set_change(2, 0, None);
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        assert_eq!(back.tracks[1].changes(), [(1, 0, 2)]);
+        assert_eq!((0..3).map(|b| back.tracks[1].sound_at(b)).collect::<Vec<_>>(), [0, 2, 2]);
     }
 
     #[test]

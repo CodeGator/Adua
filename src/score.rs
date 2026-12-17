@@ -2073,7 +2073,7 @@ fn draw_track_sound_label(v: &TrackBar<'_>) {
         .and_then(|i| track.sounds.get(i))
         .map(|s| s.name.trim())
         .filter(|n| !n.is_empty())
-        .map_or_else(|| crate::gm::name(track.sound_patch(k).program).to_string(), str::to_string);
+        .map_or_else(|| track.sound_name(k), str::to_string);
     let z = v.bv.sv.z;
     v.bv.sv.p.text(
         // Under the track's last staff, which is clear of the chord names and section names above.

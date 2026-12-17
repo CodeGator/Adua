@@ -2,7 +2,6 @@
 //! sounds, after Guitar Pro 8's Sound Automations window.
 
 use super::App;
-use crate::model::InstrumentType;
 use egui::{Align2, Context, RichText, Vec2};
 
 const TITLE: &str = "Sound Changes";
@@ -22,11 +21,11 @@ impl App {
         if !self.tools.sound_changes_open {
             return;
         }
-        let Some(t) = self.file.song.tracks.get(self.cursor.track).filter(|t| t.kind() != InstrumentType::Drums) else {
+        let Some(t) = self.file.song.tracks.get(self.cursor.track) else {
             self.tools.sound_changes_open = false;
             return;
         };
-        let names: Vec<String> = (0..t.sound_count()).map(|k| format!("{}. {}", k + 1, crate::gm::name(t.sound_patch(k).program))).collect();
+        let names: Vec<String> = (0..t.sound_count()).map(|k| format!("{}. {}", k + 1, t.sound_name(k))).collect();
         let changes = t.changes();
         let beats: Vec<usize> = t.bars.iter().map(|b| b.beats.len().max(1)).collect();
         let (track, first, bars, cursor) = (t.name.clone(), t.first_sound(), t.bars.len(), (self.cursor.bar, self.cursor.beat.min(beats.get(self.cursor.bar).map_or(0, |n| n - 1))));

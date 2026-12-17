@@ -10,14 +10,15 @@ use crate::num;
 /// through the bar applies from its place on (`pauses` are the bar's fermata waits). Tracks that
 /// never change are left as they are.
 pub fn apply_to_events(song: &Song, bar: usize, bar_start: u64, spt: f64, pauses: &[(u32, f64)], events: &mut [NoteEvent]) {
-    let switching: Vec<bool> = song.tracks.iter().map(|t| t.switches()).collect();
+    // (A drum track's other sounds are other kits, which play as the one kit.)
+    let switching: Vec<bool> = song.tracks.iter().map(|t| t.switches() && t.kind() != crate::model::InstrumentType::Drums).collect();
     // For each switching track, the sound at the bar's start and where it changes inside the bar.
     let inside: Vec<Vec<(u64, usize)>> = song
         .tracks
         .iter()
         .map(|t| {
             let mut found = vec![];
-            if t.switches() {
+            if t.switches() && t.kind() != crate::model::InstrumentType::Drums {
                 for (tick, k) in t.changes_in_bar(bar) {
                     found.push((bar_start + num::whole::<u64>((f64::from(tick) + crate::audio::paused_before(pauses, tick)) * spt), k));
                 }

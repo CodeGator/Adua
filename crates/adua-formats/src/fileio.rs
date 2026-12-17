@@ -268,7 +268,8 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
     for (ti, tr) in song.tracks.iter().enumerate() {
         let channels = channels[ti];
         let mut ev: Vec<(u32, Vec<u8>)> = vec![(0, meta(0x03, tr.name.as_bytes()))];
-        let switches = tr.switches();
+        // (A drum track's other sounds are other kits, which play as the one kit.)
+        let switches = tr.switches() && tr.kind() != crate::model::InstrumentType::Drums;
         // The bank only where one is chosen, so other files stay as they were.
         let banked = (0..tr.sound_count()).any(|k| (tr.sound_patch(k).msb, tr.sound_patch(k).lsb) != (0, 0));
         let sound_in = |bar: usize, beat: usize| if switches { tr.sound_in(bar, beat) } else { 0 };

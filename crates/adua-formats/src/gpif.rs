@@ -1062,8 +1062,8 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 let ours = text(child(el, "Path")).starts_with("Midi/") && patch.label == text(child(el, "Name"));
                 tr.set_patch(if ours { Patch { label: String::new(), ..patch } } else { patch });
             }
-            // Further sounds and the changes between them (a drum track has one kit).
-            let (further, switches, inside) = if drum { Default::default() } else { crate::gpsounds::read(t) };
+            // Further sounds and the changes between them (a drum track's are its kits).
+            let (further, switches, inside) = crate::gpsounds::read(t);
             tr.sounds = further;
             if let Some(el) = child(t, "MidiConnection") {
                 let number = |tag: &str, most: u8| text(child(el, tag)).trim().parse::<u8>().unwrap_or(0).min(most);

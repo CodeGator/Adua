@@ -806,7 +806,12 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
     }
     if n.trill > 0 {
         w.u8(n.trill);
-        w.u8(2);
+        // Eighth notes (4) have no place here: the nearest is sixteenth.
+        w.u8(match n.trill_period {
+            1 | 4 => 1,
+            3 => 3,
+            _ => 2,
+        });
     }
 }
 
@@ -971,6 +976,20 @@ mod tests {
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let joins: Vec<bool> = back.master.iter().map(|m| m.line_join).collect();
         assert_eq!(joins, [true, false, false]);
+    }
+
+    #[test]
+    fn a_trills_speed_round_trips_through_gp5() {
+        let mut song = Song::new_blank();
+        let beat = &mut song.tracks[0].bars[0].beats[0];
+        beat.notes.push(crate::model::Note { string: 2, fret: 5, trill: 7, trill_period: 3, ..Default::default() });
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        let n = &back.tracks[0].bars[0].beats[0].notes[0];
+        assert_eq!((n.trill, n.trill_period), (7, 3));
+        // A trill with no speed set is written as thirty-second notes, which is what it plays as.
+        song.tracks[0].bars[0].beats[0].notes[0].trill_period = 0;
+        let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
+        assert_eq!(back.tracks[0].bars[0].beats[0].notes[0].trill_period, 2);
     }
 
     #[test]

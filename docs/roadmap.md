@@ -51,7 +51,9 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 - [ ] Line breaks: `.gp` holds only a list of bars per line, so a "keep together" bar (from a `.gp5`)
   is not kept as such: with every line pinned the list is written, otherwise the lines are left to
   the page (before 0.27.0 one such bar made the whole song one line). Checked in Guitar Pro 8 2026-12-17: the converted file opens with four bars per line.
-- [ ] A grace note's trill speed is discarded.
+- [ ] Trills: a `.gp` with no speed set (GP8 may write one by default) opens at the usual thirty-second
+  notes; a speed other than the four seen (1/8 to 1/64) is read as the nearest; `.gp5` has no eighth
+  notes (written as sixteenth). Our `.gp` trills open in Guitar Pro 8 and look right (2026-12-17).
 - [ ] Not compared with Guitar Pro 8: dynamics under the staff touching the numbered-notation
   lane; the Windows shortcuts for Action list and Expression text (Ctrl+Alt+E, Ctrl+Shift+E), ours
   by analogy with GP8's Mac ones; "Force 11-16" shows as on after reopening in Adua but not in GP8;

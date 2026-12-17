@@ -383,6 +383,16 @@ impl App {
                             ui.label("Trill with fret");
                             ui.add(egui::DragValue::new(&mut self.pop.note.trill).range(1..=30));
                         });
+                        ui.horizontal(|ui| {
+                            ui.label("Speed");
+                            for (period, name) in [(4, "Eighth"), (1, "Sixteenth"), (0, "Thirty-second"), (3, "Sixty-fourth")] {
+                                let now = self.pop.note.trill_period;
+                                let on = now == period || (period == 0 && now == 2);
+                                if ui.selectable_label(on, name).clicked() {
+                                    self.pop.note.trill_period = period;
+                                }
+                            }
+                        });
                         if ui.button("Remove the trill").clicked() {
                             remove = true;
                         }
@@ -474,6 +484,7 @@ impl App {
             Popup::Trill => self.edit(move |so, t, b, j, _| {
                 if let Some(n) = so.tracks[t].bars[b].beats[j].note_on_mut(s) {
                     n.trill = 0;
+                    n.trill_period = 0;
                 }
             }),
             Popup::Grace => self.edit(move |so, t, b, j, _| {
@@ -561,7 +572,7 @@ impl App {
                                 n.bend_kind = shaped.bend_kind;
                                 n.bend_points = std::mem::take(&mut shaped.bend_points);
                             }
-                            Popup::Trill => n.trill = note.trill,
+                            Popup::Trill => (n.trill, n.trill_period) = (note.trill, note.trill_period),
                             _ => n.grace = note.grace,
                         }
                     }

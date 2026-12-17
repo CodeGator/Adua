@@ -42,7 +42,11 @@ tests assert. None of those files is in the repository (their licences are uncle
   Guitar Pro 8 (2026-12-15): alphaTab's `grace` saved as `.gp` shows both grace notes before the
   beat, the second sliding in; a file of our own (`check-grace-variants.gp`) shows a hammer-on
   slur, a bend ("full") up into the note, a grace note on the beat (no slash), and a dead
-  sixteenth (an x) as written. A trill's speed is discarded (not looked at again).
+  sixteenth (an x) as written. A trill's speed (eighth to sixty-fourth notes) is read, kept, written back and played, and set in
+  the Trill window (2026-12-17). In `.gp` the note has `<Trill>` (the other pitch, in MIDI numbers)
+  and, for the speed, the note's extra property 688062467 (`Int`): 480 eighth, 238 sixteenth, 117
+  thirty-second, 30 sixty-fourth, from `Trill speeds.gp` (the owner's file, four notes in that
+  order, 1/64 first). `.gp` reading dropped trills before this; `.gp3` to `.gp5` have no eighth.
 - [ ] Mix table changes: volume and pan are read, played and saved in `.gp3` to `.gp5` (from the
   beat they sit on, until the next one). A change that takes several beats now moves in even steps,
   one a beat, from the level before it (a track's level is set at each note, so it is a staircase,

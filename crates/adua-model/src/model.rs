@@ -275,6 +275,9 @@ pub struct Note {
     pub wide_vibrato: bool,
     /// Trill with this fret (0 = no trill).
     pub trill: u8,
+    /// How fast the trill alternates: 1 sixteenth notes, 2 thirty-second notes, 3 sixty-fourth notes,
+    /// 4 eighth notes (not in `.gp5`); 0 the usual (thirty-second).
+    pub trill_period: u8,
     /// Spelling in notation: 0 automatic, 1 sharp, 2 flat, 3 double flat, 4 double sharp.
     pub spell: u8,
     /// A grace note played just before, on this fret.

@@ -991,8 +991,9 @@ fn read_note(
             }
             if f2 & 0x20 != 0 {
                 let tf = r.u8()?;
-                r.u8()?;
+                let period = r.u8()?;
                 n.trill = tf.min(30);
+                n.trill_period = if (1..=3).contains(&period) { period } else { 0 };
             }
             n.vibrato = f2 & 0x40 != 0;
         }

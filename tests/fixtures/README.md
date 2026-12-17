@@ -31,6 +31,7 @@ Pro stores that change.
 | `Morning Walk - track eq min.gp` | Track EQ on, every knob fully left | same |
 | `Morning Walk - track eq code A.gp` | Each knob at left, default or right; with code B, each knob gets a different pair, which shows which number is which knob | same |
 | `Morning Walk - track eq code B.gp` | See code A | same |
+| `Trill speeds.gp` | Four quarter notes with a trill, set to 1/64, 1/32, 1/16 and 1/8 notes (not the demo song) | `gpifwrite::trills_and_their_speeds_read_and_write_like_guitar_pro` |
 | `Drum check.gp` | A drum test file made by Adua (every drum sound, one- and two-bar repeats), saved by Guitar Pro 8 with the track on its own sound engine (RSE) | `gpkeep` |
 | `Instruments.gp` | Made in Guitar Pro 8: one track each of piano, voice, violin, synth, electric piano, organ, choir, cello, strings, trumpet, saxophone and flute, with a few notes | `gpkeep`, `gpifwrite::reads_the_instruments_guitar_pro_saved` |
 | `Sound change.gp` | The demo song with a Trombone added to the guitar, changed to at bar 5 and back at bar 9 (saved by the owner in GP8 8.1.5, 2026-11-29) | `sounds`, `gpkeep` |

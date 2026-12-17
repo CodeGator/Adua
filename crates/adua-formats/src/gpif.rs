@@ -1560,6 +1560,22 @@ fn read_beat(
         }
         n.vibrato = child(*nn, "Vibrato").is_some() || beat_vib;
         n.wide_vibrato = text(child(*nn, "Vibrato")) == "Wide";
+        // A trill: its other pitch (as a fret on the same string) and its speed, which Guitar Pro 8
+        // keeps in the note's extra property 688062467.
+        if let Some(other) = text(child(*nn, "Trill")).trim().parse::<i32>().ok()
+            && let Some(sounding) = p.get("Midi").and_then(|x| text(child(*x, "Number")).trim().parse::<i32>().ok())
+        {
+            let fret = i32::from(n.fret) + other - sounding;
+            if (1..=30).contains(&fret) {
+                n.trill = num::fit::<u8>(fret);
+                n.trill_period = child(*nn, "XProperties")
+                    .into_iter()
+                    .flat_map(|xp| xp.children())
+                    .find(|c| c.has_tag_name("XProperty") && c.attribute("id") == Some(TRILL_SPEED_PROPERTY))
+                    .and_then(|c| text(child(c, "Int")).trim().parse::<i32>().ok())
+                    .map_or(0, trill_period_of);
+            }
+        }
         n.heavy_accent = text(child(*nn, "Accent")).parse::<i32>().unwrap_or(0) & 4 != 0;
         n.let_ring = child(*nn, "LetRing").is_some();
         n.ghost = child(*nn, "AntiAccent").is_some();
@@ -1580,6 +1596,20 @@ fn read_beat(
         beat.fx.scrape = scrape;
     }
     beat
+}
+
+/// The id of the note property that holds a trill's speed.
+const TRILL_SPEED_PROPERTY: &str = "688062467";
+
+/// A trill's speed from Guitar Pro 8's number for it: 480 for eighth notes, 238 sixteenth, 117
+/// thirty-second and 30 sixty-fourth (seen on `trills.gp`), the nearest of them for another.
+fn trill_period_of(v: i32) -> u8 {
+    match v {
+        360.. => 4,
+        170..=359 => 1,
+        70..=169 => 2,
+        _ => 3,
+    }
 }
 
 #[cfg(test)]

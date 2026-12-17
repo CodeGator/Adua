@@ -2226,10 +2226,11 @@ impl Track {
     pub fn has_tab(&self) -> bool {
         self.has_strings() && self.show_tab
     }
-    /// The drum tab strip is shown for this track (when the view shows it): the six lines under a
-    /// drum track that Guitar Pro 8 draws, with each drum's number on the line it sits on.
+    /// The track has the drum tab strip (when the view shows it): the six lines under a drum track
+    /// that Guitar Pro 8 draws, with each drum's number on the line it sits on. As in Guitar Pro 8 it
+    /// follows the notation view, not a setting of the track.
     pub fn drum_tab(&self) -> bool {
-        self.instrument == Instrument::Drums && self.show_tab
+        self.instrument == Instrument::Drums
     }
     /// The line of the drum tab (0 to 5, 0 the bottom one) a drum note sits on: its own where the
     /// file gave it one, else the one its sound usually has.

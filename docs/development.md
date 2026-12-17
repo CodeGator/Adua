@@ -63,6 +63,7 @@ A few options help with checking and converting:
 | `--convert <from> <to>` | Opens a song (or `demo`) and saves it in the format of `<to>`, e.g. `.gp` or `.gp5` |
 | `--export <from> <to.pdf\|to.png> [dpi]` | Prints a song, chord chart, `demo` or `chart` (the sample chart) to a PDF or PNG |
 | `--screenshot <file.png>` | Draws the app, saves a picture and exits |
+| `--width <pixels>` | With `--screenshot`, the window's width (900 at least), to see how the ribbon folds its groups |
 | `--show <names>` | With `--screenshot`, opens panels and windows first, e.g. `chart` or `band,drums,single` (see `src/app.rs`) |
 | `--gp-tests <folder>` | Writes the demo song as several `.gp` test files |
 | `--gpx-tests <folder>` | Writes `.gpx` test files, made from the demo song and from a `.gpx` saved by Guitar Pro 8 |

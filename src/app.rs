@@ -52,6 +52,9 @@ mod popups;
 mod prefs;
 mod shortcuts;
 mod printing;
+mod ribbon;
+mod ribbonchart;
+mod ribbontabs;
 mod setlistui;
 mod side;
 mod soundchanges;
@@ -93,6 +96,8 @@ pub struct LaunchOptions {
     pub zoom: Option<f32>,
     /// Start on the home screen.
     pub home: bool,
+    /// With `--screenshot`: the window's width, to see how the ribbon folds.
+    pub width: Option<f32>,
     /// Extra views to show, such as "keyboard" or "fretboard".
     pub show: Vec<String>,
     /// This start follows an update: the installer's exit code.
@@ -191,6 +196,8 @@ pub struct App {
     goto: state::GotoWindow,
     /// What only the picture and check runs use.
     demo: state::PictureState,
+    /// The ribbon under the title and the File backstage.
+    ribbon: ribbon::Ribbon,
     /// The lyrics view.
     lyrics: state::LyricsView,
     /// What was cut or copied.
@@ -247,6 +254,7 @@ impl App {
             home,
             show,
             after_update,
+            width: _,
         } = launch;
         // Pictures and tests always start from the standard settings, not the person's.
         let own_settings = screenshot.is_none() && crate::surroundings::is_the_persons_app();
@@ -413,11 +421,11 @@ impl App {
                 open: false,
                 text: String::new(),
             },
+            ribbon: ribbon::Ribbon::default(),
             demo: state::PictureState {
                 screenshot,
                 frame: 0,
                 shot_requested: false,
-                file_menu: None,
                 ctx_menu: false,
                 bar_hover: None,
                 icon_menu_open: false,
@@ -812,7 +820,8 @@ impl App {
                     app.pending = Some(Pending::Quit);
                 }
             }
-            "importmenu" | "exportmenu" => app.demo.file_menu = Some(part == "exportmenu"),
+            "ribbonbar" | "ribbonhelp" | "ribbonwindow" | "ribbonsound" | "ribbontools" | "ribbonview" | "ribboneffects" | "ribbonsection" | "ribbonnote" | "ribbontrack" => app.ribbon.show_tab(part),
+            "backstage" | "importmenu" | "exportmenu" => app.ribbon.show_backstage(part),
             "chartmoved" => {
                 let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
                 // Verse 2 one place earlier, as with the Sections list's up button.

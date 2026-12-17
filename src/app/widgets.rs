@@ -58,50 +58,6 @@ pub fn icon_open(p: &egui::Painter, r: Rect, c: Color32) {
         s,
     ));
 }
-pub fn icon_undo(p: &egui::Painter, r: Rect, c: Color32) {
-    let s = PStroke::new(1.6, c);
-    p.add(egui::epaint::QuadraticBezierShape::from_points_stroke(
-        [
-            r.left_center() + Vec2::new(3.0, -2.0),
-            Pos2::new(r.right() + 3.0, r.top() - 1.0),
-            r.right_bottom() + Vec2::new(-3.0, -1.0),
-        ],
-        false,
-        Color32::TRANSPARENT,
-        s,
-    ));
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            r.left_center() + Vec2::new(-1.0, -2.0),
-            r.left_center() + Vec2::new(6.0, -7.0),
-            r.left_center() + Vec2::new(6.0, 3.0),
-        ],
-        c,
-        PStroke::NONE,
-    ));
-}
-pub fn icon_redo(p: &egui::Painter, r: Rect, c: Color32) {
-    let s = PStroke::new(1.6, c);
-    p.add(egui::epaint::QuadraticBezierShape::from_points_stroke(
-        [
-            r.right_center() + Vec2::new(-3.0, -2.0),
-            Pos2::new(r.left() - 3.0, r.top() - 1.0),
-            r.left_bottom() + Vec2::new(3.0, -1.0),
-        ],
-        false,
-        Color32::TRANSPARENT,
-        s,
-    ));
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            r.right_center() + Vec2::new(1.0, -2.0),
-            r.right_center() + Vec2::new(-6.0, 3.0),
-            r.right_center() + Vec2::new(-6.0, -7.0),
-        ],
-        c,
-        PStroke::NONE,
-    ));
-}
 fn tri(p: &egui::Painter, r: Rect, c: Color32, right: bool, x0: f32) {
     let (a, b) = if right {
         (r.left() + x0, r.left() + x0 + 7.0)

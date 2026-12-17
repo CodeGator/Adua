@@ -217,8 +217,6 @@ pub(super) struct PictureState {
     pub(super) screenshot: Option<PathBuf>,
     pub(super) frame: u64,
     pub(super) shot_requested: bool,
-    /// Pictures for checks: the File menu open on Import (false) or Export (true).
-    pub(super) file_menu: Option<bool>,
     /// Pictures for checks: the score's right-click menu shown by the cursor.
     pub(super) ctx_menu: bool,
     /// Pictures for checks: a bar number shown as if the mouse were over it.

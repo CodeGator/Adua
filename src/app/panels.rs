@@ -86,13 +86,6 @@ impl App {
                 Color32::from_gray(235),
             );
             combo.response.on_hover_text(format!("Layout: {}", super::prefs::LAYOUTS[mode]));
-            ui.add_space(6.0);
-            if icon_toggle(ui, false, &super::shortcuts::tip("Undo",super::shortcuts::Act::Undo), icon_undo).clicked() {
-                self.do_undo();
-            }
-            if icon_toggle(ui, false, &super::shortcuts::tip("Redo", super::shortcuts::Act::Redo), icon_redo).clicked() {
-                self.do_redo();
-            }
             // Centre the transport and display.
             let block_w = 5.0 * 33.0 + 392.0 + 140.0;
             let target = left_x + full_w * 0.5 - block_w * 0.5;
@@ -665,19 +658,16 @@ impl App {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(self.win.fullscreen));
         }
 
-        egui::Panel::top("menu")
+        let menu = egui::Panel::top("menu")
             .frame(
                 egui::Frame::new()
                     .fill(Color32::from_rgb(32, 34, 40))
                     .inner_margin(egui::Margin::symmetric(6, 2)),
             )
             .show(ui, |ui| {
-                if self.chart.is_some() && !self.browse.show {
-                    self.chart_menu_bar(ui)
-                } else {
-                    self.menu_bar(ui)
-                }
+                self.ribbon_ui(ui)
             });
+        self.backstage_ui(&ctx, menu.response.rect.bottom());
         if self.browse.show {
             // The open files stay in their tabs while the start screen shows.
             if !self.open.tabs.is_empty() {

@@ -5,13 +5,11 @@
 
 use crate::num;
 use super::icons::{icon_home, icon_toggle};
-use super::widgets::{icon_redo, icon_undo};
-use super::menus::item_if as item;
 use super::panels::BLUE;
 use super::{App, Pending};
 use crate::chart::{self, ChordChart, Kind, MapEntry, Rgb, Section};
 use crate::chartnum::ChordsAs;
-use super::shortcuts::{Act, Binding, Place, find, sc};
+use super::shortcuts::{Act, Binding, Place, find};
 use egui::{Align2, Color32, FontFamily, FontId, RichText, Sense, Ui, Vec2};
 use std::path::PathBuf;
 
@@ -289,7 +287,7 @@ impl App {
     }
 
     /// File > Export > ChordPro, from a chord chart.
-    fn export_chordpro(&mut self) {
+    pub(super) fn export_chordpro(&mut self) {
         if self.demo.screenshot.is_some() {
             return;
         }
@@ -331,7 +329,7 @@ impl App {
         }
     }
 
-    fn chart_undo(&mut self) {
+    pub(super) fn chart_undo(&mut self) {
         if let Some(st) = &mut self.chart
             && let Some(prev) = st.undo.pop()
         {
@@ -341,7 +339,7 @@ impl App {
         }
     }
 
-    fn chart_redo(&mut self) {
+    pub(super) fn chart_redo(&mut self) {
         if let Some(st) = &mut self.chart
             && let Some(next) = st.redo.pop()
         {
@@ -411,225 +409,7 @@ impl App {
         }
     }
 
-    /// The menus while a chord chart is open: only what works for charts.
-    pub(super) fn chart_menu_bar(&mut self, ui: &mut Ui) {
-        egui::MenuBar::new().ui(ui, |ui| {
-            ui.menu_button("File", |ui| {
-                if item(ui, true, "New Song", &sc(Act::New)) {
-                    self.request(Pending::New);
-                    ui.close();
-                }
-                if item(ui, true, "New Chord Chart", &sc(Act::NewChart)) {
-                    self.request(Pending::NewChart);
-                    ui.close();
-                }
-                if item(ui, true, "Open...", &sc(Act::Open)) {
-                    self.request(Pending::Open);
-                    ui.close();
-                }
-                if item(ui, true, "Browse", &sc(Act::Browse)) {
-                    self.browse.show = true;
-                    ui.close();
-                }
-                ui.separator();
-                if item(ui, true, "Close", &sc(Act::Close)) {
-                    self.request(Pending::Close);
-                    ui.close();
-                }
-                if item(ui, true, "Save", &sc(Act::Save)) {
-                    self.save_chart(false);
-                    ui.close();
-                }
-                if item(ui, true, "Save As...", &sc(Act::SaveAs)) {
-                    self.save_chart(true);
-                    ui.close();
-                }
-                ui.separator();
-                ui.menu_button("Import", |ui| {
-                    if ui.button("ChordPro...").clicked() {
-                        self.import_chordpro_dialog();
-                        ui.close();
-                    }
-                });
-                ui.menu_button("Export", |ui| {
-                    let tip = "Words and chords as text, for other song apps. Colours, the stylesheet and tempo changes aren't kept.";
-                    if ui.button("ChordPro...").on_hover_text(tip).clicked() {
-                        self.export_chordpro();
-                        ui.close();
-                    }
-                    if ui.button("PDF...").clicked() {
-                        self.open_export(super::printing::ExportKind::Pdf);
-                        ui.close();
-                    }
-                    if ui.button("PNG...").clicked() {
-                        self.open_export(super::printing::ExportKind::Png);
-                        ui.close();
-                    }
-                });
-                if item(ui, true, "Print...", &sc(Act::Print)) {
-                    ui.close();
-                    self.print_song();
-                }
-                ui.separator();
-                if item(ui, true, "Stylesheet...", &sc(Act::Stylesheet)) {
-                    self.open_chart_style(0);
-                    ui.close();
-                }
-                if item(ui, true, "Preferences...", &sc(Act::Prefs)) {
-                    self.open_prefs();
-                    ui.close();
-                }
-                ui.separator();
-                if item(ui, true, "Quit", &sc(Act::Quit)) {
-                    ui.ctx().send_viewport_cmd(egui::ViewportCommand::Close);
-                    ui.close();
-                }
-            });
-            let (can_undo, can_redo) = self.chart.as_ref().map(|s| (!s.undo.is_empty(), !s.redo.is_empty())).unwrap_or((false, false));
-            ui.menu_button("Edit", |ui| {
-                if item(ui, can_undo, "Undo", &sc(Act::Undo)) {
-                    self.chart_undo();
-                    ui.close();
-                }
-                if item(ui, can_redo, "Redo", &sc(Act::Redo)) {
-                    self.chart_redo();
-                    ui.close();
-                }
-                ui.separator();
-                if item(ui, true, "Transpose...", &sc(Act::ChartTranspose)) {
-                    self.open_transpose(None);
-                    ui.close();
-                }
-                if item(ui, true, "Key & Capo...", "") {
-                    self.open_keyfit();
-                    ui.close();
-                }
-                if item(ui, true, "Transpose Up a Half Step", "") {
-                    self.transpose_step(1);
-                    ui.close();
-                }
-                if item(ui, true, "Transpose Down a Half Step", "") {
-                    self.transpose_step(-1);
-                    ui.close();
-                }
-            });
-            let suggest_blocked = self.suggest_blocked();
-            ui.menu_button("Section", |ui| {
-                let suggest = ui.add_enabled(suggest_blocked.is_none(), egui::Button::new("Suggest Chords..."));
-                if suggest.on_disabled_hover_text(suggest_blocked.unwrap_or_default()).clicked() {
-                    self.open_suggest_chords();
-                    ui.close();
-                }
-                ui.separator();
-                for k in Kind::ALL {
-                    if ui.button(format!("Add {}", k.label())).clicked() {
-                        self.chart_add_section(k);
-                        ui.close();
-                    }
-                }
-                ui.separator();
-                if ui.button("Duplicate Section").clicked() {
-                    self.chart_duplicate();
-                    ui.close();
-                }
-                if ui.button("Delete Section").clicked() {
-                    self.chart_delete();
-                    ui.close();
-                }
-                if ui.button("Add Section to the Map").clicked() {
-                    self.chart_map_add();
-                    ui.close();
-                }
-            });
-            ui.menu_button("View", |ui| {
-                if item(ui, true, "Stage Mode", "") {
-                    ui.close();
-                    let ctx = ui.ctx().clone();
-                    self.stage_open_chart(&ctx);
-                }
-                if item(ui, true, "Tempo...", &sc(Act::Automations)) {
-                    if let Some(st) = &mut self.chart {
-                        st.tempo_open = true;
-                    }
-                    ui.close();
-                }
-                if item(ui, true, "Chord Diagrams...", "") {
-                    if let Some(st) = &mut self.chart {
-                        st.diagrams_open = true;
-                    }
-                    ui.close();
-                }
-                if let Some(st) = &mut self.chart {
-                    ui.menu_button("Chords Shown As", |ui| {
-                        for how in ChordsAs::ALL {
-                            if ui.radio(st.doc.chords_as == how, how.label()).clicked() {
-                                st.doc.chords_as = how;
-                                ui.close();
-                            }
-                        }
-                        if chart::split_key(&st.doc.key).is_none() {
-                            ui.label(RichText::new("Numbers need a key (CHART tab).").weak());
-                        }
-                    });
-                    ui.menu_button("Columns", |ui| {
-                        for c in 1..=chart::MAX_COLUMNS {
-                            let lab = if c == 1 { "1 Column".to_string() } else { format!("{c} Columns") };
-                            if ui.radio(st.doc.look.columns == c, lab).clicked() {
-                                st.doc.look.columns = c;
-                                ui.close();
-                            }
-                        }
-                    });
-                    ui.separator();
-                    if ui.button("Zoom In").clicked() {
-                        st.zoom = (st.zoom * 1.1).min(3.0);
-                    }
-                    if ui.button("Zoom Out").clicked() {
-                        st.zoom = (st.zoom / 1.1).max(0.4);
-                    }
-                }
-            });
-            ui.menu_button("Tools", |ui| {
-                if item(ui, true, "Chords & Scales...", "") {
-                    self.open_chord_scales(super::chordscales::Mode::Chords);
-                    ui.close();
-                }
-                if item(ui, true, "Circle of Fifths...", "") {
-                    self.open_circle();
-                    ui.close();
-                }
-                if item(ui, true, "Ear Training...", "") {
-                    self.open_ear_training();
-                    ui.close();
-                }
-                if item(ui, true, "Set List...", "") {
-                    self.open_set_list(None);
-                    ui.close();
-                }
-            });
-            ui.menu_button("Help", |ui| {
-                if ui.button("Chord chart help").clicked() {
-                    self.status = "Chords go in [brackets] before the syllable: [E]Let my heart. A line starting with | is bars: | E /// | B //// |.".into();
-                    ui.close();
-                }
-                if ui.button("User Guide...").clicked() {
-                    self.help.guide_open = true;
-                    ui.close();
-                }
-                if ui.button("About Adua").clicked() {
-                    self.help.show_about = true;
-                    ui.close();
-                }
-                if ui.button("Check for Updates...").clicked() {
-                    let ctx = ui.ctx().clone();
-                    self.check_for_updates(&ctx);
-                    ui.close();
-                }
-            });
-        });
-    }
-
-    fn chart_add_section(&mut self, kind: Kind) {
+    pub(super) fn chart_add_section(&mut self, kind: Kind) {
         let Some(st) = &mut self.chart else { return };
         let id = st.doc.next_id();
         let name = st.doc.new_name(kind);
@@ -642,7 +422,7 @@ impl App {
         st.tab = 1;
     }
 
-    fn chart_duplicate(&mut self) {
+    pub(super) fn chart_duplicate(&mut self) {
         let Some(st) = &mut self.chart else { return };
         let Some(src) = st.doc.sections.get(st.sel).cloned() else { return };
         let id = st.doc.next_id();
@@ -655,7 +435,7 @@ impl App {
         }
     }
 
-    fn chart_delete(&mut self) {
+    pub(super) fn chart_delete(&mut self) {
         let Some(st) = &mut self.chart else { return };
         if st.doc.sections.len() <= 1 {
             self.refuse("A chart needs at least one section.");
@@ -669,7 +449,7 @@ impl App {
     }
 
     /// Adds the selected section to the map, after the selected entry (or at the end).
-    fn chart_map_add(&mut self) {
+    pub(super) fn chart_map_add(&mut self) {
         let Some(st) = &mut self.chart else { return };
         let Some(s) = st.doc.sections.get(st.sel) else { return };
         let e = MapEntry::new(s.id, 1);
@@ -746,13 +526,6 @@ impl App {
                 self.browse.show = true;
             }
             ui.add_space(8.0);
-            let (u, r) = self.chart.as_ref().map(|s| (!s.undo.is_empty(), !s.redo.is_empty())).unwrap_or((false, false));
-            if ui.add_enabled_ui(u, |ui| icon_toggle(ui, false, &super::shortcuts::tip("Undo", super::shortcuts::Act::Undo), icon_undo)).inner.clicked() {
-                self.chart_undo();
-            }
-            if ui.add_enabled_ui(r, |ui| icon_toggle(ui, false, &super::shortcuts::tip("Redo", super::shortcuts::Act::Redo), icon_redo)).inner.clicked() {
-                self.chart_redo();
-            }
             ui.add_space(12.0);
             if let Some(st) = &mut self.chart {
                 if ui.button("\u{2212}").on_hover_text("Zoom out").clicked() {

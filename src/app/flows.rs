@@ -5,17 +5,13 @@
 use crate::num;
 use super::*;
 use egui::{Event, Key, Modifiers, Pos2, RawInput, Rect, Vec2};
-use std::cell::Cell;
-
-thread_local! {
-    /// Set by the Bar menu each time it is drawn: whether its items are enabled.
-    pub static MENU_ENABLED: Cell<bool> = const { Cell::new(false) };
-}
 
 struct Rig {
     ctx: egui::Context,
     app: App,
     time: f64,
+    /// The window's width.
+    width: f32,
 }
 
 impl Rig {
@@ -25,14 +21,14 @@ impl Rig {
         let launch = LaunchOptions::default();
         let mut app = App::with_ctx(&ctx, launch);
         app.browse.show = true;
-        let mut r = Rig { ctx, app, time: 0.0 };
+        let mut r = Rig { ctx, app, time: 0.0, width: 1440.0 };
         r.frame(vec![]);
         r
     }
 
     fn frame(&mut self, events: Vec<Event>) {
         self.time += 0.05;
-        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1440.0, 900.0))), time: Some(self.time), events, ..Default::default() };
+        let input = RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(self.width, 900.0))), time: Some(self.time), events, ..Default::default() };
         let app = &mut self.app;
         let mut out = self.ctx.run_ui(input, |ui| app.frame_ui(ui));
         // No pixels are drawn here, so the texture updates aren't needed.
@@ -50,6 +46,9 @@ impl Rig {
         self.frame(vec![Event::Key { key, physical_key: None, pressed: false, repeat: false, modifiers }]);
     }
 }
+
+/// How far the ribbon pushes everything below it down.
+const RIBBON_H: f32 = 98.0;
 
 #[test]
 fn a_new_song_can_be_edited_with_the_keyboard() {
@@ -148,6 +147,12 @@ impl Rig {
         self.frame(vec![Event::PointerButton { pos, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE }]);
         self.frames(2);
     }
+
+    /// Clicks Insert on the Bar tab of the ribbon.
+    fn click_insert_bar(&mut self) {
+        self.click(169.0, 17.0);
+        self.click(40.0, 66.0);
+    }
 }
 
 fn type_digit(r: &mut Rig, key: Key, text: &str) {
@@ -200,35 +205,29 @@ fn clicking_create_in_the_add_track_window_adds_that_track_and_leaves_the_song_e
 }
 
 #[test]
-fn the_bar_menu_opens_with_enabled_items_and_inserts_a_bar() {
+fn the_bar_tab_inserts_a_bar() {
     let mut r = Rig::new();
     r.app.request(Pending::Demo);
     r.frames(3);
-    MENU_ENABLED.set(false);
-    // Click "Bar" in the menu bar.
-    r.click(124.0, 12.0);
-    assert!(MENU_ENABLED.get(), "the Bar menu's items are enabled");
-    // Click its first item, Insert Bar.
     let bars = r.app.file.song.bar_count();
-    r.click(150.0, 38.0);
-    assert_eq!(r.app.file.song.bar_count(), bars + 1, "Bar > Insert Bar inserted a bar");
+    r.click_insert_bar();
+    assert_eq!(r.app.file.song.bar_count(), bars + 1, "Bar > Insert inserted a bar");
 }
 
 #[test]
-fn the_menus_are_greyed_only_on_the_start_screen() {
+fn the_song_tabs_are_greyed_only_on_the_start_screen() {
     let mut r = Rig::new();
     r.app.request(Pending::Demo);
     r.frames(3);
     r.app.browse.show = true;
     r.frames(2);
-    MENU_ENABLED.set(false);
-    r.click(124.0, 12.0);
-    assert!(!MENU_ENABLED.get(), "on the start screen the Bar menu stays shut");
+    let bars = r.app.file.song.bar_count();
+    r.click_insert_bar();
+    assert_eq!(r.app.file.song.bar_count(), bars, "on the start screen the Bar tab does nothing");
     r.app.switch_to(0);
     r.frames(2);
-    MENU_ENABLED.set(false);
-    r.click(124.0, 12.0);
-    assert!(MENU_ENABLED.get(), "after returning to the song the Bar menu works");
+    r.click_insert_bar();
+    assert_eq!(r.app.file.song.bar_count(), bars + 1, "after returning to the song the Bar tab works");
 }
 
 #[test]
@@ -266,13 +265,9 @@ fn a_score_opened_after_a_chord_chart_is_fully_editable() {
     r.frames(3);
     assert!(r.app.chart.is_none(), "the score is showing, not the chart");
     assert!(!r.app.browse.show && r.app.pending.is_none() && !r.app.dialog_open());
-    MENU_ENABLED.set(false);
-    r.click(124.0, 12.0);
-    assert!(MENU_ENABLED.get(), "the score's Bar menu is enabled");
-    r.key(Key::Escape, Modifiers::NONE);
     let bars = r.app.file.song.bar_count();
-    r.key(Key::Insert, Modifiers::COMMAND);
-    assert_eq!(r.app.file.song.bar_count(), bars + 1);
+    r.click_insert_bar();
+    assert_eq!(r.app.file.song.bar_count(), bars + 1, "the score's Bar tab works");
     let n = note_count(&r);
     type_digit(&mut r, Key::Num3, "3");
     assert!(note_count(&r) > n);
@@ -1127,7 +1122,7 @@ fn pop_out_from_the_tab_menu() {
     let mut r = Rig::new();
     r.app.browse.show = false;
     r.frames(3);
-    let at = Pos2::new(50.0, 110.0);
+    let at = Pos2::new(50.0, 110.0 + RIBBON_H);
     r.frame(vec![Event::PointerMoved(at)]);
     r.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed: true, modifiers: Modifiers::NONE }]);
     r.frame(vec![Event::PointerButton { pos: at, button: PointerButton::Secondary, pressed: false, modifiers: Modifiers::NONE }]);
@@ -1245,11 +1240,11 @@ fn the_views_list_ticks_views_on_and_off() {
     let mut r = on_the_drums();
     assert!(!r.app.panel_shown(Pane::Fretboard));
     // The list at the right of the toolbar, then its first entry, the fretboard.
-    r.click(1380.0, 52.0);
-    r.click(1370.0, 80.0);
+    r.click(1380.0, 52.0 + RIBBON_H);
+    r.click(1370.0, 80.0 + RIBBON_H);
     assert!(r.app.panel_shown(Pane::Fretboard));
-    r.click(1380.0, 52.0);
-    r.click(1370.0, 80.0);
+    r.click(1380.0, 52.0 + RIBBON_H);
+    r.click(1370.0, 80.0 + RIBBON_H);
     assert!(!r.app.panel_shown(Pane::Fretboard));
     // The mandolin view waits for a mandolin track.
     assert!(r.app.view_unusable(Pane::Mandolin).is_some());
@@ -2179,4 +2174,27 @@ fn an_update_waits_for_the_unsaved_question_and_cancelling_it_cancels_the_update
     let (waiting, why) = r.app.update_state();
     assert!(!waiting && why.is_some_and(|w| w.contains("couldn't be started")), "{why:?}");
     assert!(!r.app.win.quitting);
+}
+
+#[test]
+fn a_group_folded_in_a_narrow_window_opens_and_works() {
+    use crate::model::PickStroke;
+    let mut r = Rig::new();
+    r.width = 900.0;
+    r.app.request(Pending::Demo);
+    r.frames(3);
+    // The Note tab; at this width its groups after Beats fold into one button each.
+    r.click(216.0, 17.0);
+    r.frames(3);
+    assert_eq!(r.app.cur_beat().pick, PickStroke::None);
+    // Pick opens a row of buttons under it; the first is Down.
+    r.click(648.0, 80.0);
+    r.click(640.0, 130.0);
+    assert_ne!(r.app.cur_beat().pick, PickStroke::None, "Down in the folded Pick group worked");
+    // Duration holds dropdowns of its own: open it, then Duration, then choose a length.
+    let before = r.app.cur_beat().dur;
+    r.click(408.0, 80.0);
+    r.click(465.0, 105.0);
+    r.click(455.0, 136.0);
+    assert_ne!(r.app.cur_beat().dur, before, "a dropdown inside a folded group can be used");
 }

@@ -7,7 +7,7 @@ members = [".", "xtask", "crates/*"]
 name = "adua"
 # The one place the version lives. Change it with `cargo xtask version set X.Y.Z`; the app,
 # the .exe's version info and the installer all read it from here.
-version = "0.27.0"
+version = "0.28.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -55,6 +55,7 @@ egui = "0.36"
 rfd = "0.15"
 serde.workspace = true
 serde_json.workspace = true
+egui-phosphor = "0.14"
 egui_dock = { version = "0.21", features = ["serde"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 flate2 = "1"

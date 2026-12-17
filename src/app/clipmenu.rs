@@ -20,7 +20,7 @@ pub struct SpecialPaste {
 use super::menus::item_if as item;
 
 impl App {
-    fn has_clipboard(&self) -> bool {
+    pub(super) fn has_clipboard(&self) -> bool {
         !self.clip.beats.is_empty() || !self.clip.bars.is_empty()
     }
 

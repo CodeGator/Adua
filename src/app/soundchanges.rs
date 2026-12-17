@@ -35,8 +35,13 @@ impl App {
             return;
         };
         let names: Vec<String> = (0..t.sound_count()).map(|k| format!("{}. {}", k + 1, t.sound_name(k))).collect();
-        let (bars, cursor) = (t.bars.len(), (self.cursor.bar, t.beat_start(self.cursor.bar, self.cursor.beat)));
+        let bars = t.bars.len();
         let lengths: Vec<u32> = (0..bars).map(|b| t.bar_ticks(b).max(2)).collect();
+        // Where the cursor is. At the song's very start, which is the starting sound, the next beat.
+        let mut cursor = (self.cursor.bar, t.beat_start(self.cursor.bar, self.cursor.beat));
+        if cursor == (0, 0) {
+            cursor.1 = t.beat_start(0, 1).clamp(PER_SHOWN, lengths[0] - 1);
+        }
         let (was_start, was_rows) = (t.first_sound(), t.change_list());
         let mut draft = match self.tools.sound_draft.take() {
             Some(d) if d.track == ti => d,
@@ -109,20 +114,15 @@ impl App {
                 }
                 ui.add_space(8.0);
                 ui.horizontal(|ui| {
-                    // A new change goes where the cursor is, to the sound after the one before it.
-                    let free = cursor != (0, 0);
-                    ui.add_enabled_ui(free, |ui| {
-                        ui.menu_button("+  Add an automation at the cursor", |ui| {
-                            for (k, name) in names.iter().enumerate() {
-                                if ui.button(name).clicked() {
-                                    draft.rows.push((cursor.0, cursor.1, k));
-                                    draft.rows.sort_by_key(|r| (r.0, r.1));
-                                    ui.close();
-                                }
+                    // A new change goes where the cursor is, to the sound chosen from the list.
+                    ui.menu_button("+  Add an automation at the cursor", |ui| {
+                        for (k, name) in names.iter().enumerate() {
+                            if ui.button(name).clicked() {
+                                draft.rows.push((cursor.0, cursor.1, k));
+                                draft.rows.sort_by_key(|r| (r.0, r.1));
+                                ui.close();
                             }
-                        })
-                        .response
-                        .on_disabled_hover_text("Click a later note in the score first");
+                        }
                     });
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.button("Cancel").clicked() {

@@ -813,14 +813,15 @@ fn write_track_look(x: &mut String, k: usize, t: &Track, kept: Option<&crate::gp
     };
     let _ = write!(
         x,
-        "<Track id=\"{k}\"><Name>{}</Name><ShortName>{}</ShortName><Color>{} {} {}</Color>{track_lines}<PalmMute>{}</PalmMute><AutoAccentuation>{}</AutoAccentuation>{}{}<PlayingStyle>{}</PlayingStyle>{stringed}<IconId>{}</IconId>",
+        "<Track id=\"{k}\"><Name>{}</Name><ShortName>{}</ShortName><Color>{} {} {}</Color>{track_lines}<PalmMute>{}</PalmMute>{}{}{}<PlayingStyle>{}</PlayingStyle>{stringed}<IconId>{}</IconId>",
         cdata(&t.name),
         cdata(&t.short_name),
         t.color[0],
         t.color[1],
         t.color[2],
         t.palm_mute,
-        t.accentuation,
+        // Guitar Pro leaves it out when it is 0, on every kind of track.
+        if t.accentuation > 0.0 { format!("<AutoAccentuation>{}</AutoAccentuation>", t.accentuation) } else { String::new() },
         if t.auto_let_ring {
             "<LetRingThroughout />"
         } else {

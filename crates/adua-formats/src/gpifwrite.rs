@@ -1098,8 +1098,10 @@ fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: u
             };
             // Guitar Pro writes no voices under a repeat sign. Anything hidden under one
             // here is still written, so that it isn't lost.
-            let bare = bar.simile != Simile::None
-                && (0..STORED_VOICES).all(|v| bar.voice(v).iter().all(|b| b.is_rest() && b.chord.is_none() && b.text.is_none() && b.lyric.is_none()));
+            let plain = (0..STORED_VOICES).all(|v| bar.voice(v).iter().all(|b| b.is_rest() && b.chord.is_none() && b.text.is_none() && b.lyric.is_none()));
+            // A bar that had no beats in its file, and still holds only its one rest, is written as it was.
+            let blank = crate::gpkeep::of_bar(bar).is_some_and(|k| k.blank()) && bar.beats.len() == 1 && !t.grand();
+            let bare = plain && (bar.simile != Simile::None || blank);
             let mut vids = vec![];
             for v in staff_voices(t, bar, low) {
                 let Some(v) = v.filter(|_| !bare) else {
@@ -3629,6 +3631,38 @@ mod tests {
         // As Guitar Pro stores it, with the lower staff's voice first, it opens with both hands.
         let back = crate::gpif::parse_gpif(&xml).unwrap();
         assert_eq!(hands(&back.tracks[0]).len(), 2);
+    }
+
+    #[test]
+    fn a_bar_with_no_beats_in_its_file_is_written_without_beats_again() {
+        let mut song = Song::new_blank();
+        let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
+        // A real whole rest, an empty bar as the file had it, and one that has since been given a note.
+        let mut blank = Bar::empty();
+        crate::gpkeep::keep_blank(&mut blank);
+        let mut played = Bar::new(vec![Beat { notes: vec![Note::new(0, 36)], ..Beat::rest(Dur::Whole) }]);
+        crate::gpkeep::keep_blank(&mut played);
+        drums.bars = vec![Bar::empty(), blank, played];
+        song.master = vec![MasterBar::default(); 3];
+        song.tracks = vec![drums];
+        let xml = gpif_xml(&song);
+        assert_eq!(xml.matches("<Voices>-1 -1 -1 -1</Voices>").count(), 1, "{xml}");
+        // Read back, the empty bar is the same again, and the others are not.
+        let back = crate::gpif::parse_gpif(&xml).expect("reads back");
+        let flags: Vec<bool> = back.tracks[0].bars.iter().map(|b| crate::gpkeep::of_bar(b).is_some_and(|k| k.blank())).collect();
+        assert_eq!(flags, [false, true, false]);
+    }
+
+    /// The second bar of alphaTab's `drum-custom-lines.gp` (kept in `shots/`) is empty.
+    #[test]
+    fn an_empty_bar_of_alphatab_comes_back_empty() {
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/drum-custom-lines.gp");
+        let Ok(data) = std::fs::read(path) else { return };
+        let song = crate::gpif::import_gp(&data).unwrap();
+        let back = crate::gpif::parse_gpif(&gpif_xml(&song)).unwrap();
+        let blank = |s: &Song| s.tracks[0].bars.iter().map(|b| crate::gpkeep::of_bar(b).is_some_and(|k| k.blank())).collect::<Vec<_>>();
+        assert_eq!(blank(&song), [false, true]);
+        assert_eq!(blank(&back), [false, true]);
     }
 
     #[test]

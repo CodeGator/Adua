@@ -177,9 +177,17 @@ pub struct KeptBar {
     /// Changes of the mixer and of the sound at this bar.
     mixer: Vec<Change>,
     sounds: Vec<Change>,
+    /// The bar had no beats at all in the file (voices `-1 -1 -1 -1`), which the app shows as a
+    /// whole rest.
+    blank: bool,
 }
 
 impl KeptBar {
+    /// Whether the file's bar was empty, not holding a rest.
+    pub fn blank(&self) -> bool {
+        self.blank
+    }
+
     /// The settings kept for staff `staff`.
     pub fn settings(&self, staff: usize) -> Option<&str> {
         self.settings.get(staff)?.as_deref()
@@ -231,6 +239,11 @@ pub fn read_bar(node: Node, xml: &str, staff: usize, bar: &mut Bar) {
     if let Some(settings) = child(node, "XProperties") {
         kept_bar(bar).settings[staff] = Some(xml[settings.range()].to_string());
     }
+}
+
+/// Keeps that the bar had no beats in its file, as opposed to a rest.
+pub fn keep_blank(bar: &mut Bar) {
+    kept_bar(bar).blank = true;
 }
 
 /// Keeps the clef of one staff of a grand staff. Every bar has one, so that a bar added

@@ -806,6 +806,9 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                         _ => Simile::None,
                     };
                     let voice_list = text(child(*bn, "Voices"));
+                    if bar.simile == Simile::None && !tracks[ti].grand() && voice_list.split_whitespace().all(|v| v.parse::<i32>().is_ok_and(|n| n < 0)) {
+                        crate::gpkeep::keep_blank(&mut bar);
+                    }
                     for (vk, vid) in voice_list.split_whitespace().take(VOICES).enumerate() {
                         let Some(vn) = voices_idx.get(vid) else {
                             continue;

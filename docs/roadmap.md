@@ -54,10 +54,6 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   none only comes from older Adua files or other programs and plays as thirty-second notes. A speed
   other than the four marks of GP8's slider (1/32 to 1/4) is read as the nearest; `.gp5` has no
   eighth or quarter notes (written as sixteenth), and `.gp` no sixty-fourth (written as thirty-second). Our `.gp` trills open in Guitar Pro 8 and look right (2026-12-17).
-- [ ] Empty bars: a bar with no beats in a `.gp` file (voices `-1 -1 -1 -1`, as in the second bar of
-  `drum-custom-lines.gp`) is read as a whole rest and written back as one, so Guitar Pro 8 shows a
-  rest where the original is blank (seen 2026-12-17). Writing every whole-rest bar as empty would
-  lose the rests files hold on purpose; the model would have to remember the bar was empty.
 - [ ] Not compared with Guitar Pro 8: dynamics under the staff touching the numbered-notation
   lane; the Windows shortcuts for Action list and Expression text (Ctrl+Alt+E, Ctrl+Shift+E), ours
   by analogy with GP8's Mac ones; "Force 11-16" shows as on after reopening in Adua but not in GP8;

@@ -98,6 +98,8 @@ pub struct LaunchOptions {
     pub home: bool,
     /// With `--screenshot`: the window's width, to see how the ribbon folds.
     pub width: Option<f32>,
+    /// With `--screenshot`: the window's height, to fit what the ribbon took from a panel.
+    pub height: Option<f32>,
     /// Extra views to show, such as "keyboard" or "fretboard".
     pub show: Vec<String>,
     /// This start follows an update: the installer's exit code.
@@ -255,6 +257,7 @@ impl App {
             show,
             after_update,
             width: _,
+            height: _,
         } = launch;
         // Pictures and tests always start from the standard settings, not the person's.
         let own_settings = screenshot.is_none() && crate::surroundings::is_the_persons_app();

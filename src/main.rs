@@ -235,6 +235,7 @@ fn main() -> eframe::Result {
             "--track" => launch.track = args.next().and_then(|t| t.parse().ok()),
             "--home" => launch.home = true,
             "--width" => launch.width = args.next().and_then(|w| w.parse().ok()),
+            "--height" => launch.height = args.next().and_then(|h| h.parse().ok()),
             _ if a.starts_with(updater::AFTER) => launch.after_update = a[updater::AFTER.len()..].parse().ok(),
             // A comma-separated list, such as "keyboard,fretboard".
             "--show" => {
@@ -251,7 +252,7 @@ fn main() -> eframe::Result {
     let screenshot = launch.screenshot.is_some();
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Adua")
-        .with_inner_size([launch.width.unwrap_or(1440.0), 900.0])
+        .with_inner_size([launch.width.unwrap_or(1440.0), launch.height.unwrap_or(900.0)])
         .with_min_inner_size([900.0, 600.0]);
     if let Some(icon) = app_icon() {
         viewport = viewport.with_icon(icon);

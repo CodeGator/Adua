@@ -63,7 +63,7 @@ A few options help with checking and converting:
 | `--convert <from> <to>` | Opens a song (or `demo`) and saves it in the format of `<to>`, e.g. `.gp` or `.gp5` |
 | `--export <from> <to.pdf\|to.png> [dpi]` | Prints a song, chord chart, `demo` or `chart` (the sample chart) to a PDF or PNG |
 | `--screenshot <file.png>` | Draws the app, saves a picture and exits |
-| `--width <pixels>` | With `--screenshot`, the window's width (900 at least), to see how the ribbon folds its groups |
+| `--width <pixels>`, `--height <pixels>` | With `--screenshot`, the window's size (900 by 600 at least): narrower to see how the ribbon folds its groups, taller to fit a whole panel |
 | `--show <names>` | With `--screenshot`, opens panels and windows first, e.g. `chart` or `band,drums,single` (see `src/app.rs`) |
 | `--gp-tests <folder>` | Writes the demo song as several `.gp` test files |
 | `--gpx-tests <folder>` | Writes `.gpx` test files, made from the demo song and from a `.gpx` saved by Guitar Pro 8 |
@@ -78,19 +78,21 @@ its own in (`docs/guide/`; the list is `GUIDE_PICTURES` in `src/app/tools.rs`).
 
 | Picture | Made with |
 |---|---|
-| `readme/editing.png` | no `--show` |
-| `readme/drums.png` | `--show band,drums,single` |
-| `readme/chart.png` | `--show chart` |
+| `readme/editing.png` | `--show ribbonnote` |
+| `readme/drums.png` | `--show band,drums,single,ribbonnote` |
+| `readme/kit.png` | `--show band,kit,ribbonsound` |
+| `readme/chart.png` | `--show chart,ribbonsection` |
 | `readme/scales.png`, `arpeggios.png`, `chords.png`, `identify.png` | `--show` with the same name, cropped to the Chords & Scales window |
 | `readme/circle.png` | `--show circle`, cropped to the Circle of Fifths window |
-| `readme/numbers.png`, `stage.png` | `--show numberchart`; `--show chart,stage` |
+| `readme/numbers.png`, `stage.png` | `--show numberchart,ribbonview`; `--show chart,stage` |
 | `readme/setlist.png`, `ear.png` | `--show chart,setlist`; `--show ear`; cropped to their windows |
 | `guide/progressions.png` | `--show progressions`, cropped to the Circle of Fifths window |
 | `guide/keyfit.png` | `--show keyfit`, cropped to the window |
 | `guide/harmony.png` | `--show harmony` with its Into set to the bass track, cropped |
 | `guide/start-screen.png` | `--home` |
 | `guide/sounds.png`, `sound-changes.png` | cut from `--show track,soundchanges` |
-| the palette, toolbar and tracks | parts of `readme/editing.png` |
+| `guide/transport.png`, `mixer.png` | the toolbar and the tracks, cut from `readme/editing.png` (960 by 52 at 0,124; 765 by 147 at 0,726) |
+| `guide/palette.png` | the palette, 231 by 610 at 0,203, cut from a taller picture: `--show ribbonnote --height 1000` |
 | other guide windows | cropped from `--show` `bend`, `whammy`, `audionotes`, `chord,quiet`, `directions`, `section`, `tempo`, `addtrack,quiet`, `tuner`, `voicetool`, `specialpaste`, `batch`, `printpreview,quiet`, `fretboard,keyboard`, `palette-cmd`, `chartsuggest`, `ai` |
 
 ## Releasing

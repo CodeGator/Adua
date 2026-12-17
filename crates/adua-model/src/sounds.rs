@@ -48,13 +48,14 @@ impl Track {
         self.bars.get(bar).and_then(|b| b.sound).map(usize::from).filter(|&k| k < self.sound_count())
     }
 
-    /// The sound a track changes to part-way through bar `bar`, on or inside its beat `beat` (not
-    /// the first beat: that is the bar's own change).
+    /// The sound a track changes to part-way through bar `bar`, on or inside its beat `beat`. (On
+    /// the first beat itself it is the bar's own change, so only one inside that beat counts.)
     fn change_on_beat(&self, bar: usize, beat: usize) -> Option<usize> {
-        if beat == 0 {
+        let x = self.sound_beats(bar).get(beat)?;
+        if beat == 0 && x.fx.sound_offset == 0 {
             return None;
         }
-        let k = self.sound_beats(bar).get(beat)?.fx.sound.map(usize::from)?;
+        let k = x.fx.sound.map(usize::from)?;
         (k < self.sound_count()).then_some(k)
     }
 
@@ -68,7 +69,7 @@ impl Track {
     /// The changes inside bar `bar` (not at its start), as (ticks from its start, sound), in order.
     pub fn changes_in_bar(&self, bar: usize) -> Vec<(u32, usize)> {
         let beats = self.sound_beats(bar).len();
-        (1..beats).filter_map(|j| self.change_on_beat(bar, j).map(|k| (self.change_tick(bar, j), k))).collect()
+        (0..beats).filter_map(|j| self.change_on_beat(bar, j).map(|k| (self.change_tick(bar, j), k))).collect()
     }
 
     /// The sound that plays `tick` ticks into bar `bar`: that of the last change at or before it,
@@ -80,7 +81,7 @@ impl Track {
     /// The last sound bar `bar` changes to, whether at its start or inside it.
     fn last_change_in(&self, bar: usize) -> Option<usize> {
         let beats = self.sound_beats(bar).len();
-        (1..beats).rev().find_map(|j| self.change_on_beat(bar, j)).or_else(|| self.change_at(bar))
+        (0..beats).rev().find_map(|j| self.change_on_beat(bar, j)).or_else(|| self.change_at(bar))
     }
 
     /// The sound the song starts with. A change on the first bar takes the place of the
@@ -117,7 +118,7 @@ impl Track {
         !self.sounds.is_empty()
             && (self.first_sound() != 0
                 || (1..self.bars.len()).any(|b| self.change_at(b).is_some())
-                || (0..self.bars.len()).any(|b| (1..self.sound_beats(b).len()).any(|j| self.change_on_beat(b, j).is_some())))
+                || (0..self.bars.len()).any(|b| (0..self.sound_beats(b).len()).any(|j| self.change_on_beat(b, j).is_some())))
     }
 
     /// Every change after the start, as (bar, beat, sound), in song order. Beat 0 is the bar's own.
@@ -125,7 +126,8 @@ impl Track {
         let mut all = Vec::new();
         for (i, b) in self.bars.iter().enumerate() {
             for j in 0..b.beats.len().max(1) {
-                let k = if j == 0 { self.change_at(i) } else { self.change_on_beat(i, j) };
+                // The first beat lists the bar's own change, or else one inside that beat.
+                let k = if j == 0 { self.change_at(i).or_else(|| self.change_on_beat(i, 0)) } else { self.change_on_beat(i, j) };
                 if let Some(k) = k.filter(|_| (i, j) != (0, 0)) {
                     all.push((i, j, k));
                 }
@@ -144,6 +146,10 @@ impl Track {
         let Some(b) = self.bars.get_mut(bar) else { return };
         if beat == 0 {
             b.sound = k;
+            // One inside the first beat goes too: this is the change at the first beat.
+            if let Some(x) = b.beats.first_mut().filter(|x| x.fx.sound_offset > 0) {
+                (x.fx.sound, x.fx.sound_offset) = (None, 0);
+            }
         } else if let Some(x) = b.beats.get_mut(beat) {
             // Set here, it is on the beat.
             (x.fx.sound, x.fx.sound_offset) = (k, 0);
@@ -206,8 +212,7 @@ pub fn place(track: &mut Track, changes: &[(usize, u8)]) {
 
 /// Puts the changes within bars read from a file on the track, each as (bar, quarter notes from
 /// the bar's start, sound): on the beat that begins there, or the one it falls inside (with how far
-/// into it). The first beat's change is the bar's own, which is placed from its start, so one
-/// inside the first beat goes to the second.
+/// into it). A change at the first beat's start is the bar's own, placed from its start.
 pub fn place_inside(track: &mut Track, changes: &[(usize, f64, u8)]) {
     for &(bar, quarters, k) in changes {
         let want = crate::num::whole::<u32>((quarters * f64::from(crate::model::QUARTER)).round());
@@ -223,9 +228,7 @@ pub fn place_inside(track: &mut Track, changes: &[(usize, f64, u8)]) {
             start = end;
         }
         let Some((j, inside)) = found else { continue };
-        // Inside the first beat there is nowhere to put it but the next one.
-        let (j, inside) = if j == 0 && inside > 0 { (1, 0) } else { (j, inside) };
-        if j > 0 && let Some(beat) = b.beats.get_mut(j) {
+        if (j > 0 || inside > 0) && let Some(beat) = b.beats.get_mut(j) {
             beat.fx.sound = Some(k);
             beat.fx.sound_offset = crate::num::fit::<u16>(inside);
         }
@@ -319,12 +322,21 @@ mod tests {
         assert_eq!((t.sound_at_tick(0, q + q / 2 - 1), t.sound_at_tick(0, q + q / 2)), (0, trombone));
         assert_eq!((t.sound_in(0, 1), t.sound_in(0, 2), t.sound_at(1)), (0, trombone, trombone));
         assert!(t.switches());
-        // One on a beat has no offset, and one inside the first beat goes to the second.
+        // One on a beat has no offset.
         let (mut t, trombone) = four_quarters();
         let k = num::fit::<u8>(trombone);
-        place_inside(&mut t, &[(0, 2.0, k), (0, 0.5, k)]);
-        assert_eq!((t.bars[0].beats[2].fx.sound_offset, t.bars[0].beats[1].fx.sound_offset), (0, 0));
-        assert_eq!((t.bars[0].beats[2].fx.sound, t.bars[0].beats[1].fx.sound), (Some(k), Some(k)));
+        place_inside(&mut t, &[(0, 2.0, k)]);
+        assert_eq!((t.bars[0].beats[2].fx.sound, t.bars[0].beats[2].fx.sound_offset), (Some(k), 0));
+        // One inside the first beat is kept there, apart from the bar's own change.
+        place_inside(&mut t, &[(0, 0.5, k)]);
+        assert_eq!(t.changes_in_bar(0), [(q / 2, trombone), (2 * q, trombone)]);
+        assert_eq!((t.sound_at_tick(0, q / 2 - 1), t.sound_at_tick(0, q / 2)), (0, trombone));
+        // The window lists one inside a later bar's first beat as at that beat, and setting that beat clears it.
+        place_inside(&mut t, &[(1, 0.5, k)]);
+        assert_eq!(t.changes(), [(0, 2, trombone), (1, 0, trombone)]);
+        t.set_change(1, 0, None);
+        assert_eq!(t.changes(), [(0, 2, trombone)]);
+
         // A change set by hand is on its beat.
         let (mut t, trombone) = four_quarters();
         place_inside(&mut t, &[(0, 1.5, num::fit::<u8>(trombone))]);

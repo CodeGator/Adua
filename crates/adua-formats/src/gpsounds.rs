@@ -152,6 +152,21 @@ mod tests {
     }
 
     #[test]
+    fn a_change_inside_a_bars_first_beat_is_written_and_read_there() {
+        use crate::model::{Beat, Dur, Note};
+        let q = crate::model::QUARTER;
+        let mut song = Song::demo();
+        let t = &mut song.tracks[0];
+        let trombone = t.add_sound(57);
+        t.bars[1].beats = (0..4).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) }).collect();
+        t.bars[1].beats[0].fx.sound = Some(num::fit::<u8>(trombone));
+        t.bars[1].beats[0].fx.sound_offset = num::fit::<u16>(q / 2);
+        let back = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
+        assert_eq!(back.tracks[0].changes_in_bar(1), [(q / 2, trombone)]);
+        assert_eq!(back.tracks[0].sound_at_tick(1, q / 2 - 1), 0);
+    }
+
+    #[test]
     fn sounds_chosen_here_survive_saving() {
         let mut song = changing();
         // Two the same, so their names have to differ.

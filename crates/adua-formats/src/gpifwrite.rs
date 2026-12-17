@@ -157,6 +157,12 @@ pub fn sound_change_at(bar: usize, ticks: u32, sound: &str) -> String {
 /// A change of sound to write: the bar, how many ticks into it, and the sound's name.
 pub type SoundAt = (usize, u32, String);
 
+/// A sound's element with the name it is told by changed.
+fn renamed(element: &str, name: &str) -> String {
+    let (Some(a), Some(b)) = (element.find("<Name>"), element.find("</Name>")) else { return element.to_string() };
+    format!("{}<Name>{}</Name>{}", &element[..a], cdata(name), &element[b + "</Name>".len()..])
+}
+
 /// A track's `<Sounds>` with its further sounds: `first` as it would be written alone (or as
 /// the file had it, with all its sounds), followed by the track's others. A further sound
 /// the file had is written as it was; one chosen here is given a name of its own. Returns
@@ -170,11 +176,26 @@ fn with_further_sounds(first: &str, t: &Track) -> (String, Vec<String>) {
     for s in &t.sounds {
         let mine = (!s.path.is_empty()).then(|| format!("{};{};{}", s.path, s.name, s.role));
         let theirs = mine.as_ref().and_then(|m| had.iter().skip(1).find(|(n, _)| n == m));
+        // A copy made here is the original's element under a name of its own.
+        let source = s.copy_of.as_ref().and_then(|c| if c.is_empty() { had.first() } else { had.iter().find(|(n, _)| n == c) });
         match theirs {
             Some((name, element)) if !names.contains(name) => {
                 out.push('\n');
                 out.push_str(&with_sound(element, &s.patch));
                 names.push(name.clone());
+            }
+            None if source.is_some() && !s.name.is_empty() => {
+                let (original, element) = source.cloned().unwrap_or_default();
+                let (path, role) = (original.split(';').next().unwrap_or_default().to_string(), original.rsplit(';').next().unwrap_or_default().to_string());
+                let mut name = s.name.clone();
+                let mut n = 1;
+                while names.contains(&format!("{path};{name};{role}")) {
+                    n += 1;
+                    name = format!("{}({n})", s.name);
+                }
+                out.push('\n');
+                out.push_str(&with_sound(&renamed(element, &name), &s.patch));
+                names.push(format!("{path};{name};{role}"));
             }
             _ => {
                 let gm = crate::gm::name(s.patch.program);
@@ -3663,6 +3684,39 @@ mod tests {
         let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
         assert_eq!(back.tracks[1].changes(), [(1, 0, 2)]);
         assert_eq!((0..3).map(|b| back.tracks[1].sound_at(b)).collect::<Vec<_>>(), [0, 2, 2]);
+    }
+
+    /// A copy of a kit, made as Guitar Pro 8's + menu does it, is the same element named "Jazz(1)"
+    /// (Guitar Pro 8 saved `kit-samba.gp` with one, and a Kit Samba from its library, in `shots/`).
+    #[test]
+    fn a_copied_kit_is_written_as_guitar_pro_8_writes_it() {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots");
+        let (Ok(data), Ok(gp8)) = (std::fs::read(dir.join("sound-drum-kits.gp")), std::fs::read(dir.join("kit-samba.gp"))) else { return };
+        let mut song = crate::gpif::import_gp(&data).unwrap();
+        let t = &mut song.tracks[1];
+        let jazz = t.copy_sound(1);
+        assert_eq!(t.sound_name(jazz), "Jazz(1)");
+        // Another copy of it is Jazz(2), and of a copy a copy of the original.
+        let second = t.copy_sound(jazz);
+        assert_eq!(t.sound_name(second), "Jazz(2)");
+        t.set_change(3, 0, Some(jazz));
+        let xml = gpif_xml(&song).replace('\r', "");
+        let flat = xml.replace('\n', " ");
+        assert!(flat.contains("<Name><![CDATA[Jazz(1)]]></Name> <Label><![CDATA[Jazz]]></Label> <Path>Drums/Drums/Drumkit</Path>") || flat.contains("<Name><![CDATA[Jazz(1)]]></Name><Label><![CDATA[Jazz]]></Label><Path>Drums/Drums/Drumkit</Path>"), "{flat}");
+        assert!(xml.contains("Drums/Drums/Drumkit;Jazz(1);Factory"));
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        let t = &back.tracks[1];
+        assert_eq!((0..t.sound_count()).map(|k| t.sound_name(k)).collect::<Vec<_>>(), ["Drumkit", "Jazz", "Metal", "Jazz(1)", "Jazz(2)"]);
+        assert_eq!(t.sound_at(3), 3);
+        // What Guitar Pro 8 saved comes back the same: the copy and the library's Kit Samba.
+        let theirs = crate::gpif::import_gp(&gp8).unwrap();
+        let t = &theirs.tracks[1];
+        let names = |s: &Song| (0..s.tracks[1].sound_count()).map(|k| s.tracks[1].sound_name(k)).collect::<Vec<_>>();
+        assert_eq!(names(&theirs), ["Drumkit", "Jazz", "Metal", "Jazz(1)", "Kit Samba"]);
+        assert_eq!((t.sounds[2].path.as_str(), t.sounds[3].path.as_str()), ("Drums/Drums/Drumkit", "Drums/Drums/Kit Samba"));
+        let again = crate::gpif::import_gp(&export_gp(&theirs).unwrap()).unwrap();
+        assert_eq!(names(&again), names(&theirs));
+        assert!(gpif_xml(&theirs).contains("<Path>Drums/Drums/Kit Samba</Path>"));
     }
 
     #[test]

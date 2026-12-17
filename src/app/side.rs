@@ -668,13 +668,27 @@ fn sounds_heading(ui: &mut Ui, t: &mut Track, changes_open: &mut bool) -> bool {
             if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new(RichText::new("A").strong())).on_hover_text(hover).on_disabled_hover_text(off).clicked() {
                 *changes_open = true;
             }
-            // A drum track's kits are the ones its file gave it.
-            if !drums && ui.button(RichText::new("+").strong()).on_hover_text("Another sound for the track to change to during the song").clicked() {
-                // Something clearly different to start from: an overdriven guitar, or a piano on
-                // a track that already plays one.
-                t.add_sound(if t.program() == 29 { 0 } else { 29 });
-                changed = true;
-            }
+            // As in Guitar Pro 8: a copy of one of the track's sounds. (Its library of sounds isn't here,
+            // so a drum track has no other kits to add; the others get a sound of their own to choose.)
+            let plus = ui.menu_button(RichText::new("+").strong(), |ui| {
+                ui.add_enabled(false, egui::Button::new("User Track Sounds").frame(false));
+                for k in 0..t.sound_count() {
+                    if ui.button(format!("Copy sound from {} - {}", k + 1, t.sound_name(k))).clicked() {
+                        t.copy_sound(k);
+                        changed = true;
+                        ui.close();
+                    }
+                }
+                if !drums {
+                    ui.separator();
+                    if ui.button("A new sound").on_hover_text("Another sound to choose, starting from an overdriven guitar (or a piano on a track that plays one)").clicked() {
+                        t.add_sound(if t.program() == 29 { 0 } else { 29 });
+                        changed = true;
+                        ui.close();
+                    }
+                }
+            });
+            plus.response.on_hover_text("Another sound for the track to change to during the song");
         });
     });
     ui.add_space(2.0);
@@ -686,9 +700,20 @@ fn sounds_heading(ui: &mut Ui, t: &mut Track, changes_open: &mut bool) -> bool {
 fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> bool {
     if t.kind() == InstrumentType::Drums {
         // The kits a file gives the track, which change during the song but all play as the one kit.
+        let mut remove = None;
         for k in 0..t.sound_count() {
-            ui.add_enabled(false, egui::Button::new(format!("{}. {}", k + 1, t.sound_name(k))).min_size(Vec2::new(width - 10.0, 0.0)))
-                .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
+            ui.horizontal(|ui| {
+                let room = if k == 0 { 10.0 } else { 36.0 };
+                ui.add_enabled(false, egui::Button::new(format!("{}. {}", k + 1, t.sound_name(k))).min_size(Vec2::new(width - room, 0.0)))
+                    .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
+                if k > 0 && ui.small_button("✕").on_hover_text("Take this sound and its changes off the track").clicked() {
+                    remove = Some(k);
+                }
+            });
+        }
+        if let Some(k) = remove {
+            t.remove_sound(k);
+            return true;
         }
         return false;
     }

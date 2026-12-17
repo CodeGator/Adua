@@ -38,6 +38,7 @@ pub fn read(track: Node) -> (Vec<TrackSound>, Vec<(usize, u8)>, Vec<Inside>) {
                 path: text(child(s, "Path")),
                 name: text(child(s, "Name")),
                 role: text(child(s, "Role")),
+                copy_of: None,
             }
         })
         .collect();

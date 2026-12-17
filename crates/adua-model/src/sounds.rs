@@ -19,6 +19,9 @@ pub struct TrackSound {
     pub name: String,
     /// Guitar Pro's role for it.
     pub role: String,
+    /// For a copy made here of another of the track's sounds, how the copy is told from it: Guitar
+    /// Pro's "path;name;role" of the original, or empty for the track's first sound.
+    pub copy_of: Option<String>,
 }
 
 impl Track {
@@ -206,6 +209,29 @@ impl Track {
         if let Some(first) = self.bars.first_mut() {
             first.sound = None;
         }
+    }
+
+    /// Adds a copy of sound `k` as a further sound and returns its number. As Guitar Pro 8 does, the
+    /// copy has the original's name with (1) after it, or (2) and so on if that is taken, and is
+    /// otherwise the same sound.
+    pub fn copy_sound(&mut self, k: usize) -> usize {
+        let original = k.checked_sub(1).and_then(|i| self.sounds.get(i)).cloned();
+        let base = match &original {
+            Some(s) if !s.name.trim().is_empty() => s.name.clone(),
+            _ => self.sound_name(k),
+        };
+        // The copy of a copy is a copy of the first.
+        let base = base.rsplit_once('(').filter(|(_, n)| n.trim_end_matches(')').parse::<u32>().is_ok() && n.ends_with(')')).map_or(base.clone(), |(b, _)| b.to_string());
+        let mut n = 1;
+        while self.sounds.iter().any(|s| s.name == format!("{base}({n})")) {
+            n += 1;
+        }
+        let (path, role, source) = match original {
+            Some(s) => (s.path.clone(), s.role.clone(), Some(if s.path.is_empty() { s.name } else { format!("{};{};{}", s.path, s.name, s.role) })),
+            None => (String::new(), String::new(), Some(String::new())),
+        };
+        self.sounds.push(TrackSound { patch: self.sound_patch(k), path, name: format!("{base}({n})"), role, copy_of: source });
+        self.sounds.len()
     }
 
     /// Adds a further sound and returns its number.

@@ -845,7 +845,10 @@ fn header_geom(song: &Song, tis: &[usize], content_w: f32, mt: f32) -> HeaderGeo
         }
     }
     h.tempo_y = y + 10.0;
-    h.end = h.tempo_y + 6.0;
+    // The first bar's section name and direction sign sit above its staff, under the tempo.
+    let first = song.master.first();
+    let above = first.map_or(0.0, |m| if m.marker.is_some() { 22.0 } else { 0.0 } + if m.direction_target != DirTarget::None { 14.0 } else { 0.0 });
+    h.end = h.tempo_y + 6.0 + above;
     let mut other = text_rows(&st.other_header, &song_tokens(song, 1, 2), false);
     for r in &mut other {
         r.y += mt;
@@ -3357,6 +3360,15 @@ mod multirest_tests {
             lay.systems[si].bars[k].w
         };
         assert!(w(3) > 1.5 * w(2), "{} against {}", w(3), w(2));
+    }
+
+    #[test]
+    fn the_first_bars_section_name_has_room_under_the_tempo() {
+        let mut s = empty_song(2);
+        let plain = layout(&s, &[0], 0, 1.0, Notation::Both).head.end;
+        s.master[0].marker = Some("Intro".into());
+        let named = layout(&s, &[0], 0, 1.0, Notation::Both).head.end;
+        assert!(named >= plain + 20.0, "{named} against {plain}");
     }
 
     #[test]

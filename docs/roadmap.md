@@ -25,8 +25,7 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 
 ### Gaps a user could meet (most likely first)
 
-- [ ] Sound changes inside a bar: a change between a voice's beats moves to the next beat (it would
-  need changes stored by tick, not by beat); a drum track's changes (kits such as Jazz and Metal) are kept exactly as the file had them but are not listed or edited in the Sound Changes window, and every kit plays as the one built-in kit (see `gp-checks.md`).
+- [ ] Sound changes inside a bar: a change inside the first voice's first beat moves to the second beat, and `.gp3` to `.gp5` cannot say where inside a beat (a `.gp` file's place inside one is kept); a drum track's changes (kits such as Jazz and Metal) are kept exactly as the file had them but are not listed or edited in the Sound Changes window, and every kit plays as the one built-in kit (see `gp-checks.md`).
   A change to the sound a track already has is dropped when reading
   `.gp3` to `.gp5` (`place_sound_changes`), by design: it sounds the same, and old files may repeat
   the instrument on every mix-table change. None of the 22 `.gp5` files in `shots/old` has one

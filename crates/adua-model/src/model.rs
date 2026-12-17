@@ -488,6 +488,9 @@ pub struct BeatFx {
     /// The track changes to this sound of its own as this beat begins, part-way through a bar (a
     /// change on a bar's first beat is the bar's `sound`; see `sounds.rs`).
     pub sound: Option<u8>,
+    /// How many ticks into this beat the change in `sound` is, when it falls between this voice's
+    /// beats (a second voice has a beat there); 0 for one on the beat.
+    pub sound_offset: u16,
     /// Shown as slash notation.
     pub slash: bool,
     /// Barre on this fret (0 none); `half` for a half barre.

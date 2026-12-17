@@ -115,20 +115,6 @@ fn spelled_parts(p: i32, spell: u8) -> (&'static str, &'static str, i32) {
     }
 }
 
-/// The sound that plays at `tick` into bar `bi` of a track: the bar's own, or that of the last change
-/// on a beat of the bar that begins at or before the tick.
-fn sound_at_tick(t: &Track, bi: usize, tick: u32) -> usize {
-    let mut start = 0;
-    let mut at = 0;
-    for (j, b) in t.bars[bi].beats.iter().enumerate() {
-        if start <= tick {
-            at = j;
-        }
-        start += b.ticks();
-    }
-    t.sound_in(bi, at)
-}
-
 /// A kept list of sounds with the first one's program, bank and label as they are now.
 fn with_sound(element: &str, patch: &Patch) -> String {
     let mut out = element.to_string();
@@ -909,15 +895,13 @@ fn write_sounds(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrac
     let name_of = |k: usize| names.get(k).cloned().unwrap_or_else(|| first_name.clone());
     let mut wanted = vec![(0, 0, name_of(t.first_sound()))];
     wanted.extend(t.bars.iter().enumerate().skip(1).filter_map(|(i, b)| b.sound.map(usize::from).filter(|&k| k < names.len()).map(|k| (i, 0, name_of(k)))));
-    // Those within a bar, on a beat after its first.
+    // Those within a bar, on a beat after its first or inside one.
     if !drum {
-        for (i, b) in t.bars.iter().enumerate() {
-            let mut start = b.beats.first().map_or(0, Beat::ticks);
-            for beat in b.beats.iter().skip(1) {
-                if let Some(k) = beat.fx.sound.map(usize::from).filter(|&k| k < names.len()) {
-                    wanted.push((i, start, name_of(k)));
+        for i in 0..t.bars.len() {
+            for (tick, k) in t.changes_in_bar(i) {
+                if k < names.len() {
+                    wanted.push((i, tick, name_of(k)));
                 }
-                start += beat.ticks();
             }
         }
     }
@@ -1132,7 +1116,7 @@ fn write_track_bars(ids: &mut Ids, bar_ids: &mut Vec<String>, song: &Song, bi: u
                 for (j, beat) in beats.iter().enumerate() {
                     // The sound that plays this beat: a change within the bar takes effect on its beat.
                     if t.instrument != Instrument::Drums {
-                        ids.variation = sound_at_tick(t, bi, tick);
+                        ids.variation = t.sound_at_tick(bi, tick);
                     }
                     tick += beat.ticks();
                     // On a grand staff each staff keeps the notes on its side of middle C.

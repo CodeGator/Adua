@@ -132,6 +132,26 @@ mod tests {
     }
 
     #[test]
+    fn a_change_between_beats_is_written_and_read_where_it_falls() {
+        use crate::model::{Beat, Dur, Note};
+        let q = crate::model::QUARTER;
+        let mut song = Song::demo();
+        let t = &mut song.tracks[0];
+        let trombone = t.add_sound(57);
+        t.bars[0].beats = (0..4).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) }).collect();
+        // A beat and a half in: between the second and third beats of this voice.
+        t.bars[0].beats[1].fx.sound = Some(num::fit::<u8>(trombone));
+        t.bars[0].beats[1].fx.sound_offset = num::fit::<u16>(q / 2);
+        let xml = crate::gpifwrite::gpif_xml(&song).replace('\r', "");
+        assert!(xml.contains("<Bar>0</Bar>
+<Position>1.5</Position>"), "{xml}");
+        let back = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
+        let beat = &back.tracks[0].bars[0].beats[1];
+        assert_eq!((beat.fx.sound, u32::from(beat.fx.sound_offset)), (Some(num::fit::<u8>(trombone)), q / 2));
+        assert!(back.tracks[0].bars[0].beats[2].fx.sound.is_none());
+    }
+
+    #[test]
     fn sounds_chosen_here_survive_saving() {
         let mut song = changing();
         // Two the same, so their names have to differ.

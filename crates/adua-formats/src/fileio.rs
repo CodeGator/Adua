@@ -298,15 +298,18 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
         // Changes of sound along the way, ahead of the notes that need them.
         let mut at = 0u32;
         for &bi in &order {
-            let mut beat_at = at;
-            for (j, beat) in tr.played_bar(bi).beats.iter().enumerate() {
-                if sound_in(bi, j) != sound {
-                    sound = sound_in(bi, j);
+            // The bar's own change, then those inside it.
+            let mut here = vec![(0, sound_in(bi, 0))];
+            if switches {
+                here.extend(tr.changes_in_bar(bi));
+            }
+            for (tick, k) in here {
+                if k != sound {
+                    sound = k;
                     for ch in channels.all(tr.tuning.len()) {
-                        choose(&mut ev, beat_at, ch, sound);
+                        choose(&mut ev, at + tick, ch, sound);
                     }
                 }
-                beat_at += beat.ticks();
             }
             at += song.master[bi].ticks();
         }

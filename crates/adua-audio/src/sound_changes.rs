@@ -7,7 +7,7 @@ use crate::num;
 
 /// Gives the notes of bar `bar`, which starts at sample `bar_start` with `spt` samples to a tick,
 /// the sound their track has there, on the built-in sound and for a MIDI device. A change part-way
-/// through the bar applies from its beat on (`pauses` are the bar's fermata waits). Tracks that
+/// through the bar applies from its place on (`pauses` are the bar's fermata waits). Tracks that
 /// never change are left as they are.
 pub fn apply_to_events(song: &Song, bar: usize, bar_start: u64, spt: f64, pauses: &[(u32, f64)], events: &mut [NoteEvent]) {
     let switching: Vec<bool> = song.tracks.iter().map(|t| t.switches()).collect();
@@ -18,12 +18,8 @@ pub fn apply_to_events(song: &Song, bar: usize, bar_start: u64, spt: f64, pauses
         .map(|t| {
             let mut found = vec![];
             if t.switches() {
-                let mut tick = 0u32;
-                for (j, beat) in t.played_bar(bar).beats.iter().enumerate() {
-                    if j > 0 && t.sound_in(bar, j) != t.sound_in(bar, j - 1) {
-                        found.push((bar_start + num::whole::<u64>((f64::from(tick) + crate::audio::paused_before(pauses, tick)) * spt), t.sound_in(bar, j)));
-                    }
-                    tick += beat.ticks();
+                for (tick, k) in t.changes_in_bar(bar) {
+                    found.push((bar_start + num::whole::<u64>((f64::from(tick) + crate::audio::paused_before(pauses, tick)) * spt), k));
                 }
             }
             found
@@ -60,6 +56,31 @@ mod tests {
         t.bars[4].sound = Some(num::fit::<u8>(trombone));
         t.bars[8].sound = Some(0);
         song
+    }
+
+    #[test]
+    fn a_change_between_beats_applies_from_where_it_falls() {
+        use crate::model::{Beat, Dur, Note};
+        let q = crate::model::QUARTER;
+        let mut song = Song::demo();
+        let t = &mut song.tracks[0];
+        let trombone = t.add_sound(57);
+        t.bars[0].beats = (0..4).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) }).collect();
+        t.bars[0].beats[1].fx.sound = Some(num::fit::<u8>(trombone));
+        t.bars[0].beats[1].fx.sound_offset = num::fit::<u16>(q / 2);
+        // A second voice has a note exactly where the change falls: a beat and a half in.
+        let eighth = || Beat::rest(Dur::Eighth);
+        let note = Beat { notes: vec![Note::new(0, 5)], ..Beat::rest(Dur::Quarter) };
+        t.bars[0].pad_voices();
+        t.bars[0].voices[0] = vec![eighth(), eighth(), eighth(), note, Beat { dotted: true, ..Beat::rest(Dur::Quarter) }];
+        let sch = crate::audio::build_schedule(&song, 44100.0, &crate::audio::ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None });
+        let start = sch.timeline.iter().find(|b| b.bar == 0).unwrap().start;
+        // The notes in order: voice 1's on beats 1 and 2, the second voice's where the change falls, then
+        // voice 1's on beats 3 and 4. Only the first two are before it.
+        let mut notes: Vec<_> = sch.events.iter().filter(|e| e.track == 0 && e.start >= start && e.midi.is_some()).collect();
+        notes.sort_by_key(|e| e.start);
+        let programs: Vec<u8> = notes.iter().take(5).map(|e| e.midi.unwrap().program).collect();
+        assert_eq!(programs, [25, 25, 57, 57, 57]);
     }
 
     #[test]

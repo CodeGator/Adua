@@ -1,5 +1,5 @@
 # Builds Adua's installer and portable zip. On the release branch it also drafts the GitHub
-# release; publishing it is done by hand (docs/releasing.md).
+# release; publishing it is done by hand (docs/development.md).
 name: Release
 
 on:

@@ -3,7 +3,7 @@
 //! Nothing is sent until the person presses Return (Shift+Return adds a line; there is no Send
 //! button). The program decides what goes with a question. The assistant only answers: it
 //! changes nothing in the song or the program.
-//! See `docs/ai-design.md`.
+//! See "Decisions to keep" in `docs/handoff.md`.
 
 use super::ai::{self, Ask, Pending, Provider, Turn};
 use super::aitext;

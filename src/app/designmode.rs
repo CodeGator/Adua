@@ -1,6 +1,6 @@
 //! Design mode (Ctrl+Alt+D, View > Design Mode): on the score, a triangle at the end of each bar
 //! to stretch or shrink it, a "-", "+" and cross at the end of each line to take a bar off it, add one, or
-//! give its bars their natural widths again. Design: `design-mode-design.md`.
+//! give its bars their natural widths again. Design: "Design mode" in `docs/gp-checks.md`.
 
 use super::App;
 use crate::score::{self, design};

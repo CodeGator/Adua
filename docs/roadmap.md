@@ -5,7 +5,8 @@ better, or has been decided against, it is here and nowhere else. Other document
 things work or why they were built that way; they hold no plans. Being listed here does not mean a
 thing is agreed or planned: ask first (see `docs/handoff.md`). When something is built, take it off
 this list; what is left of it stays as its own item. (Adopted 2026-12-14, as in Dunbrec; it replaced
-`gp8-feature-gaps.md` and the lists of ideas in the handoff and `ai-design.md`.)
+`gp8-feature-gaps.md` and the lists of ideas in the handoff and the old `ai-design.md`, since
+deleted.)
 
 Where an item says how sure we are: **seen** means seen in a real file or in the app; **from the
 code** means found by reading it and not tried; **believed** means less sure than that. Check the
@@ -19,8 +20,8 @@ waits for a file we don't have.
 
 Checked 2026-12-14 against real files from alphaTab's `test-data` and PyGuitarPro's `tests`: 215
 `.gp3` to `.gp` files, all of which open; none of them is in the repository (their licences are
-unclear; how to repeat the check is in `docs/development.md`). What was checked in Guitar Pro 8,
-and what it showed, is in `docs/gp-checks.md`. Put every file to open in `shots/`, references too.
+unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the check are in
+`docs/gp-checks.md`. Put every file to open in `shots/`, references too.
 
 ### Gaps a user could meet (most likely first)
 
@@ -87,14 +88,27 @@ and what it showed, is in `docs/gp-checks.md`. Put every file to open in `shots/
 - [ ] MIDI capture: real-time recording against the metronome isn't built. Note entry from a MIDI
   keyboard is written but has never been tried with a real device (the owner has none).
 - [ ] Add Harmony: warnings outside a singing range.
-- [ ] MIDI output: a device keeps a lowered master volume if Adua is closed with it; the controller
+- [ ] MIDI output: bends, slides and vibrato are sent as pitch bend (per channel, not per note) only
+  when no other note of the channel sounds with them, so notes that move play on the track's 2nd
+  channel; MPE (a channel per note) would lift that if people ask. A drum track's fret is the General
+  MIDI drum note on channel 10 with no program change; imported files with another drum map are
+  untried on a real synth. Linux and macOS are untried. A device keeps a lowered master volume if Adua is closed with it; the controller
   tops out at 127; a track's volume applies from the next note.
 - [ ] Tracks added or removed during playback are heard from the next Play (a removed one plays on).
 
 ## AI assistant
 
-The rules are in `docs/ai-design.md` (which also keeps each idea's design). Built: Suggest Chords,
-Ask about this passage (the panel), and Help (answers from the user guide).
+The rules are in `docs/handoff.md` ("Decisions to keep"). Built: Suggest Chords, Ask about this
+passage (the panel), and Help (answers from the user guide).
+
+Trials that settled things (2026-11-27, one run each): chords for four short lyrics worked with
+Claude Code `sonnet` (all four, about 2 s each, usable) but not with Ollama `qwen3.5:4b` (thinking
+on: 2 of 4, 44 to 98 s; off: words garbled in 2 of 4). So Suggest Chords asks Claude only, and its
+reply's words are never used: the chords are checked and put on the person's own lines. Tidying
+pasted tab: four damaged copies of 75 beats; plain clean-up code read 75 in three, Claude 75, 54, 69
+and 75 (errors imported without complaint), the local model at most 67, so the importer was taught
+the clean-up rules instead (`textmidi.rs`; ragged columns are not handled). Ollama's thinking is left
+on, and `qwen3.5:4b` then sometimes sends an empty answer.
 
 - [ ] Lyrics syllables: paste plain lyrics and split them into syllables for the Lyrics tool; the
   syllables must rejoin to the same words (small; not built as far as I can see).
@@ -111,15 +125,30 @@ Ask about this passage (the panel), and Help (answers from the user guide).
 
 ## Shelved ideas
 
-The owner likes these but they aren't ready: don't start unless asked. The notes are in
-[chart-from-song.md](chart-from-song.md).
+The owner likes these but they aren't ready: don't start unless asked.
 
-- [ ] Songwriting tools: a lyric view with syllable counts, a rhyme scheme and a rhyme finder.
-- [ ] A chord chart from a song (File > New Chord Chart from Song): a separate file with no link
-  back to the score (settled 2026-12-09).
-- [ ] A lead sheet from a song (File > New Lead Sheet from Score): needs several lyric lines per
-  track and typeset chord symbols; a single-verse version is far cheaper.
-- [ ] Chart playback, an idea recorder, drafts and spare lines, a song catalog.
+- [ ] Songwriting tools: a lyric view with syllable counts, a rhyme scheme and a rhyme finder. The
+  CMU Pronouncing Dictionary (2-clause BSD) is American English only and has no word frequencies;
+  none chosen.
+- [ ] A chord chart from a song (File > New Chord Chart from Song; medium): a separate file with no
+  link back to the score, so editing the score never changes the chart (settled 2026-12-09). It
+  assumes a vocal track and a guitar track, bars marked with section names, and chord names already
+  on the guitar beats (no guessing names from notes; `theory::identify` could later). Steps: cut
+  sections at the markers, join lyric syllables into words, put each chord above the syllable on or
+  after its beat, write singing-free bars as bar lines, write a repeated chord once, fill in key,
+  time and title. Repeats go in the chart's map as extra entries, not by copying sections. Open:
+  where a lyric line ends (the score has no lyric lines; a setting is likely) and verse 2 with
+  different words.
+- [ ] A lead sheet from a song (File > New Lead Sheet from Score; raised 2026-12-09 from a worship
+  lead sheet the owner showed: melody on one treble staff, typeset chord symbols, two stacked lyric
+  lines, boxed section labels, endings, cues, a key box). A one-off copy as an ordinary score with
+  the melody track, the guitar's chord names copied onto it, the lyrics and a lead-sheet layout; it
+  shares most work with the chord chart. Missing, biggest first: several lyric lines per track (a
+  beat holds one syllable; Guitar Pro keeps several, check before relying on it), typeset chord
+  symbols (they draw as plain text), a view showing another track's chord names over the vocal staff,
+  and the page furniture. A single-verse version is far cheaper; the owner said not to tackle it yet.
+- [ ] Chart playback, an idea recorder, drafts and spare lines, a song catalog (no notes beyond the
+  names).
 
 ## Put aside (decided against, don't propose again)
 

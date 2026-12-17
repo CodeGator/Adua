@@ -2,8 +2,8 @@
 
 Where the project stands, what is open about its state, rules and decisions to keep, and traps.
 What was built and released is in git history, the GitHub releases and the user guide. **Features
-and future work are in one list, `docs/roadmap.md`** (adopted 2026-12-14); also read
-`docs/ai-design.md` (the AI rules). **Keep this file short:** replace lines rather than adding
+and future work are in one list, `docs/roadmap.md`** (adopted 2026-12-14); the AI rules
+are under "Decisions to keep". **Keep this file short:** replace lines rather than adding
 sections; no history, test steps or quotes, as git has those. The earlier, longer handoffs are in
 git history if a detail is missed.
 
@@ -24,7 +24,7 @@ git history if a detail is missed.
   were clean at the last release. Some tests are `#[ignore]`d live tests needing a model, a key or a
   Claude Code sign-in. `cargo test` takes one name filter.
 - **The installer:** `Scope="perUserOrMachine"`; the wizard runs the search for older versions
-  itself; see "What the installer does" in `docs/releasing.md`. An "Everyone on this computer"
+  itself; see "What the installer does" in `docs/development.md`. An "Everyone on this computer"
   install was never run (it needs an administrator). Three SYSTEM-owned `*.rbf` files are left in the
   owner's install folder from old failed updates. A write-up of the problem for the owner's other
   repositories: https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
@@ -48,7 +48,7 @@ git history if a detail is missed.
   buy). Don't spend time there.
 - **Guitar Pro file gaps** (older formats, and a `.gp` opened and saved again), the checks still to
   do, and what isn't compared with Guitar Pro 8: all in `docs/roadmap.md`; what each Guitar Pro 8
-  check showed is in `docs/gp-checks.md`. How the checks were made is in `docs/development.md`.
+  check showed is in `docs/gp-checks.md`. How to repeat them is in `docs/gp-checks.md`.
 - **Settings reset?** If settings ever look reset, see "Traps" (the 2026-11-23 incident) first.
 
 ## Decisions to keep (the owner's)
@@ -65,15 +65,25 @@ git history if a detail is missed.
   or model, no checkboxes; the program decides what goes with a question; settings live in
   Preferences > AI. Provider is the first one switched on (Ollama, Claude Code, Claude with a
   key). The owner's settings: Claude Code on, Ollama off. What is sent with a question is in
-  `ai_send`/`ai_context` (`aipanel.rs`) and `docs/ai-design.md`; the README must say what the AI
-  sends.
+  `ai_send`/`ai_context` (`aipanel.rs`); the README, the guide, Preferences > AI and the privacy
+  policy must say what the AI sends.
+- **More AI rules:** nothing of the person's is sent until they ask (one exception: Ollama's
+  background model load, which names the model and context size and nothing else; Preferences > AI >
+  Keep model loaded turns it off). Send the least: the selection or the cursor's bar range, never
+  file names, paths or personal details. An online provider needs some personal information
+  regardless: the key or sign-in says who is asking, and Claude Code also adds the account's email
+  address, the operating system, the date and the folder it runs in (the top folder of the system
+  drive); that is accepted when the person switches the provider on. Answers are checked before use
+  (parsed, then validated against the model; what fails is dropped and reported, never half-applied).
+  A feature must be useful with a 4 to 8 billion parameter local model and work without AI. Every
+  request can be stopped and has a time limit; failures are said plainly.
 - **No numbered-notation check files are kept in the repository** (make one with
   `--convert demo:numbers <path>`). **Give the owner GP8 steps one at a time**; they aren't
   familiar with its numbered-notation feature.
 - **The app is Adua** (renamed from GuitarCraft 2026-11-29). The local folder is still under
   `GuitarCraft`, and old notes in git say GuitarCraft. Help > About keeps the CodeGator crocodile
   and no "Free software" line or "All rights reserved" (its License tab still gives the GPL).
-  The carry-over for existing users is under "The old name" in `docs/releasing.md`.
+  The carry-over for existing users is under "The old name" in `docs/development.md`.
 - **Don't copy storytold's build, packaging or release files.** The owner didn't want copies (the
   `release.yml` came from a repository with no license file found); ours were written fresh from
   requirements. The signing variables are `ADUA_SIGN_*` (none set). The GitHub environment `release`
@@ -88,14 +98,13 @@ git history if a detail is missed.
 
 - **Never commit or push to `main`.** Work on the version branch.
 - **Don't commit or push unless asked**; the owner says "commit that" or "push to github".
-- **"Release to GitHub"** (also "commit and release to github") means the whole checklist without
-  stopping to ask in between, unless a step fails (a release was once wrongly left as a draft):
-  commit and push, pull request into `main` with a merge commit, then
-  `git push origin origin/main:release` (check it fast-forwards), wait about 3 minutes for the
-  workflow to draft the release, check the checksums, **publish it**. Then make the next
-  `X.Y.0` branch (the bare version, no "version-" prefix) from `main`, switch to it, bump it with `cargo xtask version set`, and
-  delete the merged branch locally and on GitHub. Details in `docs/releasing.md` (whose step of
-  trying the MSI first the owner's flow leaves out unless they ask to test first).
+- **"Release to GitHub"** (also "commit and release to github") means the whole checklist in
+  "Releasing" in `docs/development.md` without stopping to ask in between, unless a step fails (a
+  release was once wrongly left as a draft): commit and push, pull request into `main` with a merge
+  commit, push `origin/main` to `release` (check it fast-forwards), wait about 3 minutes for the
+  draft, check the checksums, **publish it**, then make the next `X.Y.0` branch (the bare version, no
+  "version-" prefix), bump it with `cargo xtask version set`, and delete the merged branch locally and
+  on GitHub. The owner's flow leaves out trying the MSI first unless they ask to test first.
 - **Files the owner is asked to open or save** go in `shots/` (ignored by git); give the full path.
 - **Say before a long command** (a test run or build can take minutes with nothing to show).
 - **When asking the owner to try something, start the app for them**, normally (no file on the
@@ -173,9 +182,13 @@ git history if a detail is missed.
 - **`Pane::Drums`** is the Drum Staff view (saved layouts use the name); `Pane::Kit` is the Drum Kit.
 - **Ollama:** "Keep model loaded" loads the model in the background with the same context size as
   questions (a different one makes Ollama load it twice), `keep_alive` 30 minutes.
-- **Claude Code:** how Claude answers (`src/app/aicode.rs`, limits in `docs/ai-design.md`); the
+- **Claude Code:** how Claude answers (`src/app/aicode.rs`); the
   owner's own `claude` program and plan; Adua must not offer a Claude login, handle tokens or resell
   usage.
+- **MIDI** (`crates/adua-audio/src/midi.rs`, built on `midir`): the audio callback never sends to a
+  port, which can block; it drops messages into a bounded channel (`try_send`) and a MIDI thread
+  sends them. Input is drained on the UI thread each frame; the callback never touches the song.
+  Notes within 60 ms form one chord beat. The built-in sound is off by default while an output is open.
 - **Network set lists** wait for **Allow** (`network_hosts` in preferences).
 
 ## Where to add things

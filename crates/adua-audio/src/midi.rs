@@ -1,5 +1,5 @@
 //! MIDI devices: listing the ports, keeping the chosen output and input open, and playing
-//! notes to the output. See `docs/midi-design.md`.
+//! notes to the output. See "MIDI" under Traps in `docs/handoff.md`.
 //!
 //! The output belongs to a thread of its own. The audio thread (which must never wait) and the
 //! screen only drop `MidiCmd`s into a bounded channel; the MIDI thread sends them when due.

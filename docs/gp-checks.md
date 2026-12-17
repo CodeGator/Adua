@@ -14,7 +14,7 @@ a track's Show Diagrams turned off (Chord diagrams on a track).
 Checked 2026-12-14 against real files from alphaTab's `test-data` and PyGuitarPro's `tests`: 215
 `.gp3` to `.gp` files, all of which open; what they hold was compared with what alphaTab's own
 tests assert. None of those files is in the repository (their licences are unclear, and
-`tests/fixtures` is for files the owner made); how to repeat the check is in `docs/development.md`.
+`tests/fixtures` is for files the owner made); how to repeat the check is at the end of this file.
 
 ### Reading `.gp3` to `.gp5`
 
@@ -205,3 +205,86 @@ every beat of the beamed group, and a forced stem on any beat of a group is the 
 those stems, and the same stems written by Adua show the same in GP8. The beat's pickup volume and
 tone are written by GP8 on every beat at 0.5 and were 0.5 in all 19 GP8 files here; they are kept
 when they differ and not heard. A `.gp5` has no place for either.
+
+## Design mode: what GP8 keeps (2026-12-06 to 2026-12-09)
+
+Source: <https://www.guitar-pro.com/docs/gp8/display-options/design-mode>. GP8 has triangles above
+the ruler that stretch or shrink a bar (red when changed), beats that drag left or right, a yellow
+guide line while dragging, + and - for bars per system, and a cross or View > Spacing Tools to reset.
+Adua has all of it (`src/app/designmode.rs`), built in stages and checked by the owner in GP8; the
+shortcut Ctrl+Alt+D is ours. Found in samples saved from one small song (`shots/design-*.gp`,
+`design2-*.gp`, `design4-fixed.gp`):
+
+- **Bars per system** is a count per system in `Content/score.gpif` (`<SystemsLayout>3 3 3 3`
+  became `4 2 3 3`), repeated in the view's system records (field 11 = bars, field 10 = first
+  bar); both must change together. The first + or - freezes every line (the last bar gets
+  `line_break`, the rest `line_join`), as GP8 keeps an explicit list. A triangle moves width between
+  its bar and the next, so the last bar of a line has none.
+- **Widths** are millimetres, kept in the view's bar entries (field 4: `1` float32 width, `2` the
+  "changed by hand" flag). A line's widths sum to the printed line (190 mm on A4 with 10 mm margins);
+  every bar of a line gets a width, only the dragged one is flagged. Reset puts the file back with
+  no widths at all.
+- **A beat offset** is keyed by the beat's time in the bar in quarter notes as a fraction (field 1
+  numerator, 2 denominator; `(7, 2)` is the eighth eighth note) and holds the beat's place, not the
+  distance moved: 0 at the bar's first beat, 1 at the end of its beats. Assumed, not seen: the 0 point
+  when a bar's first beat is itself moved, and where "1" is (Adua uses 4 layout units past the last
+  column); the owner checked that dragged widths and places look the same in GP8.
+- **Views.** GP8 keeps a layout for the full score and one for each track shown alone, numbered from
+  0 in files it saves (ours too; the earlier numbering from 1 made GP8 show the track's own view
+  instead). The full score's hidden tracks are in the lowest numbered view, not only `0.gpsv`. For a
+  one-track song GP8 shows the track's view, so Adua writes the spacing in both. A per-track layout
+  (`Bar.layout`, read by `gpkeep::read_own_layouts`, kept only where it differs from the full score's)
+  is built but **not yet checked in GP8**.
+- The 0.23.0 fields `MasterBar.stretch` and `beat_shift` are still read from `.gc` and drawn but are
+  not written to `.gp`.
+
+## The track panel: what GP8 does (2026-11-28)
+
+All four stages (transposition, MIDI settings, the sound row, Stringed) are built and were checked
+by the owner in GP8 (Inspector > TRACK, GP8 8.1.5). Left out on purpose: several sounds on a track
+(the **+** and **A** buttons and Rename, Move, Remove, Copy and Paste on the sound's menu), RSE and
+Save as User Sound Preset (both under "Put aside" in `docs/roadmap.md`).
+
+- **Transposition** ("C played as" and "Octave", under More / Less) is one amount: semitones from
+  written to sounding = `Chromatic + 12 * Octave` (`Transpose` in the track; choosing B flat saved
+  `Chromatic -2, Octave 0`). It changes only the written notation and key signature, not the sound or
+  the tab. Drums and grand staves ignore it. Very low notes make each line of music make room
+  (`staff_room` in `score.rs`).
+- **MIDI Settings** are `MidiConnection`: `Port`, `PrimaryChannel`, `SecondaryChannel` (all from 0)
+  and `ForeOneChannelPerString` ("Force 11-16"). GP8 doesn't bring Force 11-16 back from its own file
+  either; Adua does. Our own choices, as far as we know not GP8's: notes with bends, slides or vibrato
+  play on the 2nd channel; Force 11-16 puts the highest string on 11 and so on down (strings past the
+  sixth share 16); every port goes to the one output, moving channels apart where two ports clash;
+  new and duplicated tracks take the next two free channels; MIDI export uses the same channels
+  (first only, since it writes no bends).
+- **The sound** list is the sixteen General MIDI families with a submenu each; the bank is MSB and
+  LSB; choosing a sound changes only the sound (saved as `Program` in the sound's `MIDI` element),
+  not the track's name, icon or notation. The label is kept but not drawn on the score. **The speaker
+  button is not a preview:** its tooltip says it forces the sound and ignores other sounds and
+  automations (`ForcedSound`); it would do nothing with one sound, so it is left out (a file's value
+  is kept). A stringed track read from a file is the instrument its instrument set says.
+- **Stringed** (`UseOneChannelPerString`, an empty element when on, before `IconId`): starts on in a
+  new track, and a file without the element opens with it off. On a stringed instrument, on, a note
+  ends when another starts on its string; off, it rings until the same pitch sounds again. The
+  guide's sorting of a beat's notes by string or pitch isn't done. Greyed for other instruments.
+
+## How to repeat the check against real files
+
+The readers and writers were first tested only on files Adua wrote itself, which hid faults (a
+final byte every real `.gp5` leaves off). On 2026-12-14 they were checked against real files; what
+that found is below and in `docs/roadmap.md`. To repeat it:
+
+- **Where the files are:** shallow clones of `CoderLine/alphaTab` (`packages/alphatab/test-data`,
+  folders `guitarpro3` to `guitarpro7`, one small file per feature in each version) and
+  `Perlence/PyGuitarPro` (`tests`). **Don't copy them into the repository:** their licences are
+  unclear, and `tests/fixtures` is for files the owner made. Keep them outside it.
+- **A throwaway loader:** a small cargo project outside the repository that depends on
+  `adua-formats` by path, calls `fileio::load_song` on each file and prints what it holds (bars,
+  tracks, tempo and, for each beat, its notes and marks). Nothing from it is committed.
+- **What to compare:** the same feature file across versions (`notes.gp3`, `.gp4`, `.gp5`, `.gpx`);
+  alphaTab's own assertions for each file (`test/importer/Gp3Importer.test.ts` and its siblings, and
+  `GpImporterTestHelper.ts`); and, for `.gp3` to `.gp5`, whether reading ends exactly at the end of
+  the file, the strongest sign the layout is followed throughout.
+- **A `.gp` opened and saved again:** load each file, save it, and compare what Adua holds before
+  and after, then the XML inside (`Content/score.gpif`). A count of tags before and after is only a
+  lead; look at each difference by eye. Opening the saved file in Guitar Pro is the real test.

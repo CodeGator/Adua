@@ -114,14 +114,12 @@ one another, but nothing older can be installed over a newer version.
 
 ### Cutting a release
 
-1. Set the version on a branch and merge it into `main`.
-2. Push `main` to the `release` branch: `git push origin main:release`
-3. After some minutes the **Release** workflow has made a draft release, `Adua vX.Y.Z`, with
-   the MSI, the portable zip and `SHA256SUMS.txt`.
-4. Download the MSI from the draft, install it and try it. Check updating over the previous
-   version, too.
-5. Edit the notes if you like, then publish. Publishing creates the tag `vX.Y.Z` on the commit
-   you pushed. A version with a pre-release part is marked as a pre-release.
+The steps, in order, are in `CLAUDE.md` ("Release to GitHub"). In short: the version branch goes
+into `main` by a pull request, `main` is pushed to the `release` branch, and after some minutes the
+**Release** workflow has made a draft release, `Adua vX.Y.Z`, with the MSI, the portable zip and
+`SHA256SUMS.txt`. Trying the MSI (and updating over the previous version) is worth doing before
+publishing. Publishing creates the tag `vX.Y.Z` on the commit you pushed. A version with a
+pre-release part is marked as a pre-release.
 
 Pushing to `release` again before publishing updates the same draft: it replaces the files,
 moves it to the new commit and generates the notes again (so edit them last). If that version is

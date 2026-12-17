@@ -562,6 +562,9 @@ pub struct HeaderGeom {
     /// Track names and tunings on top of the score (height 0 when not shown).
     pub tuning_y: f32,
     pub tuning_h: f32,
+    /// The row each track's name and tuning is on (a long list is wrapped), and a row's height.
+    pub tuning_rows: Vec<usize>,
+    pub tuning_row_h: f32,
     /// Chord diagrams on top of the score: track, bar and beat of each, and their rows.
     pub chords: Vec<(usize, usize, usize)>,
     pub chords_y: f32,
@@ -753,6 +756,48 @@ pub fn top_chord_cell(st: &Stylesheet, strings: usize) -> (f32, f32) {
     (72.0 * k, w)
 }
 
+/// About how much room a bar's direction signs take along its top, in the zoom `z`: the target
+/// at its start and the jump at its end.
+fn direction_room(mb: &MasterBar, z: f32) -> f32 {
+    let target = match mb.direction_target {
+        DirTarget::None => 0.0,
+        DirTarget::Fine => 4.0 * 13.0 * 0.55 + 12.0,
+        _ => 34.0,
+    };
+    let jump = if mb.direction_jump == DirJump::None {
+        0.0
+    } else {
+        // The word of the jump, with a coda sign after "Da Coda".
+        let extra = if matches!(mb.direction_jump, DirJump::DaCoda | DirJump::DaDoubleCoda) { 3 } else { 0 };
+        (jump_label(mb.direction_jump).chars().count() + extra) as f32 * 12.5 * 0.55 + 12.0
+    };
+    (target + jump) * z
+}
+
+/// Which row of the header each track's name and tuning go on, in the order of `tis`: a row is
+/// broken where the next would run past the page. (The layout has no way to measure text, so a
+/// width is a little more than the characters need.)
+fn tuning_rows(song: &Song, tis: &[usize], content_w: f32) -> Vec<usize> {
+    let st = &song.style;
+    let em = st.font_tuning.size * crate::style::PT;
+    let pad = if st.tuning_framed { 3.0 } else { 0.0 };
+    let (mut x, mut row) = (0.0, 0);
+    tis.iter()
+        .map(|&ti| {
+            let t = &song.tracks[ti];
+            let capo = if t.capo > 0 { format!("Capo fret {}", t.capo).chars().count() } else { 0 };
+            let longest = tuning_lines(st, t).iter().map(|l| l.chars().count()).chain([t.name.chars().count(), capo]).max().unwrap_or(0);
+            let w = longest as f32 * em * 0.55 + 2.0 * pad;
+            if x > 0.0 && x + w > content_w {
+                row += 1;
+                x = 0.0;
+            }
+            x += w + 22.0;
+            row
+        })
+        .collect()
+}
+
 fn header_geom(song: &Song, tis: &[usize], content_w: f32, mt: f32) -> HeaderGeom {
     let st = &song.style;
     let mut h = HeaderGeom::default();
@@ -775,7 +820,9 @@ fn header_geom(song: &Song, tis: &[usize], content_w: f32, mt: f32) -> HeaderGeo
             })
             .max()
             .unwrap_or(2);
-        h.tuning_h = lines as f32 * lh + 4.0 + if st.tuning_framed { 6.0 } else { 0.0 };
+        h.tuning_row_h = lines as f32 * lh + 4.0 + if st.tuning_framed { 6.0 } else { 0.0 };
+        h.tuning_rows = tuning_rows(song, tis, content_w);
+        h.tuning_h = h.tuning_row_h * (h.tuning_rows.iter().max().map_or(0, |r| r + 1)).max(1) as f32;
         y += h.tuning_h;
     }
     h.chords_y = y;
@@ -975,6 +1022,15 @@ pub fn layout_ex(
         } else {
             bar_columns(song, &tis, bi, z)
         };
+        // A bar wide enough for its direction signs (Fine, Segno, D.S. al Coda...), so that two
+        // neighbours don't write over each other.
+        let natural: f32 = widths.iter().sum();
+        let need = direction_room(mb, z);
+        if need > natural && natural > 0.0 {
+            for w in &mut widths {
+                *w *= need / natural;
+            }
+        }
         // What fits on a line is judged at natural widths, so stretching a bar never moves a bar to
         // another line; it only shares out the room of its own line differently.
         let sum: f32 = widths.iter().sum();
@@ -1380,10 +1436,18 @@ pub fn draw_page(p: &Painter, lay: &Layout, dc: &DrawCtx, page: usize, origin: P
         if st.tuning_show && st.tuning_pos == 0 {
             let lh = st.font_tuning.size * crate::style::PT * 1.3 * pz;
             let pad = if st.tuning_framed { 3.0 * pz } else { 0.0 };
-            let ty = origin.y + lay.head.tuning_y * pz + pad;
+            let mut ty = origin.y + lay.head.tuning_y * pz + pad;
             let mut lx = left + pad;
-            for blk in &lay.blocks {
+            let mut row = 0;
+            for (k, blk) in lay.blocks.iter().enumerate() {
                 let tr = &song.tracks[blk.ti];
+                // A long list goes on to another row.
+                let at = lay.head.tuning_rows.get(k).copied().unwrap_or(0);
+                if at != row {
+                    row = at;
+                    lx = left + pad;
+                    ty = origin.y + (lay.head.tuning_y + row as f32 * lay.head.tuning_row_h) * pz + pad;
+                }
                 let f = st.font_tuning.id(pz);
                 let mut yy = ty;
                 let mut w = p
@@ -3280,6 +3344,37 @@ mod multirest_tests {
         let mut one = empty_song(3);
         one.tracks[0].bars[1].beats[0].notes = vec![Note::new(0, 3)];
         assert_eq!(one.multirest_len(0, 0), 1);
+    }
+
+    #[test]
+    fn a_bar_is_wide_enough_for_its_direction_signs() {
+        let mut s = empty_song(8);
+        s.tracks[0].multirest = false;
+        s.master[3].direction_jump = DirJump::DaDoubleCoda;
+        let lay = layout(&s, &[0], 0, 1.0, Notation::Both);
+        let w = |bar: usize| {
+            let (si, k) = lay.bar_pos[bar];
+            lay.systems[si].bars[k].w
+        };
+        assert!(w(3) > 1.5 * w(2), "{} against {}", w(3), w(2));
+    }
+
+    #[test]
+    fn a_long_list_of_track_names_goes_on_more_rows() {
+        let mut s = empty_song(2);
+        s.tracks[0].name = "A track with a long name".into();
+        let one = s.tracks[0].clone();
+        s.tracks.extend((0..9).map(|_| one.clone()));
+        let all: Vec<usize> = (0..10).collect();
+        let lay = layout(&s, &all, 0, 1.0, Notation::Both);
+        let rows = &lay.head.tuning_rows;
+        assert_eq!(rows.len(), 10);
+        assert!(rows.windows(2).all(|r| r[0] <= r[1]) && rows[9] > 0, "{rows:?}");
+        // Each row is as tall as the first, and the header has room for all of them.
+        assert!(lay.head.tuning_h >= lay.head.tuning_row_h * (rows[9] + 1) as f32 - 0.01);
+        // A few short names stay on one row.
+        let few = layout(&empty_song(2), &[0], 0, 1.0, Notation::Both);
+        assert_eq!(few.head.tuning_rows, [0]);
     }
 
     #[test]

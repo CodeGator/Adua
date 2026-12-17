@@ -33,17 +33,12 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 - [ ] Old files opened in the app: drawn 2026-12-17, all 96 of alphaTab's `.gp3` to `.gp5` files
   (`--export`, no errors), and about 25 looked at by eye (the effects, bends, harmonics, chords, key
   signature, directions, staves, strokes, slides and multi-track files, and the 12-track
-  `nightwish.gp5`): they draw as they should, except for the two items under "Small or rare". The
-  `.gp3` and `.gp4` files and the PyGuitarPro set (`fade-to-black.gp4`, 10 tracks and 216 bars)
+  `nightwish.gp5`): they draw as they should (two flaws found there, the direction signs that collided in narrow bars and a
+  list of track names that ran off the page, are fixed). The `.gp3` and `.gp4` files and the PyGuitarPro set (`fade-to-black.gp4`, 10 tracks and 216 bars)
   were not looked at by eye; none was played.
 
 ### Small or rare
 
-- [ ] Direction signs (D.C., D.S., Coda, "al Fine") collide when many sit in narrow bars: alphaTab's
-  `directions.gp5` has one in each of 19 empty bars. Seen 2026-12-17.
-- [ ] The track names and tunings above a score with many tracks run off the page: alphaTab's
-  `nightwish.gp5` (12 tracks) cuts "Jukka" at the right edge instead of starting a second row.
-  Seen 2026-12-17.
 - [ ] Mix table changes: chorus, reverb, phaser and tremolo are kept but not heard.
 - [ ] Harmonics: pinch always sounds 19 above; an artificial harmonic written as 19 above may come
   back as 7 (same sound); a touch place between the table's frets is rounded; the score draws

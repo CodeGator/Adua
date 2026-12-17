@@ -1753,8 +1753,9 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
     // Tied notes in the tablature: always, or only where a system starts.
     let system_start = bj == 0 && c.lay.bar_pos.get(c.bi).map(|x| x.1 == 0).unwrap_or(false);
     const VOICE_INK: [(u8, u8, u8); 3] = [(40, 130, 60), (180, 50, 120), (100, 60, 190)];
+    let track = &c.song.tracks[c.ti];
     for n in &beat.notes {
-        let s = n.string as usize;
+        let s = g.tab_row(track, n);
         if s >= g.strings {
             continue;
         }
@@ -1762,7 +1763,10 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
             continue;
         }
         let y = y0 + g.string_y(s);
-        let label = if n.dead {
+        let label = if g.drum {
+            // A drum strip shows the drum's number, as Guitar Pro 8 does.
+            format!("{}", crate::drums::file_number(track.pitch(n)))
+        } else if n.dead {
             "x".to_string()
         } else if n.harmonic {
             format!("<{}>", n.fret)
@@ -1977,7 +1981,7 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
         let ys: Vec<f32> = beat
             .notes
             .iter()
-            .map(|n| y0 + g.string_y(n.string as usize))
+            .map(|n| y0 + g.string_y(g.tab_row(&c.song.tracks[c.ti], n)))
             .collect();
         let (mn, mx) = (
             ys.iter().cloned().fold(f32::MAX, f32::min),
@@ -2704,7 +2708,7 @@ fn draw_arpeggio(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
         (lo - 4.0 * z - extra, hi + 4.0 * z + extra)
     };
     if g.tab {
-        let ys: Vec<f32> = beat.notes.iter().map(|n| c.y0 + g.string_y((n.string as usize).min(g.strings - 1))).collect();
+        let ys: Vec<f32> = beat.notes.iter().map(|n| c.y0 + g.string_y(g.tab_row(&c.song.tracks[c.ti], n).min(g.strings - 1))).collect();
         let (t, b) = span(&ys, g.ts * 2.0);
         line(t, b);
     }

@@ -1747,6 +1747,9 @@ pub const PLAYING_STYLES: [(&str, &str); 5] = [
     ("Bass Slap", "BassSlap"),
 ];
 
+/// How many lines the drum tab strip has.
+pub const DRUM_TAB_LINES: usize = 6;
+
 pub use crate::drums::{drum_at_pos, drum_name, drum_sign, drum_sign_below, drum_sound, drum_staff_pos, DrumHead, DrumSign};
 
 /// Standard guitar tuning, highest string first: E4 B3 G3 D3 A2 E2 (MIDI note numbers).
@@ -2222,6 +2225,16 @@ impl Track {
     /// The tablature is shown for this track (when the view shows tablature).
     pub fn has_tab(&self) -> bool {
         self.has_strings() && self.show_tab
+    }
+    /// The drum tab strip is shown for this track (when the view shows it): the six lines under a
+    /// drum track that Guitar Pro 8 draws, with each drum's number on the line it sits on.
+    pub fn drum_tab(&self) -> bool {
+        self.instrument == Instrument::Drums && self.show_tab
+    }
+    /// The line of the drum tab (0 to 5, 0 the bottom one) a drum note sits on: its own where the
+    /// file gave it one, else the one its sound usually has.
+    pub fn drum_line(&self, n: &Note) -> u8 {
+        n.fx.drum_line.checked_sub(1).unwrap_or_else(|| crate::drums::tab_line(crate::drums::file_number(self.pitch(n)))).min(num::fit::<u8>(DRUM_TAB_LINES - 1))
     }
     /// A grand staff: keyboards only, never vocals or drums.
     pub fn grand(&self) -> bool {

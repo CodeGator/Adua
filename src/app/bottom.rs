@@ -28,6 +28,33 @@ struct TrackEvents {
 }
 
 impl App {
+    /// A click on a line of the tablature: that string, or on a drum strip the note on that drum
+    /// line (the cursor keeps its note where there is none).
+    fn click_tab_row(&mut self, st: usize) {
+        if !self.tr().drum_tab() {
+            self.cursor.string = st;
+            self.cursor.std = None;
+            return;
+        }
+        let tr = self.tr();
+        let found = self.notes_on_tab_row(st, self.cur_beat().notes.clone()).first().map(|n| (n.string as usize, crate::model::drum_staff_pos(tr.pitch(n)).0));
+        if let Some((string, pos)) = found {
+            self.cursor.string = string;
+            self.cursor.std = Some(pos);
+        }
+    }
+
+    /// The notes of a beat that a click on line `st` of the tablature means.
+    fn notes_on_tab_row(&self, st: usize, notes: Vec<crate::model::Note>) -> Vec<crate::model::Note> {
+        let tr = self.tr();
+        if tr.drum_tab() {
+            let line = crate::model::DRUM_TAB_LINES - 1 - st.min(crate::model::DRUM_TAB_LINES - 1);
+            notes.into_iter().filter(|n| usize::from(tr.drum_line(n)) == line).collect()
+        } else {
+            notes.into_iter().filter(|n| n.string as usize == st).collect()
+        }
+    }
+
     pub(super) fn tracks_panel(&mut self, ui: &mut Ui) {
         let full = ui.max_rect();
         let n = self.file.song.tracks.len();
@@ -952,10 +979,7 @@ Right brings the selected track ({name}) forward by                          tur
                         self.cursor.bar = b;
                         self.cursor.beat = j;
                         match s {
-                            Some(score::Hit::Tab(st)) => {
-                                self.cursor.string = st;
-                                self.cursor.std = None;
-                            }
+                            Some(score::Hit::Tab(st)) => self.click_tab_row(st),
                             Some(score::Hit::Std(pos)) => self.cursor.std = Some(pos),
                             _ => {}
                         }
@@ -966,7 +990,7 @@ Right brings the selected track ({name}) forward by                          tur
                         if !was_playing {
                             let notes = self.cur_beat().notes.clone();
                             let heard: Vec<crate::model::Note> = match s {
-                                Some(score::Hit::Tab(st)) => notes.into_iter().filter(|n| n.string as usize == st).collect(),
+                                Some(score::Hit::Tab(st)) => self.notes_on_tab_row(st, notes),
                                 Some(score::Hit::Std(_)) => notes,
                                 _ => vec![],
                             };
@@ -1027,8 +1051,7 @@ Right brings the selected track ({name}) forward by                          tur
                         self.cursor.bar = b;
                         self.cursor.beat = j;
                         if let Some(score::Hit::Tab(st)) = s {
-                            self.cursor.string = st;
-                            self.cursor.std = None;
+                            self.click_tab_row(st);
                         }
                         self.clamp_cursor();
                     }

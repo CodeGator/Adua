@@ -102,8 +102,8 @@ fn spots(v: &SystemView<'_>, bl: &BarLay, k: usize, tick: f32) -> Vec<Spot> {
                     let pos = draw::note_staff_pos(track, track.clef_at(bl.bar), beat, key, n, st.capo_affects_std);
                     out.push(Spot { at: Pos2::new(x, y0 + g.pos_y(pos)), r: std_r, staff: STD });
                 }
-                if g.tab && (n.string as usize) < g.strings && (!n.tie || st.tied_in_tab) {
-                    out.push(Spot { at: Pos2::new(x, y0 + g.string_y(n.string as usize)), r: tab_r, staff: TAB });
+                if g.tab && g.tab_row(track, n) < g.strings && (!n.tie || st.tied_in_tab) {
+                    out.push(Spot { at: Pos2::new(x, y0 + g.string_y(g.tab_row(track, n))), r: tab_r, staff: TAB });
                 }
             }
         }

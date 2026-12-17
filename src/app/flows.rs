@@ -1975,6 +1975,37 @@ fn moving_a_note_to_another_string_counts_a_partial_capo() {
 }
 
 #[test]
+fn moving_a_drum_note_changes_its_line_of_the_drum_tab_and_not_its_sound() {
+    use crate::model::{Bar, Beat, Dur, Instrument, Note, Track};
+    let mut r = on_the_demo();
+    let bars = r.app.file.song.bar_count();
+    let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
+    drums.bars = (0..bars).map(|_| Bar::new(vec![Beat::rest(Dur::Whole)])).collect();
+    // A snare, which sits on line 3 of the strip.
+    drums.bars[0].beats[0] = Beat { notes: vec![Note::new(0, 38)], ..Beat::rest(Dur::Quarter) };
+    r.app.file.song.tracks.push(drums);
+    let last = r.app.file.song.tracks.len() - 1;
+    (r.app.cursor.track, r.app.cursor.bar, r.app.cursor.beat, r.app.cursor.string) = (last, 0, 0, 0);
+    let line = |r: &Rig| {
+        let t = &r.app.file.song.tracks[last];
+        let n = &t.bars[0].beats[0].notes[0];
+        (t.drum_line(n), n.fx.drum_line, t.pitch(n), n.string)
+    };
+    assert_eq!(line(&r), (3, 0, 38, 0));
+    // The string above is the line above; the sound and its place in the beat stay.
+    r.app.move_note_string(-1);
+    r.app.move_note_string(-1);
+    assert_eq!(line(&r), (5, 6, 38, 0));
+    // The top line is the last.
+    r.app.move_note_string(-1);
+    assert_eq!(line(&r), (5, 6, 38, 0));
+    // Back on the line its sound usually has, it keeps none of its own.
+    r.app.move_note_string(1);
+    r.app.move_note_string(1);
+    assert_eq!(line(&r), (3, 0, 38, 0));
+}
+
+#[test]
 fn transposing_with_the_key_signature_is_one_undo_step() {
     let mut r = on_the_demo();
     let before = r.app.file.song.clone();

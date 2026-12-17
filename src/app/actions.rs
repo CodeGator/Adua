@@ -650,8 +650,34 @@ impl App {
         }
     }
 
+    /// Moves the drum note under the cursor to the line of the drum tab above (`dir` is -1) or below
+    /// it. Only the line it is written on changes, not the sound.
+    fn move_drum_line(&mut self, dir: i32) {
+        let slot = num::fit::<u8>(self.cursor.string);
+        let tr = self.tr().clone();
+        let Some(n) = self.cur_beat().note_on(slot).cloned() else {
+            return;
+        };
+        let to = i32::from(tr.drum_line(&n)) - dir;
+        if !(0..num::fit::<i32>(crate::model::DRUM_TAB_LINES)).contains(&to) {
+            return;
+        }
+        // The line its sound usually has is kept as none, as a file without one has it.
+        let usual = i32::from(crate::drums::tab_line(crate::drums::file_number(tr.pitch(&n))));
+        let own = if to == usual { 0 } else { num::fit::<u8>(to) + 1 };
+        self.edit(move |so, t, b, j, _| {
+            if let Some(x) = so.tracks[t].bars[b].beats[j].note_on_mut(slot) {
+                x.fx.drum_line = own;
+            }
+        });
+    }
+
     /// Moves the note under the cursor to the neighbouring string, keeping its pitch.
     pub(super) fn move_note_string(&mut self, dir: i32) {
+        if self.tr().instrument == crate::model::Instrument::Drums {
+            self.move_drum_line(dir);
+            return;
+        }
         let s = num::fit::<i32>(self.cursor.string);
         let to = s + dir;
         let tr = self.tr().clone();

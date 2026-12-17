@@ -31,8 +31,6 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   `.gp3` to `.gp5` (`place_sound_changes`), by design: it sounds the same, and old files may repeat
   the instrument on every mix-table change. None of the 22 `.gp5` files in `shots/old` has one
   (2026-12-17); to be counted again on real old files before deciding.
-- [ ] Drum notes: a drum note's own line of the drum tab is kept in `.gp` (`NoteFx::drum_line`) but
-  cannot yet be set by hand in the app.
 - [ ] Old files opened in the app: none of the 215 was played and drawn, only loaded; compared by
   eye, not exhaustively (`fade-to-black.gp4`, 10 tracks and 216 bars, wasn't checked bar by bar).
 

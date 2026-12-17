@@ -222,13 +222,14 @@ impl App {
             ui.spacing_mut().item_spacing.x = 2.0;
             let strings = kind == InstrumentType::Stringed;
             // Tablature, standard notation, then the kinds not built yet.
+            let drums = kind == InstrumentType::Drums;
             let tab = ui.add_enabled(
-                strings,
-                egui::Button::selectable(t.has_tab(), "TAB").frame_when_inactive(true),
+                strings || drums,
+                egui::Button::selectable(t.has_tab() || t.drum_tab(), "TAB").frame_when_inactive(true),
             );
             if tab
-                .on_hover_text("Tablature")
-                .on_disabled_hover_text("Only stringed instruments have tablature")
+                .on_hover_text(if drums { "The drum tab: each drum's number on a line" } else { "Tablature" })
+                .on_disabled_hover_text("Only stringed instruments and drums have tablature")
                 .clicked()
             {
                 t.show_tab = !t.show_tab;

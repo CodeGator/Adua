@@ -50,6 +50,8 @@ pub struct Geom {
     pub ts: f32,
     pub std: bool,
     pub tab: bool,
+    /// The tab is a drum track's strip: its lines are the drum tab's, and a note's is its drum line.
+    pub drum: bool,
     pub strings: usize,
     pub top: f32,
     pub chord_y: f32,
@@ -175,10 +177,13 @@ impl Geom {
         // Room wanted above and below the staff for notes written far off it.
         room: (f32, f32),
     ) -> Geom {
-        let strings = track.strings();
+        // A drum track's strip has the six lines of Guitar Pro's drum tab, not one per virtual string.
+        let drum = track.drum_tab() && notation != Notation::StandardOnly;
+        let strings = if drum { crate::model::DRUM_TAB_LINES } else { track.strings() };
         let ls = 7.5 * z;
         let ts = 12.5 * z;
         let (std, tab) = staves(track, notation);
+        let tab = tab || drum;
         let grand = std && track.grand();
         let chord_y = top + if first { 26.0 } else { 16.0 } * z + (52.0 + draw::fingers_row(track)) * z * diagrams;
         let lyrics_above = lyrics && st.lyrics_pos == 1;
@@ -237,6 +242,7 @@ impl Geom {
             ts,
             std,
             tab,
+            drum,
             strings,
             top,
             chord_y,
@@ -285,6 +291,11 @@ impl Geom {
     }
     pub fn string_y(&self, s: usize) -> f32 {
         self.tab_top + s as f32 * self.ts
+    }
+    /// The line of the tab (0 the top one) a note is drawn on: its string, or on a drum strip its
+    /// drum line, the lowest at the bottom.
+    pub fn tab_row(&self, track: &Track, n: &crate::model::Note) -> usize {
+        if self.drum { crate::model::DRUM_TAB_LINES - 1 - usize::from(track.drum_line(n)) } else { n.string as usize }
     }
     /// Numbered notation with no staff and no tablature.
     pub fn num_only(&self) -> bool {
@@ -485,7 +496,7 @@ fn bar_columns(song: &Song, tis: &[usize], bi: usize, z: f32) -> (Vec<u32>, Vec<
         let mut t = 0u32;
         for b in bar.voice(v) {
             let mut extra: f32 = 0.0;
-            if song.tracks[ti].has_tab() && b.notes.iter().any(|n| n.fret >= 10) {
+            if (song.tracks[ti].has_tab() || song.tracks[ti].drum_tab()) && b.notes.iter().any(|n| n.fret >= 10) {
                 extra += 4.0;
             }
             if b.notes.iter().any(|n| n.ghost || n.harmonic || n.tie) {
@@ -1692,7 +1703,13 @@ fn draw_system_cursor(v: &SystemView<'_>) {
                             ) == pos
                         })
                     {
-                        grey(tab_box(n.string as usize));
+                        grey(tab_box(cg.tab_row(track, n)));
+                    }
+                }
+                // On a drum strip the box is on the line of the note at the cursor, if there is one.
+                _ if cg.tab && cg.drum => {
+                    if let Some(n) = beat.note_on(num::fit::<u8>(dc.cursor.2)) {
+                        yellow(tab_box(cg.tab_row(track, n)));
                     }
                 }
                 _ if cg.tab => {
@@ -1744,7 +1761,7 @@ fn draw_system_rings(v: &SystemView<'_>) {
                         disc(cg.pos_y(pos));
                     }
                     if cg.tab {
-                        disc(cg.string_y((n.string as usize).min(cg.strings - 1)));
+                        disc(cg.string_y(cg.tab_row(track, n).min(cg.strings - 1)));
                     }
                     if cg.num_only() {
                         disc(cg.num_y());
@@ -3120,6 +3137,33 @@ mod hit_tests {
         let bl = &sys.bars[lay.bar_pos[20].1];
         let at = Pos2::new(bl.beats_x[0][0], sys.y + g.pos_y(-30));
         assert_eq!(hit_test(&lay, &song, 0, sys.page, at).and_then(|h| h.3), Some(Hit::Std(-30)));
+    }
+
+    #[test]
+    fn a_drum_track_has_a_strip_of_six_lines_with_each_drum_on_its_own() {
+        let song = crate::gpif::import_gp(&crate::fixture("gp8/Drum check.gp")).unwrap();
+        let track = &song.tracks[0];
+        let lay = layout(&song, &[0], 0, 1.0, Notation::Both);
+        let sys = &lay.systems[lay.bar_pos[0].0];
+        let g = sys.blocks[0].g;
+        assert!(g.tab && g.drum && g.strings == crate::model::DRUM_TAB_LINES);
+        // The kick (the first note of bar 1, as the file has it) is on the bottom line, the cymbals on the top.
+        let beat = &track.bars[0].beats[0];
+        let kick = beat.notes.iter().find(|n| track.pitch(n) == 36).expect("a kick");
+        assert_eq!((track.drum_line(kick), g.tab_row(track, kick)), (0, crate::model::DRUM_TAB_LINES - 1));
+        let mut crash = kick.clone();
+        crash.fret = 49;
+        assert_eq!(g.tab_row(track, &crash), 0);
+        // A line of its own, as a file can give a note, wins over the sound's.
+        crash.fx.drum_line = 2;
+        assert_eq!((track.drum_line(&crash), g.tab_row(track, &crash)), (1, crate::model::DRUM_TAB_LINES - 2));
+        // A click on the kick's line of the strip finds that line.
+        let bl = &sys.bars[lay.bar_pos[0].1];
+        let at = Pos2::new(bl.beats_x[0][0], sys.y + g.string_y(g.tab_row(track, kick)));
+        assert_eq!(hit_test(&lay, &song, 0, sys.page, at).and_then(|h| h.3), Some(Hit::Tab(crate::model::DRUM_TAB_LINES - 1)));
+        // Standard notation alone has no strip.
+        let lay = layout(&song, &[0], 0, 1.0, Notation::StandardOnly);
+        assert!(!lay.systems[0].blocks[0].g.drum);
     }
 
     #[test]

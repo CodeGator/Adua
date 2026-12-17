@@ -184,6 +184,8 @@ impl Geom {
         let ts = 12.5 * z;
         let (std, tab) = staves(track, notation);
         let tab = tab || drum;
+        // Tablature only: a drum track shows just its strip, as the drum tab of Guitar Pro 8 does.
+        let std = std && !(drum && notation == Notation::TabOnly);
         let grand = std && track.grand();
         let chord_y = top + if first { 26.0 } else { 16.0 } * z + (52.0 + draw::fingers_row(track)) * z * diagrams;
         let lyrics_above = lyrics && st.lyrics_pos == 1;
@@ -890,7 +892,8 @@ pub fn layout_ex(
             } else {
                 0.0
             };
-            let (above, below) = if staves(t, notation).0 { staff_room(t, bars, st) } else { (0, 0) };
+            let strip_only = t.drum_tab() && notation == Notation::TabOnly;
+            let (above, below) = if staves(t, notation).0 && !strip_only { staff_room(t, bars, st) } else { (0, 0) };
             // Half a staff space.
             let half = 7.5 * z * 0.5;
             let room = (above as f32 * half, below as f32 * half);
@@ -3164,6 +3167,10 @@ mod hit_tests {
         // Standard notation alone has no strip.
         let lay = layout(&song, &[0], 0, 1.0, Notation::StandardOnly);
         assert!(!lay.systems[0].blocks[0].g.drum);
+        // Tablature only shows the strip alone, with no percussion staff.
+        let lay = layout(&song, &[0], 0, 1.0, Notation::TabOnly);
+        let g = lay.systems[0].blocks[0].g;
+        assert!(g.drum && g.tab && !g.std);
     }
 
     #[test]

@@ -237,6 +237,7 @@ impl App {
         let mut ok = false;
         let mut cancel = false;
         let mut remove = false;
+        let mut hear = false;
         let bar_no = self.cursor.bar + 1;
         egui::Window::new(kind.title())
             .collapsible(false)
@@ -359,16 +360,18 @@ impl App {
                             .weak(),
                         );
                         bend_body(ui, &mut self.pop.curve);
-                        if ui.button("Remove the bend").clicked() {
-                            remove = true;
-                        }
+                        ui.horizontal(|ui| {
+                            hear |= ui.button("Hear it").clicked();
+                            remove |= ui.button("Remove the bend").clicked();
+                        });
                     }
                     Popup::Whammy => {
                         ui.label(RichText::new(format!("Bar {bar_no}, beat {}", self.cursor.beat + 1)).weak());
                         whammy_body(ui, &mut self.pop.curve);
-                        if ui.button("Remove the whammy bar").clicked() {
-                            remove = true;
-                        }
+                        ui.horizontal(|ui| {
+                            hear |= ui.button("Hear it").clicked();
+                            remove |= ui.button("Remove the whammy bar").clicked();
+                        });
                     }
                     Popup::Trill => {
                         ui.label(
@@ -456,6 +459,9 @@ impl App {
         if ctx.input(|i| i.key_pressed(Key::Escape)) {
             cancel = true;
         }
+        if hear {
+            self.hear_curve(kind == Popup::Whammy);
+        }
         if remove {
             self.remove_popup_item(kind);
             self.pop.which = None;
@@ -464,6 +470,53 @@ impl App {
             self.pop.which = None;
         } else if cancel {
             self.pop.which = None;
+        }
+    }
+
+    /// Plays the note with the curve in the window (a bend, or the beat's whammy bar), as drawn.
+    fn hear_curve(&mut self, whammy: bool) {
+        use crate::model::BendCurve;
+        const SECS: f32 = 1.5;
+        if self.play.playing || !self.play.sound_allowed {
+            return;
+        }
+        let mut note = self.pop.note.clone();
+        let bar = if whammy {
+            BendCurve::of(&self.pop.curve)
+        } else {
+            note.set_bend_points(&self.pop.curve);
+            None
+        };
+        self.ensure_audio();
+        let track = self.file.song.tracks[self.cursor.track].as_heard_at(self.cursor.bar);
+        let sr = self.play.audio.as_ref().filter(|a| a.error.is_none()).map(|a| a.sample_rate());
+        let ev = crate::audio::curve_preview(&track, self.cursor.track, &note, bar, sr.unwrap_or(48_000.0), SECS);
+        if self.midi.output_open() {
+            let channels = crate::midi::playing(&self.file.song.tracks)[self.cursor.track];
+            let curve = crate::midi::pitch_curve(
+                ev.bend,
+                ev.bend_shape,
+                ev.bend_curve.as_ref(),
+                ev.whammy.as_ref(),
+                0.0,
+                0.0,
+                None,
+                SECS,
+            );
+            self.midi.preview_bent(
+                channels.of(note.string, false),
+                &track.patch(),
+                track.sound(&note),
+                num::whole::<u8>(0.8 * track.volume.max(0.3) * 127.0),
+                num::whole::<u64>(SECS * 1000.0),
+                (!curve.is_empty()).then(|| curve.into()),
+            );
+        }
+        if !self.mute_builtin()
+            && sr.is_some()
+            && let Some(a) = &self.play.audio
+        {
+            a.preview(vec![ev]);
         }
     }
 

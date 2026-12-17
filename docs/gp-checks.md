@@ -92,18 +92,23 @@ tests assert. None of those files is in the repository (their licences are uncle
   `.gp5` and `.gp`, drawn as a small graph, played and saved (checked on `whammy-advanced.gp` and
   `tremolo.gp`). Left: Guitar Pro sees a bar of four or more points squeezed into three values
   (Adua gets the exact ones back from the hidden note); there is no window to draw or edit a
-  shape, only the usual dip on and off; the curve is played over the note's length, not the
-  beat's; `.gp3` keeps only that there is a bar; the units (25 to a quarter tone, as for bends)
+  shape, only the usual dip on and off; `.gp3` keeps only that there is a bar; the units (25 to a quarter tone, as for bends)
   are taken from alphaTab and sound right but are not checked against Guitar Pro (believed).
 - [ ] Bends and the whammy bar: both keep their points and have a window with a graph to draw them
   in (`curveedit.rs`), and are read, drawn, played and saved as drawn (checked on the 92 alphaTab
   files, `whammy-advanced.gp` and `tremolo.gp`). Left: Guitar Pro sees a `.gp` curve of four or more
   points squeezed into three values (Adua gets the exact ones back from the hidden note, unless the
-  amount was changed in Guitar Pro); the player follows at most 8 points of a curve; the whammy
-  curve is played over the note's length, not the beat's; `.gp3` keeps only that there is a whammy
-  bar; the whammy units (25 to a quarter tone, as for bends) are taken from alphaTab and sound right
-  but are not checked against Guitar Pro (believed); the windows have no playback preview and were
-  tried by hand only in a few places; the `.gp` writing hasn't been opened in Guitar Pro (seen, in
+  amount was changed in Guitar Pro); the player follows at most 16 points of a curve (the window's
+  limit); the whammy curve is spread over the beat's length (a shorter, tied-on or tremolo-split
+  note takes its part of it: checked by rendering the sound and measuring its pitch, in
+  `whammy_heard_tests` in `audio.rs`); `.gp3` has one number, how far the bar
+  dips (read as a dip of that depth, with the number taken from PyGuitarPro, not tried on a real
+  `.gp3` with a bar); the windows have a "Hear it" button that plays the curve as drawn (built-in
+  sound and MIDI output; the built-in sound is measured in the same tests, the MIDI curve is
+  checked as numbers only, with no device to hear it on); the whammy units (25 to a quarter tone, as for bends)
+  are checked against Guitar Pro 8 (2026-12-17: Effects > Tremolo Bar..., the default Dive, saved
+  as `.gp` is `destinationValue` -100 for one whole tone, which we read as -100; `shots/whammy-dive-1tone.gp`);
+  the windows were tried by hand only in a few places; the `.gp` writing hasn't been opened in Guitar Pro (seen, in
   `bends-advanced.gp`).
 - [ ] Fermatas: a beat keeps its fermata's type (`Beat::fermata_kind`: short, medium or long, as
   Guitar Pro 7 draws them) and length (`fermata_len`), read from `.gp` and `.gpx`, written back

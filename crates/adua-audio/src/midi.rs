@@ -284,6 +284,11 @@ impl Midi {
     /// Plays one note for a moment (clicking a note in the score): the instrument is chosen,
     /// the note starts now and stops by itself after `ms` milliseconds.
     pub fn preview_note(&self, channel: u8, patch: &Patch, pitch: u8, velocity: u8, ms: u64) {
+        self.preview_bent(channel, patch, pitch, velocity, ms, None);
+    }
+
+    /// Like `preview_note`, with the pitch moving along `bend` ((seconds, semitones) points).
+    pub fn preview_bent(&self, channel: u8, patch: &Patch, pitch: u8, velocity: u8, ms: u64, bend: Option<std::sync::Arc<[(f32, f32)]>>) {
         let Some(tx) = &self.output else {
             return;
         };
@@ -300,7 +305,7 @@ impl Midi {
             vel: velocity.clamp(1, 127),
             delay: 0.0,
             dur: ms as f32 / 1000.0,
-            bend: None,
+            bend,
         });
     }
 

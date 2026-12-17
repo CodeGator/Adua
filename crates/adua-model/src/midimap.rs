@@ -351,7 +351,7 @@ pub fn pitch_curve(
     bend: f32,
     shape: u8,
     custom: Option<&crate::model::BendCurve>,
-    whammy: Option<&crate::model::BendCurve>,
+    whammy: Option<&crate::model::WhammyBar>,
     slide: f32,
     slide_in: f32,
     vibrato: Option<f32>,
@@ -364,10 +364,12 @@ pub fn pitch_curve(
     // The whammy bar moves the pitch with the bend: add the two where either turns.
     let bends = match whammy {
         Some(w) => {
-            let mut times: Vec<f32> = bends.iter().map(|p| p.0).chain(w.points().iter().map(|p| p.0 * len_secs)).collect();
+            // The bar's own turns that fall within the note, and the note's two ends.
+            let turns = w.curve.points().iter().map(|p| p.0 * w.span - w.from).filter(|&t| t > 0.0 && t < len_secs);
+            let mut times: Vec<f32> = bends.iter().map(|p| p.0).chain(turns).chain([0.0, len_secs]).collect();
             times.sort_by(f32::total_cmp);
             times.dedup();
-            times.into_iter().map(|t| (t, curve_at(&bends, t) + w.at(t / len_secs.max(0.01)))).collect()
+            times.into_iter().map(|t| (t, curve_at(&bends, t) + w.at(t))).collect()
         }
         None => bends,
     };
@@ -451,13 +453,22 @@ mod tests {
         fx.set_whammy_points(&[(0, 0), (30, -200), (60, 0)]);
         let w = fx.whammy_curve().expect("a whammy bar");
         // Down four semitones in the middle of the note and back.
-        let pts = pitch_curve(0.0, 0, None, Some(&w), 0.0, 0.0, None, 2.0);
+        let bar = crate::model::WhammyBar::new(w, 0.0, 2.0);
+        let pts = pitch_curve(0.0, 0, None, Some(&bar), 0.0, 0.0, None, 2.0);
         assert_eq!(pts.len(), 3);
         assert!((pts[1].0 - 1.0).abs() < 1e-4 && (pts[1].1 + 4.0).abs() < 1e-4, "{pts:?}");
         assert!(pts[2].1.abs() < 1e-4);
         // With a bend up a tone held for the note, the two add.
-        let both = pitch_curve(2.0, 2, None, Some(&w), 0.0, 0.0, None, 2.0);
+        let both = pitch_curve(2.0, 2, None, Some(&bar), 0.0, 0.0, None, 2.0);
         assert!(both.iter().any(|p| (p.1 + 2.0).abs() < 1e-3), "{both:?}");
+        // A note that is half the beat's length stops halfway down: the curve is the beat's.
+        let short = crate::model::WhammyBar::new(w, 0.0, 4.0);
+        let pts = pitch_curve(0.0, 0, None, Some(&short), 0.0, 0.0, None, 2.0);
+        assert!((pts.last().unwrap().0 - 2.0).abs() < 1e-4 && (pts.last().unwrap().1 + 4.0).abs() < 1e-4, "{pts:?}");
+        // The second half of that beat starts at the bottom and comes back up.
+        let later = crate::model::WhammyBar::new(w, 2.0, 4.0);
+        let pts = pitch_curve(0.0, 0, None, Some(&later), 0.0, 0.0, None, 2.0);
+        assert!((pts[0].1 + 4.0).abs() < 1e-4 && pts.last().unwrap().1.abs() < 1e-4, "{pts:?}");
         // All at rest is no whammy bar at all.
         fx.set_whammy_points(&[(0, 0), (60, 0)]);
         assert!(!fx.whammy && fx.whammy_curve().is_none());
@@ -480,7 +491,7 @@ mod tests {
         // No bend at all.
         assert_eq!(kind(&[(0, 0), (60, 0)]), (0, 0, false));
         // More points than the player follows are spread over it.
-        let many: Vec<(u8, i16)> = (0..=20).map(|i| (i * 3, if i % 2 == 0 { 0 } else { 100 })).collect();
+        let many: Vec<(u8, i16)> = (0..=30).map(|i| (i * 2, if i % 2 == 0 { 0 } else { 100 })).collect();
         let mut n = Note::new(0, 7);
         n.set_bend_points(&many);
         let c = n.bend_curve().expect("a custom bend");

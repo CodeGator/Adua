@@ -1670,6 +1670,20 @@ mod tests {
     }
 
     #[test]
+    fn a_whammy_dive_of_one_tone_from_guitar_pro_8_is_a_hundred_down() {
+        // As Guitar Pro 8 saved Tremolo Bar > Dive left at its default (`shots/whammy-dive-1tone.gp`):
+        // one whole tone is -100, reached 75% of the way along the beat, then held.
+        let whammy = r#"<Whammy originValue="0.000000" middleValue="-50.000000" destinationValue="-100.000000" originOffset="0.000000" middleOffset1="35.000000" middleOffset2="35.000000" destinationOffset="75.000000" />"#;
+        let xml = SAMPLE.replace("<Beat id=\"1\"><Rhythm ref=\"0\"/>", &format!("<Beat id=\"1\"><Rhythm ref=\"0\"/>{whammy}"));
+        let s = parse_gpif(&xml).unwrap();
+        let fx = &s.tracks[0].bars[0].beats[1].fx;
+        assert!(fx.whammy);
+        assert_eq!(fx.whammy_shape(), [(0, 0), (21, -50), (45, -100)]);
+        let curve = fx.whammy_curve().unwrap();
+        assert!((curve.at(1.0) + 2.0).abs() < 1e-4, "two semitones down, held to the end");
+    }
+
+    #[test]
     fn bcfz_literal_and_copy() {
         // Hand-built stream: literals "ab" then a back-reference copying 2 bytes.
         let mut bits: Vec<u8> = vec![];

@@ -542,8 +542,9 @@ impl ChordLook {
 /// The length of a bend's timeline: Guitar Pro divides a note into 60 parts.
 pub const BEND_LENGTH: u8 = 60;
 
-/// How many points of a custom bend the player follows.
-pub const BEND_PLAYED: usize = 8;
+/// How many points of a custom bend the player follows: as many as the curve window lets a person
+/// draw (`MAX_POINTS` in `curveedit.rs`).
+pub const BEND_PLAYED: usize = 16;
 
 /// A bend's points as the player follows them: (fraction of the note, semitones), at most
 /// `BEND_PLAYED` of them, so it can be copied without allocating.
@@ -577,6 +578,30 @@ impl BendCurve {
     /// The pitch (semitones) a fraction of the way through the note; the last point holds on.
     pub fn at(&self, frac: f32) -> f32 {
         crate::midimap::curve_at(self.points(), frac)
+    }
+}
+
+/// A whammy bar as one sounding note follows it. Guitar Pro lays the bar over the whole beat, so
+/// a note that is shorter or longer than the beat (staccato, tied on, a tremolo or trill played as
+/// several notes) takes the part of the curve that falls within it.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct WhammyBar {
+    /// The bar's points.
+    pub curve: BendCurve,
+    /// Seconds from the start of the beat to the start of this note.
+    pub from: f32,
+    /// Seconds the beat lasts, which the whole curve is spread over.
+    pub span: f32,
+}
+
+impl WhammyBar {
+    /// The bar spread over `span` seconds, `from` seconds before the note starts.
+    pub fn new(curve: BendCurve, from: f32, span: f32) -> WhammyBar {
+        WhammyBar { curve, from, span }
+    }
+    /// The pitch (semitones) `t` seconds into the note.
+    pub fn at(&self, t: f32) -> f32 {
+        self.curve.at((self.from + t) / self.span.max(0.01))
     }
 }
 

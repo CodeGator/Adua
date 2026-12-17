@@ -669,8 +669,14 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
                 // Tapping, slapping or popping; a tremolo bar dip has none of these.
                 let t = r.u8()?;
                 beat.technique = Technique::from(t);
-                beat.fx.whammy = t == 0;
-                r.i32()?;
+                // The one number is how far the bar goes down (100 is a whole tone, as in a bend).
+                let depth = r.i32()?;
+                if t == 0 {
+                    let down = i16::try_from(depth.clamp(-1200, 1200)).unwrap_or(0);
+                    beat.fx.set_whammy_points(&[(0, 0), (30, -down), (60, 0)]);
+                    // A bar that goes nowhere is still a whammy bar effect.
+                    beat.fx.whammy = true;
+                }
             }
             if f1 & 0x40 != 0 {
                 let down = r.u8()?;
@@ -1241,6 +1247,23 @@ mod tests {
         assert!(beat.fx.whammy);
         assert_eq!(used, b.len());
         assert!(!beat_with(V::Gp4, &[0x08, 0x00, 0x00, 0x00, 0x00]).0.fx.whammy);
+    }
+
+    #[test]
+    fn a_gp3_tremolo_bar_keeps_how_far_it_goes_down() {
+        // A beat with effects (first flag byte 0x20, no slap) and a dip of 200: down two tones.
+        let gp3 = |depth: i32| {
+            let mut b = vec![0x08, 0x00, 0x20, 0x00];
+            b.extend(depth.to_le_bytes());
+            b.push(0x00);
+            let (beat, used) = beat_with(V::Gp3, &b);
+            assert_eq!(used, b.len());
+            beat
+        };
+        assert_eq!(gp3(200).fx.whammy_shape(), [(0, 0), (30, -200), (60, 0)]);
+        let usual = gp3(100);
+        assert!(usual.fx.whammy && usual.fx.whammy_points.is_empty());
+        assert!(gp3(0).fx.whammy);
     }
 
     #[test]

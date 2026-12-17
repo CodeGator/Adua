@@ -16,7 +16,7 @@
 use crate::num;
 use crate::audio::{NoteEvent, Timbre};
 use crate::model::{
-    BendCurve, EQ_HIGH_SHELF_HZ, EQ_LOW_SHELF_HZ, EQ_SIDE_Q, Equalizer, eq_knob_value,
+    BendCurve, WhammyBar, EQ_HIGH_SHELF_HZ, EQ_LOW_SHELF_HZ, EQ_SIDE_Q, Equalizer, eq_knob_value,
 };
 use std::f32::consts::{PI, TAU};
 
@@ -1234,7 +1234,7 @@ pub struct Voice {
     bend: f32,
     bend_shape: u8,
     bend_curve: Option<BendCurve>,
-    whammy: Option<BendCurve>,
+    whammy: Option<WhammyBar>,
     slide: f32,
     slide_in: f32,
     vibrato: bool,
@@ -1423,7 +1423,7 @@ impl Voice {
             }
         }
         if let Some(w) = &self.whammy {
-            semis += w.at(tsec / lensec.max(0.01));
+            semis += w.at(tsec);
         }
         if self.slide_in != 0.0 {
             let p = (tsec / 0.08).min(1.0);

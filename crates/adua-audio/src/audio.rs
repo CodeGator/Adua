@@ -153,8 +153,8 @@ pub struct NoteEvent {
     pub bend_shape: u8,
     /// The exact shape of a bend that is none of those four.
     pub bend_curve: Option<BendCurve>,
-    /// The whammy bar of its beat, over the length of the note.
-    pub whammy: Option<BendCurve>,
+    /// The whammy bar of its beat, spread over the beat's length.
+    pub whammy: Option<WhammyBar>,
     /// Starting pitch offset (semitones) that glides to the note.
     pub slide_in: f32,
     /// Whether the vibrato is a wide one.
@@ -1064,6 +1064,18 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
     }
 }
 
+/// A note held for `secs` seconds to hear how its bend and the beat's whammy bar sound.
+pub fn curve_preview(track: &Track, ti: usize, n: &Note, whammy: Option<BendCurve>, sr: f32, secs: f32) -> NoteEvent {
+    NoteEvent {
+        len: num::whole::<u64>(sr * secs),
+        bend: n.bend as f32 / 2.0,
+        bend_shape: n.bend_kind,
+        bend_curve: n.bend_curve(),
+        whammy: whammy.map(|c| WhammyBar::new(c, 0.0, secs)),
+        ..note_preview(track, ti, n, sr)
+    }
+}
+
 /// Turns the song into timed note events.
 /// Turns the song into timed note events, for every voice of every track.
 pub fn build_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
@@ -1429,7 +1441,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         rings_over: track.rings_over(),
         bend_shape: n.bend_kind,
         bend_curve: n.bend_curve(),
-        whammy: beat.fx.whammy_curve(),
+        whammy: beat.fx.whammy_curve().map(|c| WhammyBar::new(c, 0.0, num::single((bt as f64 + swing_len) * spt / sr as f64))),
         slide_in: if n.slide_in {
             -4.0
         } else if n.fx.slide_in_above {
@@ -1500,6 +1512,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
                 fret: if alt { n.trill } else { n.fret },
                 midi: if alt { MidiNote::of(track, trill_p) } else { base.midi },
                 soft_attack: n.trill > 0 && i > 0,
+                whammy: base.whammy.map(|w| WhammyBar { from: at as f32 / sr, ..w }),
                 vel: if n.trill > 0 && i > 0 {
                     vel * 0.85
                 } else {
@@ -2145,5 +2158,127 @@ mod feed_tests {
         assert!(buf.iter().any(|x| x.abs() > 0.01));
         assert_eq!(audio.sounding(), vec![(0, 0, 3)]);
         assert_eq!(audio.used.try_iter().count(), 2, "the preview's list and the old mix");
+    }
+}
+
+/// The whammy bar heard, not just worked out: the sound is rendered and its pitch measured.
+#[cfg(test)]
+mod whammy_heard_tests {
+    use super::*;
+
+    const SR: f32 = 44100.0;
+    /// A whole note on an open high string at fret 5 (A, 440 Hz) with a dive of eight semitones
+    /// (-400) laid over the beat.
+    const DIVE: [(u8, i16); 2] = [(0, 0), (60, -400)];
+
+    /// The pitch of `left[from..from + 4096]` in semitones from 440 Hz: the shortest lag whose
+    /// autocorrelation is nearly the best one, between 150 and 700 Hz.
+    fn semitones(left: &[f32], from: usize) -> f32 {
+        let w = &left[from..from + 4096];
+        let r = |lag: usize| -> f32 {
+            let (mut sum, mut a, mut b) = (0.0f32, 0.0f32, 0.0f32);
+            for i in 0..w.len() - lag {
+                sum += w[i] * w[i + lag];
+                a += w[i] * w[i];
+                b += w[i + lag] * w[i + lag];
+            }
+            sum / (a * b).sqrt().max(1e-9)
+        };
+        let lags = (num::whole::<usize>(SR / 700.0)..num::whole::<usize>(SR / 150.0)).collect::<Vec<_>>();
+        let scores: Vec<f32> = lags.iter().map(|&l| r(l)).collect();
+        let best = scores.iter().copied().fold(f32::MIN, f32::max);
+        let i = scores.iter().position(|&x| x >= best * 0.93).unwrap();
+        // Refine around the peak with a parabola.
+        let (y0, y1, y2) = (scores[i.saturating_sub(1)], scores[i], scores[(i + 1).min(scores.len() - 1)]);
+        let off = if (y0 - 2.0 * y1 + y2).abs() > 1e-9 { 0.5 * (y0 - y2) / (y0 - 2.0 * y1 + y2) } else { 0.0 };
+        let lag = lags[i] as f32 + off;
+        12.0 * (SR / lag / 440.0).log2()
+    }
+
+    fn left(out: &[f32]) -> Vec<f32> {
+        out.chunks(2).map(|c| c[0]).collect()
+    }
+
+    /// A one-beat song on a clean guitar, the note changed by `tweak`.
+    fn render(tweak: impl FnOnce(&mut Beat)) -> (Vec<f32>, u64) {
+        let mut song = Song::new_blank();
+        let mut beat = Beat::rest(Dur::Whole);
+        beat.notes = vec![Note::new(0, 5)];
+        beat.fx.set_whammy_points(&DIVE);
+        tweak(&mut beat);
+        let mut t = Track::of_instrument(Instrument::CleanGuitar, "Guitar");
+        t.bars = vec![Bar::new(vec![beat])];
+        song.tracks = vec![t];
+        song.master = vec![MasterBar::default()];
+        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None };
+        // The beat's length, whether the note is one event or many repeats.
+        let events = build_schedule(&song, SR, &opt).events;
+        let beat_len = events.iter().map(|e| e.start + e.len).max().unwrap_or(0) - events[0].start;
+        (left(&render_song(&song, SR, 1.0)), beat_len)
+    }
+
+    /// Where the pitch should be `secs` into a beat of `beat` samples: down eight semitones by its end.
+    fn expect(secs: f32, beat: u64) -> f32 {
+        -8.0 * secs / (beat as f32 / SR)
+    }
+
+    #[test]
+    fn a_dive_falls_evenly_over_the_beat() {
+        let (out, beat) = render(|_| {});
+        for at in [0.1f32, 0.4, 0.7] {
+            let from = num::whole::<usize>(at * beat as f32);
+            let centre = (from as f32 + 2048.0) / SR;
+            let got = semitones(&out, from);
+            let want = expect(centre, beat);
+            assert!((got - want).abs() < 0.7, "at {at}: heard {got}, wanted {want}");
+        }
+    }
+
+    #[test]
+    fn a_short_note_stops_partway_down_the_beats_curve() {
+        // Staccato halves the note: it ends half way along the beat, so only half the dive is heard.
+        let (out, beat) = render(|b| b.notes[0].staccato = true);
+        let from = num::whole::<usize>(0.18 * beat as f32);
+        let centre = (from as f32 + 2048.0) / SR;
+        let got = semitones(&out, from);
+        let want = expect(centre, beat * 2);
+        assert!((got - want).abs() < 0.7, "heard {got}, wanted {want}");
+    }
+
+    #[test]
+    fn tremolo_picked_repeats_carry_on_down_the_curve() {
+        // Every repeat used to start the dive again. Late in the beat they sit well down.
+        let (out, beat) = render(|b| b.tremolo = true);
+        let from = num::whole::<usize>(0.75 * beat as f32) + 800;
+        let centre = (from as f32 + 2048.0) / SR;
+        let got = semitones(&out, from);
+        let want = expect(centre, beat);
+        assert!((got - want).abs() < 0.8, "heard {got}, wanted {want}");
+    }
+
+    #[test]
+    fn the_hear_it_note_follows_the_curve_in_the_window() {
+        let track = Track::of_instrument(Instrument::CleanGuitar, "Guitar");
+        let secs = 1.5;
+        let ev = curve_preview(&track, 0, &Note::new(0, 5), BendCurve::of(&DIVE), SR, secs);
+        let mut st = PlayerState::new(SR);
+        st.load(Program::new(vec![ev.clone()], SR), 0);
+        st.end = ev.len;
+        st.playing = true;
+        let mut buf = vec![0.0f32; num::fit::<usize>(ev.len) * 2];
+        for chunk in buf.chunks_mut(2048) {
+            st.render(chunk, 2);
+        }
+        let out = left(&buf);
+        for at in [0.1f32, 0.5, 0.8] {
+            let from = num::whole::<usize>(at * ev.len as f32);
+            let want = -8.0 * (from as f32 + 2048.0) / SR / secs;
+            let got = semitones(&out, from);
+            assert!((got - want).abs() < 0.7, "at {at}: heard {got}, wanted {want}");
+        }
+        // A bend is heard too: up a whole tone and held.
+        let mut bent = Note::new(0, 5);
+        bent.set_bend_points(&[(0, 0), (6, 100), (60, 100)]);
+        assert!(curve_preview(&track, 0, &bent, None, SR, secs).bend_curve.is_some());
     }
 }

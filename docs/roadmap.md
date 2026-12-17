@@ -25,10 +25,6 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 
 ### Gaps a user could meet (most likely first)
 
-- [ ] Bends and the whammy bar: the player follows at most 8 points of a curve; the whammy curve
-  plays over the note's length, not the beat's; `.gp3` keeps only that there is a whammy bar;
-  the whammy units (25 to a quarter tone) are from alphaTab, not checked against Guitar Pro
-  (believed); the curve windows have no playback preview.
 - [ ] Sound changes inside a bar: a change to the sound a track already has is ignored; a drum
   track's are kept as the file had them; a change between a voice's beats moves to the next beat.
 - [ ] Drum files: the drum-tab line of a sound Guitar Pro 7 didn't use is 0; a kit with its own
@@ -76,6 +72,8 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 - [ ] 29 of the `.gp3` and `.gp4` files leave 4 unread zero bytes after the last bar: taken to be
   padding (every bar before lines up), not confirmed.
 - [ ] Drum kits' instrument (sound) changes.
+- [ ] A `.gp3` with a tremolo bar: its one number is read as how far the bar dips (100 a whole tone,
+  as in a bend), from PyGuitarPro's description and a byte test, not from a real file.
 
 ## Other formats
 
@@ -98,6 +96,9 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   MIDI drum note on channel 10 with no program change; imported files with another drum map are
   untried on a real synth. Linux and macOS are untried. A device keeps a lowered master volume if Adua is closed with it; the controller
   tops out at 127; a track's volume applies from the next note.
+- [ ] MIDI output of bend and whammy curves (and the "Hear it" button in their windows): the pitch
+  bend messages are built from the same curve the built-in sound follows, which is measured, but no
+  MIDI device has heard them.
 - [ ] Tracks added or removed during playback are heard from the next Play (a removed one plays on).
 
 ## AI assistant

@@ -309,6 +309,8 @@ pub(super) struct ToolWindows {
     pub(super) prefs_dlg: Option<prefs::PrefsDlg>,
     /// The Sound Automations window is open.
     pub(super) sound_changes_open: bool,
+    /// What the Sound Automations window has changed so far, until OK.
+    pub(super) sound_draft: Option<super::soundchanges::Draft>,
     /// The Ear Training tool.
     pub(super) ear: earui::Ear,
     /// The pitch trainer, on Ear Training's Pitch tab.

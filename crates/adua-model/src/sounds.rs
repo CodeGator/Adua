@@ -119,7 +119,7 @@ impl Track {
     }
 
     /// The ticks from the start of bar `bar` to where its beat `beat` begins.
-    fn beat_start(&self, bar: usize, beat: usize) -> u32 {
+    pub fn beat_start(&self, bar: usize, beat: usize) -> u32 {
         self.sound_beats(bar).iter().take(beat).map(|x| x.ticks()).sum()
     }
 
@@ -144,6 +144,40 @@ impl Track {
             }
         }
         all
+    }
+
+    /// Every change after the start as (bar, ticks into the bar, sound), in song order: those at a
+    /// bar's start, then those inside it. (The song's very start is the starting sound.)
+    pub fn change_list(&self) -> Vec<(usize, u32, usize)> {
+        let mut all = Vec::new();
+        for i in 0..self.bars.len() {
+            if i > 0 && let Some(k) = self.change_at(i) {
+                all.push((i, 0, k));
+            }
+            all.extend(self.changes_in_bar(i).into_iter().map(|(tick, k)| (i, tick, k)));
+        }
+        all
+    }
+
+    /// The ticks in bar `bar`.
+    pub fn bar_ticks(&self, bar: usize) -> u32 {
+        self.sound_beats(bar).iter().map(|x| x.ticks()).sum()
+    }
+
+    /// Replaces every change with `list` (bar, ticks into it, sound) and the starting sound.
+    pub fn set_changes(&mut self, start: usize, list: &[(usize, u32, usize)]) {
+        for b in &mut self.bars {
+            b.sound = None;
+            for x in &mut b.beats {
+                (x.fx.sound, x.fx.sound_offset) = (None, 0);
+            }
+        }
+        self.set_start_sound(start);
+        for &(bar, tick, k) in list {
+            if bar > 0 || tick > 0 {
+                self.put_at_tick(bar, tick, crate::num::fit::<u8>(k));
+            }
+        }
     }
 
     /// Sets or takes away the change at a beat. Does nothing at the song's very start (that is
@@ -226,22 +260,28 @@ pub fn place(track: &mut Track, changes: &[(usize, u8)]) {
 /// into it). A change at the first beat's start is the bar's own, placed from its start.
 pub fn place_inside(track: &mut Track, changes: &[(usize, f64, u8)]) {
     for &(bar, quarters, k) in changes {
-        let want = crate::num::whole::<u32>((quarters * f64::from(crate::model::QUARTER)).round());
-        let Some(b) = track.bars.get_mut(bar) else { continue };
+        track.put_at_tick(bar, crate::num::whole::<u32>((quarters * f64::from(crate::model::QUARTER)).round()), k);
+    }
+}
+
+impl Track {
+    /// Puts a change to sound `k` `want` ticks into bar `bar`: at the bar's start it is the bar's
+    /// own, else on the beat that begins there or the one it falls inside (with how far into it).
+    fn put_at_tick(&mut self, bar: usize, want: u32, k: u8) {
+        let Some(b) = self.bars.get_mut(bar) else { return };
+        if want == 0 {
+            b.sound = Some(k);
+            return;
+        }
         let mut start = 0;
-        let mut found = None;
-        for (j, x) in b.beats.iter().enumerate() {
+        for x in &mut b.beats {
             let end = start + x.ticks();
             if want < end {
-                found = Some((j, want.saturating_sub(start)));
-                break;
+                x.fx.sound = Some(k);
+                x.fx.sound_offset = crate::num::fit::<u16>(want - start);
+                return;
             }
             start = end;
-        }
-        let Some((j, inside)) = found else { continue };
-        if (j > 0 || inside > 0) && let Some(beat) = b.beats.get_mut(j) {
-            beat.fx.sound = Some(k);
-            beat.fx.sound_offset = crate::num::fit::<u16>(inside);
         }
     }
 }
@@ -354,5 +394,21 @@ mod tests {
         t.set_change(0, 1, Some(trombone));
         assert_eq!(t.bars[0].beats[1].fx.sound_offset, 0);
         assert_eq!(t.changes_in_bar(0), [(q, trombone)]);
+    }
+
+    #[test]
+    fn the_changes_are_listed_and_set_by_ticks() {
+        let q = crate::model::QUARTER;
+        let (mut t, trombone) = four_quarters();
+        // A change at the start of the second bar, one a beat and a half into the first, and one
+        // inside the first beat of the second.
+        t.set_changes(0, &[(1, 0, trombone), (0, q + q / 2, trombone), (1, q / 2, 0)]);
+        assert_eq!(t.change_list(), [(0, q + q / 2, trombone), (1, 0, trombone), (1, q / 2, 0)]);
+        assert_eq!(t.sound_at_tick(0, q + q / 2), trombone);
+        assert_eq!(t.sound_at_tick(1, q / 2), 0);
+        // Setting a list replaces what was there, and the starting sound.
+        t.set_changes(trombone, &[(0, 2 * q, 0)]);
+        assert_eq!((t.first_sound(), t.change_list()), (trombone, vec![(0, 2 * q, 0)]));
+        assert_eq!(t.bar_ticks(0), 4 * q);
     }
 }

@@ -474,6 +474,7 @@ impl App {
                 special_paste: None,
                 prefs_dlg: None,
                 sound_changes_open: false,
+                sound_draft: None,
                 ear: Default::default(),
                 pitch: Default::default(),
                 set_list: None,

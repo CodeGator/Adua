@@ -879,7 +879,7 @@ fn write_sounds(x: &mut String, t: &Track, kept: Option<&crate::gpkeep::KeptTrac
             let program = if drum { 0 } else { chosen.program };
             let shown = if chosen.label.is_empty() && sound.starts_with("Midi/") { sound_name.to_string() } else { chosen.label.clone() };
             let (msb, lsb, shown) = (chosen.msb, chosen.lsb, cdata(&shown));
-            format!("<Sounds><Sound><Name>{sound_name}</Name><Label>{shown}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>{lsb}</LSB><MSB>{msb}</MSB><Program>{program}</Program></MIDI>{patch}</Sound></Sounds>")
+            format!("<Sounds><Sound><Name>{}</Name><Label>{shown}</Label><Path>{sound}</Path><Role>Factory</Role><MIDI><LSB>{lsb}</LSB><MSB>{msb}</MSB><Program>{program}</Program></MIDI>{patch}</Sound></Sounds>", cdata(sound_name))
         }
     };
     let (element, names) = with_further_sounds(&element, t);

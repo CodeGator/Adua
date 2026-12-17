@@ -3650,6 +3650,30 @@ mod tests {
         assert!(back.tracks[0].show_tab);
     }
 
+    /// alphaTab's `sound-drum-kits.gp` (kept in `shots/`): its drum track changes kit at bars 2 and 3.
+    #[test]
+    fn a_drum_tracks_kit_changes_are_kept_as_the_file_had_them() {
+        use std::io::Read;
+        let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/sound-drum-kits.gp");
+        let Ok(data) = std::fs::read(path) else { return };
+        let song = crate::gpif::import_gp(&data).unwrap();
+        let saved = export_gp(&song).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(&saved[..])).unwrap();
+        let mut xml = String::new();
+        zip.by_name("Content/score.gpif").unwrap().read_to_string(&mut xml).unwrap();
+        // Each change, with the bar it is at, as the file has them.
+        let doc = roxmltree::Document::parse(&xml).unwrap();
+        let drums = doc.descendants().filter(|n| n.has_tag_name("Track")).nth(1).expect("the drum track");
+        let at = |n: roxmltree::Node, tag: &str| n.children().find(|c| c.has_tag_name(tag)).and_then(|c| c.text()).unwrap_or_default().trim().to_string();
+        let changes: Vec<(String, String)> = drums
+            .descendants()
+            .filter(|n| n.has_tag_name("Automation") && at(*n, "Type") == "Sound")
+            .map(|n| (at(n, "Bar"), at(n, "Value")))
+            .collect();
+        let kit = |name: &str| format!("Drums/Drums/Drumkit;{name};Factory");
+        assert_eq!(changes, [("0".to_string(), kit("Drumkit")), ("1".to_string(), kit("Jazz")), ("2".to_string(), kit("Metal"))]);
+    }
+
     #[test]
     fn a_bar_with_no_beats_in_its_file_is_written_without_beats_again() {
         let mut song = Song::new_blank();

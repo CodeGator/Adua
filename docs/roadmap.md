@@ -26,8 +26,8 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 ### Gaps a user could meet (most likely first)
 
 - [ ] Sound changes inside a bar: a change between a voice's beats moves to the next beat (it would
-  need changes stored by tick, not by beat); a drum track's are kept as the file had them (see
-  "Only if a file turns up"). A change to the sound a track already has is dropped when reading
+  need changes stored by tick, not by beat); a drum track's changes (kits such as Jazz and Metal) are kept exactly as the file had them but are not listed or edited in the Sound Changes window, and every kit plays as the one built-in kit (see `gp-checks.md`).
+  A change to the sound a track already has is dropped when reading
   `.gp3` to `.gp5` (`place_sound_changes`), by design: it sounds the same, and old files may repeat
   the instrument on every mix-table change. None of the 22 `.gp5` files in `shots/old` has one
   (2026-12-17); to be counted again on real old files before deciding.
@@ -72,7 +72,6 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 - [ ] A long `.gpx` saved by Guitar Pro 8, to lift the size limit (see "Put aside").
 - [ ] 29 of the `.gp3` and `.gp4` files leave 4 unread zero bytes after the last bar: taken to be
   padding (every bar before lines up), not confirmed.
-- [ ] Drum kits' instrument (sound) changes.
 - [ ] A `.gp3` with a tremolo bar: its one number is read as how far the bar dips (100 a whole tone,
   as in a bend), from PyGuitarPro's description and a byte test, not from a real file.
 

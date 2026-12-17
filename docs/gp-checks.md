@@ -65,8 +65,7 @@ tests assert. None of those files is in the repository (their licences are uncle
   `BeatFx::sound`; in `.gp` a `Sound` automation counts quarter notes into the bar, and each beat
   carries a `Variation` naming the sound that plays it, as in a file saved by Guitar Pro 8), played
   and written to MIDI files, and listed and edited in the Sound Changes window (by bar and beat). Left:
-  a change to the sound a track already has is ignored; a drum track's changes are still
-  kept as the file had them; the change is put on the first track voice's beat at or after its
+  a change to the sound a track already has is ignored; a drum track's changes (its RSE kits: alphaTab's `sound-drum-kits.gp` goes Drumkit, Jazz, Metal at bars 1 to 3, all MIDI program 0) are kept exactly as the file had them, at the start of a bar or inside one (checked 2026-12-17; a test on that file), but are not listed or edited in the Sound Changes window and every kit plays as the one built-in kit; the change is put on the first track voice's beat at or after its
   place, so one that falls between that voice's beats moves to the next; opened in Guitar Pro 8
   (2026-12-15, a bar with two changes): it lists the track's own sound (acoustic guitar), then
   trombone, then flute, and plays them in that order.

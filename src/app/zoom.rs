@@ -68,9 +68,9 @@ impl App {
     /// The zoom box of the toolbar.
     pub(super) fn zoom_box(&mut self, ui: &mut Ui) {
         egui::ComboBox::from_id_salt("zoom")
-            .width(58.0)
+            .width(84.0)
             .height(600.0)
-            .selected_text(format!("{}%", percent(self.view.zoom)))
+            .selected_text(format!("{}  {}%", egui_phosphor::regular::MAGNIFYING_GLASS, percent(self.view.zoom)))
             .show_ui(ui, |ui| {
                 ui.set_min_width(120.0);
                 let tick = |on: bool, name: &str| format!("{}  {name}", if on { "\u{2714}" } else { "     " });

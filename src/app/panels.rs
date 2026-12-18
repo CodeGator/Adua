@@ -50,8 +50,6 @@ impl App {
                 self.toggle_panel(Pane::Inspector);
             }
             ui.add_space(6.0);
-            let (r, _) = ui.allocate_exact_size(Vec2::new(18.0, 30.0), Sense::hover());
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, ph::MAGNIFYING_GLASS, FontId::proportional(20.0), Color32::from_gray(228));
             self.zoom_box(ui);
             // The page layout, as in View (the order of `view_mode`): icons only, with the name
             // as a tip, so the list stays small.

@@ -36,8 +36,10 @@ already set on the branch. The steps:
 7. **Publish the draft**: `gh release edit vX.Y.Z --draft=false --latest`. A draft left unpublished
    is a failed release. Check the tag `vX.Y.Z` is on the pushed commit (`git ls-remote --tags origin`).
 8. **Make the next branch** from the updated `main`: `git checkout main && git pull`, then
-   `git checkout -b X.(Y+1).0` and `cargo xtask version set X.(Y+1).0`. Leave the bump uncommitted.
-   Update the handoff's "Where things stand" (released version, working branch, branches on GitHub).
+   `git checkout -b X.(Y+1).0` and `cargo xtask version set X.(Y+1).0`. Update the handoff's
+   "Where things stand" (released version, working branch, branches on GitHub, which now includes
+   the new one). Then **commit the bump and the handoff together and push the branch**
+   (`git commit -m "Start X.(Y+1).0: bump the version"`, `git push -u origin X.(Y+1).0`).
 9. **Delete the merged branch** locally (`git branch -d X.Y.0`) and on GitHub
    (`git push origin --delete X.Y.0`) if it is still there.
 10. **Report**: the release link, the checksums result, CI's result, and what was left for the owner.

@@ -7,6 +7,45 @@
 //! positions, noteheads and output sounds are those of the kit definition in a file Guitar Pro
 //! saved (see `gpkit.rs`).
 
+/// A kit the built-in sound can voice. A drum track's sounds are its kits, each told by its name (as
+/// Guitar Pro 8 names them: "Drumkit", "Jazz", "Metal"; a copy such as "Jazz(1)" is the same kit).
+/// A name that is none of ours is the standard kit. These are our own voicings of the built-in
+/// drums: Guitar Pro 8 plays a kit named Jazz or Metal as its standard kit, so only here do they differ.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum DrumKit {
+    /// The built-in kit as it always was.
+    #[default]
+    Standard,
+    /// A small, high-tuned kit with a loose snare and a long, dark ride.
+    Jazz,
+    /// A low, clicking kick, a tight high snare, deep toms and bright, long cymbals.
+    Metal,
+}
+
+impl DrumKit {
+    /// Every kit.
+    pub const ALL: [DrumKit; 3] = [DrumKit::Standard, DrumKit::Jazz, DrumKit::Metal];
+
+    /// Guitar Pro 8's name for it.
+    pub fn name(self) -> &'static str {
+        match self {
+            DrumKit::Standard => "Drumkit",
+            DrumKit::Jazz => "Jazz",
+            DrumKit::Metal => "Metal",
+        }
+    }
+
+    /// The kit a sound's name stands for, whatever its case and any "(1)" after it.
+    pub fn of_name(name: &str) -> DrumKit {
+        let name = name.trim();
+        let base = match name.rsplit_once('(') {
+            Some((b, n)) if n.strip_suffix(')').is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit())) => b.trim_end(),
+            _ => name,
+        };
+        DrumKit::ALL.into_iter().find(|k| k.name().eq_ignore_ascii_case(base)).unwrap_or_default()
+    }
+}
+
 /// The shape of a drum note's head.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum DrumHead {

@@ -234,6 +234,29 @@ impl Track {
         self.sounds.len()
     }
 
+    /// The kit a drum track plays in sound `k`: the one its name stands for.
+    pub fn kit_of(&self, k: usize) -> crate::drums::DrumKit {
+        crate::drums::DrumKit::of_name(&self.sound_name(k))
+    }
+
+    /// Adds `kit` to a drum track as a further sound and returns its number. It is made as Guitar
+    /// Pro 8 makes a copy of the track's first sound, then named for the kit ("Jazz", or "Jazz(1)"
+    /// and so on if the track has one), which is how a file of its own names Jazz and Metal.
+    pub fn add_kit(&mut self, kit: crate::drums::DrumKit) -> usize {
+        let k = self.copy_sound(0);
+        let name = kit.name();
+        let mut n = 0;
+        let mut chosen = name.to_string();
+        while self.sounds.iter().any(|s| s.name == chosen) {
+            n += 1;
+            chosen = format!("{name}({n})");
+        }
+        // Guitar Pro 8 shows a kit by its label, which is the kit's name (a copy "Jazz(1)" keeps "Jazz").
+        self.sounds[k - 1].patch.label = name.to_string();
+        self.sounds[k - 1].name = chosen;
+        k
+    }
+
     /// Adds a further sound and returns its number.
     pub fn add_sound(&mut self, program: u8) -> usize {
         self.sounds.push(TrackSound { patch: Patch { program, ..Patch::default() }, ..TrackSound::default() });
@@ -260,12 +283,15 @@ impl Track {
     /// The track as it sounds in bar `bar`, for playing a single note there.
     pub fn as_heard_at(&self, bar: usize) -> std::borrow::Cow<'_, Track> {
         let k = self.sound_at(bar);
-        // A drum track's other sounds are other kits, which play as the one kit.
-        if k == 0 || self.kind() == crate::model::InstrumentType::Drums {
+        if k == 0 {
             return std::borrow::Cow::Borrowed(self);
         }
         let mut t = self.clone();
         t.patch = Some(self.sound_patch(k));
+        // A drum track's other sounds are other kits, which its first sound's label names.
+        if self.kind() == crate::model::InstrumentType::Drums {
+            t.patch = Some(Patch { label: self.sound_name(k), ..self.sound_patch(k) });
+        }
         std::borrow::Cow::Owned(t)
     }
 }
@@ -436,5 +462,31 @@ mod tests {
         t.set_changes(trombone, &[(0, 2 * q, 0)]);
         assert_eq!((t.first_sound(), t.change_list()), (trombone, vec![(0, 2 * q, 0)]));
         assert_eq!(t.bar_ticks(0), 4 * q);
+    }
+
+    #[test]
+    fn a_drum_tracks_sounds_are_kits_told_by_their_names() {
+        use crate::drums::DrumKit;
+        use crate::model::Instrument;
+        assert_eq!(DrumKit::of_name("Jazz"), DrumKit::Jazz);
+        assert_eq!(DrumKit::of_name(" metal "), DrumKit::Metal);
+        assert_eq!(DrumKit::of_name("Jazz(1)"), DrumKit::Jazz);
+        assert_eq!(DrumKit::of_name("Metal(12)"), DrumKit::Metal);
+        // Anything else (Guitar Pro 8's library kits, an empty name) is the standard kit.
+        for other in ["", "Drumkit", "Drum Kit", "Kit Samba", "Jazz()", "Jazz(x)", "Jazzy"] {
+            assert_eq!(DrumKit::of_name(other), DrumKit::Standard, "{other:?}");
+        }
+        let mut t = Track::of_instrument(Instrument::Drums, "Drums");
+        t.bars = (0..2).map(|_| crate::model::Bar::empty()).collect();
+        assert_eq!(t.kit_of(0), DrumKit::Standard);
+        let jazz = t.add_kit(DrumKit::Jazz);
+        let metal = t.add_kit(DrumKit::Metal);
+        let again = t.add_kit(DrumKit::Jazz);
+        assert_eq!([t.sound_name(jazz), t.sound_name(metal), t.sound_name(again)], ["Jazz", "Metal", "Jazz(1)"]);
+        assert_eq!([t.kit_of(jazz), t.kit_of(metal), t.kit_of(again)], [DrumKit::Jazz, DrumKit::Metal, DrumKit::Jazz]);
+        // Heard in a bar that changes to Metal, a single note is on that kit.
+        t.bars[1].sound = Some(num::fit::<u8>(metal));
+        assert_eq!(t.as_heard_at(0).kit_of(0), DrumKit::Standard);
+        assert_eq!(t.as_heard_at(1).kit_of(0), DrumKit::Metal);
     }
 }

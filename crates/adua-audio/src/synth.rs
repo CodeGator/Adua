@@ -15,6 +15,7 @@
 
 use crate::num;
 use crate::audio::{NoteEvent, Timbre};
+use crate::drums::DrumKit;
 use crate::model::{
     BendCurve, WhammyBar, EQ_HIGH_SHELF_HZ, EQ_LOW_SHELF_HZ, EQ_SIDE_Q, Equalizer, eq_knob_value,
 };
@@ -985,15 +986,100 @@ impl Sub {
 
 const METAL: [f32; 6] = [205.3, 304.4, 369.6, 522.7, 540.0, 800.0];
 
+/// How a kit differs from the standard one: each drum's formula below is scaled by these, so the
+/// standard kit (every number 1) is the formulas as written. A `pitch` or `tone` multiplies
+/// frequencies; a `damp` multiplies how fast the sound dies (above 1 it is shorter, below 1 it
+/// rings on); `click` and `wires` are the levels of the beater's click and the snare's wires.
+#[derive(Clone, Copy)]
+struct Voicing {
+    kick_pitch: f32,
+    kick_damp: f32,
+    kick_click: f32,
+    snare_pitch: f32,
+    snare_damp: f32,
+    wires: f32,
+    tom_pitch: f32,
+    tom_damp: f32,
+    hat_tone: f32,
+    hat_damp: f32,
+    crash_tone: f32,
+    crash_damp: f32,
+    ride_tone: f32,
+    ride_damp: f32,
+}
+
+impl Voicing {
+    const STANDARD: Voicing = Voicing {
+        kick_pitch: 1.0,
+        kick_damp: 1.0,
+        kick_click: 1.0,
+        snare_pitch: 1.0,
+        snare_damp: 1.0,
+        wires: 1.0,
+        tom_pitch: 1.0,
+        tom_damp: 1.0,
+        hat_tone: 1.0,
+        hat_damp: 1.0,
+        crash_tone: 1.0,
+        crash_damp: 1.0,
+        ride_tone: 1.0,
+        ride_damp: 1.0,
+    };
+
+    fn of(kit: DrumKit) -> Voicing {
+        match kit {
+            DrumKit::Standard => Voicing::STANDARD,
+            // Small drums tuned high, a soft kick that doesn't boom, a loose snare, toms that ring,
+            // a hat that sizzles and a dark, long ride.
+            DrumKit::Jazz => Voicing {
+                kick_pitch: 1.3,
+                kick_damp: 1.6,
+                kick_click: 0.4,
+                snare_pitch: 1.12,
+                snare_damp: 0.9,
+                wires: 0.7,
+                tom_pitch: 1.35,
+                tom_damp: 0.75,
+                hat_tone: 0.88,
+                hat_damp: 0.8,
+                crash_tone: 0.85,
+                crash_damp: 0.8,
+                ride_tone: 0.82,
+                ride_damp: 0.6,
+            },
+            // A deep kick with a hard click, a tight high snare, low toms, and bright cymbals that
+            // keep going.
+            DrumKit::Metal => Voicing {
+                kick_pitch: 0.85,
+                kick_damp: 1.35,
+                kick_click: 2.2,
+                snare_pitch: 1.25,
+                snare_damp: 1.25,
+                wires: 1.25,
+                tom_pitch: 0.78,
+                tom_damp: 1.1,
+                hat_tone: 1.12,
+                hat_damp: 1.0,
+                crash_tone: 1.15,
+                crash_damp: 0.7,
+                ride_tone: 1.1,
+                ride_damp: 0.9,
+            },
+        }
+    }
+}
+
 struct Drum {
     id: u8,
     ph: [f32; 6],
     f: [Svf; 2],
+    v: Voicing,
 }
 
 impl Drum {
-    fn new(id: u8, sr: f32) -> Drum {
-        let mut d = Drum { id, ph: [0.0; 6], f: [Svf::default(); 2] };
+    fn new(id: u8, kit: DrumKit, sr: f32) -> Drum {
+        let v = Voicing::of(kit);
+        let mut d = Drum { id, ph: [0.0; 6], f: [Svf::default(); 2], v };
         let q = 0.7;
         match id {
             35 | 36 => d.f[0] = Svf::new(2000.0, q, sr),
@@ -1004,15 +1090,15 @@ impl Drum {
             }
             39 => d.f[0] = Svf::new(1300.0, 1.2, sr),
             42 | 44 | 46 => {
-                d.f[0] = Svf::new(6500.0, q, sr);
+                d.f[0] = Svf::new(6500.0 * v.hat_tone, q, sr);
                 d.f[1] = Svf::new(15000.0, q, sr);
             }
             49 | 52 | 55 | 57 => {
-                d.f[0] = Svf::new(3500.0, q, sr);
+                d.f[0] = Svf::new(3500.0 * v.crash_tone, q, sr);
                 d.f[1] = Svf::new(15000.0, q, sr);
             }
             51 | 53 | 59 => {
-                d.f[0] = Svf::new(6000.0, 0.6, sr);
+                d.f[0] = Svf::new(6000.0 * v.ride_tone, 0.6, sr);
                 d.f[1] = Svf::new(2500.0, q, sr);
             }
             54 => d.f[0] = Svf::new(5500.0, q, sr),
@@ -1048,14 +1134,16 @@ impl Drum {
 
     fn run(&mut self, n: f32, t: f32, sr: f32) -> (f32, bool) {
         let id = self.id;
+        let v = self.v;
         let (s, dur) = match id {
             35 | 36 => {
-                let fr = 48.0 + 130.0 * (-t * 32.0).exp();
+                let fr = (48.0 + 130.0 * (-t * 32.0).exp()) * v.kick_pitch;
                 let body = self.tone(0, fr, sr);
                 let click = self.f[0].hp(n);
                 (
-                    (body * 1.6).tanh() * (-t * 8.0).exp() * 0.9 + click * (-t * 300.0).exp() * 0.25,
-                    0.6,
+                    (body * 1.6).tanh() * (-t * 8.0 * v.kick_damp).exp() * 0.9
+                        + click * (-t * 300.0).exp() * 0.25 * v.kick_click,
+                    0.6 / v.kick_damp,
                 )
             }
             37 => {
@@ -1064,16 +1152,17 @@ impl Drum {
                 (c * (-t * 90.0).exp() * 1.4 + b * (-t * 70.0).exp() * 0.5, 0.15)
             }
             38 | 40 => {
-                let shell = if id == 40 { 200.0 } else { 185.0 };
+                let shell = (if id == 40 { 200.0 } else { 185.0 }) * v.snare_pitch;
                 let a = self.tone(0, shell * (1.0 + 0.15 * (-t * 60.0).exp()), sr);
                 let b = self.tone(1, shell * 1.78, sr);
                 let h = self.f[0].hp(n);
                 let wires = self.f[1].lp(h);
+                let d = v.snare_damp;
                 (
-                    a * (-t * 20.0).exp() * 0.6
-                        + b * (-t * 28.0).exp() * 0.3
-                        + wires * (-t * 14.0).exp() * 1.1,
-                    0.45,
+                    a * (-t * 20.0 * d).exp() * 0.6
+                        + b * (-t * 28.0 * d).exp() * 0.3
+                        + wires * (-t * 14.0 * d).exp() * 1.1 * v.wires,
+                    0.45 / d,
                 )
             }
             39 => {
@@ -1085,34 +1174,35 @@ impl Drum {
             }
             41 | 43 | 45 | 47 | 48 | 50 => {
                 let idx = [41, 43, 45, 47, 48, 50].iter().position(|x| *x == id).unwrap_or(0);
-                let base = [82.0, 98.0, 116.0, 135.0, 155.0, 180.0][idx];
+                let base = [82.0, 98.0, 116.0, 135.0, 155.0, 180.0][idx] * v.tom_pitch;
                 let fr = base * (1.0 + 0.5 * (-t * 20.0).exp());
                 let body = self.tone(0, fr, sr);
                 let click = self.f[0].bp(n);
-                (body * (-t * 7.0).exp() * 1.1 + click * (-t * 80.0).exp() * 0.3, 0.7)
+                (body * (-t * 7.0 * v.tom_damp).exp() * 1.1 + click * (-t * 80.0).exp() * 0.3, 0.7 / v.tom_damp)
             }
             42 | 44 | 46 => {
-                let m = self.metal(2.0, sr);
+                let m = self.metal(2.0 * v.hat_tone, sr);
                 let h = self.f[0].hp(0.6 * n + 0.5 * m);
                 let x = self.f[1].lp(h);
                 let rate = match id {
                     42 => 60.0,
                     44 => 40.0,
                     _ => 7.0,
-                };
-                (x * (-t * rate).exp() * 0.9, if id == 46 { 0.8 } else { 0.15 })
+                } * v.hat_damp;
+                (x * (-t * rate).exp() * 0.9, (if id == 46 { 0.8 } else { 0.15 }) / v.hat_damp)
             }
             49 | 52 | 55 | 57 => {
-                let m = self.metal(2.7, sr);
+                let m = self.metal(2.7 * v.crash_tone, sr);
                 let h = self.f[0].hp(0.6 * n + 0.5 * m);
                 let x = self.f[1].lp(h);
-                let rate = if id == 55 { 4.0 } else { 1.6 };
+                let rate = (if id == 55 { 4.0 } else { 1.6 }) * v.crash_damp;
                 let hit = 1.0 - (-t * 300.0).exp();
-                (x * hit * (-t * rate).exp() * 0.9, if id == 55 { 1.2 } else { 3.0 })
+                (x * hit * (-t * rate).exp() * 0.9, (if id == 55 { 1.2 } else { 3.0 }) / v.crash_damp)
             }
             51 | 53 | 59 => {
-                let m = self.metal(2.2, sr);
+                let m = self.metal(2.2 * v.ride_tone, sr);
                 let b = self.f[0].bp(0.4 * n + m);
+                let d = v.ride_damp;
                 let x = self.f[1].lp(b) * 1.2 + self.f[0].hp(n) * 0.1;
                 let ping = self.tone(0, 3300.0, sr) * 0.12 + self.tone(1, 5000.0, sr) * 0.06;
                 let bell = if id == 53 {
@@ -1121,11 +1211,11 @@ impl Drum {
                     0.0
                 };
                 (
-                    x * (-t * 2.5).exp() * 0.8
-                        + ping * (-t * 4.0).exp()
+                    x * (-t * 2.5 * d).exp() * 0.8
+                        + ping * (-t * 4.0 * d).exp()
                         + bell
                         + n * (-t * 150.0).exp() * 0.15,
-                    1.8,
+                    1.8 / d,
                 )
             }
             54 => {
@@ -1314,7 +1404,7 @@ impl Voice {
                 let id = num::whole::<u8>((69.0 + 12.0 * (e.freq.max(1.0) / 440.0).log2())
                     .round()
                     .clamp(1.0, 127.0));
-                Engine::Drum(Drum::new(id, sr))
+                Engine::Drum(Drum::new(id, e.kit, sr))
             }
             Timbre::ClickHigh | Timbre::ClickLow => Engine::Click {
                 ph: 0.0,
@@ -1645,6 +1735,7 @@ mod tests {
             wide_vibrato: false,
             fade_in: false,
             midi: None,
+            kit: crate::drums::DrumKit::Standard,
         }
     }
 
@@ -1789,5 +1880,60 @@ mod tests {
             println!("drum {id}: peak {peak:.3}, {} samples", x.len());
             assert!(peak < 1.5, "drum {id} too loud: {peak}");
         }
+    }
+
+    fn drum_in(kit: DrumKit, id: u8) -> NoteEvent {
+        let mut e = event(Timbre::Drum, 440.0 * 2f32.powf((id as f32 - 69.0) / 12.0));
+        e.len = 100;
+        e.kit = kit;
+        e
+    }
+
+    #[test]
+    fn every_drum_sound_of_every_kit_is_finite_and_ends() {
+        let sr = 44100.0;
+        for kit in DrumKit::ALL {
+            for id in 27..=87u8 {
+                let x = render(&drum_in(kit, id), 6.0, sr);
+                assert!(x.iter().all(|v| v.is_finite()), "{kit:?} drum {id}");
+                assert!(x.len() < num::whole::<usize>(sr * 5.0), "{kit:?} drum {id} never ends");
+                let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+                assert!(peak < 1.5, "{kit:?} drum {id} too loud: {peak}");
+            }
+        }
+    }
+
+    #[test]
+    fn each_kit_sounds_different_on_the_drums_it_voices() {
+        let sr = 44100.0;
+        // Kick, snares, toms, hats, crash and ride cymbals.
+        for id in [35u8, 36, 38, 40, 41, 45, 50, 42, 44, 46, 49, 55, 57, 51, 59, 53] {
+            let standard = render(&drum_in(DrumKit::Standard, id), 6.0, sr);
+            for kit in [DrumKit::Jazz, DrumKit::Metal] {
+                assert_ne!(render(&drum_in(kit, id), 6.0, sr), standard, "{kit:?} drum {id} sounds as the standard kit");
+            }
+        }
+        // A drum the kits don't voice (a clap) is the same on all.
+        assert_eq!(render(&drum_in(DrumKit::Jazz, 39), 2.0, sr), render(&drum_in(DrumKit::Standard, 39), 2.0, sr));
+    }
+
+    #[test]
+    fn the_kits_differ_as_they_are_described() {
+        let sr = 44100.0;
+        // The jazz kick is tuned higher and the metal one lower (the kick's tone settles near its base).
+        let tail = |kit| {
+            let x = render(&drum_in(kit, 36), 2.0, sr);
+            // Zero crossings in 0.08 to 0.2 s tell the pitch once the sweep has gone.
+            let w = &x[num::whole::<usize>(0.08 * sr)..num::whole::<usize>(0.2 * sr)];
+            w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count()
+        };
+        assert!(tail(DrumKit::Jazz) > tail(DrumKit::Standard), "jazz kick not higher");
+        assert!(tail(DrumKit::Metal) < tail(DrumKit::Standard), "metal kick not lower");
+        // The jazz ride rings longer than the metal one.
+        let ride = |kit| render(&drum_in(kit, 51), 6.0, sr).len();
+        assert!(ride(DrumKit::Jazz) > ride(DrumKit::Metal), "jazz ride not longer");
+        // The metal crash goes on longer than the standard one.
+        let crash = |kit| render(&drum_in(kit, 49), 8.0, sr).len();
+        assert!(crash(DrumKit::Metal) > crash(DrumKit::Standard), "metal crash not longer");
     }
 }

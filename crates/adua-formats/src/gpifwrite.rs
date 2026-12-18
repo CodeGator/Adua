@@ -3810,4 +3810,32 @@ mod tests {
         let xml = crate::musicxml::import_musicxml(crate::musicxml::export_musicxml(&song).as_bytes(), "x");
         assert_eq!(xml.unwrap().tracks[0].instrument, Instrument::Mandolin);
     }
+
+    /// A kit added here (the + menu's "Jazz kit") is written as the sound Guitar Pro 8 names Jazz, changes
+    /// to it are kept, and the file comes back with the same kits.
+    #[test]
+    fn a_kit_added_here_is_saved_and_comes_back() {
+        use adua_model::drums::DrumKit;
+        let mut song = Song::demo();
+        let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
+        drums.bars = (0..song.tracks[0].bars.len()).map(|_| Bar::empty()).collect();
+        let jazz = drums.add_kit(DrumKit::Jazz);
+        let metal = drums.add_kit(DrumKit::Metal);
+        drums.set_change(1, 0, Some(jazz));
+        drums.set_change(2, 0, Some(metal));
+        song.tracks.push(drums);
+        let ti = song.tracks.len() - 1;
+        let xml = gpif_xml(&song).replace('\r', "");
+        assert!(xml.contains("Drums/Drums/Drumkit;Jazz;Factory"), "{xml}");
+        assert!(xml.contains("Drums/Drums/Drumkit;Metal;Factory"));
+        // GP8 lists a kit by its label, so each is written with its own.
+        let flat = xml.replace('\n', " ");
+        assert!(flat.contains("<Name><![CDATA[Jazz]]></Name> <Label><![CDATA[Jazz]]></Label>") || flat.contains("<Name><![CDATA[Jazz]]></Name><Label><![CDATA[Jazz]]></Label>"), "{flat}");
+        assert!(flat.contains("<Name><![CDATA[Metal]]></Name> <Label><![CDATA[Metal]]></Label>") || flat.contains("<Name><![CDATA[Metal]]></Name><Label><![CDATA[Metal]]></Label>"), "{flat}");
+        let back = crate::gpif::import_gp(&export_gp(&song).unwrap()).unwrap();
+        let t = &back.tracks[ti];
+        assert_eq!((0..t.sound_count()).map(|k| t.sound_name(k)).collect::<Vec<_>>(), ["Drum Kit", "Jazz", "Metal"]);
+        assert_eq!((0..3).map(|k| t.kit_of(k)).collect::<Vec<_>>(), [DrumKit::Standard, DrumKit::Jazz, DrumKit::Metal]);
+        assert_eq!((0..4).map(|b| t.sound_at(b)).collect::<Vec<_>>(), [0, 1, 2, 2]);
+    }
 }

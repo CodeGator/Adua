@@ -91,7 +91,7 @@ its own in (`docs/guide/`; the list is `GUIDE_PICTURES` in `src/app/tools.rs`).
 | `guide/harmony.png` | `--show harmony` with its Into set to the bass track, cropped |
 | `guide/start-screen.png` | `--home` |
 | `guide/sounds.png`, `sound-changes.png` | cut from `--show track,soundchanges` |
-| `guide/transport.png`, `mixer.png` | the toolbar and the tracks, cut from `readme/editing.png` (960 by 52 at 0,124; 765 by 147 at 0,726) |
+| `guide/transport.png`, `mixer.png` | the toolbar and the tracks, cut from `readme/editing.png` (1110 by 52 at 0,124; 765 by 147 at 0,726) |
 | `guide/palette.png` | the palette, 231 by 610 at 0,203, cut from a taller picture: `--show ribbonnote --height 1000` |
 | other guide windows | cropped from `--show` `bend`, `whammy`, `audionotes`, `chord,quiet`, `directions`, `section`, `tempo`, `addtrack,quiet`, `tuner`, `voicetool`, `specialpaste`, `batch`, `printpreview,quiet`, `fretboard,keyboard`, `palette-cmd`, `chartsuggest`, `ai` |
 

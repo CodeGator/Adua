@@ -30,7 +30,7 @@ pub enum Target {
     /// Play, loop, metronome and speed in the toolbar.
     Transport,
     Tracks,
-    /// The toolbar's list of instrument views.
+    /// The instrument views (not drawn anywhere now, so the card is centred).
     Views,
 }
 
@@ -98,7 +98,7 @@ Click the open tab again to fold the ribbon up when you want more room.",
         screen: Screen::Score,
         target: Some(Target::Views),
         title: "Click notes in on the instrument",
-        body: "Views shows a guitar fretboard, a bass, mandolin or banjo neck, a keyboard or a drum kit. Click on it to add notes, and watch it light up as the song plays.",
+        body: "On the View tab, Instruments shows a guitar fretboard, a bass, mandolin or banjo neck, a keyboard or a drum kit. Click on it to add notes, and watch it light up as the song plays.",
     },
     Step {
         screen: Screen::Score,

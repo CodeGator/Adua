@@ -1,4 +1,4 @@
-//! The Tuner window (toolbar tuning fork, Tools > Tuner): a polyphonic section that tunes
+//! The Tuner window (Tools > Tuner): a polyphonic section that tunes
 //! every string of the current track from one strum, and a single-string (monophonic)
 //! section. It listens only while the window is open.
 

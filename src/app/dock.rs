@@ -47,8 +47,6 @@ impl Pane {
     #[cfg(test)]
     pub const PANELS: [Pane; 11] = [Pane::Palette, Pane::Inspector, Pane::Ai, Pane::Tracks, Pane::Fretboard, Pane::Bass, Pane::Mandolin, Pane::Banjo, Pane::Keyboard, Pane::Kit, Pane::Drums];
 
-    /// The instrument views, in the order of the toolbar's Views list.
-    pub const VIEWS: [Pane; 7] = [Pane::Fretboard, Pane::Bass, Pane::Mandolin, Pane::Banjo, Pane::Keyboard, Pane::Kit, Pane::Drums];
 
     pub fn title(self) -> &'static str {
         match self {

@@ -4,7 +4,7 @@
 //! section's text on the right. Charts are saved as .gcx files.
 
 use crate::num;
-use super::icons::{icon_home, icon_toggle};
+use super::icons::glyph_toggle;
 use super::panels::BLUE;
 use super::{App, Pending};
 use crate::chart::{self, ChordChart, Kind, MapEntry, Rgb, Section};
@@ -522,7 +522,7 @@ impl App {
     fn chart_toolbar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            if icon_toggle(ui, false, "Start screen", icon_home).clicked() {
+            if glyph_toggle(ui, false, "Start screen", egui_phosphor::regular::HOUSE).clicked() {
                 self.browse.show = true;
             }
             ui.add_space(8.0);

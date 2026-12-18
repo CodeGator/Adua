@@ -376,6 +376,8 @@ enum Item {
     /// One of your own templates (File > Save As Template).
     UserTemplate(PathBuf),
     Example,
+    /// One of the sample songs.
+    Sample(usize),
 }
 
 /// What the start screen shows beside the list for the selected file.
@@ -461,7 +463,14 @@ impl App {
                     (format!("{name}  (my template)"), Item::UserTemplate(p))
                 }))
                 .collect(),
-            _ => vec![("Morning Walk (demo song)".to_string(), Item::Example)],
+            _ => std::iter::once(("Morning Walk (demo song)".to_string(), Item::Example))
+                .chain(
+                    super::samples::ALL
+                        .iter()
+                        .enumerate()
+                        .map(|(i, s)| (s.label.to_string(), Item::Sample(i))),
+                )
+                .collect(),
         };
         if !q.is_empty() {
             v.retain(|(n, _)| n.to_lowercase().contains(&q));
@@ -478,6 +487,7 @@ impl App {
             Item::Template(k) => self.request(Pending::Template(*k)),
             Item::UserTemplate(p) => self.open_template_file(p.clone()),
             Item::Example => self.request(Pending::Demo),
+            Item::Sample(k) => self.request(Pending::Sample(*k)),
         }
     }
 
@@ -754,6 +764,7 @@ impl App {
                        Item::Template(k) => format!("template-{k}"),
                        Item::UserTemplate(p) => format!("my-template-{}", p.display()),
                        Item::Example => "example".into(),
+                       Item::Sample(k) => format!("sample-{k}"),
                    };
                    if self
                        .browse
@@ -766,6 +777,9 @@ impl App {
                            Item::Recent(p) | Item::UserTemplate(p) => preview_of(p),
                            Item::Template(k) => Preview::Song(Box::new(template(*k))),
                            Item::Example => Preview::Song(Box::new(Song::demo())),
+                           Item::Sample(k) => Preview::Song(Box::new(
+                               super::samples::ALL.get(*k).map_or_else(Song::new_blank, |s| (s.build)()),
+                           )),
                        };
                        self.browse.preview = Some((key, shown));
                    }

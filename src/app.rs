@@ -56,6 +56,7 @@ mod ribbon;
 mod ribbonchart;
 mod ribbontabs;
 mod falling;
+pub mod samples;
 mod setlistui;
 mod side;
 mod soundchanges;
@@ -112,6 +113,8 @@ enum Pending {
     New,
     Open,
     Demo,
+    /// One of the sample songs (see `samples::ALL`).
+    Sample(usize),
     Template(usize),
     Close,
     Quit,
@@ -1996,6 +1999,15 @@ impl App {
                 self.file.path = None;
                 self.reset_after_load();
                 self.browse.show = false;
+            }
+            Pending::Sample(k) => {
+                if let Some(s) = samples::ALL.get(k) {
+                    self.begin_new_doc();
+                    self.file.song = (s.build)();
+                    self.file.path = None;
+                    self.reset_after_load();
+                    self.browse.show = false;
+                }
             }
             // The empty template is an empty document: it asks for its first track.
             Pending::Template(0) => self.new_song(),

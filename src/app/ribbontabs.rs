@@ -548,6 +548,10 @@ impl App {
             if big_lit(ui, ph::STACK, "Multitrack", true, multi).clicked() {
                 self.single_track = !self.single_track;
             }
+            let falling = self.falling_unusable();
+            if big_lit(ui, ph::ARROW_FAT_LINES_DOWN, "Falling Notes", falling.is_none(), self.falling_on()).clicked() && falling.is_none() {
+                self.set_falling(!self.falling_on());
+            }
             if big_lit(ui, ph::PLAY_CIRCLE, "Follow Playback", true, self.view.follow).clicked() {
                 self.view.follow = !self.view.follow;
             }

@@ -80,6 +80,7 @@ its own in (`docs/guide/`; the list is `GUIDE_PICTURES` in `src/app/tools.rs`).
 |---|---|
 | `readme/editing.png` | `--show ribbonnote` |
 | `readme/drums.png` | `--show band,drums,single,ribbonnote` |
+| `readme/falling.png` | `--show band,falling=1` |
 | `readme/kit.png` | `--show band,kit,ribbonsound` |
 | `readme/chart.png` | `--show chart,ribbonsection` |
 | `readme/scales.png`, `arpeggios.png`, `chords.png`, `identify.png` | `--show` with the same name, cropped to the Chords & Scales window |

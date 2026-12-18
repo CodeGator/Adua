@@ -205,6 +205,7 @@ impl App {
     /// The contents of one pane, as the dock or a window of its own shows it.
     pub(super) fn pane_ui(&mut self, ui: &mut Ui, pane: Pane) {
         match pane {
+            Pane::Score if self.falling_shown() => filled(ui, SCORE_BG, 0, |ui| self.falling_ui(ui)),
             Pane::Score => filled(ui, SCORE_BG, 0, |ui| self.score(ui)),
             Pane::Palette => filled(ui, PANEL_BG, 8, |ui| {
                 egui::ScrollArea::vertical().id_salt("pal").auto_shrink([false, false]).show(ui, |ui| self.palette(ui));

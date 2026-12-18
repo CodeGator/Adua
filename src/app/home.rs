@@ -203,10 +203,11 @@ pub fn band_song() -> Song {
         &[(0, 0), (1, 1), (2, 2), (3, 2), (4, 0)],
         &[(0, 1), (1, 1), (2, 2), (3, 3), (4, 3), (5, 1)],
     ];
+    let names = ["C", "G", "Am", "F"];
     for (bi, shape) in shapes.iter().enumerate() {
         let sh: Vec<Note> = shape.iter().map(|&(st, f)| Note::new(st, f)).collect();
         s.tracks[2].bars[bi] = Bar::new(vec![
-            beat(Dur::Quarter, sh.clone()),
+            Beat { chord: Some(names[bi].into()), ..beat(Dur::Quarter, sh.clone()) },
             beat(Dur::Eighth, sh.clone()),
             beat(Dur::Eighth, sh.clone()),
             beat(Dur::Half, sh),

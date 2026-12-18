@@ -246,7 +246,7 @@ pub(super) fn guide_sections() -> Vec<(String, String)> {
     GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
 }
 
-const GUIDE: [(&str, &str); 39] = [
+const GUIDE: [(&str, &str); 40] = [
     (
         "The main screen",
         "At the top is the ribbon. File opens a page with the file commands (new, open, save, import, export, print, the stylesheet and Preferences), and the other tabs (Edit, Track, Bar, Note, Effects, Section, Tools, Sound, View, Window and Help) hold the rest as groups of buttons: Undo and Redo are on the Edit tab. Click the open tab again to fold the ribbon up, and click it once more to open it. When the window is narrow, the last groups fold into a button of their own that opens them. Under the ribbon is the toolbar: the start screen button, the three panel buttons (palette, tracks, settings), zoom and page layout, the transport buttons, a display with the track, bar, time signature, time and tempo, then loop, metronome, count-in and playback speed, and on the right the notation choice. The instrument views and the tuner are on the ribbon (View \u{25B8} Instruments, Tools \u{25B8} Tuner). The toolbar's icons are the same as the ribbon's. The instrument views and the tuner are on the ribbon (View \u{25B8} Instruments, Tools \u{25B8} Tuner). Under it is a tab for each open file. The editing palette is on the left, the score in the middle, the SONG and TRACK settings on the right, and the tracks list with the mixer and bar overview at the bottom. The start screen ({Browse}) offers new and recent files, templates and examples; while it shows, the ribbon is cut down to File, Tools and Help. With a score or chord chart open, Back at its top left ({Browse} again) returns to it. A short tour of the window is shown the first time Adua starts; Help \u{25B8} Take the Tour shows it again, and Preferences \u{25B8} General can show it at the next start.",
@@ -318,6 +318,10 @@ const GUIDE: [(&str, &str); 39] = [
     (
         "Playing back",
         "Play ({PlayPause}) plays from the cursor and pauses, Play from the Beginning ({PlayFromStart}) starts at the top, and Stop ({Stop}) stops. Click the score while playing to jump there. Loop ({Loop}) repeats the selection or the whole song. The percentage button in the toolbar sets a slower or faster speed and turns on the speed trainer, which raises the speed on each loop. The metronome and a one-bar count-in are on the Sound tab, whose Relative Speed list also has the overall volume, and so does Play While Editing. The View tab's Follow Playback scrolls the score with the music. Preferences (File \u{25B8} Preferences) \u{25B8} Interface chooses how playback shows: the playing cursor style (the line: none, smooth, note by note or on each beat), the playing note highlight (a glow on each note or rest, a box, arrows above and below, a shaded column, or none) whether the bar being played is shaded, and the playback colour used for all of these.",
+    ),
+    (
+        "Falling notes",
+        "Falling notes show a track's notes dropping onto its instrument as they play, in place of the score, so you can follow along. Select a track and press Falling Notes on the View tab; press it again to go back to that track's score. Every track starts on the score, and the button changes one track at a time. A keyboard track gets a piano; a fretted track (guitar, bass, mandolin, banjo, ukulele) gets a column for each string, the lowest on the left, with the fret number on each note and its neck below; a drum track gets a column for each sound it uses, with the drum kit below. Vocals and orchestral instruments have no falling notes, and the button is greyed for them. The keys, strings and drum sounds light up as their notes sound, and a line with its number crosses the notes at each bar. Chord names written on the beats of any track run down the left, the one sounding now in orange. About three seconds of music show above the instrument. With the song stopped, the view shows the notes that come next from the cursor, and the cursor's own notes are blue.",
     ),
     (
         "MIDI",
@@ -835,6 +839,7 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Voices", "guide/voices.png"),
     picture!("Copy and paste", "guide/special-paste.png"),
     picture!("Playing back", "guide/transport.png"),
+    picture!("Falling notes", "readme/falling.png"),
     picture!("Files, tabs and templates", "guide/start-screen.png"),
     picture!("Import and export", "guide/batch.png"),
     picture!("Printing and the stylesheet", "guide/print-preview.png"),

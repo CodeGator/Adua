@@ -80,6 +80,7 @@ its own in (`docs/guide/`; the list is `GUIDE_PICTURES` in `src/app/tools.rs`).
 |---|---|
 | `readme/editing.png` | `--show ribbonnote` |
 | `readme/drums.png` | `--show band,drums,single,ribbonnote` |
+| `readme/falling.png` | `--show band,falling=1` |
 | `readme/kit.png` | `--show band,kit,ribbonsound` |
 | `readme/chart.png` | `--show chart,ribbonsection` |
 | `readme/scales.png`, `arpeggios.png`, `chords.png`, `identify.png` | `--show` with the same name, cropped to the Chords & Scales window |
@@ -91,7 +92,7 @@ its own in (`docs/guide/`; the list is `GUIDE_PICTURES` in `src/app/tools.rs`).
 | `guide/harmony.png` | `--show harmony` with its Into set to the bass track, cropped |
 | `guide/start-screen.png` | `--home` |
 | `guide/sounds.png`, `sound-changes.png` | cut from `--show track,soundchanges` |
-| `guide/transport.png`, `mixer.png` | the toolbar and the tracks, cut from `readme/editing.png` (960 by 52 at 0,124; 765 by 147 at 0,726) |
+| `guide/transport.png`, `mixer.png` | the toolbar and the tracks, cut from `readme/editing.png` (1110 by 52 at 0,124; 765 by 147 at 0,726) |
 | `guide/palette.png` | the palette, 231 by 610 at 0,203, cut from a taller picture: `--show ribbonnote --height 1000` |
 | other guide windows | cropped from `--show` `bend`, `whammy`, `audionotes`, `chord,quiet`, `directions`, `section`, `tempo`, `addtrack,quiet`, `tuner`, `voicetool`, `specialpaste`, `batch`, `printpreview,quiet`, `fretboard,keyboard`, `palette-cmd`, `chartsuggest`, `ai` |
 
@@ -114,14 +115,12 @@ one another, but nothing older can be installed over a newer version.
 
 ### Cutting a release
 
-1. Set the version on a branch and merge it into `main`.
-2. Push `main` to the `release` branch: `git push origin main:release`
-3. After some minutes the **Release** workflow has made a draft release, `Adua vX.Y.Z`, with
-   the MSI, the portable zip and `SHA256SUMS.txt`.
-4. Download the MSI from the draft, install it and try it. Check updating over the previous
-   version, too.
-5. Edit the notes if you like, then publish. Publishing creates the tag `vX.Y.Z` on the commit
-   you pushed. A version with a pre-release part is marked as a pre-release.
+The steps, in order, are in `CLAUDE.md` ("Release to GitHub"). In short: the version branch goes
+into `main` by a pull request, `main` is pushed to the `release` branch, and after some minutes the
+**Release** workflow has made a draft release, `Adua vX.Y.Z`, with the MSI, the portable zip and
+`SHA256SUMS.txt`. Trying the MSI (and updating over the previous version) is worth doing before
+publishing. Publishing creates the tag `vX.Y.Z` on the commit you pushed. A version with a
+pre-release part is marked as a pre-release.
 
 Pushing to `release` again before publishing updates the same draft: it replaces the files,
 moves it to the new commit and generates the notes again (so edit them last). If that version is

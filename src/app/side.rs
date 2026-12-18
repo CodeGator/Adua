@@ -664,12 +664,12 @@ fn sounds_heading(ui: &mut Ui, t: &mut Track, changes_open: &mut bool) -> bool {
         ui.label(RichText::new("SOUNDS").size(15.0).family(FontFamily::Name("bold".into())).color(Color32::from_gray(235)));
         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
             let drums = t.kind() == InstrumentType::Drums;
-            let (hover, off) = if drums { ("Sound Automations: choose where the kit changes", "A file with several kits for the track has changes to choose") } else { ("Sound Automations: choose where the sound changes", "Add a second sound first") };
+            let (hover, off) = if drums { ("Sound Automations: choose where the kit changes", "Add a second kit first") } else { ("Sound Automations: choose where the sound changes", "Add a second sound first") };
             if ui.add_enabled(!t.sounds.is_empty(), egui::Button::new(RichText::new("A").strong())).on_hover_text(hover).on_disabled_hover_text(off).clicked() {
                 *changes_open = true;
             }
-            // As in Guitar Pro 8: a copy of one of the track's sounds. (Its library of sounds isn't here,
-            // so a drum track has no other kits to add; the others get a sound of their own to choose.)
+            // As in Guitar Pro 8: a copy of one of the track's sounds. (Its library of sounds isn't here:
+            // a drum track gets our own kits instead, the others a sound of their own to choose.)
             let plus = ui.menu_button(RichText::new("+").strong(), |ui| {
                 ui.add_enabled(false, egui::Button::new("User Track Sounds").frame(false));
                 for k in 0..t.sound_count() {
@@ -679,7 +679,16 @@ fn sounds_heading(ui: &mut Ui, t: &mut Track, changes_open: &mut bool) -> bool {
                         ui.close();
                     }
                 }
-                if !drums {
+                if drums {
+                    ui.separator();
+                    for kit in crate::drums::DrumKit::ALL.into_iter().filter(|k| *k != crate::drums::DrumKit::Standard) {
+                        if ui.button(format!("{} kit", kit.name())).on_hover_text("Our own voicing of the built-in drums; Guitar Pro 8 plays a kit of this name as its standard kit").clicked() {
+                            t.add_kit(kit);
+                            changed = true;
+                            ui.close();
+                        }
+                    }
+                } else {
                     ui.separator();
                     if ui.button("A new sound").on_hover_text("Another sound to choose, starting from an overdriven guitar (or a piano on a track that plays one)").clicked() {
                         t.add_sound(if t.program() == 29 { 0 } else { 29 });
@@ -699,13 +708,13 @@ fn sounds_heading(ui: &mut Ui, t: &mut Track, changes_open: &mut bool) -> bool {
 /// score label under the second row. Returns whether the track was changed.
 fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> bool {
     if t.kind() == InstrumentType::Drums {
-        // The kits a file gives the track, which change during the song but all play as the one kit.
+        // The track's kits, which change during the song (the sounds a file names that aren't ours play as the standard kit).
         let mut remove = None;
         for k in 0..t.sound_count() {
             ui.horizontal(|ui| {
                 let room = if k == 0 { 10.0 } else { 36.0 };
                 ui.add_enabled(false, egui::Button::new(format!("{}. {}", k + 1, t.sound_name(k))).min_size(Vec2::new(width - room, 0.0)))
-                    .on_disabled_hover_text("Drum tracks play the drum kit on channel 10");
+                    .on_disabled_hover_text("The kit the built-in sound plays; a MIDI device plays the one kit on channel 10");
                 if k > 0 && ui.small_button("✕").on_hover_text("Take this sound and its changes off the track").clicked() {
                     remove = Some(k);
                 }

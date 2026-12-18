@@ -30,6 +30,7 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 
 - **Write songs** for guitar, bass, mandolin, banjo, drums, keyboard and other instruments, in tablature, standard or numbered notation, with guitar fretboard, bass, mandolin, banjo, keyboard, drum kit and drum staff views to click notes in.
 - **Play them back** with the built-in sound or a MIDI device, with a mixer, looping and a speed trainer, and choose how the score shows what is playing, in your own colour.
+- **Follow along with falling notes:** for a keyboard, fretted or drum track, watch its notes drop onto a piano, the strings or the drum kit as they play, with the chord names beside them, in place of the score.
 - **Add harmony:** a third, sixth or octave above or below a part, into a new track or one you have, following the key and the chords.
 - **Change instruments during a song:** give a track more sounds and choose the bars where it switches.
 - **Fine-tune how notes sound:** how long they last, how early or late they start and how loud they are.
@@ -55,6 +56,10 @@ Opens Power Tab files (.ptb, versions 1.5 and 1.7) and TablEdit files (.tef, fro
 **Bass, mandolin and banjo necks to click notes in**
 
 ![The bass, mandolin and banjo views, each showing the notes of a beat on its neck](docs/readme/necks.png)
+
+**Falling notes: a track's notes drop onto its instrument as they play, with the chord names beside them**
+
+![A piano track's notes falling onto the keys, which light as they sound, with chord names down the left](docs/readme/falling.png)
 
 **The drum kit view: pieces flash as they are played, and a click adds or removes them**
 

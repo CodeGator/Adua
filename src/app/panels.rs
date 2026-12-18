@@ -6,6 +6,7 @@ use super::widgets::*;
 use super::{App, Pending};
 use crate::model::{Dur, fmt_time};
 use crate::score::Notation;
+use egui_phosphor::regular as ph;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Ui, Vec2};
 
 pub const TOOLBAR_BG: Color32 = Color32::from_rgb(58, 63, 76);
@@ -28,33 +29,27 @@ impl App {
         let left_x = ui.cursor().min.x;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
-            if icon_toggle(ui, self.browse.show, "Start screen", icon_home).clicked() {
+            if glyph_toggle(ui, self.browse.show, "Start screen", ph::HOUSE).clicked() {
                 self.browse.show = !self.browse.show;
             }
             ui.add_space(6.0);
-            if icon_toggle(ui, self.panel_shown(Pane::Palette), "Edition palette", icon_panel_left).clicked() {
+            if glyph_toggle(ui, self.panel_shown(Pane::Palette), "Edition palette", ph::SIDEBAR_SIMPLE).clicked() {
                 self.toggle_panel(Pane::Palette);
             }
-            if icon_toggle(ui, self.panel_shown(Pane::Tracks), "Tracks and mixer", icon_panel_bottom).clicked() {
+            if glyph_toggle(ui, self.panel_shown(Pane::Tracks), "Tracks and mixer", ph::ROWS).clicked() {
                 self.toggle_panel(Pane::Tracks);
             }
-            if icon_toggle(
+            if glyph_toggle(
                 ui,
                 self.panel_shown(Pane::Inspector),
                 "Song and track settings",
-                icon_panel_right,
+                ph::SIDEBAR,
             )
             .clicked()
             {
                 self.toggle_panel(Pane::Inspector);
             }
             ui.add_space(6.0);
-            let (r, _) = ui.allocate_exact_size(Vec2::new(18.0, 30.0), Sense::hover());
-            icon_zoom(
-                ui.painter(),
-                Rect::from_center_size(r.center(), Vec2::splat(14.0)),
-                Color32::from_gray(225),
-            );
             self.zoom_box(ui);
             // The page layout, as in View (the order of `view_mode`): icons only, with the name
             // as a tip, so the list stays small.
@@ -80,11 +75,7 @@ impl App {
             });
             // The chosen layout's icon in the closed box.
             let at = combo.response.rect;
-            super::icons::LAYOUT_ICONS[mode](
-                ui.painter(),
-                Rect::from_center_size(Pos2::new(at.left() + 14.0, at.center().y), Vec2::splat(16.0)),
-                Color32::from_gray(235),
-            );
+            ui.painter().text(Pos2::new(at.left() + 14.0, at.center().y), Align2::CENTER_CENTER, ph::BROWSERS, FontId::proportional(20.0), Color32::from_gray(228));
             combo.response.on_hover_text(format!("Layout: {}", super::prefs::LAYOUTS[mode]));
             // Centre the transport and display.
             let block_w = 5.0 * 33.0 + 392.0 + 140.0;
@@ -93,13 +84,13 @@ impl App {
             if target > here {
                 ui.add_space(target - here);
             }
-            let first = icon_toggle(ui, false, "Go to the first bar", icon_first);
+            let first = glyph_toggle(ui, false, "Go to the first bar", ph::SKIP_BACK_CIRCLE);
             self.tour.anchor(super::tour::Target::Transport, first.rect);
             if first.clicked() {
                 self.stop();
                 self.goto_bar(0);
             }
-            if icon_toggle(ui, false, "Previous bar", icon_prev).clicked() {
+            if glyph_toggle(ui, false, "Previous bar", ph::REWIND).clicked() {
                 self.goto_bar(self.cursor.bar.saturating_sub(1));
             }
             if play_button(ui, self.play.playing)
@@ -108,41 +99,34 @@ impl App {
             {
                 self.toggle_play();
             }
-            if icon_toggle(ui, false, "Next bar", icon_next).clicked() {
+            if glyph_toggle(ui, false, "Next bar", ph::FAST_FORWARD).clicked() {
                 self.goto_bar(self.cursor.bar + 1);
             }
-            if icon_toggle(ui, false, "Go to the last bar", icon_last).clicked() {
+            if glyph_toggle(ui, false, "Go to the last bar", ph::SKIP_FORWARD_CIRCLE).clicked() {
                 self.stop();
                 self.goto_bar(self.file.song.bar_count() - 1);
             }
             ui.add_space(4.0);
             self.lcd(ui);
             ui.add_space(6.0);
-            if icon_toggle(
+            if glyph_toggle(
                 ui,
                 self.play.looping,
                 "Loop the selected bars (or the whole song)",
-                icon_loop,
+                ph::REPEAT,
             )
             .clicked()
             {
                 self.play.looping = !self.play.looping;
             }
-            if icon_toggle(ui, self.tools.tuner.open, "Tuner", icon_tuning_fork).clicked() {
-                if self.tools.tuner.open {
-                    self.tools.tuner.open = false;
-                } else {
-                    self.open_tuner();
-                }
-            }
-            if icon_toggle(ui, self.play.metronome, "Metronome", icon_metronome).clicked() {
+            if glyph_toggle(ui, self.play.metronome, "Metronome", ph::METRONOME).clicked() {
                 self.play.metronome = !self.play.metronome;
             }
-            if icon_toggle(
+            if glyph_toggle(
                 ui,
                 self.play.count_in,
                 "Count-in: one bar of clicks before playing",
-                icon_countin,
+                ph::NUMBER_FOUR,
             )
             .clicked()
             {
@@ -186,7 +170,6 @@ impl App {
             });
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(4.0);
-                self.views_list(ui);
                 egui::ComboBox::from_id_salt("notation")
                     .width(96.0)
                     .selected_text(match self.notation {
@@ -205,33 +188,6 @@ impl App {
                     });
             });
         });
-    }
-
-    /// The toolbar's list of instrument views: each can be ticked on or off.
-    fn views_list(&mut self, ui: &mut Ui) {
-        let shown: Vec<Pane> = Pane::VIEWS.into_iter().filter(|p| self.panel_shown(*p)).collect();
-        let text = match shown[..] {
-            [] => "Views".to_string(),
-            [one] => one.title().to_string(),
-            _ => format!("{} views", shown.len()),
-        };
-        let list = egui::ComboBox::from_id_salt("views").width(96.0).selected_text(text).show_ui(ui, |ui| {
-            for pane in Pane::VIEWS {
-                let mut on = shown.contains(&pane);
-                let unusable = self.view_unusable(pane);
-                // The keyboard shortcut shows the drumkit on a drum track, else the keyboard.
-                let keys = if self.on_drum_track() { Pane::Drums } else { Pane::Keyboard };
-                let tip = format!("{} view", pane.title());
-                let tip = if pane == keys { super::shortcuts::tip(&tip, super::shortcuts::Act::KeyboardView) } else { tip };
-                let item = ui.add_enabled(unusable.is_none(), egui::Checkbox::new(&mut on, pane.title()));
-                if item.on_hover_text(tip).on_disabled_hover_text(unusable.unwrap_or_default()).clicked() {
-                    self.toggle_panel(pane);
-                }
-            }
-        })
-        .response;
-        self.tour.anchor(super::tour::Target::Views, list.rect);
-        list.on_hover_text("Instrument views");
     }
 
     fn lcd(&mut self, ui: &mut Ui) {

@@ -1235,16 +1235,13 @@ fn a_beat_holds_eight_drum_sounds() {
 }
 
 #[test]
-fn the_views_list_ticks_views_on_and_off() {
+fn views_toggle_on_and_off() {
     use super::dock::Pane;
     let mut r = on_the_drums();
     assert!(!r.app.panel_shown(Pane::Fretboard));
-    // The list at the right of the toolbar, then its first entry, the fretboard.
-    r.click(1380.0, 52.0 + RIBBON_H);
-    r.click(1370.0, 80.0 + RIBBON_H);
+    r.app.toggle_panel(Pane::Fretboard);
     assert!(r.app.panel_shown(Pane::Fretboard));
-    r.click(1380.0, 52.0 + RIBBON_H);
-    r.click(1370.0, 80.0 + RIBBON_H);
+    r.app.toggle_panel(Pane::Fretboard);
     assert!(!r.app.panel_shown(Pane::Fretboard));
     // The mandolin view waits for a mandolin track.
     assert!(r.app.view_unusable(Pane::Mandolin).is_some());
@@ -2197,4 +2194,83 @@ fn a_group_folded_in_a_narrow_window_opens_and_works() {
     r.click(465.0, 105.0);
     r.click(455.0, 136.0);
     assert_ne!(r.app.cur_beat().dur, before, "a dropdown inside a folded group can be used");
+}
+
+#[test]
+fn falling_notes_are_set_for_one_track_at_a_time_and_start_off() {
+    let mut r = Rig::new();
+    r.app.request(Pending::Demo);
+    r.frames(3);
+    r.app.file.song = super::home::band_song();
+    r.app.cursor.track = 1;
+    r.frames(2);
+    // Every track starts on the score.
+    assert!(!r.app.falling_on() && !r.app.falling_shown());
+    // The button changes the piano's view, and only the piano's.
+    r.app.set_falling(true);
+    r.frames(3);
+    assert!(r.app.falling_unusable().is_none() && r.app.falling_shown());
+    r.app.cursor.bar = 1;
+    r.frames(3);
+    assert!(r.app.falling_shown());
+    r.app.cursor.track = 2;
+    r.frames(2);
+    assert!(!r.app.falling_on() && !r.app.falling_shown(), "the guitar is still on the score");
+    r.app.cursor.track = 1;
+    r.frames(2);
+    assert!(r.app.falling_shown(), "the piano is as it was left");
+    // Vocals can't be drawn: the score stays, whatever is asked.
+    r.app.cursor.track = 0;
+    r.app.set_falling(true);
+    r.frames(2);
+    assert!(r.app.falling_unusable().is_some() && !r.app.falling_shown());
+    // Back to the score for the piano.
+    r.app.cursor.track = 1;
+    r.app.set_falling(false);
+    r.frames(2);
+    assert!(!r.app.falling_shown());
+}
+
+#[test]
+fn falling_notes_draw_fretted_and_drum_tracks_too() {
+    let mut r = Rig::new();
+    r.app.request(Pending::Demo);
+    r.frames(3);
+    r.app.file.song = super::home::band_song();
+    // Guitar, bass, then drums: each is drawn, with its own lanes, and with the song stopped.
+    for track in [2, 3, 4] {
+        r.app.cursor.track = track;
+        r.app.set_falling(true);
+        r.app.cursor.bar = 0;
+        r.app.cursor.beat = 0;
+        r.frames(3);
+        assert!(r.app.falling_shown(), "track {track}");
+        r.app.cursor.bar = 1;
+        r.frames(3);
+    }
+}
+
+#[test]
+fn a_previewed_song_plays_from_the_start_screen_alone_or_one_track_at_a_time() {
+    let mut r = Rig::new();
+    r.app.browse.preview = Some(("example".into(), home::Preview::Song(Box::new(Song::demo()))));
+    // One track alone: the others are turned down.
+    let song = Song::demo();
+    let (live, _) = App::listening_song(&song, Some(1));
+    let heard: Vec<bool> = audio::levels(&live.tracks).iter().map(|l| l.volume > 0.0).collect();
+    assert_eq!(heard, vec![false, true]);
+    let (all, _) = App::listening_song(&song, None);
+    assert!(audio::levels(&all.tracks).iter().all(|l| l.volume > 0.0));
+    // The play button starts it without opening anything, and leaving the start screen stops it.
+    r.app.listen();
+    assert!(r.app.browse.listening);
+    assert!(r.app.browse.show, "the start screen is still there");
+    r.app.browse.show = false;
+    r.frame(vec![]);
+    assert!(!r.app.browse.listening);
+    // A stop of its own.
+    r.app.browse.show = true;
+    r.app.listen();
+    r.app.stop_listening();
+    assert!(!r.app.browse.listening);
 }

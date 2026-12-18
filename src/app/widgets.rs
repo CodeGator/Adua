@@ -58,53 +58,5 @@ pub fn icon_open(p: &egui::Painter, r: Rect, c: Color32) {
         s,
     ));
 }
-fn tri(p: &egui::Painter, r: Rect, c: Color32, right: bool, x0: f32) {
-    let (a, b) = if right {
-        (r.left() + x0, r.left() + x0 + 7.0)
-    } else {
-        (r.left() + x0 + 7.0, r.left() + x0)
-    };
-    p.add(egui::Shape::convex_polygon(
-        vec![
-            Pos2::new(a, r.top() + 2.0),
-            Pos2::new(b, r.center().y),
-            Pos2::new(a, r.bottom() - 2.0),
-        ],
-        c,
-        PStroke::NONE,
-    ));
-}
-pub fn icon_prev(p: &egui::Painter, r: Rect, c: Color32) {
-    tri(p, r, c, false, 1.0);
-    tri(p, r, c, false, 8.0);
-}
-pub fn icon_next(p: &egui::Painter, r: Rect, c: Color32) {
-    tri(p, r, c, true, 1.0);
-    tri(p, r, c, true, 8.0);
-}
-pub fn icon_first(p: &egui::Painter, r: Rect, c: Color32) {
-    p.rect_filled(
-        Rect::from_min_size(
-            Pos2::new(r.left() + 1.0, r.top() + 2.0),
-            Vec2::new(2.0, 12.0),
-        ),
-        0.0,
-        c,
-    );
-    tri(p, r, c, false, 4.0);
-    tri(p, r, c, false, 10.0);
-}
-pub fn icon_last(p: &egui::Painter, r: Rect, c: Color32) {
-    tri(p, r, c, true, 0.0);
-    tri(p, r, c, true, 6.0);
-    p.rect_filled(
-        Rect::from_min_size(
-            Pos2::new(r.right() - 3.0, r.top() + 2.0),
-            Vec2::new(2.0, 12.0),
-        ),
-        0.0,
-        c,
-    );
-}
 
 pub use super::icons::*;

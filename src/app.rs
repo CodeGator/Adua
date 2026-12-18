@@ -55,6 +55,8 @@ mod printing;
 mod ribbon;
 mod ribbonchart;
 mod ribbontabs;
+mod falling;
+pub mod samples;
 mod setlistui;
 mod side;
 mod soundchanges;
@@ -111,6 +113,8 @@ enum Pending {
     New,
     Open,
     Demo,
+    /// One of the sample songs (see `samples::ALL`).
+    Sample(usize),
     Template(usize),
     Close,
     Quit,
@@ -139,6 +143,8 @@ pub struct App {
     toast: (String, f64),
     recent: Vec<PathBuf>,
     kb_octave: i32,
+    /// Falling notes in place of the score.
+    falling: falling::FallingState,
     /// The song tab shows every information field (More) or only title and artist (Less).
     song_more: bool,
     /// What the drum kit view is flashing.
@@ -280,6 +286,7 @@ impl App {
             toast: (String::new(), 0.0),
             recent: vec![],
             kb_octave: 1,
+            falling: Default::default(),
             song_more: false,
             kit: Default::default(),
             recovery: Default::default(),
@@ -352,6 +359,8 @@ impl App {
                 sel: 0,
                 search: String::new(),
                 preview: None,
+                track: None,
+                listening: false,
             },
             xpose: state::TransposeWindow {
                 open: false,
@@ -554,6 +563,19 @@ impl App {
         for part in show {
             match part.as_str() {
                 "keyboard" => app.show_panel(dock::Pane::Keyboard),
+                "falling" => {
+                    if let Some(i) = app.file.song.tracks.iter().position(|t| t.kind() == InstrumentType::Keyboard) {
+                        app.cursor.track = i;
+                    }
+                    app.set_falling(true);
+                }
+                // "falling=4": falling notes on the fifth track.
+                p if p.starts_with("falling=") => {
+                    if let Some(i) = p["falling=".len()..].parse::<usize>().ok().filter(|i| *i < app.file.song.tracks.len()) {
+                        app.cursor.track = i;
+                    }
+                    app.set_falling(true);
+                }
                 "ai" => app.show_panel(dock::Pane::Ai),
                 "fretboard" => app.show_panel(dock::Pane::Fretboard),
                 "mandolin" => app.show_panel(dock::Pane::Mandolin),
@@ -1980,6 +2002,15 @@ impl App {
                 self.reset_after_load();
                 self.browse.show = false;
             }
+            Pending::Sample(k) => {
+                if let Some(s) = samples::ALL.get(k) {
+                    self.begin_new_doc();
+                    self.file.song = (s.build)();
+                    self.file.path = None;
+                    self.reset_after_load();
+                    self.browse.show = false;
+                }
+            }
             // The empty template is an empty document: it asks for its first track.
             Pending::Template(0) => self.new_song(),
             Pending::Template(k) => self.new_from_template(k),
@@ -2085,6 +2116,7 @@ impl App {
         let levels = audio::levels(&self.file.song.tracks);
         self.mixer.sent_levels = (levels.clone(), self.play.master_volume);
         self.play.slots = self.new_slots(&levels);
+        self.falling.set(&self.file.song, &sch.events, &sch.timeline);
         a.play(audio::Playback {
             events: sch.events,
             pos: start_pos,
@@ -2096,6 +2128,7 @@ impl App {
             levels,
         });
         self.play.timeline = sch.timeline;
+        self.falling.forget_preview();
         self.play.start_offset = sch.start_offset;
         self.play.start_bar = self.cursor.bar;
         self.play.playing = true;
@@ -2180,6 +2213,10 @@ impl App {
     /// have changed (a control moved, another track selected, another tab shown). Called
     /// every frame.
     pub(super) fn sync_track_mix(&mut self) {
+        // The song heard from the start screen has its own tracks, not the open file's.
+        if self.browse.listening {
+            return;
+        }
         self.sync_levels();
         let mut eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
         let mut gains = self.focus_gains();
@@ -2234,6 +2271,7 @@ impl App {
 
     fn poll_playback(&mut self) -> Vec<(usize, u8, u8)> {
         let mut sounding = vec![];
+        self.poll_listening();
         if !self.play.playing {
             if let Some(a) = &self.play.audio {
                 sounding = a.sounding();

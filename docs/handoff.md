@@ -9,14 +9,15 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.26.0, published 2026-12-16 (https://github.com/CodeGator/Adua/releases/tag/v0.26.0),
-  from PR #37: Guitar Pro file fidelity checked in GP8 (chord fingers, fermatas that make the music
-  wait, forced stems, bends, sounds in a bar and more). Releases 0.16.0 and later are published;
-  0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip, unsigned, with GitHub's
-  generated notes; the downloads were not installed by hand (checksums checked). The per-view Design
-  layout has not been opened in Guitar Pro 8.
-- **Working branch:** `0.27.0`, made from `main` after 0.26.0; version bumped to 0.27.0.
-  **Branches on GitHub:** `main`, `release`, `0.27.0`.
+- **Released:** v0.29.0, 2026-12-18 (https://github.com/CodeGator/Adua/releases/tag/v0.29.0): the
+  trimmed toolbar and the ribbon's icons, falling notes, five sample songs, playing a song from the
+  start screen, and Jazz and Metal drum kits (our own voicings in `synth.rs`; Guitar Pro 8 plays kits
+  of those names as its standard kit). Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are
+  unpublished drafts (tags kept). MSI and portable zip, unsigned, with GitHub's generated notes; the
+  downloads were not installed by hand (checksums checked). The ribbon and the backstage were not
+  clicked through by hand. The per-view Design layout has not been opened in Guitar Pro 8.
+- **Working branch:** `0.29.0`, made from `main` after 0.28.0; version bumped to 0.29.0.
+  **Branches on GitHub:** `main`, `release`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.
@@ -98,13 +99,9 @@ git history if a detail is missed.
 
 - **Never commit or push to `main`.** Work on the version branch.
 - **Don't commit or push unless asked**; the owner says "commit that" or "push to github".
-- **"Release to GitHub"** (also "commit and release to github") means the whole checklist in
-  "Releasing" in `docs/development.md` without stopping to ask in between, unless a step fails (a
-  release was once wrongly left as a draft): commit and push, pull request into `main` with a merge
-  commit, push `origin/main` to `release` (check it fast-forwards), wait about 3 minutes for the
-  draft, check the checksums, **publish it**, then make the next `X.Y.0` branch (the bare version, no
-  "version-" prefix), bump it with `cargo xtask version set`, and delete the merged branch locally and
-  on GitHub. The owner's flow leaves out trying the MSI first unless they ask to test first.
+- **"Release to GitHub"** (also "commit and release to github"): the whole checklist in
+  `CLAUDE.md`, in order, without stopping to ask in between. Never push to `main` directly; the
+  release is published, not left as a draft.
 - **Files the owner is asked to open or save** go in `shots/` (ignored by git); give the full path.
 - **Say before a long command** (a test run or build can take minutes with nothing to show).
 - **When asking the owner to try something, start the app for them**, normally (no file on the
@@ -193,7 +190,12 @@ git history if a detail is missed.
 
 ## Where to add things
 
-- **A tour step** (`src/app/tour.rs`, nine steps): a `Target` if it needs one, a
+- **The ribbon** (`src/app/ribbon.rs`: tabs, the `Groups` that fold when the window is narrow, the
+  File backstage; `ribbontabs.rs`: the score's groups; `ribbonchart.rs`: the chord chart's tabs and
+  File page): a tab is a `Tab` and a `*_groups` function of `g.group(..)` calls of `big`, `big_lit`
+  (lit while on) and `big_menu` buttons. The old menus are gone but for the score's right-click menu
+  (`bar_menu`, `note_menu`, `effects_menu`). Pictures use `--show ribbonnote` and the like.
+- **A tour step** (`src/app/tour.rs`, ten steps): a `Target` if it needs one, a
   `self.tour.anchor(Target::X, rect)` call where the part is drawn (it does nothing while the tour
   is off), and an entry in `STEPS`. A part with no rectangle gets its card in the middle. The tour
   shows once (`Prefs::tour_seen` holds the version last shown); raise `VERSION` to show it again to

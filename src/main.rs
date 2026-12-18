@@ -144,7 +144,10 @@ fn main() -> eframe::Result {
             let from = args.next().unwrap_or_default();
             let to = args.next().unwrap_or_default();
             // "demo:classic" (or rock, jazz) is the demo song with a ready-made style.
-            let song = if let Some(look) = from.strip_prefix("demo") {
+            let song = if let Some(key) = from.strip_prefix("sample:") {
+                // "sample:bluegrass" (or rock, classical, blues) is one of the sample songs.
+                app::samples::by_key(key).ok_or_else(|| adua_formats::FormatError::Unsupported(format!("No sample song called {key}.")))
+            } else if let Some(look) = from.strip_prefix("demo") {
                 let mut s = model::Song::demo();
                 match look {
                     ":rock" => s.style = style::Stylesheet::rock(),

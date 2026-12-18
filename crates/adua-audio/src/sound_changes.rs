@@ -2,23 +2,30 @@
 //! built-in sound and for a MIDI device. (Which sound a bar has is in `adua_model::sounds`.)
 
 use crate::audio::{NoteEvent, Timbre};
-use crate::model::Song;
+use crate::drums::DrumKit;
+use crate::model::{InstrumentType, Song};
 use crate::num;
 
 /// Gives the notes of bar `bar`, which starts at sample `bar_start` with `spt` samples to a tick,
 /// the sound their track has there, on the built-in sound and for a MIDI device. A change part-way
-/// through the bar applies from its place on (`pauses` are the bar's fermata waits). Tracks that
-/// never change are left as they are.
+/// through the bar applies from its place on (`pauses` are the bar's fermata waits). A drum track's
+/// sounds are kits, which the built-in sound plays (a MIDI device plays the one kit). Other tracks
+/// that never change are left as they are.
 pub fn apply_to_events(song: &Song, bar: usize, bar_start: u64, spt: f64, pauses: &[(u32, f64)], events: &mut [NoteEvent]) {
-    // (A drum track's other sounds are other kits, which play as the one kit.)
-    let switching: Vec<bool> = song.tracks.iter().map(|t| t.switches() && t.kind() != crate::model::InstrumentType::Drums).collect();
+    let switching: Vec<bool> = song.tracks.iter().map(|t| t.switches()).collect();
+    // A drum track's sounds are its kits: each sound's kit, for the notes played in it.
+    let kits: Vec<Option<Vec<DrumKit>>> = song
+        .tracks
+        .iter()
+        .map(|t| (t.kind() == InstrumentType::Drums).then(|| (0..t.sound_count()).map(|k| t.kit_of(k)).collect()))
+        .collect();
     // For each switching track, the sound at the bar's start and where it changes inside the bar.
     let inside: Vec<Vec<(u64, usize)>> = song
         .tracks
         .iter()
         .map(|t| {
             let mut found = vec![];
-            if t.switches() && t.kind() != crate::model::InstrumentType::Drums {
+            if t.switches() {
                 for (tick, k) in t.changes_in_bar(bar) {
                     found.push((bar_start + num::whole::<u64>((f64::from(tick) + crate::audio::paused_before(pauses, tick)) * spt), k));
                 }
@@ -27,11 +34,23 @@ pub fn apply_to_events(song: &Song, bar: usize, bar_start: u64, spt: f64, pauses
         })
         .collect();
     for e in events {
-        let Some(track) = song.tracks.get(e.track).filter(|_| switching.get(e.track) == Some(&true)) else { continue };
+        let Some(track) = song.tracks.get(e.track) else { continue };
+        let drum_kits = kits.get(e.track).and_then(Option::as_ref);
+        if switching.get(e.track) != Some(&true) {
+            if let Some(kit) = drum_kits.and_then(|k| k.first()) {
+                e.kit = *kit;
+            }
+            continue;
+        }
         let k = inside
             .get(e.track)
             .and_then(|c| c.iter().rev().find(|(at, _)| *at <= e.start))
             .map_or_else(|| track.sound_at(bar), |&(_, k)| k);
+        // A drum track changes kit, which the MIDI device plays as the one kit on channel 10.
+        if let Some(kits) = drum_kits {
+            e.kit = kits.get(k).copied().unwrap_or_default();
+            continue;
+        }
         let patch = track.sound_patch(k);
         if k != 0 {
             e.timbre = Timbre::of_program(track.instrument, patch.program);
@@ -107,5 +126,35 @@ mod tests {
         // Channel 1: the guitar starts as itself, changes and changes back. (Only the end is
         // compared: a byte of the file's text can look like a program change.)
         assert!(programs.ends_with(&[25, 57, 25]), "{programs:?}");
+    }
+
+    #[test]
+    fn a_drum_tracks_notes_are_on_the_kit_its_bar_has() {
+        use crate::drums::DrumKit;
+        use crate::model::{Bar, Beat, Dur, Instrument, Note, Track};
+        let mut song = Song::demo();
+        let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
+        drums.bars = (0..song.tracks[0].bars.len()).map(|_| Bar::new(vec![Beat { notes: vec![Note::new(0, 36)], ..Beat::rest(Dur::Quarter) }; 4])).collect();
+        let jazz = drums.add_kit(DrumKit::Jazz);
+        let metal = drums.add_kit(DrumKit::Metal);
+        drums.bars[1].sound = Some(num::fit::<u8>(jazz));
+        drums.bars[2].beats[2].fx.sound = Some(num::fit::<u8>(metal));
+        drums.bars[3].sound = Some(0);
+        song.tracks.push(drums);
+        let ti = song.tracks.len() - 1;
+        let sch = crate::audio::build_schedule(&song, 44100.0, &crate::audio::ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None });
+        let kits = |bar: usize| {
+            let start = sch.timeline.iter().find(|b| b.bar == bar).unwrap().start;
+            let mut notes: Vec<_> = sch.events.iter().filter(|e| e.track == ti && e.start >= start && e.timbre == Timbre::Drum).collect();
+            notes.sort_by_key(|e| e.start);
+            notes.iter().take(4).map(|e| e.kit).collect::<Vec<_>>()
+        };
+        use DrumKit::{Jazz, Metal, Standard};
+        assert_eq!(kits(0), [Standard; 4]);
+        assert_eq!(kits(1), [Jazz; 4]);
+        assert_eq!(kits(2), [Jazz, Jazz, Metal, Metal]);
+        assert_eq!(kits(3), [Standard; 4]);
+        // The other tracks' notes are not on a kit, and the drums stay drums for a MIDI device.
+        assert!(sch.events.iter().filter(|e| e.track != ti).all(|e| e.kit == Standard));
     }
 }

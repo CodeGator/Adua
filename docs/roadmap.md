@@ -25,7 +25,14 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 
 ### Gaps a user could meet (most likely first)
 
-- [ ] Sound changes inside a bar: `.gp3` to `.gp5` cannot say where inside a beat a change falls (a `.gp` file's place is kept, even inside a bar's first beat); every drum kit (Jazz, Metal) plays as the one built-in kit, and a drum track cannot be given a kit from Guitar Pro 8's library (its "All Sounds" menu), only copies of its own (see `gp-checks.md`).
+- [ ] Drum kits: the built-in sound voices Jazz and Metal as its own approximations (`DrumKit`,
+  `Voicing` in `synth.rs`, 2026-12-18; the + menu of a drum track adds them). Their numbers were set
+  by reasoning, checked by tests (each kit differs from the standard one, as described), and heard
+  in a drums-only file the owner found clear but subtle (2026-12-18). Guitar Pro 8 plays kits named
+  Jazz or Metal as its standard kit, so there is nothing of its to match. Every other kit (Guitar Pro 8's "All Sounds" library: Kit Samba,
+  Africa, Latino, Bongos N Congas) plays as the standard one, and a track can't be given those, only
+  copies of its own (see `gp-checks.md`). A MIDI device plays the one kit (all three are program 0
+  in Guitar Pro 8's files). More kits (electronic, brush, rock) are more rows of numbers.
   A change to the sound a track already has is dropped when reading
   `.gp3` to `.gp5` (`place_sound_changes`), by design: it sounds the same, and old files may repeat
   the instrument on every mix-table change. None of the 22 `.gp5` files in `shots/old` has one
@@ -80,7 +87,9 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 - [ ] A `.gpx` saved by Guitar Pro 6 itself (a `.gpx` of ours opens in GP8).
 - [ ] A `.gp5` 5.00 file: the 5.00 track header (15 bytes of sound bank, not 16) was worked out
   from `Demo v5.gp5` and has no test of its own.
-- [ ] A long `.gpx` saved by Guitar Pro 8, to lift the size limit (see "Put aside").
+- [ ] A long `.gpx` saved by Guitar Pro 8, to lift the size limit: a song too
+  large for the format as Adua writes it (about 4 MB, roughly 200 to 600 bars) is refused with
+  "Save it as .gp instead".
 - [ ] 29 of the `.gp3` and `.gp4` files leave 4 unread zero bytes after the last bar: taken to be
   padding (every bar before lines up), not confirmed.
 - [ ] A `.gp3` with a tremolo bar: its one number is read as how far the bar dips (100 a whole tone,
@@ -138,54 +147,3 @@ on, and `qwen3.5:4b` then sometimes sends an empty answer.
 - [ ] Explain a notation warning: low value on its own (small).
 - [ ] Slow local answers: about 100 s per answer from Ollama on an 8 GB card (RTX 3060 Ti). Options
   not tried: an 8K context, a smaller model, `think: false` for qwen3.
-
-## Shelved ideas
-
-The owner likes these but they aren't ready: don't start unless asked.
-
-- [ ] Songwriting tools: a lyric view with syllable counts, a rhyme scheme and a rhyme finder. The
-  CMU Pronouncing Dictionary (2-clause BSD) is American English only and has no word frequencies;
-  none chosen.
-- [ ] A chord chart from a song (File > New Chord Chart from Song; medium): a separate file with no
-  link back to the score, so editing the score never changes the chart (settled 2026-12-09). It
-  assumes a vocal track and a guitar track, bars marked with section names, and chord names already
-  on the guitar beats (no guessing names from notes; `theory::identify` could later). Steps: cut
-  sections at the markers, join lyric syllables into words, put each chord above the syllable on or
-  after its beat, write singing-free bars as bar lines, write a repeated chord once, fill in key,
-  time and title. Repeats go in the chart's map as extra entries, not by copying sections. Open:
-  where a lyric line ends (the score has no lyric lines; a setting is likely) and verse 2 with
-  different words.
-- [ ] A lead sheet from a song (File > New Lead Sheet from Score; raised 2026-12-09 from a worship
-  lead sheet the owner showed: melody on one treble staff, typeset chord symbols, two stacked lyric
-  lines, boxed section labels, endings, cues, a key box). A one-off copy as an ordinary score with
-  the melody track, the guitar's chord names copied onto it, the lyrics and a lead-sheet layout; it
-  shares most work with the chord chart. Missing, biggest first: several lyric lines per track (a
-  beat holds one syllable; Guitar Pro keeps several, check before relying on it), typeset chord
-  symbols (they draw as plain text), a view showing another track's chord names over the vocal staff,
-  and the page furniture. A single-verse version is far cheaper; the owner said not to tackle it yet.
-- [ ] Chart playback, an idea recorder, drafts and spare lines, a song catalog (no notes beyond the
-  names).
-
-## Put aside (decided against, don't propose again)
-
-- File password protection (23 November 2026).
-- Showing a grand staff's clef changes (9 December): the notes don't remember their staff, so it
-  would mean reworking how grand staves are stored. They are kept on saving a `.gp`.
-- Numbered notation in `.gpx` and `.gp5` (9 December): those formats have no place for the
-  setting (`.gp` keeps it). Drums have none, as in Guitar Pro 8.
-- Lifting the `.gpx` size limit (9 December): a song too large for the format as Adua writes it
-  (about 4 MB for one file, roughly 200 to 600 bars) is refused with "Save it as .gp instead". It
-  needs a long `.gpx` saved by Guitar Pro 8, which we lack.
-- Drum stick and brush stroke types, and own sounds for percussion sharing one noise (4 December).
-- A violin view.
-- Signing the installer (not anytime soon).
-- Grouping the last loose fields of `App` (M9 is otherwise done).
-- Asking the owner to try Suggest Chords; the `*` once seen right after opening a file; a test with
-  Claude through an API key (it needs prepaid credits the owner won't buy).
-- Natural language in the command palette (dropped 27 November 2026: a box that takes any request
-  promises more than it can do).
-- Writing a whole song or arrangement with AI, anything that listens to audio, and training or
-  tuning on the person's files.
-- Sound production, per the README: recorded sound banks (RSE), song mastering, signature sounds,
-  amps and effects (pedalboard), saved sound presets; line-in; audio tracks and backing tracks;
-  Fretlight guitar support; mySongBook (Arobas's online score store).

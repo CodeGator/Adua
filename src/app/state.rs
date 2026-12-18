@@ -102,6 +102,10 @@ pub(super) struct Browse {
     pub(super) sel: usize,
     pub(super) search: String,
     pub(super) preview: Option<(String, home::Preview)>,
+    /// The track of the previewed song to listen to alone (None: all of them).
+    pub(super) track: Option<usize>,
+    /// The previewed song is playing, from its play button.
+    pub(super) listening: bool,
 }
 
 /// The Transpose window and its choices.

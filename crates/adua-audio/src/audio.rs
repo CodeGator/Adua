@@ -164,6 +164,8 @@ pub struct NoteEvent {
     /// The note as MIDI: pitch (as sounding), channel and General MIDI program. None for the
     /// metronome click, which is never sent to a MIDI device.
     pub midi: Option<MidiNote>,
+    /// The kit a drum note is played on (the standard kit for any other note).
+    pub kit: crate::drums::DrumKit,
 }
 
 impl NoteEvent {
@@ -1061,6 +1063,7 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         wide_vibrato: false,
         fade_in: false,
         midi: MidiNote::of(track, p),
+        kit: track.kit_of(0),
     }
 }
 
@@ -1452,6 +1455,8 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         wide_vibrato: n.wide_vibrato,
         fade_in: beat.fade_in || beat.fx.swell,
         midi: MidiNote::of(track, p),
+        // Set for a drum track's notes when the bar's sounds are given (`sound_changes`).
+        kit: crate::drums::DrumKit::Standard,
     };
     // Grace note just before the beat.
     if let Some(g) = n.grace {
@@ -1478,6 +1483,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
             fret: g,
             vel: vel * 0.8,
             midi: MidiNote::of(track, gp),
+            kit: crate::drums::DrumKit::Standard,
             ..base
         });
     }
@@ -1561,6 +1567,7 @@ fn click(at: u64, strong: bool, sr: f32) -> NoteEvent {
         wide_vibrato: false,
         fade_in: false,
         midi: None,
+        kit: crate::drums::DrumKit::Standard,
     }
 }
 

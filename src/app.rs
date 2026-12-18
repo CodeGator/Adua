@@ -359,6 +359,8 @@ impl App {
                 sel: 0,
                 search: String::new(),
                 preview: None,
+                track: None,
+                listening: false,
             },
             xpose: state::TransposeWindow {
                 open: false,
@@ -2211,6 +2213,10 @@ impl App {
     /// have changed (a control moved, another track selected, another tab shown). Called
     /// every frame.
     pub(super) fn sync_track_mix(&mut self) {
+        // The song heard from the start screen has its own tracks, not the open file's.
+        if self.browse.listening {
+            return;
+        }
         self.sync_levels();
         let mut eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
         let mut gains = self.focus_gains();
@@ -2265,6 +2271,7 @@ impl App {
 
     fn poll_playback(&mut self) -> Vec<(usize, u8, u8)> {
         let mut sounding = vec![];
+        self.poll_listening();
         if !self.play.playing {
             if let Some(a) = &self.play.audio {
                 sounding = a.sounding();

@@ -755,6 +755,133 @@ impl App {
         }
     }
 
+    /// The previewed song as it is played from the start screen: all of it, or with one track
+    /// alone, and the volume each track was scheduled at.
+    pub(super) fn listening_song(song: &Song, track: Option<usize>) -> (Song, Vec<f32>) {
+        let (mut live, at) = crate::audio::for_live_play(song);
+        if let Some(t) = track.and_then(|t| live.tracks.get_mut(t)) {
+            t.solo = true;
+        }
+        (live, at)
+    }
+
+    /// The play button over the preview, and under it the choice of what to hear: the whole song
+    /// or one of its tracks. `right` is where the choice has to end.
+    fn listen_controls(&mut self, ui: &mut Ui, prev_r: Rect, right: f32) {
+        let Some((_, Preview::Song(song))) = &self.browse.preview else { return };
+        let names: Vec<String> = song.tracks.iter().enumerate().map(|(i, t)| format!("{}. {}", i + 1, t.name)).collect();
+        let count = names.len();
+        let at = prev_r.center();
+        let playing = self.browse.listening;
+        let (icon, tip) = if playing {
+            (egui_phosphor::regular::STOP, "Stop")
+        } else {
+            (egui_phosphor::regular::PLAY, "Listen without opening the song")
+        };
+        let play = ui
+            .put(
+                Rect::from_center_size(at, Vec2::new(64.0, 40.0)),
+                egui::Button::new(RichText::new(icon).size(22.0).color(Color32::WHITE))
+                    .fill(Color32::from_rgba_unmultiplied(70, 75, 95, 215))
+                    .corner_radius(6.0),
+            )
+            .on_hover_text(tip);
+        let mut changed = false;
+        if play.clicked() {
+            if playing {
+                self.stop_listening();
+            } else {
+                self.listen();
+            }
+        }
+        // "Full score" and the tracks, in a list.
+        let y = prev_r.bottom() + 22.0;
+        let width = (right - prev_r.left() - 14.0 - 8.0).clamp(90.0, 220.0);
+        let left = right - width;
+        let mut pick = self.browse.track.map_or(0, |t| t + 1).min(count);
+        let before = pick;
+        let cell = |x: f32, w: f32| Rect::from_min_size(Pos2::new(x, y - 14.0), Vec2::new(w, 28.0));
+        let label = if pick == 0 { "Full score".to_string() } else { names[pick - 1].clone() };
+        ui.scope_builder(egui::UiBuilder::new().max_rect(cell(left, width)), |ui| {
+            egui::ComboBox::from_id_salt("listen-track")
+                .selected_text(label)
+                .width(width - 8.0)
+                .show_ui(ui, |ui| {
+                    ui.selectable_value(&mut pick, 0, "Full score");
+                    for (i, n) in names.iter().enumerate() {
+                        ui.selectable_value(&mut pick, i + 1, n);
+                    }
+                });
+        });
+        if pick != before {
+            self.browse.track = pick.checked_sub(1);
+            changed = true;
+        }
+        if changed && self.browse.listening {
+            // Another track: hear it from the start.
+            self.listen();
+        }
+        if self.browse.listening {
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+        }
+    }
+
+    /// Plays the previewed song, or one of its tracks, without opening it.
+    pub(super) fn listen(&mut self) {
+        if self.play.playing {
+            self.stop();
+        }
+        self.ensure_audio();
+        let Some((_, Preview::Song(song))) = &self.browse.preview else { return };
+        let Some(a) = &self.play.audio else { return };
+        if let Some(e) = &a.error {
+            self.status = super::notice::failed(format!("Sound unavailable: {e}"));
+            return;
+        }
+        let (live, scheduled_at) = Self::listening_song(song, self.browse.track);
+        let opt = crate::audio::ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: None,
+        };
+        let sch = crate::audio::build_schedule(&live, a.sample_rate(), &opt);
+        a.play(crate::audio::Playback {
+            events: sch.events,
+            pos: 0,
+            end: sch.end,
+            loop_range: None,
+            master: self.play.master_volume,
+            midi: crate::audio::MidiLink::default(),
+            scheduled_at,
+            levels: crate::audio::levels(&live.tracks),
+        });
+        self.browse.listening = true;
+    }
+
+    /// Stops the previewed song, if it is playing.
+    pub(super) fn stop_listening(&mut self) {
+        if self.browse.listening {
+            if let Some(a) = &self.play.audio {
+                a.stop();
+            }
+            self.browse.listening = false;
+        }
+    }
+
+    /// Each frame: the previewed song ends where it ends, and stops when the start screen goes.
+    pub(super) fn poll_listening(&mut self) {
+        if !self.browse.listening {
+            return;
+        }
+        if !self.browse.show {
+            self.stop_listening();
+        } else if self.play.audio.as_ref().is_some_and(|a| !a.status().1) {
+            self.browse.listening = false;
+        }
+    }
+
     fn home_preview(&mut self, ui: &mut Ui, prev_r: Rect, items: &[(String, Item)]) -> Option<usize> {
         let mut open_idx = None;
                // Preview of the selected file's first page.
@@ -782,6 +909,8 @@ impl App {
                            )),
                        };
                        self.browse.preview = Some((key, shown));
+                       self.browse.track = None;
+                       self.stop_listening();
                    }
                    let avail = prev_r.shrink(14.0);
                    let painter = ui.painter().with_clip_rect(prev_r);
@@ -825,8 +954,14 @@ impl App {
                        };
                        score::draw_page(&painter, &lay, &dc, 0, lay.page_origin(0, o.x, o.y));
                    }
+                   let is_song = matches!(&self.browse.preview, Some((_, Preview::Song(_))));
+                   let mut open_x = prev_r.center().x;
+                   if is_song {
+                       open_x = prev_r.right() - 14.0 - 75.0;
+                       self.listen_controls(ui, prev_r, open_x - 75.0 - 10.0);
+                   }
                    let br = Rect::from_center_size(
-                       Pos2::new(prev_r.center().x, prev_r.bottom() + 22.0),
+                       Pos2::new(open_x, prev_r.bottom() + 22.0),
                        Vec2::new(150.0, 28.0),
                    );
                    let resp = ui.put(

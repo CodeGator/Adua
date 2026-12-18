@@ -2249,3 +2249,28 @@ fn falling_notes_draw_fretted_and_drum_tracks_too() {
         r.frames(3);
     }
 }
+
+#[test]
+fn a_previewed_song_plays_from_the_start_screen_alone_or_one_track_at_a_time() {
+    let mut r = Rig::new();
+    r.app.browse.preview = Some(("example".into(), home::Preview::Song(Box::new(Song::demo()))));
+    // One track alone: the others are turned down.
+    let song = Song::demo();
+    let (live, _) = App::listening_song(&song, Some(1));
+    let heard: Vec<bool> = audio::levels(&live.tracks).iter().map(|l| l.volume > 0.0).collect();
+    assert_eq!(heard, vec![false, true]);
+    let (all, _) = App::listening_song(&song, None);
+    assert!(audio::levels(&all.tracks).iter().all(|l| l.volume > 0.0));
+    // The play button starts it without opening anything, and leaving the start screen stops it.
+    r.app.listen();
+    assert!(r.app.browse.listening);
+    assert!(r.app.browse.show, "the start screen is still there");
+    r.app.browse.show = false;
+    r.frame(vec![]);
+    assert!(!r.app.browse.listening);
+    // A stop of its own.
+    r.app.browse.show = true;
+    r.app.listen();
+    r.app.stop_listening();
+    assert!(!r.app.browse.listening);
+}

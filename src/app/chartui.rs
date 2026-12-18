@@ -5,6 +5,7 @@
 
 use crate::num;
 use super::icons::glyph_toggle;
+use egui_phosphor::regular as ph;
 use super::panels::BLUE;
 use super::{App, Pending};
 use crate::chart::{self, ChordChart, Kind, MapEntry, Rgb, Section};
@@ -522,17 +523,17 @@ impl App {
     fn chart_toolbar(&mut self, ui: &mut Ui) {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
-            if glyph_toggle(ui, false, "Start screen", egui_phosphor::regular::HOUSE).clicked() {
+            if glyph_toggle(ui, false, "Start screen", ph::HOUSE).clicked() {
                 self.browse.show = true;
             }
             ui.add_space(8.0);
             ui.add_space(12.0);
             if let Some(st) = &mut self.chart {
-                if ui.button("\u{2212}").on_hover_text("Zoom out").clicked() {
+                if glyph_toggle(ui, false, "Zoom out", ph::MAGNIFYING_GLASS_MINUS).clicked() {
                     st.zoom = (st.zoom / 1.1).max(0.4);
                 }
                 ui.label(RichText::new(format!("{:.0} %", st.zoom * 100.0)).color(Color32::from_gray(220)));
-                if ui.button("+").on_hover_text("Zoom in").clicked() {
+                if glyph_toggle(ui, false, "Zoom in", ph::MAGNIFYING_GLASS_PLUS).clicked() {
                     st.zoom = (st.zoom * 1.1).min(3.0);
                 }
                 ui.add_space(12.0);
@@ -541,34 +542,34 @@ impl App {
             }
             ui.add_space(12.0);
             // Transposing: a half step down, the window, a half step up.
-            if ui.button(RichText::new("\u{266D}").size(15.0)).on_hover_text("Transpose the chart down a half step").clicked() {
+            if glyph_toggle(ui, false, "Transpose the chart down a half step", ph::CARET_DOWN).clicked() {
                 self.transpose_step(-1);
             }
-            if ui.button("Transpose").on_hover_text(super::shortcuts::tip("Move the chords to another key", super::shortcuts::Act::ChartTranspose)).clicked() {
+            if ui.button(format!("{} Transpose", ph::ARROWS_DOWN_UP)).on_hover_text(super::shortcuts::tip("Move the chords to another key", super::shortcuts::Act::ChartTranspose)).clicked() {
                 self.open_transpose(None);
             }
-            if ui.button(RichText::new("\u{266F}").size(15.0)).on_hover_text("Transpose the chart up a half step").clicked() {
+            if glyph_toggle(ui, false, "Transpose the chart up a half step", ph::CARET_UP).clicked() {
                 self.transpose_step(1);
             }
-            if ui.button("Key & Capo").on_hover_text("Find a capo with easier chords, or a key that suits your voice").clicked() {
+            if ui.button(format!("{} Key & Capo", ph::KEY)).on_hover_text("Find a capo with easier chords, or a key that suits your voice").clicked() {
                 self.open_keyfit();
             }
             ui.add_space(8.0);
-            if ui.button("\u{1F3A8} Stylesheet").on_hover_text(super::shortcuts::tip("Fonts, sizes, colours and columns of this chart", super::shortcuts::Act::Stylesheet)).clicked() {
+            if ui.button(format!("{} Stylesheet", ph::PALETTE)).on_hover_text(super::shortcuts::tip("Fonts, sizes, colours and columns of this chart", super::shortcuts::Act::Stylesheet)).clicked() {
                 self.open_chart_style(0);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button("\u{1F5B6} Print").on_hover_text(super::shortcuts::tip("Print the chart", super::shortcuts::Act::Print)).clicked() {
+                if ui.button(format!("{} Print", ph::PRINTER)).on_hover_text(super::shortcuts::tip("Print the chart", super::shortcuts::Act::Print)).clicked() {
                     self.print_song();
                 }
-                if ui.button("Export PDF").clicked() {
+                if ui.button(format!("{} Export PDF", ph::FILE_PDF)).clicked() {
                     self.open_export(super::printing::ExportKind::Pdf);
                 }
-                if ui.button("\u{25B6} Stage").on_hover_text("Show this chart on the whole screen in large type, to play from").clicked() {
+                if ui.button(format!("{} Stage", ph::PRESENTATION)).on_hover_text("Show this chart on the whole screen in large type, to play from").clicked() {
                     let ctx = ui.ctx().clone();
                     self.stage_open_chart(&ctx);
                 }
-                if ui.button("\u{1F4BE} Save").on_hover_text(super::shortcuts::tip("Save the chord chart", super::shortcuts::Act::Save)).clicked() {
+                if ui.button(format!("{} Save", ph::FLOPPY_DISK)).on_hover_text(super::shortcuts::tip("Save the chord chart", super::shortcuts::Act::Save)).clicked() {
                     self.save_chart(false);
                 }
             });

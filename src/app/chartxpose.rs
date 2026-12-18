@@ -1,7 +1,7 @@
 //! Transposing a chord chart: the Transpose window (Edit > Transpose, Ctrl+T)
 //! moves the chords up or down by half steps or to another key, for the whole
 //! chart (chords, key and diagrams) or one section, spelled with sharps or
-//! flats. The toolbar's ♭ and ♯ buttons move the whole chart a half step.
+//! flats. The toolbar's half-step down and up buttons move the whole chart a half step.
 
 use crate::num;
 use super::App;

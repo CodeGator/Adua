@@ -9,13 +9,13 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.28.0, published 2026-12-17 (https://github.com/CodeGator/Adua/releases/tag/v0.28.0):
-  the menu bar is replaced by a ribbon and a File backstage (see "Where to add things"). The 0.28.0
-  release was pushed to `main` directly, not by a pull request (a slip; nothing to undo). Releases
-  0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and
-  portable zip, unsigned, with GitHub's generated notes; the downloads were not installed by hand
-  (checksums checked). The ribbon and the backstage were not clicked through by hand. The per-view
-  Design layout has not been opened in Guitar Pro 8.
+- **Released:** v0.29.0, 2026-12-18 (https://github.com/CodeGator/Adua/releases/tag/v0.29.0): the
+  trimmed toolbar and the ribbon's icons, falling notes, five sample songs, playing a song from the
+  start screen, and Jazz and Metal drum kits (our own voicings in `synth.rs`; Guitar Pro 8 plays kits
+  of those names as its standard kit). Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are
+  unpublished drafts (tags kept). MSI and portable zip, unsigned, with GitHub's generated notes; the
+  downloads were not installed by hand (checksums checked). The ribbon and the backstage were not
+  clicked through by hand. The per-view Design layout has not been opened in Guitar Pro 8.
 - **Working branch:** `0.29.0`, made from `main` after 0.28.0; version bumped to 0.29.0.
   **Branches on GitHub:** `main`, `release`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints

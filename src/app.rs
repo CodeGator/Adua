@@ -131,6 +131,9 @@ enum InspectorTab {
 }
 
 pub struct App {
+    /// The splash screen shown when the program starts (over from the first, in tests and for
+    /// pictures).
+    splash: crate::splash::Splash,
     cur_dur: Dur,
     notation: Notation,
     status: String,
@@ -248,7 +251,14 @@ fn new_bar_at(s: &mut Song, at: usize) {
 
 impl App {
     pub fn new(cc: &eframe::CreationContext<'_>, launch: LaunchOptions) -> App {
-        App::with_ctx(&cc.egui_ctx, launch)
+        // A picture for a check has no splash, nor has a start to open a file (the person is
+        // waiting for it). Keep this in step with `with_visible` in `main`.
+        let splash = launch.screenshot.is_none() && launch.open.is_none();
+        let mut app = App::with_ctx(&cc.egui_ctx, launch);
+        if splash {
+            app.splash = crate::splash::Splash::new();
+        }
+        app
     }
 
     /// The app, made from an egui context (tests make theirs without a window).
@@ -274,6 +284,7 @@ impl App {
         // keep starting in the score; they ask for the start screen with --home.
         let start_on_home = screenshot.is_none();
         let mut app = App {
+            splash: crate::splash::Splash::skipped(),
             cur_dur: Dur::Eighth,
             notation: Notation::Both,
             status: "Ready. Click the score or use the arrow keys, then type fret numbers.".into(),

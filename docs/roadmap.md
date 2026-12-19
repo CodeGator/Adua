@@ -133,6 +133,18 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   MIDI device has heard them.
 - [ ] Tracks added or removed during playback are heard from the next Play (a removed one plays on).
 
+## Learning tools
+
+- [ ] CAGED chords up and down the neck: a tool that shows how the five shapes (C, A, G, E, D) of
+  a chord link along the neck, for a chosen root and type, on the guitar and also on the banjo and
+  mandolin (and other tunings, as the fretboard views already follow a track's tuning). Not built;
+  the Chords and Scales window (`chordscales.rs`) shows one chord or scale on a fretboard, and
+  `fretboard.rs` draws the guitar, bass, mandolin and banjo necks, but nothing there knows the five
+  shapes or lays them end to end. Open points: CAGED is a guitar idea in standard tuning, so on a
+  banjo (open G, short fifth string) and a mandolin (fifths) the "shapes" would be the movable
+  shapes of that tuning, found by search from the tuning rather than from a table (believed, not
+  tried).
+
 ## AI assistant
 
 The rules are in `docs/handoff.md` ("Decisions to keep"). Built: Suggest Chords, Ask about this

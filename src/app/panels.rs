@@ -507,11 +507,6 @@ impl App {
 
 impl eframe::App for App {
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
-        // The program is not drawn until the splash screen is over.
-        let ctx = ui.ctx().clone();
-        if self.splash.show(&ctx) {
-            return;
-        }
         self.frame_ui(ui);
     }
 }

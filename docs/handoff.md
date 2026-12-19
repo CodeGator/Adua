@@ -9,18 +9,15 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.29.0, 2026-12-18 (https://github.com/CodeGator/Adua/releases/tag/v0.29.0): the
-  trimmed toolbar and the ribbon's icons, falling notes, five sample songs, playing a song from the
-  start screen, and Jazz and Metal drum kits (our own voicings in `synth.rs`; Guitar Pro 8 plays kits
-  of those names as its standard kit). Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are
-  unpublished drafts (tags kept). MSI and portable zip, unsigned, with GitHub's generated notes; the
-  downloads were not installed by hand (checksums checked). The ribbon and the backstage were not
-  clicked through by hand. The per-view Design layout has not been opened in Guitar Pro 8.
-- **Being released:** v0.30.0: a splash screen at start (`src/splash.rs`; its own window, the main
-  window hidden until it ends; pictures and open-a-file starts skip it) and the CAGED tool on the
-  roadmap. The splash was not looked at by hand.
-- **Working branch:** `0.30.0`, made from `main` after 0.29.0; version bumped to 0.30.0.
-  **Branches on GitHub:** `main`, `release`, `0.30.0`.
+- **Released:** v0.30.0, 2026-12-19 (https://github.com/CodeGator/Adua/releases/tag/v0.30.0): a
+  splash screen at start (`src/splash.rs`; its own window, the main window hidden until it ends;
+  pictures and open-a-file starts skip it, and it was not looked at by hand) and the CAGED tool on
+  the roadmap. Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags
+  kept). MSI and portable zip, unsigned, with GitHub's generated notes; the downloads were not
+  installed by hand (checksums checked). The ribbon and the backstage were not clicked through by
+  hand. The per-view Design layout has not been opened in Guitar Pro 8.
+- **Working branch:** `0.31.0`, made from `main` after 0.30.0; version bumped to 0.31.0.
+  **Branches on GitHub:** `main`, `release`, `0.31.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.

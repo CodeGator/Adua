@@ -256,9 +256,6 @@ fn main() -> eframe::Result {
     let screenshot = launch.screenshot.is_some();
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Adua")
-        // Hidden until the splash screen, which has a window of its own, is over. (A picture
-        // for a check, or a file to open, has no splash: see `App::new`.)
-        .with_visible(screenshot || launch.open.is_some())
         .with_inner_size([launch.width.unwrap_or(1440.0), launch.height.unwrap_or(900.0)])
         .with_min_inner_size([900.0, 600.0]);
     if let Some(icon) = app_icon() {
@@ -286,6 +283,12 @@ fn main() -> eframe::Result {
     }
     // Before anything reads the settings.
     app::bring_old_settings();
+    // The splash screen is a program of its own, run to its end before the real window is made:
+    // eframe shows a window as soon as it has painted once, so a window made first would flash.
+    // (A picture for a check, or a file to open, has no splash: the person is waiting for it.)
+    if !screenshot && launch.open.is_none() {
+        splash::run()?;
+    }
     eframe::run_native(
         "Adua",
         options,

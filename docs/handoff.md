@@ -16,6 +16,9 @@ git history if a detail is missed.
   unpublished drafts (tags kept). MSI and portable zip, unsigned, with GitHub's generated notes; the
   downloads were not installed by hand (checksums checked). The ribbon and the backstage were not
   clicked through by hand. The per-view Design layout has not been opened in Guitar Pro 8.
+- **Being released:** v0.30.0: a splash screen at start (`src/splash.rs`; its own window, the main
+  window hidden until it ends; pictures and open-a-file starts skip it) and the CAGED tool on the
+  roadmap. The splash was not looked at by hand.
 - **Working branch:** `0.30.0`, made from `main` after 0.29.0; version bumped to 0.30.0.
   **Branches on GitHub:** `main`, `release`, `0.30.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints

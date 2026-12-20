@@ -24,8 +24,8 @@ git history if a detail is missed.
   portable zip, unsigned, with GitHub's generated notes; the downloads were not installed by hand
   (checksums checked). The ribbon and the backstage were not clicked through by hand. The per-view
   Design layout has not been opened in Guitar Pro 8.
-- **Working branch:** `0.33.0`, being released; the next branch is made from `main` after it.
-  **Branches on GitHub:** `main`, `release`, `0.33.0`.
+- **Working branch:** `0.34.0`, made from `main` after 0.33.0; version bumped to 0.34.0.
+  **Branches on GitHub:** `main`, `release`, `0.34.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.

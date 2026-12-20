@@ -145,6 +145,50 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   shapes of that tuning, found by search from the tuning rather than from a table (believed, not
   tried).
 
+## Messages and errors
+
+Today an error or warning (`notice.rs`: `error`, `warning`, `refuse`, `failed`) is queued as a box
+and shown one at a time; once dismissed it is gone, and the status bar only repeats the last one.
+Nothing carries where the problem is. Idea from the owner (2026-12-20); not built.
+
+- [ ] A Messages window: a log of every error and warning (time, kind, text; capped at about 200)
+  that `notice.rs` appends to, opened from the Help menu or by clicking the status bar text, with
+  Copy and Clear buttons. Small. Build the log entry with an optional target from the start (below),
+  as adding it later means changing every entry.
+- [ ] Double-click a message to go to the cause: an optional target on each entry (a bar on a track, a
+  track, a panel or Preferences page, or a file) and one `goto(target)` on `App`. Start with
+  errors that know a score location (a bar that doesn't add up, a note out of range, a tie with no
+  partner, import warnings; the same target would serve a future MCP server's refusals) and select
+  and scroll to that bar. The existing Go To Bar code is believed to do the selecting (not
+  checked). Later, one at a time: "Sound unavailable" opening Preferences on the audio page (needs a
+  way to open a given page, not checked), and "Show in folder" for a failed save (`actions.rs` has
+  an open-folder action). Errors with no place (a failed update, an Ollama timeout) stay plain text
+  and do nothing on double-click.
+- [ ] Many errors in one run (batch conversion, a folder of files) raise one box each: show one
+  summary box ("12 files failed, see Messages") instead. Not known to be a problem yet; how
+  batch and jobs report errors was not checked, so try a batch with several bad files first.
+
+## Markup and Adua's own file
+
+Three linked ideas from the owner (2026-12-20); none is built or started. Guitar Pro files have no
+place for any of it, so 1 and 3 can only be saved through 2.
+
+- [ ] A custom file format for what Guitar Pro files can't hold (markup, highlighting, lyric colours,
+  and whatever comes later). Open points: whether it is a companion file beside the score (a score
+  moved or renamed without it loses the extras) or a container holding the score and the extras
+  (one file, but Guitar Pro can't open it); how an extra finds its place again if the score is edited
+  elsewhere (by bar and beat, with a check that the score is the same one); a version number and
+  unknown parts kept untouched, so an older Adua doesn't drop what a newer one wrote. A plain,
+  documented format (JSON or similar) in `docs/development.md`.
+- [ ] A markup layer: highlight or mark up a score (colour over notes, bars or ranges, perhaps pen or
+  text notes) on a layer of its own that never changes the music. Full undo and redo; clear the
+  whole layer at any time (with a way back, as one undo step); show or hide it; kept in the custom
+  file. Open points: that printing and PDF export say whether the markup is included; that the
+  layer is not written into a `.gp` file, and saving as `.gp` says so.
+- [ ] Colour in the lyrics (a word, a syllable or a line), kept in the custom file. Open points: that
+  the colour follows the lyric if the lyrics are edited, and what the Lyrics tool and any export
+  (ChordPro, text) do with it: the text stays as it is, the colour is dropped, and the save says so.
+
 ## MCP server
 
 - [ ] An MCP server (a separate stdio mode, such as `adua --mcp`, so the window and its tests are

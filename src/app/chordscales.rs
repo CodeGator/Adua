@@ -1133,7 +1133,7 @@ impl ChordScales {
                     self.goto_chord(r, k);
                 }
                 if side_button(ui, w, "\u{25B6} Play", "", None, true).clicked() {
-                    *act = Some(Act::Play(self.pattern_notes(tuning), tuning.clone()));
+                    *act = Some(Act::Play(self.notes_to_play(tuning), tuning.clone()));
                 }
                 let mut on = self.overlay;
                 if side_button(ui, w, "On main fretboard", "", Some(on), true).on_hover_text("Also show these notes on the fretboard under the score").clicked() {
@@ -1142,6 +1142,18 @@ impl ChordScales {
                 }
             }
         }
+    }
+
+    /// What Play sounds: the pattern up from the root, or, with a position chosen, the notes of
+    /// that part of the neck going up (each pitch once).
+    fn notes_to_play(&self, neck: &Neck) -> Vec<(f32, u8, u8)> {
+        let Some(w) = self.pos else { return self.pattern_notes(neck) };
+        let n = neck.len();
+        let mut found: Vec<(i32, usize, u8)> = self.pattern_marks(neck, Some(w)).iter().map(|m| (neck[m.s] + i32::from(m.fret), m.s, m.fret)).collect();
+        found.sort_by_key(|&(pitch, s, _)| (pitch, s));
+        found.dedup_by_key(|f| f.0);
+        let step = if self.mode == Mode::Arpeggios { 0.22 } else { 0.26 };
+        found.iter().enumerate().map(|(k, &(_, s, f))| (k as f32 * step, num::fit::<u8>(n - 1 - s), f)).collect()
     }
 
     /// The notes of the scale or arpeggio, going up from the root to its octave.
@@ -1594,6 +1606,29 @@ mod tests {
         let cs = ChordScales { mode: Mode::Chords, caged: true, ..Default::default() };
         for t in TUNINGS {
             assert!(!cs.caged_shapes(&Neck::new(t.notes, t.drone)).is_empty(), "{} {}", t.instrument, t.name);
+        }
+    }
+
+    #[test]
+    fn play_sounds_the_chosen_position_of_a_scale_or_an_arpeggio() {
+        let tuning = Neck::new(TUNINGS[0].notes, TUNINGS[0].drone);
+        for mode in [Mode::Scales, Mode::Arpeggios] {
+            let cs = ChordScales { mode, root: 2, ..Default::default() };
+            let all = cs.notes_to_play(&tuning);
+            for p in cs.positions(&tuning) {
+                let at = ChordScales { mode, root: 2, pos: Some(p), ..Default::default() };
+                let notes = at.notes_to_play(&tuning);
+                assert!(!notes.is_empty(), "{mode:?} {p}");
+                // Every note played lies in the position, going up.
+                let n = tuning.len();
+                let pitches: Vec<i32> = notes.iter().map(|&(_, s, f)| tuning[n - 1 - usize::from(s)] + i32::from(f)).collect();
+                assert!(pitches.windows(2).all(|w| w[0] < w[1]), "{mode:?} {p}");
+                assert!(notes.iter().all(|&(_, s, f)| {
+                    let at = i32::from(f) + i32::from(tuning.start(n - 1 - usize::from(s)));
+                    (i32::from(p)..i32::from(p) + i32::from(theory::POSITION_SPAN)).contains(&at)
+                }), "{mode:?} {p}");
+            }
+            assert!(cs.positions(&tuning).iter().any(|&p| ChordScales { mode, root: 2, pos: Some(p), ..Default::default() }.notes_to_play(&tuning) != all), "{mode:?}");
         }
     }
 

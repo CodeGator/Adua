@@ -36,6 +36,7 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 - **Fine-tune how notes sound:** how long they last, how early or late they start and how loud they are.
 - **Keep your existing songs:** open Guitar Pro, MusicXML, MIDI and text tab files, and save songs that Guitar Pro 8 opens, keeping most of the settings its files already have.
 - **Export and print** to Guitar Pro, MIDI, MusicXML, text tab, PDF, images and audio, and convert many files at once.
+- **Mark up a score** with a red, blue, green or orange pen in four widths, a highlighter and an eraser, drawn anywhere on a page without changing the music. The markup is never saved, and prints while it shows.
 - **Find chords and scales** on the fretboard, or click some notes and see what chord they make.
 - **Train your ear:** name notes, intervals and chords Adua plays, answering with buttons or, for notes and intervals, on the fretboard.
 - **Tune up** through a microphone or line input, from one strum or one string at a time.

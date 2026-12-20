@@ -27,28 +27,35 @@ impl App {
     fn toolbar(&mut self, ui: &mut Ui) {
         let full_w = ui.available_width();
         let left_x = ui.cursor().min.x;
+        // In markup mode the panels can't be changed, but the transport, zoom and layout work.
+        let marking = self.marking();
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
-            if glyph_toggle(ui, self.browse.show, "Start screen", ph::HOUSE).clicked() {
-                self.browse.show = !self.browse.show;
-            }
-            ui.add_space(6.0);
-            if glyph_toggle(ui, self.panel_shown(Pane::Palette), "Edition palette", ph::SIDEBAR_SIMPLE).clicked() {
-                self.toggle_panel(Pane::Palette);
-            }
+            ui.add_enabled_ui(!marking, |ui| {
+                if glyph_toggle(ui, self.browse.show, "Start screen", ph::HOUSE).clicked() {
+                    self.browse.show = !self.browse.show;
+                }
+                ui.add_space(6.0);
+                if glyph_toggle(ui, self.panel_shown(Pane::Palette), "Edition palette", ph::SIDEBAR_SIMPLE).clicked() {
+                    self.toggle_panel(Pane::Palette);
+                }
+            });
+            // The tracks and mixer stay in reach in markup mode, for playing.
             if glyph_toggle(ui, self.panel_shown(Pane::Tracks), "Tracks and mixer", ph::ROWS).clicked() {
                 self.toggle_panel(Pane::Tracks);
             }
-            if glyph_toggle(
-                ui,
-                self.panel_shown(Pane::Inspector),
-                "Song and track settings",
-                ph::SIDEBAR,
-            )
-            .clicked()
-            {
-                self.toggle_panel(Pane::Inspector);
-            }
+            ui.add_enabled_ui(!marking, |ui| {
+                if glyph_toggle(
+                    ui,
+                    self.panel_shown(Pane::Inspector),
+                    "Song and track settings",
+                    ph::SIDEBAR,
+                )
+                .clicked()
+                {
+                    self.toggle_panel(Pane::Inspector);
+                }
+            });
             ui.add_space(6.0);
             self.zoom_box(ui);
             // The page layout, as in View (the order of `view_mode`): icons only, with the name
@@ -599,6 +606,8 @@ impl App {
             self.tour_keys(&ctx);
         } else if !self.browse.show && self.chart.is_some() {
             self.handle_chart_keys(&ctx);
+        } else if !self.browse.show && self.marking() {
+            self.handle_markup_keys(&ctx);
         } else if !self.browse.show {
             self.handle_keys(&ctx);
         } else {
@@ -653,7 +662,7 @@ impl App {
             self.tour_overlay(&ctx);
             return;
         }
-        egui::Panel::top("toolbar")
+        let toolbar = egui::Panel::top("toolbar")
             .frame(
                 egui::Frame::new()
                     .fill(TOOLBAR_BG)
@@ -662,6 +671,10 @@ impl App {
             .show(ui, |ui| self.toolbar(ui));
         self.tab_panel(ui);
         let score_rect = self.dock_ui(ui);
+        if self.marking() {
+            // The toolbar below the ribbon stays live for playing.
+            self.markup_mode_ui(&ctx, toolbar.response.rect.bottom(), score_rect);
+        }
         self.popped_panels(&ctx);
         self.toast_ui(&ctx, score_rect);
         self.dialogs(&ctx);

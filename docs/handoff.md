@@ -9,19 +9,23 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.32.0, 2026-12-20 (https://github.com/CodeGator/Adua/releases/tag/v0.32.0): a CAGED
-  tab in Chords & Scales (the five open shapes moved up the neck, in every tuning), the chord search
-  and Chords & Scales for any number of strings (mandolin, banjo with its short string, ukulele,
-  bass, 5-string bass, 7-string guitar), Put on beat on those tracks, and a new built-in banjo voice
-  (the owner: "fine, at least for now"). The companion-file format for markup and lyric colour is
-  written in `docs/development.md` but not built. None of the chords on the other instruments was
-  tried by a player; the `.gp` diagrams for them were not opened in Guitar Pro 8. 0.31.0 had the
-  splash screen. Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts
-  (tags kept). MSI and portable zip, unsigned, with GitHub's generated notes; the downloads were not
-  installed by hand (checksums checked). The ribbon and the backstage were not clicked through by
-  hand. The per-view Design layout has not been opened in Guitar Pro 8.
-- **Working branch:** `0.32.0` (being released; the next is made from `main` after it).
-  **Branches on GitHub:** `main`, `release`, `0.32.0`.
+- **Released:** v0.33.0, 2026-12-20 (https://github.com/CodeGator/Adua/releases/tag/v0.33.0): a
+  **Markup** ribbon tab (pens in four colours and widths, a highlighter, an eraser; never saved;
+  prints while it shows; markup mode dims the panels and keeps the keyboard off the score, but
+  playing and the Tracks panel work; see "The markup layer" in `docs/development.md`); Chords &
+  Scales follows the selected track's instrument and tuning, Put on beat (and the circle's)
+  refuses a fingering made for another tuning, and Play on the Scales and Arpeggios tabs sounds the
+  chosen position. The owner tried the markup in the app and said it looks good; not tried:
+  printing it on paper, a pen tablet or a touch screen, with floating panels open. The
+  companion-file format for lyric colour is written in `docs/development.md` but not built. None of
+  the chords on the other instruments was tried by a player; the `.gp` diagrams for them were not
+  opened in Guitar Pro 8. 0.32.0 had the CAGED tab and chords for any number of strings. Releases
+  0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and
+  portable zip, unsigned, with GitHub's generated notes; the downloads were not installed by hand
+  (checksums checked). The ribbon and the backstage were not clicked through by hand. The per-view
+  Design layout has not been opened in Guitar Pro 8.
+- **Working branch:** `0.33.0`, being released; the next branch is made from `main` after it.
+  **Branches on GitHub:** `main`, `release`, `0.33.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.

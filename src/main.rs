@@ -16,6 +16,7 @@ mod fontspec;
 mod fretboard;
 mod harmony;
 mod keyfit;
+mod markup;
 mod pitch;
 mod programs;
 mod progressions;
@@ -124,6 +125,7 @@ fn main() -> eframe::Result {
                     shown,
                     track: 0,
                     notation: score::Notation::Both,
+                    ink: &[],
                 };
                 let pages: Vec<usize> = (0..spec.pages()).collect();
                 let png = to

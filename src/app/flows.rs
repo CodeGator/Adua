@@ -2103,7 +2103,7 @@ fn put_on_beat_works_on_a_mandolin_a_banjo_and_a_guitar_and_refuses_the_wrong_st
         r.frames(3);
         assert_eq!(r.app.tr().strings(), strings);
         assert!(r.app.cur_beat().is_rest());
-        r.app.put_chord("C".into(), &frets);
+        r.app.put_chord("C".into(), &frets, None);
         r.frames(3);
         let beat = r.app.cur_beat().clone();
         assert_eq!((beat.chord.as_deref(), beat.chord_diagram), (Some("C"), true), "{instrument:?}");
@@ -2121,7 +2121,7 @@ fn put_on_beat_works_on_a_mandolin_a_banjo_and_a_guitar_and_refuses_the_wrong_st
         assert!(beat.has_diagram());
         // A chord for another number of strings is refused, and changes nothing.
         let before = r.app.cur_beat().clone();
-        r.app.put_chord("D".into(), &[0, 0, 0]);
+        r.app.put_chord("D".into(), &[0, 0, 0], None);
         assert_eq!(r.app.cur_beat().chord, before.chord, "{instrument:?}");
         assert!(r.app.status.contains("3 strings") && r.app.status.contains(&format!("has {strings}")), "{}", r.app.status);
     }
@@ -2151,7 +2151,7 @@ fn make_the_chord_diagram_file() {
             r.app.cursor.track = ti;
             r.app.cursor.bar = bar;
             r.app.cursor.beat = 0;
-            r.app.put_chord(name.into(), &list[0]);
+            r.app.put_chord(name.into(), &list[0], None);
         }
     }
     r.frames(3);
@@ -2189,6 +2189,160 @@ fn the_caged_tab_draws_and_the_other_tabs_leave_it() {
     r.app.open_caged();
     r.app.tools.chord_scales.goto_chord(7, 0);
     assert!(!r.app.tools.chord_scales.caged);
+}
+
+/// The window goes to the selected track's instrument and tuning, and a choice made by hand
+/// stays until the track changes.
+#[test]
+fn chords_and_scales_follows_the_selected_track() {
+    let mut r = on_the_demo();
+    let mut tracks: Vec<Track> = [Instrument::SteelGuitar, Instrument::Banjo, Instrument::Mandolin, Instrument::Piano].iter().map(|&i| Track::of_instrument(i, "T")).collect();
+    // A guitar in Drop D is none of the window's rows but its own.
+    tracks[0].tuning[5] = 38;
+    tracks.push(Track::of_instrument(Instrument::Bass, "B"));
+    for t in &mut tracks {
+        t.bars = vec![];
+    }
+    r.app.file.song.tracks = tracks;
+    r.app.file.song.normalize();
+    r.app.cursor.bar = 0;
+    r.app.cursor.beat = 0;
+    r.app.open_chord_scales(chordscales::Mode::Chords);
+    let on = |r: &mut Rig, track: usize| {
+        r.app.cursor.track = track;
+        r.frames(3);
+        chordscales::choice_names(r.app.tools.chord_scales.tuning, &r.app)
+    };
+    // The guitar is in Drop D, which the window knows by name.
+    assert_eq!(on(&mut r, 0), ("Guitar".to_string(), "Drop D".to_string()));
+    assert_eq!(on(&mut r, 1), ("Banjo".to_string(), "Open G".to_string()));
+    assert_eq!(on(&mut r, 2), ("Mandolin".to_string(), "Standard".to_string()));
+    // A choice made by hand stays while the track stays...
+    r.app.tools.chord_scales.tuning = 9;
+    r.frames(3);
+    assert_ne!(chordscales::choice_names(r.app.tools.chord_scales.tuning, &r.app), ("Mandolin".to_string(), "Standard".to_string()));
+    let chosen = r.app.tools.chord_scales.tuning;
+    r.frames(3);
+    assert_eq!(r.app.tools.chord_scales.tuning, chosen);
+    // ...a track with no neck (the piano) leaves it alone, and the next track with one takes over.
+    r.app.cursor.track = 3;
+    r.frames(3);
+    assert_eq!(r.app.tools.chord_scales.tuning, chosen);
+    assert_eq!(on(&mut r, 4), ("Bass".to_string(), "Standard".to_string()));
+    // A guitar tuned in a way the window has no row for gets the "Current track" row.
+    r.app.file.song.tracks[0].tuning = vec![64, 59, 55, 50, 45, 41];
+    r.app.cursor.track = 3;
+    r.frames(3);
+    assert_eq!(on(&mut r, 0).0, "Current track");
+}
+
+/// Put on beat refuses a fingering made for another tuning, even with the same number of strings.
+#[test]
+fn put_on_beat_refuses_another_tuning_with_the_same_strings() {
+    let mut r = on_the_demo();
+    let mut t = Track::of_instrument(Instrument::Mandolin, "Mandolin");
+    t.bars = vec![];
+    r.app.file.song.tracks = vec![t];
+    r.app.file.song.normalize();
+    r.app.cursor.track = 0;
+    r.app.cursor.bar = 0;
+    r.app.cursor.beat = 0;
+    r.frames(3);
+    let (mandolin, bass) = (vec![55, 62, 69, 76], vec![28, 33, 38, 43]);
+    r.app.put_chord("G".into(), &[0, 0, 2, 3], Some(&bass));
+    assert!(r.app.cur_beat().chord.is_none(), "put on a mandolin from the bass's neck");
+    assert!(r.app.status.contains("EADG") && r.app.status.contains("GDAE"), "{}", r.app.status);
+    r.app.put_chord("G".into(), &[0, 0, 2, 3], Some(&mandolin));
+    assert_eq!(r.app.cur_beat().chord.as_deref(), Some("G"));
+}
+
+/// Markup is ink over the pages only: drawn with the mouse anywhere (nothing is selected), not the
+/// music, not its undo steps, not "modified", and gone when another score is opened.
+#[test]
+fn markup_ink_never_touches_the_score() {
+    use crate::markup::Tool;
+    let mut r = on_the_demo();
+    let steps = r.app.history.undo.len();
+    let song = r.app.file.song.clone();
+    r.frames(3);
+    // With no tool the mouse works as before: a drag on the page selects, not draws.
+    let drag = |r: &mut Rig, from: Pos2, to: Pos2| {
+        r.frame(vec![Event::PointerMoved(from)]);
+        r.frame(vec![Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE }]);
+        for k in 1..=6 {
+            let at = from + (to - from) * (k as f32 / 6.0);
+            r.frame(vec![Event::PointerMoved(at)]);
+        }
+        r.frame(vec![Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE }]);
+        r.frames(2);
+    };
+    drag(&mut r, Pos2::new(600.0, 420.0), Pos2::new(760.0, 470.0));
+    assert!(r.app.markup.strokes.is_empty());
+    // With the pen, the same drag draws a line of ink and leaves the cursor and the selection alone.
+    r.app.cursor.sel_anchor = None;
+    let cursor = (r.app.cursor.track, r.app.cursor.bar, r.app.cursor.beat);
+    r.app.markup.pick(Tool::Pen(1));
+    drag(&mut r, Pos2::new(600.0, 420.0), Pos2::new(760.0, 470.0));
+    assert_eq!(r.app.markup.strokes.len(), 1, "one line drawn");
+    assert!(r.app.markup.strokes[0].pts.len() >= 3);
+    assert_eq!((r.app.cursor.track, r.app.cursor.bar, r.app.cursor.beat), cursor);
+    assert!(r.app.cursor.sel_anchor.is_none());
+    assert!(!r.app.file.dirty, "drawing made the score modified");
+    assert_eq!(r.app.history.undo.len(), steps);
+    assert!(r.app.file.song == song);
+    // A second line, then the eraser over the first takes just that one.
+    drag(&mut r, Pos2::new(600.0, 380.0), Pos2::new(760.0, 395.0));
+    assert_eq!(r.app.markup.strokes.len(), 2);
+    r.app.markup.pick(Tool::Eraser);
+    drag(&mut r, Pos2::new(600.0, 420.0), Pos2::new(760.0, 470.0));
+    assert_eq!(r.app.markup.strokes.len(), 1);
+    r.app.markup.undo();
+    assert_eq!(r.app.markup.strokes.len(), 2);
+    // With the markup hidden the mouse is the score's again: a drag draws nothing (and is not
+    // taken by the eraser either), even with a tool in hand.
+    r.app.markup.shown = false;
+    assert!(!r.app.markup.drawing());
+    drag(&mut r, Pos2::new(600.0, 420.0), Pos2::new(760.0, 540.0));
+    assert_eq!(r.app.markup.strokes.len(), 2);
+    r.app.markup.pick(Tool::Pen(1));
+    assert!(r.app.markup.shown && r.app.markup.drawing(), "picking a tool shows the markup and draws");
+    // A new score has none, and no tool in hand.
+    r.app.new_song();
+    r.frames(3);
+    assert!(r.app.markup.strokes.is_empty() && !r.app.markup.can_undo() && r.app.markup.tool == Tool::Off);
+}
+
+/// In markup mode the keyboard doesn't edit the score: Esc leaves the mode, Ctrl+Z undoes the markup.
+#[test]
+fn markup_mode_keeps_the_keyboard_off_the_score() {
+    use crate::markup::Tool;
+    let mut r = on_the_demo();
+    r.frames(3);
+    let song = r.app.file.song.clone();
+    assert!(!r.app.marking());
+    r.app.markup.pick(Tool::Pen(0));
+    r.frames(3);
+    assert!(r.app.marking());
+    // The Markup tab is the one showing.
+    assert_eq!(r.app.ribbon.tab_name(), "Markup");
+    type_digit(&mut r, Key::Num5, "5");
+    r.key(Key::Delete, Modifiers::NONE);
+    r.key(Key::ArrowRight, Modifiers::NONE);
+    assert!(r.app.file.song == song, "a key edited the score in markup mode");
+    // Ctrl+Z undoes the markup, not the score.
+    r.app.markup.touch(0, [10.0, 10.0]);
+    r.app.markup.touch(0, [40.0, 30.0]);
+    r.app.markup.lift();
+    assert_eq!(r.app.markup.strokes.len(), 1);
+    r.key(Key::Z, Modifiers::COMMAND);
+    assert!(r.app.markup.strokes.is_empty());
+    r.key(Key::Y, Modifiers::COMMAND);
+    assert_eq!(r.app.markup.strokes.len(), 1);
+    // Esc ends the mode, and the keyboard is the score's again.
+    r.key(Key::Escape, Modifiers::NONE);
+    r.frames(3);
+    assert!(!r.app.marking() && r.app.markup.tool == Tool::Off);
+    assert_eq!(r.app.markup.strokes.len(), 1, "the ink stays");
 }
 
 #[test]

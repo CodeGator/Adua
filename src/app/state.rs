@@ -185,6 +185,8 @@ pub(super) struct ViewState {
     pub(super) scroll_to_cursor: bool,
     /// Where the score was drawn last frame (toasts sit in it).
     pub(super) score_rect: egui::Rect,
+    /// Where the Tracks panel was drawn last frame (none when it isn't showing).
+    pub(super) tracks_rect: Option<egui::Rect>,
 }
 
 /// The Add Harmony window and the choices last made.

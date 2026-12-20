@@ -24,6 +24,7 @@ mod chartxpose;
 mod chordscales;
 mod circle;
 mod keyfitui;
+mod markupui;
 mod jobs;
 mod recover;
 mod harmonyui;
@@ -212,6 +213,8 @@ pub struct App {
     clip: state::Clipboards,
     /// Undo and redo.
     history: state::History,
+    /// Colour laid over the score: never saved, with undo of its own (`markup.rs`).
+    markup: crate::markup::Markup,
     /// The song showing, and the file it belongs to.
     file: state::OpenFile,
     /// Where editing happens.
@@ -412,6 +415,7 @@ impl App {
                 design: false,
                 scroll_to_cursor: false,
                 score_rect: egui::Rect::NOTHING,
+                tracks_rect: None,
             },
             harm: state::HarmonyState {
                 open: None,
@@ -456,6 +460,7 @@ impl App {
                 undo: vec![],
                 redo: vec![],
             },
+            markup: crate::markup::Markup::default(),
             file: state::OpenFile {
                 song: Song::demo(),
                 path: None,
@@ -845,7 +850,7 @@ impl App {
                     app.pending = Some(Pending::Quit);
                 }
             }
-            "ribbonbar" | "ribbonhelp" | "ribbonwindow" | "ribbonsound" | "ribbontools" | "ribbonview" | "ribboneffects" | "ribbonsection" | "ribbonnote" | "ribbontrack" => app.ribbon.show_tab(part),
+            "ribbonbar" | "ribbonhelp" | "ribbonwindow" | "ribbonsound" | "ribbontools" | "ribbonview" | "ribbonmarkup" | "ribboneffects" | "ribbonsection" | "ribbonnote" | "ribbontrack" => app.ribbon.show_tab(part),
             "backstage" | "importmenu" | "exportmenu" => app.ribbon.show_backstage(part),
             "chartmoved" => {
                 let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
@@ -1020,6 +1025,7 @@ impl App {
             }
             "caged" | "caged1" | "caged2" | "cagedmandolin" | "cagedbanjo" | "banjochords" | "caged7" | "cagedukulele" => {
                 app.open_caged();
+                app.tools.chord_scales.followed = Some(app.cursor.track);
                 app.tools.chord_scales.root = 0;
                 app.tools.chord_scales.chord = 0;
                 match part {
@@ -1029,11 +1035,11 @@ impl App {
                         app.tools.chord_scales.root = 2;
                     }
                     "cagedmandolin" => app.tools.chord_scales.tuning = 8,
-                    "cagedbanjo" => app.tools.chord_scales.tuning = 9,
-                    "cagedukulele" => app.tools.chord_scales.tuning = 10,
-                    "caged7" => app.tools.chord_scales.tuning = 13,
+                    "cagedbanjo" => app.tools.chord_scales.tuning = 11,
+                    "cagedukulele" => app.tools.chord_scales.tuning = 15,
+                    "caged7" => app.tools.chord_scales.tuning = 18,
                     "banjochords" => {
-                        app.tools.chord_scales.tuning = 9;
+                        app.tools.chord_scales.tuning = 11;
                         app.tools.chord_scales.caged = false;
                         app.tools.chord_scales.root = 7;
                     }
@@ -1718,6 +1724,7 @@ impl App {
         self.file.dirty = false;
         self.history.undo.clear();
         self.history.redo.clear();
+        self.markup = crate::markup::Markup::default();
         // Start on the first track the score shows (hidden tracks stay out of view).
         self.cursor.track = self.file.song.tracks.iter().position(|t| t.visible).unwrap_or(0);
         self.cursor.bar = 0;

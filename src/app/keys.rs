@@ -510,6 +510,34 @@ fn digit_of(key: Key) -> Option<u8> {
     })
 }
 
+impl App {
+    /// The keys in markup mode (the mouse is drawing): none of them edits the score. Esc puts the
+    /// tool down, Ctrl+Z and Ctrl+Y undo and redo the markup, and the file commands still work.
+    pub(super) fn handle_markup_keys(&mut self, ctx: &egui::Context) {
+        if self.pending.is_some() || self.dialog_open() || ctx.egui_wants_keyboard_input() {
+            return;
+        }
+        for ev in ctx.input(|i| i.events.clone()) {
+            let egui::Event::Key { key, pressed: true, modifiers, .. } = ev else { continue };
+            match (key, modifiers.command, modifiers.shift) {
+                (Key::Escape, false, _) => self.leave_markup(),
+                (Key::Z, true, false) => self.markup.undo(),
+                (Key::Z, true, true) | (Key::Y, true, _) => self.markup.redo(),
+                _ => {
+                    if let Some(act) = find(Place::Score, &Binding::of(key, modifiers))
+                        && MARKUP_KEYS.contains(&act)
+                    {
+                        self.run_act(act);
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// What still works by key in markup mode: the file commands and play and pause.
+const MARKUP_KEYS: [Act; 9] = [Act::Save, Act::SaveAs, Act::Open, Act::Browse, Act::New, Act::NewChart, Act::Print, Act::Prefs, Act::PlayPause];
+
 #[cfg(test)]
 mod swallow_tests {
     use super::*;

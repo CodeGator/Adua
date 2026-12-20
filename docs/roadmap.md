@@ -155,16 +155,19 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 
 ## Markup and Adua's own file
 
-Three linked ideas from the owner (2026-12-20); none is built or started. Guitar Pro files have no
-place for any of it, so 1 and 3 can only be saved through 2.
+Three linked ideas from the owner (2026-12-20); none is built. Guitar Pro files have no place for
+any of it, so the markup layer and lyric colour can only be saved through the file format (the first
+item), whose design is settled but not written in code.
 
 - [ ] A custom file format for what Guitar Pro files can't hold (markup, highlighting, lyric colours,
-  and whatever comes later). Open points: whether it is a companion file beside the score (a score
-  moved or renamed without it loses the extras) or a container holding the score and the extras
-  (one file, but Guitar Pro can't open it); how an extra finds its place again if the score is edited
-  elsewhere (by bar and beat, with a check that the score is the same one); a version number and
-  unknown parts kept untouched, so an older Adua doesn't drop what a newer one wrote. A plain,
-  documented format (JSON or similar) in `docs/development.md`.
+  and whatever comes later). **Decided and written down 2026-12-20**: a JSON companion file beside
+  the score, `<score file name>.adua`, written with the score only when there is something in it,
+  with a version, a fingerprint of the score's music and a shape check on opening, and unknown or
+  newer parts kept untouched (the format and the opening rules are in "Adua's own file" in
+  `docs/development.md`). Not built: the `companion` module in `adua-formats`, its tests, and the
+  saving and opening in the app (a message for each opening case). Left open: what a person sees
+  when extras exist but the score has changed (a window or only the status line), and whether
+  Preferences needs a switch to stop companion files being written.
 - [ ] A markup layer: highlight or mark up a score (colour over notes, bars or ranges, perhaps pen or
   text notes) on a layer of its own that never changes the music. Full undo and redo; clear the
   whole layer at any time (with a way back, as one undo step); show or hide it; kept in the custom

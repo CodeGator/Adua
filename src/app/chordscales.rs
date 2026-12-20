@@ -46,22 +46,46 @@ pub enum Mode {
 /// Tunings to choose from, low string to high, as MIDI notes: the guitar's, the mandolin's, the
 /// five-string banjo's, the ukulele's, the bass's and the seven-string guitar's. The banjo's short fifth string is listed first, as the bottom line of
 /// its tab, and is the "drone" (its index, here 0).
-const TUNINGS: [(&str, &[i32], Option<usize>); 14] = [
-    ("Standard", &[40, 45, 50, 55, 59, 64], None),
-    ("Drop D", &[38, 45, 50, 55, 59, 64], None),
-    ("Half step down", &[39, 44, 49, 54, 58, 63], None),
-    ("Whole step down", &[38, 43, 48, 53, 57, 62], None),
-    ("DADGAD", &[38, 45, 50, 55, 57, 62], None),
-    ("Open G", &[38, 43, 50, 55, 59, 62], None),
-    ("Open D", &[38, 45, 50, 54, 57, 62], None),
-    ("Open E", &[40, 47, 52, 56, 59, 64], None),
-    ("Mandolin", &[55, 62, 69, 76], None),
-    ("Banjo open G", &[67, 50, 55, 59, 62], Some(0)),
+/// One tuning of one instrument in the window's two lists. The tunings of an instrument follow
+/// each other; the first is its usual one.
+struct Tuning {
+    /// The instrument's name, as the first list shows it.
+    instrument: &'static str,
+    /// The tuning's name, as the second list shows it.
+    name: &'static str,
+    /// The open notes (MIDI), lowest string first.
+    notes: &'static [i32],
+    /// A banjo's short string: its index in `notes`.
+    drone: Option<usize>,
+    /// The sound a preview is played in.
+    sound: Instrument,
+}
+
+const fn tuning(instrument: &'static str, name: &'static str, notes: &'static [i32], drone: Option<usize>, sound: Instrument) -> Tuning {
+    Tuning { instrument, name, notes, drone, sound }
+}
+
+const TUNINGS: [Tuning; 19] = [
+    tuning("Guitar", "Standard", &[40, 45, 50, 55, 59, 64], None, Instrument::SteelGuitar),
+    tuning("Guitar", "Drop D", &[38, 45, 50, 55, 59, 64], None, Instrument::SteelGuitar),
+    tuning("Guitar", "Half step down", &[39, 44, 49, 54, 58, 63], None, Instrument::SteelGuitar),
+    tuning("Guitar", "Whole step down", &[38, 43, 48, 53, 57, 62], None, Instrument::SteelGuitar),
+    tuning("Guitar", "DADGAD", &[38, 45, 50, 55, 57, 62], None, Instrument::SteelGuitar),
+    tuning("Guitar", "Open G", &[38, 43, 50, 55, 59, 62], None, Instrument::SteelGuitar),
+    tuning("Guitar", "Open D", &[38, 45, 50, 54, 57, 62], None, Instrument::SteelGuitar),
+    tuning("Guitar", "Open E", &[40, 47, 52, 56, 59, 64], None, Instrument::SteelGuitar),
+    tuning("Mandolin", "Standard", &[55, 62, 69, 76], None, Instrument::Mandolin),
+    tuning("Mandolin", "Cross-tuning", &[57, 64, 69, 76], None, Instrument::Mandolin),
+    tuning("Mandolin", "Sawmill", &[55, 62, 67, 74], None, Instrument::Mandolin),
+    tuning("Banjo", "Open G", &[67, 50, 55, 59, 62], Some(0), Instrument::Banjo),
+    tuning("Banjo", "Double C", &[67, 48, 55, 60, 62], Some(0), Instrument::Banjo),
+    tuning("Banjo", "Sawmill", &[67, 50, 55, 60, 62], Some(0), Instrument::Banjo),
+    tuning("Banjo", "G minor", &[67, 50, 55, 58, 62], Some(0), Instrument::Banjo),
     // The ukulele's G is the one above its C: listed in the order the strings lie.
-    ("Ukulele", &[67, 60, 64, 69], None),
-    ("Bass", &[28, 33, 38, 43], None),
-    ("5-string bass", &[23, 28, 33, 38, 43], None),
-    ("7-string guitar", &[35, 40, 45, 50, 55, 59, 64], None),
+    tuning("Ukulele", "Standard", &[67, 60, 64, 69], None, Instrument::Ukulele),
+    tuning("Bass", "Standard", &[28, 33, 38, 43], None, Instrument::Bass),
+    tuning("5-string bass", "Standard", &[23, 28, 33, 38, 43], None, Instrument::Bass),
+    tuning("7-string guitar", "Standard", &[35, 40, 45, 50, 55, 59, 64], None, Instrument::SteelGuitar),
 ];
 
 /// The strings of the instrument on show, as the window works with them: any number of strings,
@@ -73,6 +97,8 @@ pub(super) struct Neck {
     pub tuning: Vec<i32>,
     /// A banjo's short string: its index in `tuning`.
     pub drone: Option<usize>,
+    /// The sound a preview is played in: an instrument's own, or the selected track's when none.
+    pub sound: Option<Instrument>,
 }
 
 impl std::ops::Deref for Neck {
@@ -87,7 +113,7 @@ const DRONE_START: u8 = 5;
 
 impl Neck {
     fn new(tuning: &[i32], drone: Option<usize>) -> Self {
-        Neck { tuning: tuning.to_vec(), drone }
+        Neck { tuning: tuning.to_vec(), drone, sound: None }
     }
 
     /// A track's strings, lowest first, when it is a stringed instrument of four to seven strings
@@ -96,7 +122,7 @@ impl Neck {
     fn of_track(tr: &Track) -> Option<Neck> {
         let n = tr.strings();
         let banjo = tr.instrument == Instrument::Banjo && n == 5;
-        (tr.has_strings() && (4..=7).contains(&n)).then(|| Neck { tuning: (0..n).map(|s| tr.tuning[n - 1 - s] as i32).collect(), drone: banjo.then_some(0) })
+        (tr.has_strings() && (4..=7).contains(&n)).then(|| Neck { tuning: (0..n).map(|s| tr.tuning[n - 1 - s] as i32).collect(), drone: banjo.then_some(0), sound: None })
     }
 
     /// The neck fret where string `s` begins: 0, or the fifth fret for the banjo's short string.
@@ -152,14 +178,23 @@ pub struct ChordScales {
 
 /// What the window asks the app to do.
 enum Act {
-    Play(Vec<(f32, u8, u8)>, Vec<i32>),
+    Play(Vec<(f32, u8, u8)>, Neck),
     Put { name: String, frets: Vec<i8> },
+}
+
+/// One row of the window's two lists: an instrument and one of its tunings.
+struct Choice {
+    instrument: String,
+    name: String,
+    neck: Neck,
 }
 
 /// What the window needs to know about the song.
 struct Env {
-    /// The current track's tuning when it has six strings.
+    /// The current track's strings, when it is a stringed instrument of four to seven.
     track_tuning: Option<Neck>,
+    /// The current track's instrument, for a guitar's sound.
+    track_sound: Option<Instrument>,
     /// A score is open with a beat under the cursor (not a chord chart).
     can_put: bool,
     /// The notes (0 to 11) in the selected bars, or the bar under the cursor, and what to call them.
@@ -205,17 +240,26 @@ impl ChordScales {
         }
     }
 
-    fn tuning_choices(&self, env: &Env) -> Vec<(String, Neck)> {
-        let mut v: Vec<(String, Neck)> = TUNINGS.iter().map(|t| (t.0.to_string(), Neck::new(t.1, t.2))).collect();
+    fn tuning_choices(&self, env: &Env) -> Vec<Choice> {
+        // A guitar tuning keeps the sound of a guitar track that is selected (electric, nylon),
+        // and is otherwise a steel guitar.
+        let guitar = env.track_sound.filter(|i| matches!(i, Instrument::SteelGuitar | Instrument::NylonGuitar | Instrument::CleanGuitar | Instrument::OverdriveGuitar | Instrument::DistortionGuitar));
+        let mut v: Vec<Choice> = TUNINGS
+            .iter()
+            .map(|t| {
+                let sound = if t.sound == Instrument::SteelGuitar { guitar.unwrap_or(t.sound) } else { t.sound };
+                Choice { instrument: t.instrument.to_string(), name: t.name.to_string(), neck: Neck { sound: Some(sound), ..Neck::new(t.notes, t.drone) } }
+            })
+            .collect();
         if let Some(t) = &env.track_tuning {
-            v.push(("Current track".into(), t.clone()));
+            v.push(Choice { instrument: "Current track".into(), name: "The track's tuning".into(), neck: t.clone() });
         }
         v
     }
 
     fn tuning_arr(&self, env: &Env) -> Neck {
         let all = self.tuning_choices(env);
-        all.get(self.tuning).map(|t| t.1.clone()).unwrap_or_else(|| Neck::new(TUNINGS[0].1, TUNINGS[0].2))
+        all.get(self.tuning).map(|t| t.neck.clone()).unwrap_or_else(|| Neck::new(TUNINGS[0].notes, TUNINGS[0].drone))
     }
 
     fn pattern(&self) -> Vec<u8> {
@@ -668,7 +712,7 @@ impl ChordScales {
         ui.horizontal(|ui| {
             for (m, caged, name) in [(Mode::Scales, false, "Scales"), (Mode::Arpeggios, false, "Arpeggios"), (Mode::Chords, false, "Chords"), (Mode::Chords, true, "CAGED")] {
                 let on = self.mode == m && self.caged == caged;
-                let (r, resp) = ui.allocate_exact_size(Vec2::new(112.0, 30.0), Sense::click());
+                let (r, resp) = ui.allocate_exact_size(Vec2::new(102.0, 30.0), Sense::click());
                 ui.painter().rect_filled(r, 5.0, if on { BLUE } else if resp.hovered() { ROW_HOVER } else { Color32::from_rgb(52, 56, 66) });
                 ui.painter().text(r.center(), Align2::CENTER_CENTER, name, FontId::new(14.0, FontFamily::Name("bold".into())), if on { Color32::WHITE } else { Color32::from_gray(200) });
                 if resp.clicked() {
@@ -682,17 +726,41 @@ impl ChordScales {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let cur = tunings.get(self.tuning).map(|t| format!("{} String \u{00B7} {} {}", t.1.len(), t.0, tuning_text(&t.1))).unwrap_or_default();
-                egui::ComboBox::from_id_salt("cs-tuning").selected_text(cur).width(250.0).show_ui(ui, |ui| {
-                    for (k, (name, t)) in tunings.iter().enumerate() {
-                        if ui.selectable_label(self.tuning == k, format!("{name}  {}", tuning_text(t))).clicked() {
-                            self.tuning = k;
+                let now = tunings.get(self.tuning);
+                let mine = now.map(|c| c.instrument.clone()).unwrap_or_default();
+                // The tuning: those of the instrument on show; one that has only one is shown, not offered.
+                let of_mine: Vec<usize> = (0..tunings.len()).filter(|&k| tunings[k].instrument == mine).collect();
+                let cur = now.map(|c| format!("{}  {}", c.name, tuning_text(&c.neck))).unwrap_or_default();
+                ui.add_enabled_ui(of_mine.len() > 1, |ui| {
+                    egui::ComboBox::from_id_salt("cs-tuning").selected_text(cur).width(190.0).show_ui(ui, |ui| {
+                        for &k in &of_mine {
+                            if ui.selectable_label(self.tuning == k, format!("{}  {}", tunings[k].name, tuning_text(&tunings[k].neck))).clicked() {
+                                self.tuning = k;
+                                self.voicing = 0;
+                                self.picks.clear();
+                            }
+                        }
+                    });
+                });
+                ui.label(RichText::new("Tuning").color(Color32::from_gray(160)));
+                // The instrument: each one once, in the order the list has them; choosing one takes its usual tuning.
+                let mut names: Vec<&str> = vec![];
+                for c in &tunings {
+                    if !names.contains(&c.instrument.as_str()) {
+                        names.push(&c.instrument);
+                    }
+                }
+                let cur = format!("{} ({} strings)", mine, tuning.len());
+                egui::ComboBox::from_id_salt("cs-instrument").selected_text(cur).width(150.0).show_ui(ui, |ui| {
+                    for name in names {
+                        if ui.selectable_label(mine == name, name).clicked() && mine != name {
+                            self.tuning = tunings.iter().position(|c| c.instrument == name).unwrap_or(0);
                             self.voicing = 0;
                             self.picks.clear();
                         }
                     }
                 });
-                ui.label(RichText::new("Tuning").color(Color32::from_gray(160)));
+                ui.label(RichText::new("Instrument").color(Color32::from_gray(160)));
             });
         });
         // ---- browse or identify
@@ -746,7 +814,7 @@ impl ChordScales {
             // One note on a string; clicking it again takes it off.
             self.picks[s] = if self.picks[s] == Some(f) { None } else { Some(f) };
             if self.auto_play {
-                *act = Some(Act::Play(self.pick_notes(), tuning.tuning.clone()));
+                *act = Some(Act::Play(self.pick_notes(), tuning.clone()));
             }
         }
         ui.add_space(2.0);
@@ -963,7 +1031,7 @@ impl ChordScales {
                 if resp.clicked() {
                     self.shape = Some(sh.letter);
                     if self.auto_play {
-                        *act = Some(Act::Play(chord_notes_to_play(&sh.frets), tuning.tuning.clone()));
+                        *act = Some(Act::Play(chord_notes_to_play(&sh.frets), tuning.clone()));
                     }
                 }
             }
@@ -987,7 +1055,7 @@ impl ChordScales {
                 if resp.clicked() {
                     self.voicing = k;
                     if self.auto_play {
-                        *act = Some(Act::Play(chord_notes_to_play(f), tuning.tuning.clone()));
+                        *act = Some(Act::Play(chord_notes_to_play(f), tuning.clone()));
                     }
                 }
             }
@@ -1009,7 +1077,7 @@ impl ChordScales {
                 if side_button(ui, w, "\u{25B6} Play", "", None, cur.is_some()).clicked()
                     && let Some(f) = &cur
                 {
-                    *act = Some(Act::Play(chord_notes_to_play(f), tuning.tuning.clone()));
+                    *act = Some(Act::Play(chord_notes_to_play(f), tuning.clone()));
                 }
                 let mut auto = self.auto_play;
                 if side_button(ui, w, "Auto-strum", "", Some(auto), true).clicked() {
@@ -1043,7 +1111,7 @@ impl ChordScales {
                     self.goto_chord(r, k);
                 }
                 if side_button(ui, w, "\u{25B6} Play", "", None, true).clicked() {
-                    *act = Some(Act::Play(self.pattern_notes(tuning), tuning.tuning.clone()));
+                    *act = Some(Act::Play(self.pattern_notes(tuning), tuning.clone()));
                 }
                 let mut on = self.overlay;
                 if side_button(ui, w, "On main fretboard", "", Some(on), true).on_hover_text("Also show these notes on the fretboard under the score").clicked() {
@@ -1146,7 +1214,7 @@ impl ChordScales {
                     self.picks = vec![None; tuning.len()];
                 }
                 if side_button(ui, w_side, "\u{25B6} Play", "", None, pcs.len() >= 2).clicked() {
-                    *act = Some(Act::Play(self.pick_notes(), tuning.tuning.clone()));
+                    *act = Some(Act::Play(self.pick_notes(), tuning.clone()));
                 }
                 let mut auto = self.auto_play;
                 if side_button(ui, w_side, "Auto-strum", "", Some(auto), true).clicked() {
@@ -1218,7 +1286,8 @@ impl App {
         let track_tuning: Option<Neck> = if song { Neck::of_track(tr) } else { None };
         let can_put = song && self.chart.is_none();
         let (song_pcs, song_label) = if can_put { self.song_notes() } else { (vec![], String::new()) };
-        let env = Env { track_tuning, can_put, song_pcs, song_label };
+        let track_sound = song.then_some(tr.instrument);
+        let env = Env { track_tuning, track_sound, can_put, song_pcs, song_label };
         let mut cs = std::mem::take(&mut self.tools.chord_scales);
         let mut act: Option<Act> = None;
         let mut open = true;
@@ -1228,7 +1297,7 @@ impl App {
             .collapsible(false)
             .resizable(true)
             .default_width(960.0_f32.min(screen.width() - 40.0))
-            .min_width(820.0)
+            .min_width(940.0)
             .pivot(Align2::CENTER_CENTER)
             .default_pos(screen.center())
             .constrain(true)
@@ -1236,7 +1305,7 @@ impl App {
         cs.open = open && !super::widgets::escape_pressed(ctx);
         self.tools.chord_scales = cs;
         match act {
-            Some(Act::Play(notes, tuning)) => self.play_cs(&notes, &tuning),
+            Some(Act::Play(notes, neck)) => self.play_cs_as(&notes, &neck.tuning, neck.sound),
             Some(Act::Put { name, frets }) => self.put_chord(name, &frets),
             None => {}
         }
@@ -1259,6 +1328,11 @@ impl App {
 
     /// Plays notes (when, string counted from the highest, fret) as a preview.
     pub(super) fn play_cs(&mut self, notes: &[(f32, u8, u8)], tuning: &[i32]) {
+        self.play_cs_as(notes, tuning, None);
+    }
+
+    /// The same, in the sound of an instrument (the selected track's own when none is given).
+    pub(super) fn play_cs_as(&mut self, notes: &[(f32, u8, u8)], tuning: &[i32], sound: Option<Instrument>) {
         if !self.play.sound_allowed {
             return;
         }
@@ -1268,7 +1342,11 @@ impl App {
             return;
         }
         let sr = a.sample_rate();
-        let mut tr: Track = if self.tr().has_strings() { self.tr().clone() } else { Track::default() };
+        let mut tr: Track = match sound {
+            Some(i) => Track::of_instrument(i, ""),
+            None if self.tr().has_strings() => self.tr().clone(),
+            None => Track::default(),
+        };
         tr.tuning = tuning.iter().rev().map(|&m| num::fit::<u8>(m)).collect();
         tr.capo = 0;
         let ti = self.cursor.track;
@@ -1353,8 +1431,8 @@ mod tests {
 
     #[test]
     fn the_mandolin_and_the_banjo_have_their_own_necks_chords_and_caged_shapes() {
-        let neck = |name: &str| TUNINGS.iter().find(|t| t.0 == name).map(|t| Neck::new(t.1, t.2)).unwrap();
-        let (mandolin, banjo) = (neck("Mandolin"), neck("Banjo open G"));
+        let neck = |name: &str| TUNINGS.iter().find(|t| t.instrument == name).map(|t| Neck::new(t.notes, t.drone)).unwrap();
+        let (mandolin, banjo) = (neck("Mandolin"), neck("Banjo"));
         assert_eq!((mandolin.len(), banjo.len(), banjo.drone), (4, 5, Some(0)));
         // The banjo's short string begins at the fifth fret: it has 17 frets of the 22.
         assert_eq!((banjo.start(0), banjo.last_fret(0), banjo.start(1), banjo.last_fret(1)), (5, 17, 0, 22));
@@ -1425,16 +1503,70 @@ mod tests {
     }
 
     #[test]
+    fn the_instrument_list_holds_each_instrument_once_and_its_tunings_follow_each_other() {
+        let cs = ChordScales::default();
+        let env = |track: Option<&Track>| Env {
+            track_tuning: track.and_then(Neck::of_track),
+            track_sound: track.map(|t| t.instrument),
+            can_put: false,
+            song_pcs: vec![],
+            song_label: String::new(),
+        };
+        let choices = cs.tuning_choices(&env(None));
+        let mut instruments: Vec<&str> = vec![];
+        for c in &choices {
+            if !instruments.contains(&c.instrument.as_str()) {
+                instruments.push(&c.instrument);
+            }
+        }
+        assert_eq!(instruments, ["Guitar", "Mandolin", "Banjo", "Ukulele", "Bass", "5-string bass", "7-string guitar"]);
+        // Each instrument's rows are together, so the first of them is its usual tuning.
+        for name in &instruments {
+            let at: Vec<usize> = (0..choices.len()).filter(|&k| choices[k].instrument == *name).collect();
+            assert!(at.windows(2).all(|w| w[1] == w[0] + 1), "{name}");
+        }
+        assert_eq!(choices.iter().filter(|c| c.instrument == "Guitar").count(), 8);
+        for (name, n) in [("Mandolin", 3), ("Banjo", 4), ("Ukulele", 1), ("Bass", 1)] {
+            assert_eq!(choices.iter().filter(|c| c.instrument == name).count(), n, "{name}");
+        }
+        // A preview sounds like its instrument; a guitar tuning keeps an electric track's sound.
+        let sound = |c: &[Choice], name: &str| c.iter().find(|c| c.instrument == name).and_then(|c| c.neck.sound);
+        assert_eq!((sound(&choices, "Banjo"), sound(&choices, "Mandolin"), sound(&choices, "Bass")), (Some(Instrument::Banjo), Some(Instrument::Mandolin), Some(Instrument::Bass)));
+        assert_eq!(sound(&choices, "Guitar"), Some(Instrument::SteelGuitar));
+        let electric = Track::of_instrument(Instrument::CleanGuitar, "Lead");
+        let with_track = cs.tuning_choices(&env(Some(&electric)));
+        assert_eq!(sound(&with_track, "Guitar"), Some(Instrument::CleanGuitar));
+        assert_eq!(sound(&with_track, "7-string guitar"), Some(Instrument::CleanGuitar));
+        // A banjo track doesn't lend its sound to a guitar tuning, and "Current track" is its own row.
+        let banjo = Track::of_instrument(Instrument::Banjo, "Banjo");
+        let with_banjo = cs.tuning_choices(&env(Some(&banjo)));
+        assert_eq!(sound(&with_banjo, "Guitar"), Some(Instrument::SteelGuitar));
+        let last = with_banjo.last().unwrap();
+        assert_eq!((last.instrument.as_str(), last.neck.sound, last.neck.drone), ("Current track", None, Some(0)));
+    }
+
+    #[test]
+    fn every_tuning_of_the_window_finds_the_common_chords() {
+        for t in TUNINGS {
+            let neck = Neck::new(t.notes, t.drone);
+            for (root, quality) in [(0, ""), (7, ""), (2, ""), (9, "m"), (4, "m")] {
+                let found = crate::chordshape::voicings_n(&neck, neck.drone, root, quality, None, 12);
+                assert!(!found.is_empty(), "{} {}: {root}{quality}", t.instrument, t.name);
+            }
+        }
+    }
+
+    #[test]
     fn caged_has_shapes_in_every_tuning_of_the_window() {
         let cs = ChordScales { mode: Mode::Chords, caged: true, ..Default::default() };
-        for (name, t, drone) in TUNINGS {
-            assert!(!cs.caged_shapes(&Neck::new(t, drone)).is_empty(), "{name}");
+        for t in TUNINGS {
+            assert!(!cs.caged_shapes(&Neck::new(t.notes, t.drone)).is_empty(), "{} {}", t.instrument, t.name);
         }
     }
 
     #[test]
     fn scale_marks_cover_the_neck_and_a_position() {
-        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
+        let tuning = Neck::new(TUNINGS[0].notes, TUNINGS[0].drone);
         let cs = ChordScales { mode: Mode::Scales, root: 2, scale: 0, ..Default::default() };
         let all = cs.pattern_marks(&tuning, None);
         // D major on the open D string: D at fret 0, E at 2, F# at 4.
@@ -1451,7 +1583,7 @@ mod tests {
 
     #[test]
     fn a_roots_spelling_is_chosen_and_kept() {
-        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
+        let tuning = Neck::new(TUNINGS[0].notes, TUNINGS[0].drone);
         let mut cs = ChordScales { mode: Mode::Scales, root: 6, scale: 0, ..Default::default() };
         let has = |cs: &ChordScales, name: &str| cs.pattern_marks(&tuning, None).iter().any(|m| m.text == name);
         assert_eq!(cs.root_name(), "F\u{266F}");
@@ -1473,7 +1605,7 @@ mod tests {
 
     #[test]
     fn identify_picks_name_the_chord() {
-        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
+        let tuning = Neck::new(TUNINGS[0].notes, TUNINGS[0].drone);
         // Open E major: 022100.
         let mut cs = ChordScales { picks: vec![None; 6], ..Default::default() };
         for (s, f) in [0, 2, 2, 1, 0, 0].iter().enumerate() {
@@ -1493,7 +1625,7 @@ mod tests {
 
     #[test]
     fn a_runs_notes_stop_before_the_next_and_a_strum_rings() {
-        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
+        let tuning = Neck::new(TUNINGS[0].notes, TUNINGS[0].drone);
         let cs = ChordScales { mode: Mode::Scales, root: 2, scale: 0, ..Default::default() };
         let run = cs.pattern_notes(&tuning);
         for pair in run.windows(2) {
@@ -1507,7 +1639,7 @@ mod tests {
 
     #[test]
     fn scales_play_from_the_root_to_its_octave() {
-        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
+        let tuning = Neck::new(TUNINGS[0].notes, TUNINGS[0].drone);
         let cs = ChordScales { mode: Mode::Scales, root: 4, scale: 0, ..Default::default() };
         let notes = cs.pattern_notes(&tuning);
         assert_eq!(notes.len(), 8);

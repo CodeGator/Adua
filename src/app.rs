@@ -1029,11 +1029,11 @@ impl App {
                         app.tools.chord_scales.root = 2;
                     }
                     "cagedmandolin" => app.tools.chord_scales.tuning = 8,
-                    "cagedbanjo" => app.tools.chord_scales.tuning = 9,
-                    "cagedukulele" => app.tools.chord_scales.tuning = 10,
-                    "caged7" => app.tools.chord_scales.tuning = 13,
+                    "cagedbanjo" => app.tools.chord_scales.tuning = 11,
+                    "cagedukulele" => app.tools.chord_scales.tuning = 15,
+                    "caged7" => app.tools.chord_scales.tuning = 18,
                     "banjochords" => {
-                        app.tools.chord_scales.tuning = 9;
+                        app.tools.chord_scales.tuning = 11;
                         app.tools.chord_scales.caged = false;
                         app.tools.chord_scales.root = 7;
                     }

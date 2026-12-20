@@ -2103,7 +2103,7 @@ fn put_on_beat_works_on_a_mandolin_a_banjo_and_a_guitar_and_refuses_the_wrong_st
         r.frames(3);
         assert_eq!(r.app.tr().strings(), strings);
         assert!(r.app.cur_beat().is_rest());
-        r.app.put_chord("C".into(), &frets);
+        r.app.put_chord("C".into(), &frets, None);
         r.frames(3);
         let beat = r.app.cur_beat().clone();
         assert_eq!((beat.chord.as_deref(), beat.chord_diagram), (Some("C"), true), "{instrument:?}");
@@ -2121,7 +2121,7 @@ fn put_on_beat_works_on_a_mandolin_a_banjo_and_a_guitar_and_refuses_the_wrong_st
         assert!(beat.has_diagram());
         // A chord for another number of strings is refused, and changes nothing.
         let before = r.app.cur_beat().clone();
-        r.app.put_chord("D".into(), &[0, 0, 0]);
+        r.app.put_chord("D".into(), &[0, 0, 0], None);
         assert_eq!(r.app.cur_beat().chord, before.chord, "{instrument:?}");
         assert!(r.app.status.contains("3 strings") && r.app.status.contains(&format!("has {strings}")), "{}", r.app.status);
     }
@@ -2151,7 +2151,7 @@ fn make_the_chord_diagram_file() {
             r.app.cursor.track = ti;
             r.app.cursor.bar = bar;
             r.app.cursor.beat = 0;
-            r.app.put_chord(name.into(), &list[0]);
+            r.app.put_chord(name.into(), &list[0], None);
         }
     }
     r.frames(3);
@@ -2189,6 +2189,71 @@ fn the_caged_tab_draws_and_the_other_tabs_leave_it() {
     r.app.open_caged();
     r.app.tools.chord_scales.goto_chord(7, 0);
     assert!(!r.app.tools.chord_scales.caged);
+}
+
+/// The window goes to the selected track's instrument and tuning, and a choice made by hand
+/// stays until the track changes.
+#[test]
+fn chords_and_scales_follows_the_selected_track() {
+    let mut r = on_the_demo();
+    let mut tracks: Vec<Track> = [Instrument::SteelGuitar, Instrument::Banjo, Instrument::Mandolin, Instrument::Piano].iter().map(|&i| Track::of_instrument(i, "T")).collect();
+    // A guitar in Drop D is none of the window's rows but its own.
+    tracks[0].tuning[5] = 38;
+    tracks.push(Track::of_instrument(Instrument::Bass, "B"));
+    for t in &mut tracks {
+        t.bars = vec![];
+    }
+    r.app.file.song.tracks = tracks;
+    r.app.file.song.normalize();
+    r.app.cursor.bar = 0;
+    r.app.cursor.beat = 0;
+    r.app.open_chord_scales(chordscales::Mode::Chords);
+    let on = |r: &mut Rig, track: usize| {
+        r.app.cursor.track = track;
+        r.frames(3);
+        chordscales::choice_names(r.app.tools.chord_scales.tuning, &r.app)
+    };
+    // The guitar is in Drop D, which the window knows by name.
+    assert_eq!(on(&mut r, 0), ("Guitar".to_string(), "Drop D".to_string()));
+    assert_eq!(on(&mut r, 1), ("Banjo".to_string(), "Open G".to_string()));
+    assert_eq!(on(&mut r, 2), ("Mandolin".to_string(), "Standard".to_string()));
+    // A choice made by hand stays while the track stays...
+    r.app.tools.chord_scales.tuning = 9;
+    r.frames(3);
+    assert_ne!(chordscales::choice_names(r.app.tools.chord_scales.tuning, &r.app), ("Mandolin".to_string(), "Standard".to_string()));
+    let chosen = r.app.tools.chord_scales.tuning;
+    r.frames(3);
+    assert_eq!(r.app.tools.chord_scales.tuning, chosen);
+    // ...a track with no neck (the piano) leaves it alone, and the next track with one takes over.
+    r.app.cursor.track = 3;
+    r.frames(3);
+    assert_eq!(r.app.tools.chord_scales.tuning, chosen);
+    assert_eq!(on(&mut r, 4), ("Bass".to_string(), "Standard".to_string()));
+    // A guitar tuned in a way the window has no row for gets the "Current track" row.
+    r.app.file.song.tracks[0].tuning = vec![64, 59, 55, 50, 45, 41];
+    r.app.cursor.track = 3;
+    r.frames(3);
+    assert_eq!(on(&mut r, 0).0, "Current track");
+}
+
+/// Put on beat refuses a fingering made for another tuning, even with the same number of strings.
+#[test]
+fn put_on_beat_refuses_another_tuning_with_the_same_strings() {
+    let mut r = on_the_demo();
+    let mut t = Track::of_instrument(Instrument::Mandolin, "Mandolin");
+    t.bars = vec![];
+    r.app.file.song.tracks = vec![t];
+    r.app.file.song.normalize();
+    r.app.cursor.track = 0;
+    r.app.cursor.bar = 0;
+    r.app.cursor.beat = 0;
+    r.frames(3);
+    let (mandolin, bass) = (vec![55, 62, 69, 76], vec![28, 33, 38, 43]);
+    r.app.put_chord("G".into(), &[0, 0, 2, 3], Some(&bass));
+    assert!(r.app.cur_beat().chord.is_none(), "put on a mandolin from the bass's neck");
+    assert!(r.app.status.contains("EADG") && r.app.status.contains("GDAE"), "{}", r.app.status);
+    r.app.put_chord("G".into(), &[0, 0, 2, 3], Some(&mandolin));
+    assert_eq!(r.app.cur_beat().chord.as_deref(), Some("G"));
 }
 
 #[test]

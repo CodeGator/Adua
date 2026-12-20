@@ -964,7 +964,7 @@ impl App {
         self.tools.circle = circle;
         match act {
             Some(Act::Play(notes)) => self.play_cs(&notes, &env.tuning),
-            Some(Act::Put { name, frets }) => self.put_chord(name, &frets),
+            Some(Act::Put { name, frets }) => self.put_chord(name, &frets, None),
             Some(Act::SetKey { key, minor }) => self.set_key_here(key, minor),
             Some(Act::ScaleOnNeck { root, name, scale }) => {
                 self.open_chord_scales(Mode::Scales);

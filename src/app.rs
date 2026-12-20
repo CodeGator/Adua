@@ -1020,6 +1020,7 @@ impl App {
             }
             "caged" | "caged1" | "caged2" | "cagedmandolin" | "cagedbanjo" | "banjochords" | "caged7" | "cagedukulele" => {
                 app.open_caged();
+                app.tools.chord_scales.followed = Some(app.cursor.track);
                 app.tools.chord_scales.root = 0;
                 app.tools.chord_scales.chord = 0;
                 match part {

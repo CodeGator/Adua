@@ -163,6 +163,9 @@ pub struct ChordScales {
     pub label: u8,
     /// An entry of TUNINGS, or the current track's tuning after them.
     pub tuning: usize,
+    /// The track the window last followed: choosing another track takes the window to its
+    /// instrument and tuning, and what is chosen by hand stays until the track changes.
+    pub followed: Option<usize>,
     /// Identify: the fret clicked on each string, low string first.
     pub picks: Vec<Option<u8>>,
     /// Showing the matching chords or scales instead of the types.
@@ -179,7 +182,8 @@ pub struct ChordScales {
 /// What the window asks the app to do.
 enum Act {
     Play(Vec<(f32, u8, u8)>, Neck),
-    Put { name: String, frets: Vec<i8> },
+    /// A chord, the frets of its fingering and the tuning it was made for.
+    Put { name: String, frets: Vec<i8>, tuning: Option<Vec<i32>> },
 }
 
 /// One row of the window's two lists: an instrument and one of its tunings.
@@ -195,6 +199,8 @@ struct Env {
     track_tuning: Option<Neck>,
     /// The current track's instrument, for a guitar's sound.
     track_sound: Option<Instrument>,
+    /// The selected track, when a score is showing.
+    track: Option<usize>,
     /// A score is open with a beat under the cursor (not a chord chart).
     can_put: bool,
     /// The notes (0 to 11) in the selected bars, or the bar under the cursor, and what to call them.
@@ -221,6 +227,12 @@ struct Mark {
     fret: u8,
     text: String,
     kind: MarkKind,
+}
+
+/// The instrument and tuning a row of the window's lists stands for (for the tests of the app).
+#[cfg(test)]
+pub(super) fn choice_names(row: usize, app: &super::App) -> (String, String) {
+    TUNINGS.get(row).map(|t| (t.instrument.to_string(), t.name.to_string())).unwrap_or_else(|| ("Current track".to_string(), app.tr().name.clone()))
 }
 
 fn tuning_text(t: &[i32]) -> String {
@@ -703,6 +715,16 @@ impl ChordScales {
     fn ui(&mut self, ui: &mut Ui, env: &Env, act: &mut Option<Act>) {
         ui.spacing_mut().item_spacing = Vec2::new(8.0, 6.0);
         let tunings = self.tuning_choices(env);
+        // A new track on the score takes the window to its instrument and tuning.
+        if env.track.is_some() && self.followed != env.track {
+            self.followed = env.track;
+            if let Some(t) = &env.track_tuning {
+                let own = tunings.iter().position(|c| c.neck.tuning == t.tuning && c.neck.drone == t.drone && c.instrument != "Current track");
+                self.tuning = own.unwrap_or(tunings.len() - 1);
+                self.voicing = 0;
+                self.picks.clear();
+            }
+        }
         if self.tuning >= tunings.len() {
             self.tuning = 0;
         }
@@ -1089,7 +1111,7 @@ impl ChordScales {
                     && env.can_put
                     && side_button(ui, w, "Put on beat", "", None, true).on_hover_text("Name the beat under the cursor and show its diagram (an empty beat gets the notes too)").clicked()
                 {
-                    *act = Some(Act::Put { name, frets: f });
+                    *act = Some(Act::Put { name, frets: f, tuning: Some(tuning.tuning.clone()) });
                 }
             }
             m => {
@@ -1287,7 +1309,8 @@ impl App {
         let can_put = song && self.chart.is_none();
         let (song_pcs, song_label) = if can_put { self.song_notes() } else { (vec![], String::new()) };
         let track_sound = song.then_some(tr.instrument);
-        let env = Env { track_tuning, track_sound, can_put, song_pcs, song_label };
+        let track = song.then_some(self.cursor.track);
+        let env = Env { track_tuning, track_sound, track, can_put, song_pcs, song_label };
         let mut cs = std::mem::take(&mut self.tools.chord_scales);
         let mut act: Option<Act> = None;
         let mut open = true;
@@ -1306,7 +1329,7 @@ impl App {
         self.tools.chord_scales = cs;
         match act {
             Some(Act::Play(notes, neck)) => self.play_cs_as(&notes, &neck.tuning, neck.sound),
-            Some(Act::Put { name, frets }) => self.put_chord(name, &frets),
+            Some(Act::Put { name, frets, tuning }) => self.put_chord(name, &frets, tuning.as_deref()),
             None => {}
         }
     }
@@ -1360,7 +1383,7 @@ impl App {
     }
 
     /// Puts a chord on the beat under the cursor: its name and diagram, and its notes on an empty beat.
-    pub(super) fn put_chord(&mut self, name: String, frets: &[i8]) {
+    pub(super) fn put_chord(&mut self, name: String, frets: &[i8], tuning: Option<&[i32]>) {
         let tr = self.tr();
         if !tr.has_strings() {
             self.refuse("Chords are put on beats of a track with strings.");
@@ -1371,6 +1394,15 @@ impl App {
             let have = tr.strings();
             self.refuse(format!("That chord is for {n} strings and this track has {have}: choose this track's tuning in Chords & Scales."));
             return;
+        }
+        // The fingering is for one tuning: on a track tuned otherwise it would sound other notes.
+        if let Some(t) = tuning {
+            let mine: Vec<i32> = (0..n).map(|s| i32::from(tr.tuning[n - 1 - s])).collect();
+            if mine != t {
+                let (want, have) = (tuning_text(t), tuning_text(&mine));
+                self.refuse(format!("That chord is for a neck tuned {want} and this track is tuned {have}: choose Current track in the Instrument list of Chords & Scales."));
+                return;
+            }
         }
         // The window counts strings from the lowest, the score from the highest.
         let mut notes: Vec<Note> = (0..n).filter(|&s| frets[s] >= 0).map(|s| Note::new(num::fit::<u8>(n - 1 - s), frets[s] as u8)).collect();
@@ -1508,6 +1540,7 @@ mod tests {
         let env = |track: Option<&Track>| Env {
             track_tuning: track.and_then(Neck::of_track),
             track_sound: track.map(|t| t.instrument),
+            track: None,
             can_put: false,
             song_pcs: vec![],
             song_label: String::new(),

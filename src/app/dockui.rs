@@ -40,6 +40,9 @@ impl TabViewer for PaneViewer<'_> {
         if *tab == Pane::Score {
             self.score_rect = ui.max_rect();
         }
+        if *tab == Pane::Tracks {
+            self.app.view.tracks_rect = Some(ui.max_rect());
+        }
         match *tab {
             Pane::Score => self.app.tour.anchor(Target::Score, ui.max_rect()),
             Pane::Palette => self.app.tour.anchor(Target::Palette, ui.max_rect()),
@@ -249,6 +252,7 @@ impl App {
         let mut state = std::mem::replace(&mut self.layout.dock, DockState::new(vec![]));
         dock::tidy_score_bar(&mut state);
         self.layout.busy = true;
+        self.view.tracks_rect = None;
         let style = dock_style(ui);
         let mut viewer = PaneViewer { app: self, score_rect: ui.max_rect(), pop: None };
         DockArea::new(&mut state)

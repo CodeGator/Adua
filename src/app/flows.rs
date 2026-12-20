@@ -2256,6 +2256,95 @@ fn put_on_beat_refuses_another_tuning_with_the_same_strings() {
     assert_eq!(r.app.cur_beat().chord.as_deref(), Some("G"));
 }
 
+/// Markup is ink over the pages only: drawn with the mouse anywhere (nothing is selected), not the
+/// music, not its undo steps, not "modified", and gone when another score is opened.
+#[test]
+fn markup_ink_never_touches_the_score() {
+    use crate::markup::Tool;
+    let mut r = on_the_demo();
+    let steps = r.app.history.undo.len();
+    let song = r.app.file.song.clone();
+    r.frames(3);
+    // With no tool the mouse works as before: a drag on the page selects, not draws.
+    let drag = |r: &mut Rig, from: Pos2, to: Pos2| {
+        r.frame(vec![Event::PointerMoved(from)]);
+        r.frame(vec![Event::PointerButton { pos: from, button: egui::PointerButton::Primary, pressed: true, modifiers: Modifiers::NONE }]);
+        for k in 1..=6 {
+            let at = from + (to - from) * (k as f32 / 6.0);
+            r.frame(vec![Event::PointerMoved(at)]);
+        }
+        r.frame(vec![Event::PointerButton { pos: to, button: egui::PointerButton::Primary, pressed: false, modifiers: Modifiers::NONE }]);
+        r.frames(2);
+    };
+    drag(&mut r, Pos2::new(600.0, 420.0), Pos2::new(760.0, 470.0));
+    assert!(r.app.markup.strokes.is_empty());
+    // With the pen, the same drag draws a line of ink and leaves the cursor and the selection alone.
+    r.app.cursor.sel_anchor = None;
+    let cursor = (r.app.cursor.track, r.app.cursor.bar, r.app.cursor.beat);
+    r.app.markup.pick(Tool::Pen(1));
+    drag(&mut r, Pos2::new(600.0, 420.0), Pos2::new(760.0, 470.0));
+    assert_eq!(r.app.markup.strokes.len(), 1, "one line drawn");
+    assert!(r.app.markup.strokes[0].pts.len() >= 3);
+    assert_eq!((r.app.cursor.track, r.app.cursor.bar, r.app.cursor.beat), cursor);
+    assert!(r.app.cursor.sel_anchor.is_none());
+    assert!(!r.app.file.dirty, "drawing made the score modified");
+    assert_eq!(r.app.history.undo.len(), steps);
+    assert!(r.app.file.song == song);
+    // A second line, then the eraser over the first takes just that one.
+    drag(&mut r, Pos2::new(600.0, 380.0), Pos2::new(760.0, 395.0));
+    assert_eq!(r.app.markup.strokes.len(), 2);
+    r.app.markup.pick(Tool::Eraser);
+    drag(&mut r, Pos2::new(600.0, 420.0), Pos2::new(760.0, 470.0));
+    assert_eq!(r.app.markup.strokes.len(), 1);
+    r.app.markup.undo();
+    assert_eq!(r.app.markup.strokes.len(), 2);
+    // With the markup hidden the mouse is the score's again: a drag draws nothing (and is not
+    // taken by the eraser either), even with a tool in hand.
+    r.app.markup.shown = false;
+    assert!(!r.app.markup.drawing());
+    drag(&mut r, Pos2::new(600.0, 420.0), Pos2::new(760.0, 540.0));
+    assert_eq!(r.app.markup.strokes.len(), 2);
+    r.app.markup.pick(Tool::Pen(1));
+    assert!(r.app.markup.shown && r.app.markup.drawing(), "picking a tool shows the markup and draws");
+    // A new score has none, and no tool in hand.
+    r.app.new_song();
+    r.frames(3);
+    assert!(r.app.markup.strokes.is_empty() && !r.app.markup.can_undo() && r.app.markup.tool == Tool::Off);
+}
+
+/// In markup mode the keyboard doesn't edit the score: Esc leaves the mode, Ctrl+Z undoes the markup.
+#[test]
+fn markup_mode_keeps_the_keyboard_off_the_score() {
+    use crate::markup::Tool;
+    let mut r = on_the_demo();
+    r.frames(3);
+    let song = r.app.file.song.clone();
+    assert!(!r.app.marking());
+    r.app.markup.pick(Tool::Pen(0));
+    r.frames(3);
+    assert!(r.app.marking());
+    // The Markup tab is the one showing.
+    assert_eq!(r.app.ribbon.tab_name(), "Markup");
+    type_digit(&mut r, Key::Num5, "5");
+    r.key(Key::Delete, Modifiers::NONE);
+    r.key(Key::ArrowRight, Modifiers::NONE);
+    assert!(r.app.file.song == song, "a key edited the score in markup mode");
+    // Ctrl+Z undoes the markup, not the score.
+    r.app.markup.touch(0, [10.0, 10.0]);
+    r.app.markup.touch(0, [40.0, 30.0]);
+    r.app.markup.lift();
+    assert_eq!(r.app.markup.strokes.len(), 1);
+    r.key(Key::Z, Modifiers::COMMAND);
+    assert!(r.app.markup.strokes.is_empty());
+    r.key(Key::Y, Modifiers::COMMAND);
+    assert_eq!(r.app.markup.strokes.len(), 1);
+    // Esc ends the mode, and the keyboard is the score's again.
+    r.key(Key::Escape, Modifiers::NONE);
+    r.frames(3);
+    assert!(!r.app.marking() && r.app.markup.tool == Tool::Off);
+    assert_eq!(r.app.markup.strokes.len(), 1, "the ink stays");
+}
+
 #[test]
 fn the_user_guide_shows_over_a_chord_chart() {
     let mut r = Rig::new();

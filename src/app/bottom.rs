@@ -918,6 +918,7 @@ Right brings the selected track ({name}) forward by                          tur
                     let pr = Rect::from_min_size(o, Vec2::new(lay.page_w(), lay.page_h()));
                     if pr.intersects(clip) {
                         score::draw_page(&painter, lay, &dc, page, o);
+                        crate::markup::Markup::paint_page(&painter, self.markup.visible(), page, o, lay.z);
                     }
                 }
                 if self.view.design {
@@ -931,8 +932,32 @@ Right brings the selected track ({name}) forward by                          tur
                         pr.contains(pp).then(|| (page, (pp - o).to_pos2()))
                     })
                 };
+                // With a markup tool in hand the mouse draws (or erases) instead of selecting.
+                let inking = self.markup.drawing();
+                if inking {
+                    let z = lay.z;
+                    let on_page = |pp: Option<Pos2>| pp.and_then(&locate).map(|(page, rel)| (page, [rel.x / z, rel.y / z]));
+                    if resp.hovered()
+                        && let Some(at) = ui.input(|i| i.pointer.hover_pos())
+                    {
+                        super::markupui::draw_tool_cursor(ui.ctx(), &self.markup, at);
+                    }
+                    if resp.drag_started() {
+                        let from = ui.input(|i| i.pointer.press_origin());
+                        self.ink_to(on_page(from));
+                    }
+                    if resp.dragged() {
+                        self.ink_to(on_page(resp.interact_pointer_pos()));
+                    }
+                    if resp.clicked() {
+                        self.ink_to(on_page(resp.interact_pointer_pos()));
+                    }
+                    if !ui.input(|i| i.pointer.primary_down()) {
+                        self.markup.lift();
+                    }
+                }
                 // Drag across the score to select beats of one track.
-                if resp.drag_started() {
+                if !inking && resp.drag_started() {
                     if let Some(pp) = resp.interact_pointer_pos()
                         && let Some((page, rel)) = locate(pp)
                         && let Some((ti, b, j, _)) =
@@ -944,7 +969,8 @@ Right brings the selected track ({name}) forward by                          tur
                         self.clamp_cursor();
                         self.cursor.sel_anchor = Some((self.cursor.bar, self.cursor.beat));
                     }
-                } else if resp.dragged()
+                } else if !inking
+                    && resp.dragged()
                     && let Some(pp) = resp.interact_pointer_pos()
                     && let Some((page, rel)) = locate(pp)
                     && let Some((ti, b, j, _)) =
@@ -955,7 +981,8 @@ Right brings the selected track ({name}) forward by                          tur
                     self.cursor.beat = j;
                     self.clamp_cursor();
                 }
-                if resp.clicked()
+                if !inking
+                    && resp.clicked()
                     && let Some(pp) = resp.interact_pointer_pos()
                     && let Some((page, rel)) = locate(pp)
                 {
@@ -1039,7 +1066,8 @@ Right brings the selected track ({name}) forward by                          tur
                         }
                     }
                 }
-                if resp.secondary_clicked()
+                if !inking
+                    && resp.secondary_clicked()
                     && let Some(pp) = resp.interact_pointer_pos()
                     && let Some((page, rel)) = locate(pp)
                     && let Some((ti, b, j, s)) = score::hit_test(lay, &self.file.song, self.cursor.voice, page, rel)
@@ -1056,7 +1084,9 @@ Right brings the selected track ({name}) forward by                          tur
                         self.clamp_cursor();
                     }
                 }
-                resp.context_menu(|ui| self.score_context_menu(ui));
+                if !inking {
+                    resp.context_menu(|ui| self.score_context_menu(ui));
+                }
                 if self.demo.ctx_menu
                     && active
                     && let Some((page, r)) = lay.beat_rect(&self.file.song, self.cursor.bar, self.cursor.beat, self.cursor.voice)

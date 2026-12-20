@@ -32,6 +32,8 @@ pub struct Doc {
     pub redo: Vec<Song>,
     pub save_hint: Option<PathBuf>,
     pub chart: Option<ChartState>,
+    /// The markup over the score (it stays with the tab).
+    pub markup: crate::markup::Markup,
 }
 
 impl Doc {
@@ -100,6 +102,7 @@ impl App {
             redo: std::mem::take(&mut self.history.redo),
             save_hint: self.file.save_hint.take(),
             chart: self.chart.take(),
+            markup: std::mem::take(&mut self.markup),
         }
     }
 
@@ -119,6 +122,7 @@ impl App {
         self.history.redo = d.redo;
         self.file.save_hint = d.save_hint;
         self.chart = d.chart;
+        self.markup = d.markup;
         self.last_digit = None;
         self.view.scroll_to_cursor = true;
         self.play.total_secs = self.song_seconds();
@@ -404,6 +408,7 @@ mod tests {
             redo: vec![],
             save_hint: None,
             chart: None,
+            markup: Default::default(),
         })
     }
 

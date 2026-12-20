@@ -54,11 +54,33 @@ What the model crate keeps for a file format (`kept`) is held without being unde
 Guitar Pro code puts its own type in it and takes it out again. A test that needs two crates
 goes in the higher one, or in the lower one with the other as a development dependency.
 
+## The markup layer
+
+Ink drawn over the pages of a score (decided 2026-12-20: **never saved**, so it is not in the song,
+not in any file and not in the music's undo or the "modified" mark).
+
+- `src/markup.rs`: the model (`Markup`: strokes, the tool in hand, the pens' widths, undo and redo of
+  its own), free of the app. A `Stroke` belongs to a page and its points are in the page's own
+  units at normal size, so zoom and layout don't move it, and a changed score doesn't carry it
+  along. `Markup::paint_page` paints one page's ink, on screen, in the print preview and in
+  `render.rs` (`PrintSpec.ink`, which is the visible strokes: it prints while it shows).
+- `src/app/markupui.rs`: the Markup ribbon tab, the pen pointer (the system's pointer is hidden and
+  a nib is drawn, as egui has none), and markup mode.
+- **Markup mode** is `App::marking()`: the markup shows and a tool is in hand (and a score is open).
+  In it `score_pane` (`bottom.rs`) turns the mouse into drawing instead of selecting;
+  `handle_markup_keys` (`keys.rs`) keeps the keyboard off the score (Esc, Ctrl+Z and Ctrl+Y, the
+  file commands and play and pause still work); `markup_mode_ui` dims everything under the
+  toolbar but the score and the Tracks panel with veils that take the clicks (one area for each
+  piece, as one big area would take the clicks meant for the score), draws the border and the note
+  with Done; `ribbon_ui` greys out the other tabs; the toolbar greys out the panel toggles. Floating
+  panels and windows sit above the veil and aren't dimmed.
+- `Doc` (`tabs.rs`) carries each tab's markup; `reset_after_load` clears it.
+
 ## Adua's own file (the companion file)
 
 Decided 2026-12-20, **not built yet**: this is the format the code will be written to. It holds what
-a Guitar Pro file has no place for and what doesn't belong inside the score (markup, lyric colours
-and whatever comes later). Marks that are part of the music (`extras.rs`) stay as they are, inside
+a Guitar Pro file has no place for and what doesn't belong inside the score (lyric colours
+and whatever comes later; the markup layer is never saved, see "The markup layer" above). Marks that are part of the music (`extras.rs`) stay as they are, inside
 the `.gp` as a hidden note.
 
 **Where it lives.** Beside the score, named by adding `.adua` to the score's whole file name:
@@ -88,7 +110,6 @@ loses the extras; Adua says so when it can tell (see "Opening"), and never delet
     "fingerprint": "9f2c...64 hex digits..."
   },
   "sections": {
-    "markup": { },
     "lyric_colours": { }
   }
 }
@@ -107,7 +128,7 @@ loses the extras; Adua says so when it can tell (see "Opening"), and never delet
   left out, so changing a track's name, or saving again in Guitar Pro, doesn't change it. The text
   is built by one function in `adua-formats`, which the tests pin.
 - `sections` holds one object per kind of extra, by name. A section's own layout is described where
-  that feature is (markup, lyric colours); each carries its own `version`, so one can change without
+  that feature is (lyric colours); each carries its own `version`, so one can change without
   the file's version moving.
 - **Unknown parts are kept.** A section a reader doesn't know, and every part of a newer version,
   is held as it was read and written back unchanged. An older Adua never drops what a newer one
@@ -133,7 +154,7 @@ holds the syllable's text, to check it is still the same one.
 
 **Code.** In `crates/adua-formats`, a module `companion` (reading, writing, the fingerprint, the
 kept unknown parts); it needs `sha2`, now used only by the root's update check. The model holds the
-extras themselves in `adua-model` when a feature needs them (the markup layer's own undo, for
+extras themselves in `adua-model` when a feature needs them (a feature's own undo, for
 example), and `companion` only turns them into JSON and back. Tests: a round trip; a file with an
 unknown section and a newer version, unchanged by a save; each Opening case above; the fingerprint
 is unchanged by a track rename and changes with a note; no file is written when there is nothing to

@@ -17,6 +17,8 @@ pub struct PrintSpec<'a> {
     pub shown: Vec<usize>,
     pub track: usize,
     pub notation: Notation,
+    /// Ink to draw over the pages (the markup layer, when it is to be printed).
+    pub ink: &'a [crate::markup::Stroke],
 }
 
 impl PrintSpec<'_> {
@@ -69,6 +71,7 @@ pub fn render_pages(spec: &PrintSpec, pages: &[usize], dpi: f32, transparent: bo
  unreached: &[],
         };
         score::draw_page(painter, &lay, &dc, page, Pos2::ZERO);
+        crate::markup::Markup::paint_page(painter, spec.ink, page, Pos2::ZERO, lay.z);
     })
 }
 
@@ -361,9 +364,32 @@ mod tests {
     }
 
     #[test]
+    fn markup_is_on_the_printed_page_only_when_given() {
+        use crate::markup::{Markup, PENS, Tool};
+        let song = Song::demo();
+        let mut m = Markup::default();
+        m.pick(Tool::Pen(0));
+        m.begin(0, [20.0, 20.0]);
+        for k in 1..60 {
+            m.extend([20.0 + k as f32 * 6.0, 20.0 + k as f32 * 2.0]);
+        }
+        let page = |ink: &[crate::markup::Stroke]| {
+            let spec = PrintSpec { song: &song, shown: vec![0, 1], track: 0, notation: Notation::Both, ink };
+            render_pages(&spec, &[0], 60.0, false).remove(0)
+        };
+        let red = |img: &PageImage| {
+            let [r, g, b] = PENS[0].1;
+            img.pixels().filter(|p| p[0].abs_diff(r) < 30 && p[1].abs_diff(g) < 30 && p[2].abs_diff(b) < 30 && p[3] > 200).count()
+        };
+        let (without, with) = (page(&[]), page(&m.strokes));
+        assert_eq!(red(&without), 0);
+        assert!(red(&with) > 100, "{}", red(&with));
+    }
+
+    #[test]
     fn renders_and_writes_pdf() {
         let song = Song::demo();
-        let spec = PrintSpec { song: &song, shown: vec![0, 1], track: 0, notation: Notation::Both };
+        let spec = PrintSpec { song: &song, shown: vec![0, 1], track: 0, notation: Notation::Both, ink: &[] };
         assert!(spec.pages() >= 1);
         let imgs = render_pages(&spec, &[0], 40.0, false);
         let img = &imgs[0];
@@ -412,6 +438,7 @@ pub fn svg_pages(spec: &PrintSpec, pages: &[usize]) -> Vec<String> {
  unreached: &[],
         };
         score::draw_page(painter, &lay, &dc, page, Pos2::ZERO);
+        crate::markup::Markup::paint_page(painter, spec.ink, page, Pos2::ZERO, lay.z);
     })
 }
 
@@ -607,7 +634,7 @@ mod svg_tests {
     #[test]
     fn score_pages_become_svg() {
         let song = crate::model::Song::demo();
-        let spec = super::PrintSpec { song: &song, shown: vec![0, 1], track: 0, notation: crate::score::Notation::Both };
+        let spec = super::PrintSpec { song: &song, shown: vec![0, 1], track: 0, notation: crate::score::Notation::Both, ink: &[] };
         let pages = super::svg_pages(&spec, &[0]);
         let svg = &pages[0];
         assert!(svg.starts_with("<?xml") && svg.trim_end().ends_with("</svg>"));

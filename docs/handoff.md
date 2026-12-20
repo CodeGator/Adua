@@ -21,7 +21,14 @@ git history if a detail is missed.
   installed by hand (checksums checked). The ribbon and the backstage were not clicked through by
   hand. The per-view Design layout has not been opened in Guitar Pro 8.
 - **Working branch:** `0.33.0`, made from `main` after 0.32.0; version bumped to 0.33.0.
-  **Branches on GitHub:** `main`, `release`, `0.33.0`.
+  **Branches on GitHub:** `main`, `release`, `0.33.0`. Not released yet; so far on the branch:
+  Chords & Scales follows the selected track's instrument and tuning, Put on beat (and the
+  circle's) refuses a fingering made for another tuning, Play on the Scales and Arpeggios tabs
+  sounds the chosen position, and a **Markup** ribbon tab (pens in four colours and widths, a
+  highlighter, an eraser; never saved; prints while it shows; markup mode dims the panels and keeps
+  the keyboard off the score, but playing and the Tracks panel work; see "The markup layer" in
+  `docs/development.md`). The owner tried the markup in the app and said it looks good; not tried:
+  printing it on paper, a pen tablet or a touch screen, with floating panels open.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.

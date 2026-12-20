@@ -104,7 +104,7 @@ fn convert(src: &Path, ext: &str, folder: Option<&Path>, replace: bool, kept: &d
         if shown.is_empty() {
             shown = (0..song.tracks.len()).collect();
         }
-        let spec = PrintSpec { song: &song, shown, track: 0, notation: crate::score::Notation::Both };
+        let spec = PrintSpec { song: &song, shown, track: 0, notation: crate::score::Notation::Both, ink: &[] };
         let pages: Vec<usize> = (0..spec.pages()).collect();
         let imgs = crate::render::render_pages(&spec, &pages, 200.0, false);
         let (w, h) = spec.page_mm();

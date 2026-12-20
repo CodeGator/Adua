@@ -34,7 +34,7 @@ enum AfterExport {
 /// What is being exported or printed, held apart from the window so that a thread can
 /// draw it.
 enum PrintDoc {
-    Score { song: Box<Song>, shown: Vec<usize>, track: usize, notation: Notation },
+    Score { song: Box<Song>, shown: Vec<usize>, track: usize, notation: Notation, ink: Vec<crate::markup::Stroke> },
     Chart(Box<ChordChart>),
 }
 
@@ -42,7 +42,7 @@ impl PrintDoc {
     /// The score to print; a chord chart has none.
     fn spec(&self) -> Option<PrintSpec<'_>> {
         match self {
-            PrintDoc::Score { song, shown, track, notation } => Some(PrintSpec { song, shown: shown.clone(), track: *track, notation: *notation }),
+            PrintDoc::Score { song, shown, track, notation, ink } => Some(PrintSpec { song, shown: shown.clone(), track: *track, notation: *notation, ink }),
             PrintDoc::Chart(_) => None,
         }
     }
@@ -185,7 +185,7 @@ fn civil(z: i64) -> (i64, i64, i64) {
 
 impl App {
     fn print_spec(&self) -> PrintSpec<'_> {
-        PrintSpec { song: &self.file.song, shown: self.shown_tracks(), track: self.cursor.track, notation: self.notation }
+        PrintSpec { song: &self.file.song, shown: self.shown_tracks(), track: self.cursor.track, notation: self.notation, ink: &[] }
     }
 
     /// The number of pages of what's open (a score or a chord chart).
@@ -207,7 +207,14 @@ impl App {
     fn print_doc(&self) -> PrintDoc {
         match &self.chart {
             Some(st) => PrintDoc::Chart(Box::new(st.doc.clone())),
-            None => PrintDoc::Score { song: Box::new(self.file.song.clone()), shown: self.shown_tracks(), track: self.cursor.track, notation: self.notation },
+            None => PrintDoc::Score {
+                song: Box::new(self.file.song.clone()),
+                shown: self.shown_tracks(),
+                track: self.cursor.track,
+                notation: self.notation,
+                // The markup prints when it shows.
+                ink: self.markup.visible().to_vec(),
+            },
         }
     }
 
@@ -586,6 +593,7 @@ impl App {
  unreached: &[],
                     };
                     crate::score::draw_page(p, &lay, &dc, pv.page, origin);
+                    crate::markup::Markup::paint_page(p, self.markup.visible(), pv.page, origin, lay.z);
                 });
                 let esc = ui.ctx().input(|i| i.key_pressed(egui::Key::Escape));
                 let close = class != egui::ViewportClass::EmbeddedWindow && ui.ctx().input(|i| i.viewport().close_requested());
@@ -828,7 +836,7 @@ mod export_tests {
     fn exports_are_written_from_a_thread_of_their_own() {
         let dir = std::env::temp_dir().join(format!("adua-export-thread-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let doc = PrintDoc::Score { song: Box::new(Song::demo()), shown: vec![0, 1], track: 0, notation: Notation::Both };
+        let doc = PrintDoc::Score { song: Box::new(Song::demo()), shown: vec![0, 1], track: 0, notation: Notation::Both, ink: vec![] };
         let to = dir.clone();
         std::thread::spawn(move || {
             for (kind, name) in [(ExportKind::Pdf, "a.pdf"), (ExportKind::Png, "a.png"), (ExportKind::Svg, "a.svg")] {

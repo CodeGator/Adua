@@ -26,12 +26,13 @@ pub(super) enum Tab {
     Tools,
     Sound,
     View,
+    Markup,
     Window,
     Help,
 }
 
 impl Tab {
-    const ALL: [Tab; 11] = [
+    const ALL: [Tab; 12] = [
         Tab::Edit,
         Tab::Track,
         Tab::Bar,
@@ -41,6 +42,7 @@ impl Tab {
         Tab::Tools,
         Tab::Sound,
         Tab::View,
+        Tab::Markup,
         Tab::Window,
         Tab::Help,
     ];
@@ -61,6 +63,7 @@ impl Tab {
             Tab::Tools => "Tools",
             Tab::Sound => "Sound",
             Tab::View => "View",
+            Tab::Markup => "Markup",
             Tab::Window => "Window",
             Tab::Help => "Help",
         }
@@ -224,6 +227,12 @@ impl BackstageList {
 }
 
 impl Ribbon {
+    /// The name of the tab showing (for the tests).
+    #[cfg(test)]
+    pub(super) fn tab_name(&self) -> &'static str {
+        self.tab.name()
+    }
+
     /// Pictures for checks: the tab of that name (`ribbonbar`, `ribbonnote`, `ribbontrack`).
     pub(super) fn show_tab(&mut self, name: &str) {
         self.tab = match name {
@@ -232,6 +241,7 @@ impl Ribbon {
             "ribboneffects" => Tab::Effects,
             "ribbonsection" => Tab::Section,
             "ribbonview" => Tab::View,
+            "ribbonmarkup" => Tab::Markup,
             "ribbonsound" => Tab::Sound,
             "ribbontools" => Tab::Tools,
             "ribbonhelp" => Tab::Help,
@@ -256,6 +266,12 @@ impl App {
     /// screen's.
     pub(super) fn ribbon_ui(&mut self, ui: &mut Ui) {
         let home = self.browse.show;
+        // In markup mode only the Markup tab is live (see `markup_mode_ui`).
+        let marking = self.marking();
+        if marking {
+            self.ribbon.tab = Tab::Markup;
+            self.ribbon.minimized = false;
+        }
         // The start screen has no song to work on, whether or not files are open behind it: only
         // File, Tools and Help.
         let chart = self.chart.is_some() && !home;
@@ -282,7 +298,7 @@ impl App {
             }
             for &tab in tabs {
                 let lit = shown == Some(tab) && !self.ribbon.backstage;
-                let resp = tab_label(ui, tab.name(), lit);
+                let resp = ui.add_enabled_ui(!marking || tab == Tab::Markup, |ui| tab_label(ui, tab.name(), lit)).inner;
                 if resp.clicked() {
                     self.ribbon.backstage = false;
                     if shown == Some(tab) {
@@ -324,6 +340,7 @@ impl App {
                         (_, Tab::Effects) => self.effects_groups(ui, &mut g),
                         (_, Tab::Section) => self.section_groups(ui, &mut g),
                         (_, Tab::View) => self.view_groups(ui, &mut g),
+                        (_, Tab::Markup) => self.markup_group(ui, &mut g),
                         (_, Tab::Sound) => self.sound_groups(ui, &mut g),
                         (_, Tab::Tools) => self.tools_groups(ui, &mut g),
                         (_, Tab::Window) => self.window_groups(ui, &mut g),

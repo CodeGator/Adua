@@ -135,15 +135,15 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 
 ## Learning tools
 
-- [ ] CAGED chords up and down the neck: a tool that shows how the five shapes (C, A, G, E, D) of
-  a chord link along the neck, for a chosen root and type, on the guitar and also on the banjo and
-  mandolin (and other tunings, as the fretboard views already follow a track's tuning). Not built;
-  the Chords and Scales window (`chordscales.rs`) shows one chord or scale on a fretboard, and
-  `fretboard.rs` draws the guitar, bass, mandolin and banjo necks, but nothing there knows the five
-  shapes or lays them end to end. Open points: CAGED is a guitar idea in standard tuning, so on a
-  banjo (open G, short fifth string) and a mandolin (fifths) the "shapes" would be the movable
-  shapes of that tuning, found by search from the tuning rather than from a table (believed, not
-  tried).
+- [ ] CAGED beyond standard tuning: the CAGED tab of Chords & Scales (`caged.rs`) works on a
+  six-string guitar in standard tuning and the same tuning lowered as a whole (half or whole step
+  down), by moving the open C, A, G, E and D chords of the chosen chord. Missing: Drop D, DADGAD,
+  open tunings and other six-string tunings (the shapes there would be found by search from the
+  tuning, not moved), and the banjo (open G, short fifth string) and mandolin (fifths), where the
+  "shapes" would be that tuning's own movable shapes (believed, not tried). The shape list says so
+  for those tunings. Also open: a shape with no playable open chord is left out, so some chords (the
+  larger jazz ones) show fewer than five; only major, minor, 7th and minor 7th are checked (in the
+  tests, on every root), and no guitarist has looked at the others.
 
 ## Markup and Adua's own file
 

@@ -7,11 +7,14 @@
 //!   fretboard shows the notes with finger numbers.
 //! - Identify (the magnifier): click notes on the fretboard, one per string, and
 //!   the chord is named, with its other names and the scales that hold those notes.
+//! - CAGED: the chosen chord in the five places up the neck that the shapes of the open C, A, G, E
+//!   and D chords give it (see `caged.rs`), all at once or one at a time.
 //! - Matching Chords for a scale, Matching Scales for a chord or arpeggio, play the
 //!   notes, or put a chord on the beat under the cursor.
 
 use crate::num;
 use super::App;
+use crate::caged;
 use crate::chordshape;
 use crate::model::{Note, Track};
 use crate::theory::{self, CHORDS, SCALES};
@@ -23,6 +26,14 @@ const ROW_HOVER: Color32 = Color32::from_rgb(66, 70, 80);
 const HEAD_BG: Color32 = Color32::from_rgb(30, 32, 38);
 /// The frets shown.
 const FRETS: u8 = 22;
+/// The colours of the five CAGED shapes: C, A, G, E and D.
+const SHAPE_COLORS: [Color32; 5] = [
+    Color32::from_rgb(214, 76, 76),
+    Color32::from_rgb(226, 148, 40),
+    Color32::from_rgb(76, 172, 88),
+    Color32::from_rgb(64, 146, 214),
+    Color32::from_rgb(160, 104, 214),
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum Mode {
@@ -62,6 +73,11 @@ pub struct ChordScales {
     /// Scales and arpeggios: show only the part of the neck starting at this fret.
     pub pos: Option<u8>,
     pub voicing: usize,
+    /// Chords: the CAGED view, the chord in the five places up the neck, in place of the
+    /// list of fingerings.
+    pub caged: bool,
+    /// CAGED: the one shape being looked at (by its letter), or all five.
+    pub shape: Option<char>,
     /// 0 note names, 1 intervals, 2 finger numbers (chords).
     pub label: u8,
     /// An entry of TUNINGS, or the current track's tuning after them.
@@ -104,6 +120,9 @@ enum MarkKind {
     Pick,
     Muted,
     Ring,
+    /// A note of one of the CAGED shapes: which of the five (0 to 4, C A G E D), whether it is
+    /// the chord's root, and whether another shape is the one being looked at.
+    Shape { hue: u8, root: bool, dim: bool },
 }
 
 struct Mark {
@@ -153,6 +172,7 @@ impl ChordScales {
 
     pub(super) fn goto_chord(&mut self, root: u8, kind: usize) {
         self.mode = Mode::Chords;
+        self.caged = false;
         self.identify = false;
         self.related = false;
         self.set_root(root);
@@ -163,6 +183,7 @@ impl ChordScales {
 
     pub(super) fn goto_scale(&mut self, root: u8, scale: usize) {
         self.mode = Mode::Scales;
+        self.caged = false;
         self.identify = false;
         self.related = false;
         self.set_root(root);
@@ -217,6 +238,60 @@ impl ChordScales {
 
     fn voicings(&self, tuning: &[i32; 6]) -> Vec<[i8; 6]> {
         chordshape::voicings(tuning, self.root as i32, CHORDS[self.chord].suffix, None, 17)
+    }
+
+    /// The CAGED shapes of the chosen chord. None when the tuning isn't standard tuning, moved as a whole.
+    fn caged_shapes(&self, tuning: &[i32; 6]) -> Option<Vec<caged::Shape>> {
+        caged::shapes(tuning, self.root as i32, CHORDS[self.chord].suffix)
+    }
+
+    /// The fingering that Play and Put on beat use: the chosen fingering, or the chosen CAGED shape.
+    fn current_fingering(&self, tuning: &[i32; 6]) -> Option<[i8; 6]> {
+        if self.caged {
+            let letter = self.shape?;
+            return self.caged_shapes(tuning)?.into_iter().find(|s| s.letter == letter && !s.octave).map(|s| s.frets);
+        }
+        let list = self.voicings(tuning);
+        list.get(self.voicing.min(list.len().saturating_sub(1))).copied()
+    }
+
+    /// The five shapes on the neck: each note a disc in the shape's colour, the roots ringed. When
+    /// one shape is chosen the others dim, and the chosen one also shows its open and muted strings.
+    fn caged_marks(&self, tuning: &[i32; 6], shapes: &[caged::Shape]) -> Vec<Mark> {
+        let notes = theory::chord_notes(self.chord);
+        let pattern: Vec<u8> = notes.iter().map(|n| n.0).collect();
+        let names = theory::spell_from(&self.root_name(), self.root, &pattern);
+        let mut out = vec![];
+        // The dimmed shapes first, so the chosen one is drawn over them.
+        for pass_dim in [true, false] {
+            for sh in shapes {
+                let dim = self.shape.is_some_and(|l| l != sh.letter);
+                if dim != pass_dim {
+                    continue;
+                }
+                let hue = num::fit::<u8>(caged::LETTERS.iter().position(|l| l.0 == sh.letter).unwrap_or(0));
+                let fingers = chordshape::fingers(&sh.frets);
+                for s in 0..6 {
+                    let f = sh.frets[s];
+                    if f < 0 {
+                        if !dim && self.shape.is_some() && !sh.octave {
+                            out.push(Mark { s, fret: 0, text: "\u{00D7}".into(), kind: MarkKind::Muted });
+                        }
+                        continue;
+                    }
+                    let rel = num::fit::<u8>((tuning[s] + f as i32 - self.root as i32).rem_euclid(12));
+                    let k = pattern.iter().position(|&x| x == rel);
+                    let text = match (self.label, k) {
+                        (2, _) if f > 0 && fingers[s] > 0 => format!("{}", fingers[s]),
+                        (1, Some(k)) => notes[k].1.clone(),
+                        (_, Some(k)) => names[k].clone(),
+                        _ => String::new(),
+                    };
+                    out.push(Mark { s, fret: f as u8, text, kind: MarkKind::Shape { hue, root: rel == 0, dim } });
+                }
+            }
+        }
+        out
     }
 
     /// Where the identified notes lie: the lowest note's pitch class and all pitch classes.
@@ -378,6 +453,19 @@ fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &
             MarkKind::Ring => {
                 p.circle_stroke(c, 7.0, Stroke::new(1.8, Color32::from_gray(235)));
             }
+            MarkKind::Shape { hue, root, dim } => {
+                let [r, g, b, _] = SHAPE_COLORS[hue as usize % 5].to_array();
+                let fade = if dim { 0.28 } else { 1.0 };
+                let a = |v: u8| num::whole::<u8>(v as f32 * fade);
+                p.circle_filled(c, 12.0, Color32::from_rgba_unmultiplied(r, g, b, a(255)));
+                if root {
+                    p.circle_stroke(c, 12.0, Stroke::new(2.6, Color32::from_rgba_unmultiplied(255, 255, 255, a(255))));
+                } else {
+                    p.circle_stroke(c, 12.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, a(90))));
+                }
+                let size = if m.text.chars().count() > 2 { 9.5 } else { 12.5 };
+                p.text(c, Align2::CENTER_CENTER, &m.text, FontId::new(size, FontFamily::Name("bold".into())), Color32::from_rgba_unmultiplied(255, 255, 255, a(255)));
+            }
             _ => {
                 let fill = match m.kind {
                     MarkKind::Root => Color32::from_rgb(70, 130, 205),
@@ -495,13 +583,15 @@ impl ChordScales {
         let tuning = self.tuning_arr(env);
         // ---- tabs, tuning
         ui.horizontal(|ui| {
-            for (m, name) in [(Mode::Scales, "Scales"), (Mode::Arpeggios, "Arpeggios"), (Mode::Chords, "Chords")] {
-                let on = self.mode == m;
+            for (m, caged, name) in [(Mode::Scales, false, "Scales"), (Mode::Arpeggios, false, "Arpeggios"), (Mode::Chords, false, "Chords"), (Mode::Chords, true, "CAGED")] {
+                let on = self.mode == m && self.caged == caged;
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(112.0, 30.0), Sense::click());
                 ui.painter().rect_filled(r, 5.0, if on { BLUE } else if resp.hovered() { ROW_HOVER } else { Color32::from_rgb(52, 56, 66) });
                 ui.painter().text(r.center(), Align2::CENTER_CENTER, name, FontId::new(14.0, FontFamily::Name("bold".into())), if on { Color32::WHITE } else { Color32::from_gray(200) });
                 if resp.clicked() {
                     self.mode = m;
+                    self.caged = caged;
+                    self.shape = None;
                     self.related = false;
                     self.pos = None;
                     self.voicing = 0;
@@ -551,6 +641,10 @@ impl ChordScales {
                 .collect();
             let name = self.found(&tuning).first().map(|f| theory::chord_display(f.root, f.kind, Some(f.bass))).unwrap_or_default();
             (marks, name, true)
+        } else if self.mode == Mode::Chords && self.caged {
+            let shapes = self.caged_shapes(&tuning).unwrap_or_default();
+            let name = format!("{} \u{00B7} CAGED", theory::chord_display_as(&self.root_name(), self.chord));
+            (self.caged_marks(&tuning, &shapes), name, false)
         } else if self.mode == Mode::Chords {
             let list = self.voicings(&tuning);
             let v = self.voicing.min(list.len().saturating_sub(1));
@@ -620,7 +714,9 @@ impl ChordScales {
             // ---- positions or fingerings
             ui.allocate_ui_with_layout(Vec2::new(w_third, h), Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                if self.mode == Mode::Chords {
+                if self.mode == Mode::Chords && self.caged {
+                    self.caged_list(ui, w_third, h, tuning, act);
+                } else if self.mode == Mode::Chords {
                     self.voicing_list(ui, w_third, h, tuning, scroll, act);
                 } else {
                     self.position_list(ui, w_third, h, tuning, scroll);
@@ -753,6 +849,42 @@ impl ChordScales {
         });
     }
 
+    /// The five shapes, each with a small diagram, for choosing one.
+    fn caged_list(&mut self, ui: &mut Ui, w: f32, h: f32, tuning: &[i32; 6], act: &mut Option<Act>) {
+        header_row(ui, w - 8.0, "CAGED shapes");
+        let Some(shapes) = self.caged_shapes(tuning) else {
+            ui.label(RichText::new("CAGED shapes are for standard tuning, or the same tuning lowered a step or two. Choose one of those under Tuning.").color(Color32::from_gray(170)));
+            return;
+        };
+        let base: Vec<&caged::Shape> = shapes.iter().filter(|s| !s.octave).collect();
+        if base.is_empty() {
+            ui.label(RichText::new("No playable shapes found for this chord.").color(Color32::from_gray(160)));
+            return;
+        }
+        egui::ScrollArea::vertical().id_salt("cs-caged").max_height(h - 20.0).auto_shrink([false, false]).show(ui, |ui| {
+            if list_row(ui, w - 8.0, 30.0, self.shape.is_none(), false, "All five").0.clicked() {
+                self.shape = None;
+            }
+            for sh in base {
+                let hue = caged::LETTERS.iter().position(|l| l.0 == sh.letter).unwrap_or(0);
+                let place = if sh.frets.contains(&0) { "Open".to_string() } else { format!("Fret {}", sh.lowest()) };
+                let on = self.shape == Some(sh.letter);
+                let (resp, r) = list_row(ui, w - 8.0, 46.0, on, false, "");
+                let p = ui.painter();
+                p.circle_filled(Pos2::new(r.left() + 16.0, r.center().y), 7.0, SHAPE_COLORS[hue]);
+                p.text(Pos2::new(r.left() + 32.0, r.center().y - 8.0), Align2::LEFT_CENTER, format!("{} shape", sh.letter), FontId::proportional(15.0), Color32::WHITE);
+                p.text(Pos2::new(r.left() + 32.0, r.center().y + 10.0), Align2::LEFT_CENTER, place, FontId::proportional(12.5), Color32::from_gray(200));
+                mini_diagram(&ui.painter().clone(), Rect::from_min_size(Pos2::new(r.right() - 66.0, r.top() + 5.0), Vec2::new(60.0, 40.0)), &sh.frets, Color32::from_gray(235));
+                if resp.clicked() {
+                    self.shape = Some(sh.letter);
+                    if self.auto_play {
+                        *act = Some(Act::Play(chord_notes_to_play(&sh.frets), *tuning));
+                    }
+                }
+            }
+        });
+    }
+
     fn voicing_list(&mut self, ui: &mut Ui, w: f32, h: f32, tuning: &[i32; 6], scroll: bool, act: &mut Option<Act>) {
         header_row(ui, w - 8.0, "Fingerings");
         let list = self.voicings(tuning);
@@ -788,8 +920,7 @@ impl ChordScales {
                 if side_button(ui, w, "Matching Scales", "\u{27A6}", None, true).clicked() {
                     self.related = !self.related;
                 }
-                let list = self.voicings(tuning);
-                let cur = list.get(self.voicing.min(list.len().saturating_sub(1))).copied();
+                let cur = self.current_fingering(tuning);
                 if side_button(ui, w, "\u{25B6} Play", "", None, cur.is_some()).clicked()
                     && let Some(f) = cur
                 {
@@ -975,9 +1106,17 @@ impl App {
     pub(super) fn open_chord_scales(&mut self, mode: Mode) {
         self.tools.chord_scales.open = true;
         self.tools.chord_scales.mode = mode;
+        self.tools.chord_scales.caged = false;
         self.tools.chord_scales.identify = false;
         self.tools.chord_scales.related = false;
         self.tools.chord_scales.scroll = true;
+    }
+
+    /// Opens the Chords & Scales tool on its CAGED tab.
+    pub(super) fn open_caged(&mut self) {
+        self.open_chord_scales(Mode::Chords);
+        self.tools.chord_scales.caged = true;
+        self.tools.chord_scales.shape = None;
     }
 
     pub(super) fn chord_scales_window(&mut self, ctx: &egui::Context) {
@@ -1090,6 +1229,38 @@ mod tests {
         assert_eq!(marks.iter().filter(|m| m.kind == MarkKind::Ring).count(), 2);
         let fingered: Vec<(usize, u8, String)> = marks.iter().filter(|m| m.kind == MarkKind::Finger).map(|m| (m.s, m.fret, m.text.clone())).collect();
         assert_eq!(fingered, vec![(1, 3, "3".to_string()), (2, 2, "2".to_string()), (4, 1, "1".to_string())]);
+    }
+
+    #[test]
+    fn caged_marks_show_all_five_shapes_or_one_with_the_rest_dimmed() {
+        let tuning = caged::STANDARD;
+        let mut cs = ChordScales { mode: Mode::Chords, caged: true, root: 0, chord: 0, ..Default::default() };
+        let shapes = cs.caged_shapes(&tuning).expect("standard tuning");
+        let shape_marks = |m: &[Mark]| m.iter().filter(|m| matches!(m.kind, MarkKind::Shape { .. })).count();
+        let all = cs.caged_marks(&tuning, &shapes);
+        assert!(all.iter().all(|m| !matches!(m.kind, MarkKind::Shape { dim: true, .. })), "nothing dims with all five showing");
+        assert!(all.iter().all(|m| m.kind != MarkKind::Muted), "no crosses until one shape is chosen");
+        // Every disc is the root's note or one of the chord's: C, E or G.
+        assert!(all.iter().all(|m| matches!(m.text.as_str(), "C" | "E" | "G")));
+        let roots = all.iter().filter(|m| matches!(m.kind, MarkKind::Shape { root: true, .. })).count();
+        assert!(roots >= 5 && shape_marks(&all) > roots);
+        // One shape chosen: the others dim and the chosen one shows its muted strings.
+        cs.shape = Some('A');
+        let one = cs.caged_marks(&tuning, &shapes);
+        assert_eq!(shape_marks(&one), shape_marks(&all));
+        assert!(one.iter().any(|m| matches!(m.kind, MarkKind::Shape { dim: true, .. })));
+        assert!(one.iter().any(|m| matches!(m.kind, MarkKind::Shape { dim: false, hue: 1, .. })));
+        assert!(one.iter().any(|m| m.kind == MarkKind::Muted), "the A shape does not play the low E string");
+        assert_eq!(cs.current_fingering(&tuning), Some([-1, 3, 5, 5, 5, 3]));
+        cs.shape = None;
+        assert_eq!(cs.current_fingering(&tuning), None, "Play needs one shape chosen");
+    }
+
+    #[test]
+    fn caged_needs_standard_tuning_moved_as_a_whole() {
+        let cs = ChordScales { mode: Mode::Chords, caged: true, ..Default::default() };
+        assert!(cs.caged_shapes(&TUNINGS[1].1).is_none(), "drop D");
+        assert!(cs.caged_shapes(&TUNINGS[2].1).is_some(), "half step down");
     }
 
     #[test]

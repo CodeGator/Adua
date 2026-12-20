@@ -2083,6 +2083,21 @@ fn escape_closes_chords_and_scales() {
 }
 
 #[test]
+fn the_caged_tab_draws_and_the_other_tabs_leave_it() {
+    let mut r = on_the_demo();
+    r.app.open_caged();
+    r.frames(3);
+    let cs = &r.app.tools.chord_scales;
+    assert!(cs.open && cs.caged && cs.mode == chordscales::Mode::Chords);
+    // Opening the tool another way, or jumping to a chord, is the ordinary Chords tab again.
+    r.app.open_chord_scales(chordscales::Mode::Chords);
+    assert!(!r.app.tools.chord_scales.caged);
+    r.app.open_caged();
+    r.app.tools.chord_scales.goto_chord(7, 0);
+    assert!(!r.app.tools.chord_scales.caged);
+}
+
+#[test]
 fn the_user_guide_shows_over_a_chord_chart() {
     let mut r = Rig::new();
     r.app.request(Pending::NewChart);

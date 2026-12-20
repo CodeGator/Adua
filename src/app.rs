@@ -1001,22 +1001,37 @@ impl App {
                 // The status message would cover part of the wheel in the picture.
                 app.status.clear();
             }
-            "scales" => app.open_chord_scales(chordscales::Mode::Scales),
+            "scales" => {
+                app.open_chord_scales(chordscales::Mode::Scales);
+                app.status.clear();
+            }
             "arpeggios" => {
                 app.open_chord_scales(chordscales::Mode::Arpeggios);
                 app.tools.chord_scales.root = 2;
                 app.tools.chord_scales.arp = 1;
+                app.status.clear();
             }
             "chords" | "chordscales" => {
                 app.open_chord_scales(chordscales::Mode::Chords);
                 app.tools.chord_scales.root = 4;
                 app.tools.chord_scales.chord = 18;
                 app.tools.chord_scales.label = 2;
+                app.status.clear();
+            }
+            "caged" | "caged1" => {
+                app.open_caged();
+                app.tools.chord_scales.root = 0;
+                app.tools.chord_scales.chord = 0;
+                if part == "caged1" {
+                    app.tools.chord_scales.shape = Some('A');
+                }
+                app.status.clear();
             }
             "identify" => {
                 app.open_chord_scales(chordscales::Mode::Chords);
                 app.tools.chord_scales.identify = true;
                 app.tools.chord_scales.picks = [None, None, Some(4), Some(4), Some(2), None];
+                app.status.clear();
             }
             "scalesrelated" => {
                 app.open_chord_scales(chordscales::Mode::Scales);

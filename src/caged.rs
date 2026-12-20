@@ -251,4 +251,67 @@ mod tests {
     fn a_chord_nobody_can_name_has_no_shapes() {
         assert!(shapes(&STANDARD, None, 0, "not-a-chord").is_empty());
     }
+
+    /// The tunings the Chords & Scales window offers that have CAGED shapes to check.
+    fn all_instruments() -> Vec<(&'static str, Vec<i32>, Option<usize>)> {
+        vec![
+            ("guitar", STANDARD.to_vec(), None),
+            ("half step down", vec![39, 44, 49, 54, 58, 63], None),
+            ("drop D", vec![38, 45, 50, 55, 59, 64], None),
+            ("DADGAD", vec![38, 45, 50, 55, 57, 62], None),
+            ("open G", vec![38, 43, 50, 55, 59, 62], None),
+            ("7-string", vec![35, 40, 45, 50, 55, 59, 64], None),
+            ("mandolin", vec![55, 62, 69, 76], None),
+            ("banjo", vec![67, 50, 55, 59, 62], Some(0)),
+            ("ukulele", vec![67, 60, 64, 69], None),
+            ("bass", vec![28, 33, 38, 43], None),
+        ]
+    }
+
+    /// Every chord type, on every root and instrument: each shape sounds all the notes the chord
+    /// needs and no others, and has no copy.
+    #[test]
+    fn every_shape_of_every_chord_type_is_that_chord() {
+        for (name, tuning, drone) in all_instruments() {
+            for kind in crate::theory::CHORDS.iter() {
+                let f = chordshape::formula(kind.suffix).unwrap();
+                for root in 0..12 {
+                    let all = shapes(&tuning, drone, root, kind.suffix);
+                    for s in &all {
+                        assert_eq!(s.frets.len(), tuning.len());
+                        assert!(chordshape::complete(&tuning, &s.frets, root, kind.suffix), "{name} {root}{} {} {:?}", kind.suffix, s.letter, s.frets);
+                        for st in (0..tuning.len()).filter(|&st| s.frets[st] >= 0) {
+                            let pc = (tuning[st] + s.frets[st] as i32 - root).rem_euclid(12);
+                            assert!(f.tones.iter().any(|t| t.0 == pc), "{name} {root}{} {} {:?} has a foreign note", kind.suffix, s.letter, s.frets);
+                        }
+                        if let Some(d) = drone {
+                            assert!(s.frets[d] <= 0, "{name} {:?}", s.frets);
+                        }
+                        assert!(s.highest() <= LAST_FRET);
+                    }
+                    let mut seen: Vec<&Vec<i8>> = all.iter().map(|s| &s.frets).collect();
+                    seen.sort();
+                    seen.dedup();
+                    assert_eq!(seen.len(), all.len(), "{name} {root}{}: a shape is there twice", kind.suffix);
+                }
+            }
+        }
+    }
+
+    /// How many shapes each chord type gets (cargo test shape_counts -- --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn shape_counts() {
+        for (name, tuning, drone) in all_instruments() {
+            let mut few: Vec<String> = vec![];
+            for kind in crate::theory::CHORDS.iter() {
+                let counts: Vec<usize> = (0..12).map(|r| shapes(&tuning, drone, r, kind.suffix).iter().filter(|s| !s.octave).count()).collect();
+                let (lo, hi) = (counts.iter().min().unwrap(), counts.iter().max().unwrap());
+                if *lo < 3 {
+                    few.push(format!("{}:{lo}-{hi}", if kind.suffix.is_empty() { "maj" } else { kind.suffix }));
+                }
+            }
+            println!("{name}: fewer than 3 shapes on some root: {}", few.join(" "));
+        }
+    }
 }

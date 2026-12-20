@@ -2082,6 +2082,51 @@ fn escape_closes_chords_and_scales() {
     assert!(!r.app.tools.chord_scales.open);
 }
 
+/// Put on beat names the beat and shows the chord's diagram on a track of any string count, the
+/// strings the window counts from the lowest going to the score's, counted from the highest.
+#[test]
+fn put_on_beat_works_on_a_mandolin_a_banjo_and_a_guitar_and_refuses_the_wrong_strings() {
+    for (instrument, frets, strings) in [
+        (Instrument::Mandolin, vec![0, 0, 2, 3], 4),
+        // The banjo's short string comes first in the window and is the score's last.
+        (Instrument::Banjo, vec![0, 2, 0, 1, 2], 5),
+        (Instrument::SteelGuitar, vec![-1, 3, 2, 0, 1, 0], 6),
+    ] {
+        let mut r = on_the_demo();
+        let mut t = Track::of_instrument(instrument, "Strings");
+        t.bars = vec![];
+        r.app.file.song.tracks = vec![t];
+        r.app.file.song.normalize();
+        r.app.cursor.track = 0;
+        r.app.cursor.bar = 0;
+        r.app.cursor.beat = 0;
+        r.frames(3);
+        assert_eq!(r.app.tr().strings(), strings);
+        assert!(r.app.cur_beat().is_rest());
+        r.app.put_chord("C".into(), &frets);
+        r.frames(3);
+        let beat = r.app.cur_beat().clone();
+        assert_eq!((beat.chord.as_deref(), beat.chord_diagram), (Some("C"), true), "{instrument:?}");
+        // One note on each string played, on the score's string for it: window string s is the
+        // score's strings - 1 - s.
+        let mut want: Vec<(u8, u8)> = (0..strings).filter(|&s| frets[s] >= 0).map(|s| (u8::try_from(strings - 1 - s).unwrap(), frets[s] as u8)).collect();
+        want.sort();
+        let mut got: Vec<(u8, u8)> = beat.notes.iter().map(|n| (n.string, n.fret)).collect();
+        got.sort();
+        assert_eq!(got, want, "{instrument:?}");
+        // The diagram is made from those notes, one entry for every string of the track.
+        let shown = beat.diagram_frets(strings);
+        assert_eq!(shown.len(), strings);
+        assert_eq!(shown.iter().flatten().count(), want.len(), "{instrument:?}");
+        assert!(beat.has_diagram());
+        // A chord for another number of strings is refused, and changes nothing.
+        let before = r.app.cur_beat().clone();
+        r.app.put_chord("D".into(), &[0, 0, 0]);
+        assert_eq!(r.app.cur_beat().chord, before.chord, "{instrument:?}");
+        assert!(r.app.status.contains("3 strings") && r.app.status.contains(&format!("has {strings}")), "{}", r.app.status);
+    }
+}
+
 #[test]
 fn the_caged_tab_draws_and_the_other_tabs_leave_it() {
     let mut r = on_the_demo();

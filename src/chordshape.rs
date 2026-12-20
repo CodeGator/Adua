@@ -627,4 +627,38 @@ mod voicing_tests {
             }
         }
     }
+
+    /// Every chord type the Chords & Scales tool lists, on every root, on every instrument it
+    /// offers: each fingering sounds all the notes the chord needs and no others.
+    #[test]
+    fn every_chord_type_on_every_root_sounds_exactly_its_notes_on_every_instrument() {
+        let tunings: [(&str, Vec<i32>, Option<usize>); 8] = [
+            ("guitar", vec![40, 45, 50, 55, 59, 64], None),
+            ("DADGAD", vec![38, 45, 50, 55, 57, 62], None),
+            ("7-string", vec![35, 40, 45, 50, 55, 59, 64], None),
+            ("mandolin", MANDOLIN.to_vec(), None),
+            ("banjo", BANJO.to_vec(), Some(0)),
+            ("ukulele", vec![67, 60, 64, 69], None),
+            ("bass", vec![28, 33, 38, 43], None),
+            ("5-string bass", vec![23, 28, 33, 38, 43], None),
+        ];
+        for (name, tuning, drone) in &tunings {
+            for kind in crate::theory::CHORDS.iter() {
+                let f = formula(kind.suffix).expect("the tool's own chord types are readable");
+                for root in 0..12 {
+                    for fingering in voicings_n(tuning, *drone, root, kind.suffix, None, 17) {
+                        assert_eq!(fingering.len(), tuning.len());
+                        assert!(complete(tuning, &fingering, root, kind.suffix), "{name} {root}{} {fingering:?} lacks a needed note", kind.suffix);
+                        for s in (0..tuning.len()).filter(|&s| fingering[s] >= 0) {
+                            let pc = (tuning[s] + fingering[s] as i32 - root).rem_euclid(12);
+                            assert!(f.tones.iter().any(|t| t.0 == pc), "{name} {root}{} {fingering:?} sounds a note that is not in the chord", kind.suffix);
+                        }
+                        if let Some(d) = drone {
+                            assert!(fingering[*d] <= 0, "{name} {fingering:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
 }

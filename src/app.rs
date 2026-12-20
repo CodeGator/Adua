@@ -1018,7 +1018,7 @@ impl App {
                 app.tools.chord_scales.label = 2;
                 app.status.clear();
             }
-            "caged" | "caged1" | "caged2" | "cagedmandolin" | "cagedbanjo" | "banjochords" => {
+            "caged" | "caged1" | "caged2" | "cagedmandolin" | "cagedbanjo" | "banjochords" | "caged7" | "cagedukulele" => {
                 app.open_caged();
                 app.tools.chord_scales.root = 0;
                 app.tools.chord_scales.chord = 0;
@@ -1030,6 +1030,8 @@ impl App {
                     }
                     "cagedmandolin" => app.tools.chord_scales.tuning = 8,
                     "cagedbanjo" => app.tools.chord_scales.tuning = 9,
+                    "cagedukulele" => app.tools.chord_scales.tuning = 10,
+                    "caged7" => app.tools.chord_scales.tuning = 13,
                     "banjochords" => {
                         app.tools.chord_scales.tuning = 9;
                         app.tools.chord_scales.caged = false;

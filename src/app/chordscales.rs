@@ -43,10 +43,10 @@ pub enum Mode {
     Chords,
 }
 
-/// Tunings to choose from, low string to high, as MIDI notes: the guitar's, the mandolin's and
-/// the five-string banjo's. The banjo's short fifth string is listed first, as the bottom line of
+/// Tunings to choose from, low string to high, as MIDI notes: the guitar's, the mandolin's, the
+/// five-string banjo's, the ukulele's, the bass's and the seven-string guitar's. The banjo's short fifth string is listed first, as the bottom line of
 /// its tab, and is the "drone" (its index, here 0).
-const TUNINGS: [(&str, &[i32], Option<usize>); 10] = [
+const TUNINGS: [(&str, &[i32], Option<usize>); 14] = [
     ("Standard", &[40, 45, 50, 55, 59, 64], None),
     ("Drop D", &[38, 45, 50, 55, 59, 64], None),
     ("Half step down", &[39, 44, 49, 54, 58, 63], None),
@@ -57,6 +57,11 @@ const TUNINGS: [(&str, &[i32], Option<usize>); 10] = [
     ("Open E", &[40, 47, 52, 56, 59, 64], None),
     ("Mandolin", &[55, 62, 69, 76], None),
     ("Banjo open G", &[67, 50, 55, 59, 62], Some(0)),
+    // The ukulele's G is the one above its C: listed in the order the strings lie.
+    ("Ukulele", &[67, 60, 64, 69], None),
+    ("Bass", &[28, 33, 38, 43], None),
+    ("5-string bass", &[23, 28, 33, 38, 43], None),
+    ("7-string guitar", &[35, 40, 45, 50, 55, 59, 64], None),
 ];
 
 /// The strings of the instrument on show, as the window works with them: any number of strings,
@@ -85,15 +90,13 @@ impl Neck {
         Neck { tuning: tuning.to_vec(), drone }
     }
 
-    /// A track's strings, lowest first, when it is a six-string guitar, a four-course mandolin or a
-    /// five-string banjo (the instruments the window knows). The score keeps the highest string
-    /// first and a banjo's short string last, so this turns it round.
+    /// A track's strings, lowest first, when it is a stringed instrument of four to seven strings
+    /// (a guitar, bass, ukulele, mandolin or five-string banjo). The score keeps the highest
+    /// string first and a banjo's short string last, so this turns it round.
     fn of_track(tr: &Track) -> Option<Neck> {
         let n = tr.strings();
         let banjo = tr.instrument == Instrument::Banjo && n == 5;
-        let mandolin = tr.instrument == Instrument::Mandolin && n == 4;
-        let guitar = n == 6 && !matches!(tr.instrument, Instrument::Banjo | Instrument::Mandolin);
-        (tr.has_strings() && (guitar || mandolin || banjo)).then(|| Neck { tuning: (0..n).map(|s| tr.tuning[n - 1 - s] as i32).collect(), drone: banjo.then_some(0) })
+        (tr.has_strings() && (4..=7).contains(&n)).then(|| Neck { tuning: (0..n).map(|s| tr.tuning[n - 1 - s] as i32).collect(), drone: banjo.then_some(0) })
     }
 
     /// The neck fret where string `s` begins: 0, or the fifth fret for the banjo's short string.
@@ -150,7 +153,7 @@ pub struct ChordScales {
 /// What the window asks the app to do.
 enum Act {
     Play(Vec<(f32, u8, u8)>, Vec<i32>),
-    Put { name: String, frets: [i8; 6] },
+    Put { name: String, frets: Vec<i8> },
 }
 
 /// What the window needs to know about the song.
@@ -446,6 +449,14 @@ fn fret_x(nut: f32, right: f32, f: u8) -> f32 {
     nut + (right - nut) * (1.0 - 2f32.powf(-(f as f32) / 12.0)) / total
 }
 
+/// The fret (as written) at horizontal position `x` on a string that begins at neck fret `start`:
+/// 0 left of the nut or, on a banjo's short string, anywhere before its fifth fret (those frets
+/// aren't there, so that is its open note). None past the end of the neck.
+fn fret_at(x: f32, nut: f32, right: f32, start: u8) -> Option<u8> {
+    let neck_fret = if x < nut { 0 } else { (1..=FRETS).find(|&f| x < fret_x(nut, right, f))? };
+    Some(neck_fret.saturating_sub(start))
+}
+
 /// Draws the fretboard (strings low to high from the bottom up) and returns the
 /// string and fret under a click, when `clickable`.
 fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &Neck) -> Option<(usize, u8)> {
@@ -505,9 +516,7 @@ fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &
         if (sy(s) - pos.y).abs() > 16.0 || pos.x < r.left() + 30.0 || pos.x > right {
             return None;
         }
-        let f = if pos.x < nut { 0 } else { (1..=FRETS).find(|&f| pos.x < fret_x(nut, right, f))? };
-        // On a banjo's short string, the frets before its fifth are not there: that is open.
-        Some((s, f.saturating_sub(tuning.start(s))))
+        Some((s, fret_at(pos.x, nut, right, tuning.start(s))?))
     });
     if clickable
         && let Some((s, f)) = cell
@@ -1008,8 +1017,7 @@ impl ChordScales {
                     self.auto_play = auto;
                 }
                 let name = theory::chord_name_as(&self.root_name(), self.chord);
-                // Put on beat is for a six-string track: that is where chord diagrams are drawn.
-                if let Some(f) = cur.as_ref().and_then(|f| <[i8; 6]>::try_from(f.clone()).ok())
+                if let Some(f) = cur
                     && env.can_put
                     && side_button(ui, w, "Put on beat", "", None, true).on_hover_text("Name the beat under the cursor and show its diagram (an empty beat gets the notes too)").clicked()
                 {
@@ -1229,7 +1237,7 @@ impl App {
         self.tools.chord_scales = cs;
         match act {
             Some(Act::Play(notes, tuning)) => self.play_cs(&notes, &tuning),
-            Some(Act::Put { name, frets }) => self.put_chord(name, frets),
+            Some(Act::Put { name, frets }) => self.put_chord(name, &frets),
             None => {}
         }
     }
@@ -1274,13 +1282,20 @@ impl App {
     }
 
     /// Puts a chord on the beat under the cursor: its name and diagram, and its notes on an empty beat.
-    pub(super) fn put_chord(&mut self, name: String, frets: [i8; 6]) {
+    pub(super) fn put_chord(&mut self, name: String, frets: &[i8]) {
         let tr = self.tr();
-        if !tr.has_strings() || tr.strings() != 6 {
-            self.refuse("Chords are put on beats of a six-string track.");
+        if !tr.has_strings() {
+            self.refuse("Chords are put on beats of a track with strings.");
             return;
         }
-        let mut notes: Vec<Note> = (0..6).filter(|&s| frets[s] >= 0).map(|s| Note::new(num::fit::<u8>(5 - s), frets[s] as u8)).collect();
+        let n = frets.len();
+        if tr.strings() != n {
+            let have = tr.strings();
+            self.refuse(format!("That chord is for {n} strings and this track has {have}: choose this track's tuning in Chords & Scales."));
+            return;
+        }
+        // The window counts strings from the lowest, the score from the highest.
+        let mut notes: Vec<Note> = (0..n).filter(|&s| frets[s] >= 0).map(|s| Note::new(num::fit::<u8>(n - 1 - s), frets[s] as u8)).collect();
         notes.sort_by_key(|n| n.string);
         let empty = self.cur_beat().is_rest();
         let shown = name.clone();
@@ -1374,12 +1389,39 @@ mod tests {
         // The score has the banjo's short string last; the window puts it first, as the tab's bottom line.
         let banjo = Neck::of_track(&Track::of_instrument(Instrument::Banjo, "Banjo")).unwrap();
         assert_eq!((banjo.tuning.clone(), banjo.drone), (vec![67, 50, 55, 59, 62], Some(0)));
-        // A bass or a ukulele isn't one the window knows.
-        assert!(Neck::of_track(&Track::of_instrument(Instrument::Bass, "Bass")).is_none());
-        assert!(Neck::of_track(&Track::of_instrument(Instrument::Ukulele, "Ukulele")).is_none());
+        // A bass and a ukulele (whose G lies above its C) are turned round the same way.
+        assert_eq!(Neck::of_track(&Track::of_instrument(Instrument::Bass, "Bass")).unwrap().tuning, vec![28, 33, 38, 43]);
+        assert_eq!(Neck::of_track(&Track::of_instrument(Instrument::Ukulele, "Ukulele")).unwrap().tuning, vec![67, 60, 64, 69]);
+        // A keyboard has no strings.
+        assert!(Neck::of_track(&Track::of_instrument(Instrument::Piano, "Piano")).is_none());
         // Playing a banjo chord strikes the score's strings: the short one is the fifth, number 4.
         let notes = chord_notes_to_play(&[0, 0, 0, 0, 0]);
         assert_eq!(notes.iter().map(|n| n.1).collect::<Vec<_>>(), vec![4, 3, 2, 1, 0]);
+    }
+
+    #[test]
+    fn a_click_on_the_neck_finds_the_fret_as_written() {
+        let (nut, right) = (64.0, 940.0);
+        let mid = |f: u8| (fret_x(nut, right, f - 1) + fret_x(nut, right, f)) * 0.5;
+        // An ordinary string: left of the nut is open, then fret 1, 2 ...
+        assert_eq!(fret_at(nut - 10.0, nut, right, 0), Some(0));
+        assert_eq!(fret_at(mid(1), nut, right, 0), Some(1));
+        assert_eq!(fret_at(mid(7), nut, right, 0), Some(7));
+        assert_eq!(fret_at(mid(22), nut, right, 0), Some(22));
+        assert_eq!(fret_at(right + 5.0, nut, right, 0), None);
+        // A banjo's short string begins at the fifth fret: before that is its open note, and the
+        // sixth fret of the neck is its fret 1.
+        assert_eq!(fret_at(nut - 10.0, nut, right, 5), Some(0));
+        assert_eq!(fret_at(mid(3), nut, right, 5), Some(0));
+        assert_eq!(fret_at(mid(5), nut, right, 5), Some(0));
+        assert_eq!(fret_at(mid(6), nut, right, 5), Some(1));
+        assert_eq!(fret_at(mid(12), nut, right, 5), Some(7));
+        assert_eq!(fret_at(mid(22), nut, right, 5), Some(17));
+        // What is clicked is drawn where it was clicked: a mark at fret f of the short string
+        // sits at the neck's fret 5 + f.
+        for f in 1..=17u8 {
+            assert_eq!(fret_at(mid(5 + f), nut, right, 5), Some(f));
+        }
     }
 
     #[test]

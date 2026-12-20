@@ -135,16 +135,23 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 
 ## Learning tools
 
-- [ ] Chord diagrams for the mandolin and banjo outside Chords & Scales: the chord search
-  (`chordshape.rs`, `voicings_n`) and Chords & Scales (with its CAGED tab) now take any number of
-  strings and know a banjo's short string (played open, never fretted, in a diagram; a moved CAGED
-  shape plays it open only if its note is in the chord), but chord charts, Add Harmony, the chord
-  editor, the Circle of Fifths' diagrams and Put on beat still use six strings, as does the chord
-  diagram drawn in a score. The ukulele (its G is higher than its C), the bass and seven-string
-  guitars are not offered in the window. Never tried by a player: the mandolin's and banjo's
-  chords (they match the usual ones for G, C, D, A and Em in the tests), the CAGED shapes on them
-  and in the non-standard six-string tunings, and clicking notes in Identify on a banjo's short
-  string. Only major, minor, 7th and minor 7th are checked on every root.
+- [ ] Chord fingerings for strings other than six, outside Chords & Scales: the chord search
+  (`chordshape.rs`, `voicings_n`), Chords & Scales (with its CAGED tab and Put on beat) take any
+  number of strings (tried on the seven-string guitar, bass, ukulele, mandolin and banjo) and know a
+  banjo's short string (played open, never fretted, in a diagram; a moved CAGED shape plays it open
+  only if its note is in the chord). A score draws a beat's diagram from its notes for any string
+  count, so Put on beat gives a mandolin, banjo or bass beat its name, notes and diagram (kept in
+  `.gp` files in a test; not looked at in Guitar Pro 8). Left: a *chosen* fingering kept apart from
+  the notes, `Beat.chord_frets`, is exactly six frets (the chord editor and chord library set it;
+  `gp5write.rs`, `gpif.rs` and `gpifwrite.rs` store it for six-string tracks), so those stay
+  six-string; a fingering for another string count is a change to the file formats and needs a
+  check in Guitar Pro 8. Chord charts (`chart::shape`) and the Circle of Fifths' hover diagram and
+  Play are six-string too (the circle is not a file-format matter, so it could follow the track).
+  Add Harmony not checked. Never tried by a player: all of it on the instruments other than the
+  guitar (the tests check that every chord type on every root sounds exactly its notes, that G, C,
+  D, A and Em match the usual mandolin and banjo chords, and that each CAGED shape is its chord);
+  nobody has heard them play. Chords with five or more different notes (9b5, alt) have no shape on
+  the four-string instruments, so the window says none was found.
 
 ## Markup and Adua's own file
 

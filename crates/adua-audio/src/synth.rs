@@ -180,7 +180,10 @@ impl Pool {
 // Plucked strings
 // ---------------------------------------------------------------------------------------------
 
+#[derive(Clone, Copy)]
 struct StrP {
+    /// How strong the click of the pick is (1 = as a guitar's).
+    click: f32,
     /// Seconds the fundamental takes to fade to 1/e (at 220 Hz).
     tau: f32,
     /// How quickly high overtones die compared with low ones (at 220 Hz).
@@ -207,6 +210,7 @@ struct StrP {
 
 fn str_params(t: Timbre) -> StrP {
     let base = StrP {
+        click: 1.0,
         tau: 2.6,
         damp: 0.11,
         bright: 0.5,
@@ -295,17 +299,7 @@ fn str_params(t: Timbre) -> StrP {
             release: 0.03,
             ..base
         },
-        Timbre::Banjo => StrP {
-            tau: 0.8,
-            damp: 0.08,
-            bright: 0.8,
-            pp: 0.12,
-            nz: 0.35,
-            body: [(600.0, 3.0, 0.7), (1100.0, 6.0, 0.55)],
-            nb: 2,
-            release: 0.02,
-            ..base
-        },
+        Timbre::Banjo => banjo_voice(banjo_variant(), base),
         Timbre::Mandolin => StrP {
             tau: 1.1,
             damp: 0.12,
@@ -319,6 +313,68 @@ fn str_params(t: Timbre) -> StrP {
         },
         _ => base,
     }
+}
+
+/// The banjo's voice. Variant 0 is the first one (a plucked string with two body resonances and a
+/// long, round ring, which sounded like a piano); the others are tried against it: a short,
+/// hard-plucked string near the bridge, a drum-head thump and a metallic twang above it.
+fn banjo_voice(variant: u8, base: StrP) -> StrP {
+    match variant {
+        0 => StrP {
+            tau: 0.8,
+            damp: 0.08,
+            bright: 0.8,
+            pp: 0.12,
+            nz: 0.35,
+            body: [(600.0, 3.0, 0.7), (1100.0, 6.0, 0.55)],
+            nb: 2,
+            release: 0.02,
+            ..base
+        },
+        1 => StrP {
+            click: 1.6,
+            tau: 0.45,
+            damp: 0.05,
+            bright: 1.0,
+            pp: 0.09,
+            nz: 0.5,
+            body: [(320.0, 3.0, 0.9), (2300.0, 8.0, 0.8)],
+            nb: 2,
+            release: 0.015,
+            ..base
+        },
+        _ => StrP {
+            click: 3.0,
+            tau: 0.22,
+            damp: 0.03,
+            bright: 1.0,
+            pp: 0.05,
+            nz: 0.9,
+            body: [(280.0, 3.0, 1.1), (2800.0, 12.0, 1.4)],
+            nb: 2,
+            tone: 8500.0,
+            release: 0.01,
+            ..base
+        },
+    }
+}
+
+/// Which banjo voice is in use. (Tests can try the others.)
+fn banjo_variant() -> u8 {
+    #[cfg(test)]
+    if let Some(v) = BANJO_TRY.with(|c| c.get()) {
+        return v;
+    }
+    BANJO_VOICE
+}
+
+/// The banjo voice that plays.
+const BANJO_VOICE: u8 = 2;
+
+#[cfg(test)]
+thread_local! {
+    /// A voice a test asks for, in place of the chosen one.
+    static BANJO_TRY: std::cell::Cell<Option<u8>> = const { std::cell::Cell::new(None) };
 }
 
 struct Str {
@@ -359,7 +415,7 @@ impl Str {
         let mut damp0 = p.damp;
         let mut bright = (p.bright + 0.3 * (vel - 0.6)).clamp(0.0, 1.0);
         let mut nz = p.nz;
-        let mut atk = 0.35 * vel;
+        let mut atk = 0.35 * vel * p.click;
         if e.muted {
             tau = tau.min(0.16);
             damp0 = damp0 * 2.5 + 0.1;
@@ -1787,6 +1843,77 @@ mod tests {
         Timbre::Reed,
         Timbre::Flute,
     ];
+
+    /// Writes a banjo phrase in each voice to shots/ to listen to and compare
+    /// (cargo test banjo_voices_to_listen_to -- --ignored --nocapture).
+    #[test]
+    #[ignore]
+    fn banjo_voices_to_listen_to() {
+        let sr = 44100.0;
+        // Open G: g D G B D (392, 146.8, 196, 246.9, 293.7 Hz).
+        let (g5, d3, g3, b3, d4) = (392.0f32, 146.83f32, 196.0f32, 246.94f32, 293.66f32);
+        let (c4, e4, e3) = (261.63f32, 329.63f32, 164.81f32);
+        let step = 0.2;
+        let mut notes: Vec<(f32, f32)> = vec![];
+        let mut t = 0.0;
+        // A forward roll over G, then over C, then a strum of G.
+        for pattern in [[g3, b3, d4, g5, b3, d4, g3, b3], [g3, b3, d4, g5, b3, d4, g3, b3], [g3, c4, e4, g5, c4, e4, g3, c4], [e3, c4, e4, g5, c4, e4, e3, c4]] {
+            for f in pattern {
+                notes.push((t, f));
+                t += step;
+            }
+        }
+        for (k, f) in [d3, g3, b3, d4, g5].into_iter().enumerate() {
+            notes.push((t + k as f32 * 0.025, f));
+        }
+        let total = num::whole::<usize>((t + 2.5) * sr);
+        for variant in 0..3u8 {
+            BANJO_TRY.with(|c| c.set(Some(variant)));
+            let mut mix = vec![0.0f32; total];
+            for &(at, f) in &notes {
+                let x = render(&event(Timbre::Banjo, f), 1.6, sr);
+                let start = num::whole::<usize>(at * sr);
+                for (i, v) in x.iter().enumerate() {
+                    if let Some(m) = mix.get_mut(start + i) {
+                        *m += v;
+                    }
+                }
+            }
+            let peak = mix.iter().fold(0.0f32, |m, v| m.max(v.abs()));
+            let r = rms(&mix);
+            // How long one open-string note takes to fall 30 dB (10 ms steps).
+            let mut held = event(Timbre::Banjo, 196.0);
+            held.len = num::whole::<u64>(4.0 * sr);
+            let one = render(&held, 4.0, sr);
+            let win = num::whole::<usize>(sr * 0.01);
+            let loud = one.chunks(win).map(rms).fold(0.0f32, f32::max);
+            let fell = one.chunks(win).position(|c| rms(c) < loud * 0.0316).map_or(4.0, |k| k as f32 * 0.01);
+            println!("banjo voice {variant}: peak {peak:.3}, rms {r:.3}; one note falls 30 dB in {fell:.2} s");
+            // The same loudness for each (by rms, not by peak, as the sharper ones peak higher),
+            // so the comparison is of the sound, not the level.
+            let k = (0.08 / r.max(1e-6)).min(0.95 / peak.max(1e-6));
+            let mut wav: Vec<u8> = vec![];
+            let data = u32::try_from(mix.len() * 2).unwrap();
+            wav.extend(b"RIFF");
+            wav.extend((36 + data).to_le_bytes());
+            wav.extend(b"WAVEfmt ");
+            wav.extend(16u32.to_le_bytes());
+            wav.extend(1u16.to_le_bytes());
+            wav.extend(1u16.to_le_bytes());
+            wav.extend(44100u32.to_le_bytes());
+            wav.extend(88200u32.to_le_bytes());
+            wav.extend(2u16.to_le_bytes());
+            wav.extend(16u16.to_le_bytes());
+            wav.extend(b"data");
+            wav.extend(data.to_le_bytes());
+            for v in &mix {
+                wav.extend(num::whole::<i16>(v * k * 32000.0).to_le_bytes());
+            }
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../shots/banjo-{}.wav", ["A-first", "B-plunky", "C-snappy"][variant as usize]));
+            std::fs::write(&path, wav).unwrap();
+        }
+        BANJO_TRY.with(|c| c.set(None));
+    }
 
     #[test]
     fn every_instrument_makes_a_clean_note_at_a_sensible_level() {

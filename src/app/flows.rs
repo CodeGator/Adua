@@ -2127,6 +2127,55 @@ fn put_on_beat_works_on_a_mandolin_a_banjo_and_a_guitar_and_refuses_the_wrong_st
     }
 }
 
+/// A file to look at: a banjo, a mandolin, a bass and a guitar, each with chords put on its beats
+/// the way Put on beat does (cargo test make_the_chord_diagram_file -- --ignored). Written to
+/// shots/chord-diagrams.gp.
+#[test]
+#[ignore]
+fn make_the_chord_diagram_file() {
+    let mut r = on_the_demo();
+    let instruments = [Instrument::Banjo, Instrument::Mandolin, Instrument::Bass, Instrument::SteelGuitar];
+    r.app.file.song.tracks = instruments.iter().map(|&i| Track::of_instrument(i, &format!("{i:?}"))).collect();
+    for t in &mut r.app.file.song.tracks {
+        t.bars = vec![];
+    }
+    r.app.file.song.normalize();
+    r.frames(3);
+    for (ti, _) in instruments.iter().enumerate() {
+        let tr = r.app.file.song.tracks[ti].clone();
+        let n = tr.strings();
+        let banjo = tr.instrument == Instrument::Banjo;
+        let neck: Vec<i32> = (0..n).map(|s| tr.tuning[n - 1 - s] as i32).collect();
+        for (bar, (root, quality, name)) in [(7, "", "G"), (0, "", "C"), (2, "", "D"), (4, "m", "Em")].into_iter().enumerate() {
+            let list = crate::chordshape::voicings_n(&neck, banjo.then_some(0), root, quality, None, 12);
+            r.app.cursor.track = ti;
+            r.app.cursor.bar = bar;
+            r.app.cursor.beat = 0;
+            r.app.put_chord(name.into(), &list[0]);
+        }
+    }
+    r.frames(3);
+    std::fs::create_dir_all("shots").unwrap();
+    crate::fileio::export_song(&r.app.file.song, std::path::Path::new("shots/chord-diagrams.gp")).unwrap();
+}
+
+#[test]
+#[ignore]
+fn which_sound_does_each_track_of_the_file_get() {
+    for path in ["shots/chord-diagrams.gp"] {
+        let song = crate::fileio::load_song(std::path::Path::new(path)).unwrap();
+        for t in &song.tracks {
+            println!("{}: instrument {:?}, program {}, midi_program {}, patch {:?}, sound {:?}", t.name, t.instrument, t.program(), t.instrument.midi_program(), t.patch, adua_audio::audio::Timbre::of_track(t));
+        }
+    }
+    let fresh = Track::of_instrument(Instrument::Banjo, "fresh");
+    println!("fresh banjo: program {} sound {:?}", fresh.program(), adua_audio::audio::Timbre::of_track(&fresh));
+    let blue = crate::app::samples::by_key("bluegrass").unwrap();
+    for t in &blue.tracks {
+        println!("bluegrass {}: {:?} program {} sound {:?}", t.name, t.instrument, t.program(), adua_audio::audio::Timbre::of_track(t));
+    }
+}
+
 #[test]
 fn the_caged_tab_draws_and_the_other_tabs_leave_it() {
     let mut r = on_the_demo();

@@ -6,6 +6,7 @@
 
 mod app;
 mod awake;
+mod caged;
 mod chart;
 mod chartnum;
 mod chordpro;

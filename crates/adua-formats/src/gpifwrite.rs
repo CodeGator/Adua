@@ -3315,6 +3315,39 @@ mod tests {
         assert!(!saved.contains(theirs) && saved.contains(described));
     }
 
+    /// A chord named and drawn on a banjo, mandolin or bass beat (a diagram made from its notes, as
+    /// Put on beat makes it) comes back from a saved file as it was.
+    #[test]
+    fn a_chord_diagram_on_a_track_of_any_string_count_survives_saving() {
+        for (instrument, frets) in [
+            (Instrument::Banjo, vec![(4u8, 0u8), (3, 2), (2, 0), (1, 1), (0, 2)]),
+            (Instrument::Mandolin, vec![(3, 0), (2, 0), (1, 2), (0, 3)]),
+            (Instrument::Bass, vec![(3, 0), (2, 2)]),
+        ] {
+            let mut song = Song::demo();
+            let mut t = Track::of_instrument(instrument, "Strings");
+            t.bars = vec![];
+            song.tracks = vec![t];
+            song.normalize();
+            {
+                let beat = &mut song.tracks[0].bars[0].beats[0];
+                beat.notes = frets.iter().map(|&(s, f)| Note::new(s, f)).collect();
+                beat.chord = Some("C".into());
+                beat.chord_diagram = true;
+            }
+            let back = crate::gpif::parse_gpif(&gpif_xml(&song)).expect("reads back");
+            let beat = &back.tracks[0].bars[0].beats[0];
+            assert_eq!((beat.chord.as_deref(), beat.chord_diagram), (Some("C"), true), "{instrument:?}");
+            let mut got: Vec<(u8, u8)> = beat.notes.iter().map(|n| (n.string, n.fret)).collect();
+            got.sort();
+            let mut want = frets.clone();
+            want.sort();
+            assert_eq!(got, want, "{instrument:?}");
+            let n = back.tracks[0].strings();
+            assert_eq!(beat.diagram_frets(n).iter().flatten().count(), frets.len(), "{instrument:?}");
+        }
+    }
+
     #[test]
     fn a_files_working_set_of_chords_is_kept() {
         let first = gpif_xml(&Song::demo());

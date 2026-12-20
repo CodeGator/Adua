@@ -150,6 +150,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         ("transpose: Transpose", |a| a.xpose.open = true),
         ("harmony: Add harmony", |a| a.open_harmony()),
         ("scales: Chords & Scales", |a| a.open_chord_scales(super::chordscales::Mode::Scales)),
+        ("caged: CAGED shapes", |a| a.open_caged()),
         ("circle: Circle of Fifths", |a| a.open_circle()),
         ("section: Name this section", |a| a.edit_section()),
         ("go-to: Go to a bar", |a| a.goto.open = true),
@@ -353,7 +354,7 @@ const GUIDE: [(&str, &str); 40] = [
     ),
     (
         "Chords and scales",
-        "Tools \u{25B8} Chords & Scales builds and identifies chords, scales and arpeggios on a fretboard, in a choice of tunings or that of the current track. On the Scales, Arpeggios and Chords tabs choose a root and a type (click the chosen root again for its other spelling, F\u{266F} or G\u{266D}; one opened from the circle of fifths is spelled as the key is): the notes show as names or intervals, over the whole neck or one position; chords list playable fingerings with finger numbers. Matching Chords lists the chords built on a scale, Matching Scales the scales that fit a chord, and Scales in the bar the scales holding every note you have selected. Put on beat names the beat under the cursor and shows the chord's diagram (an empty beat gets the notes too) on a six-string track. On main fretboard shows the notes under the score. With Identify, click one note on each string you play to name the chord.",
+        "Tools \u{25B8} Chords & Scales builds and identifies chords, scales and arpeggios on a fretboard, in a choice of tunings or that of the current track: six-string guitar tunings, the seven-string guitar, bass (four and five strings), ukulele, mandolin, and the five-string banjo in open G (whose short fifth string is drawn from the fifth fret and played open). On the Scales, Arpeggios, Chords and CAGED tabs choose a root and a type (click the chosen root again for its other spelling, F\u{266F} or G\u{266D}; one opened from the circle of fifths is spelled as the key is): the notes show as names or intervals, over the whole neck or one position; chords list playable fingerings with finger numbers. Matching Chords lists the chords built on a scale, Matching Scales the scales that fit a chord, and Scales in the bar the scales holding every note you have selected. Put on beat names the beat under the cursor and shows the chord's diagram (an empty beat gets the notes too) on a six-string track. On main fretboard shows the notes under the score. With Identify, click one note on each string you play to name the chord. The CAGED tab shows the chosen chord in the five places up the neck that the shapes of the open C, A, G, E and D chords give it: each shape is a colour, the roots have a white ring, and the five join end to end and begin again at the 12th fret. Click a shape in the list to look at it alone (the others fade and its open and muted strings show), or All to see them together; Play, Put on beat and Auto-strum work on the chosen shape. Notes switches the discs between note names, intervals and finger numbers. In standard tuning, and the same tuning lowered a step or two, these are the true CAGED shapes. In any other six-string tuning (Drop D, DADGAD, the open tunings) the shapes are that tuning's own open chords moved up the neck, and any that come out the same are shown once, so there may be fewer than five; a chord with no playable open chord in the tuning leaves a shape out too. On the other instruments they are the instrument's own open shapes moved up the neck; a banjo's short string can't be barred, so a moved shape plays it open only when its note fits, and leaves it out if not. Put on beat works on a track with as many strings as the tuning shown, and says so if they differ.",
     ),
     (
         "Circle of fifths",
@@ -848,6 +849,8 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Chords and scales", "readme/scales.png"),
     picture!("Chords and scales", "readme/chords.png"),
     picture!("Chords and scales", "readme/identify.png"),
+    picture!("Chords and scales", "guide/caged.png"),
+    picture!("Chords and scales", "guide/caged-banjo.png"),
     picture!("Circle of fifths", "readme/circle.png"),
     picture!("Progressions", "guide/progressions.png"),
     picture!("Ear training", "readme/ear.png"),

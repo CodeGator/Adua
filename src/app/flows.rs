@@ -2082,6 +2082,115 @@ fn escape_closes_chords_and_scales() {
     assert!(!r.app.tools.chord_scales.open);
 }
 
+/// Put on beat names the beat and shows the chord's diagram on a track of any string count, the
+/// strings the window counts from the lowest going to the score's, counted from the highest.
+#[test]
+fn put_on_beat_works_on_a_mandolin_a_banjo_and_a_guitar_and_refuses_the_wrong_strings() {
+    for (instrument, frets, strings) in [
+        (Instrument::Mandolin, vec![0, 0, 2, 3], 4),
+        // The banjo's short string comes first in the window and is the score's last.
+        (Instrument::Banjo, vec![0, 2, 0, 1, 2], 5),
+        (Instrument::SteelGuitar, vec![-1, 3, 2, 0, 1, 0], 6),
+    ] {
+        let mut r = on_the_demo();
+        let mut t = Track::of_instrument(instrument, "Strings");
+        t.bars = vec![];
+        r.app.file.song.tracks = vec![t];
+        r.app.file.song.normalize();
+        r.app.cursor.track = 0;
+        r.app.cursor.bar = 0;
+        r.app.cursor.beat = 0;
+        r.frames(3);
+        assert_eq!(r.app.tr().strings(), strings);
+        assert!(r.app.cur_beat().is_rest());
+        r.app.put_chord("C".into(), &frets);
+        r.frames(3);
+        let beat = r.app.cur_beat().clone();
+        assert_eq!((beat.chord.as_deref(), beat.chord_diagram), (Some("C"), true), "{instrument:?}");
+        // One note on each string played, on the score's string for it: window string s is the
+        // score's strings - 1 - s.
+        let mut want: Vec<(u8, u8)> = (0..strings).filter(|&s| frets[s] >= 0).map(|s| (u8::try_from(strings - 1 - s).unwrap(), frets[s] as u8)).collect();
+        want.sort();
+        let mut got: Vec<(u8, u8)> = beat.notes.iter().map(|n| (n.string, n.fret)).collect();
+        got.sort();
+        assert_eq!(got, want, "{instrument:?}");
+        // The diagram is made from those notes, one entry for every string of the track.
+        let shown = beat.diagram_frets(strings);
+        assert_eq!(shown.len(), strings);
+        assert_eq!(shown.iter().flatten().count(), want.len(), "{instrument:?}");
+        assert!(beat.has_diagram());
+        // A chord for another number of strings is refused, and changes nothing.
+        let before = r.app.cur_beat().clone();
+        r.app.put_chord("D".into(), &[0, 0, 0]);
+        assert_eq!(r.app.cur_beat().chord, before.chord, "{instrument:?}");
+        assert!(r.app.status.contains("3 strings") && r.app.status.contains(&format!("has {strings}")), "{}", r.app.status);
+    }
+}
+
+/// A file to look at: a banjo, a mandolin, a bass and a guitar, each with chords put on its beats
+/// the way Put on beat does (cargo test make_the_chord_diagram_file -- --ignored). Written to
+/// shots/chord-diagrams.gp.
+#[test]
+#[ignore]
+fn make_the_chord_diagram_file() {
+    let mut r = on_the_demo();
+    let instruments = [Instrument::Banjo, Instrument::Mandolin, Instrument::Bass, Instrument::SteelGuitar];
+    r.app.file.song.tracks = instruments.iter().map(|&i| Track::of_instrument(i, &format!("{i:?}"))).collect();
+    for t in &mut r.app.file.song.tracks {
+        t.bars = vec![];
+    }
+    r.app.file.song.normalize();
+    r.frames(3);
+    for (ti, _) in instruments.iter().enumerate() {
+        let tr = r.app.file.song.tracks[ti].clone();
+        let n = tr.strings();
+        let banjo = tr.instrument == Instrument::Banjo;
+        let neck: Vec<i32> = (0..n).map(|s| tr.tuning[n - 1 - s] as i32).collect();
+        for (bar, (root, quality, name)) in [(7, "", "G"), (0, "", "C"), (2, "", "D"), (4, "m", "Em")].into_iter().enumerate() {
+            let list = crate::chordshape::voicings_n(&neck, banjo.then_some(0), root, quality, None, 12);
+            r.app.cursor.track = ti;
+            r.app.cursor.bar = bar;
+            r.app.cursor.beat = 0;
+            r.app.put_chord(name.into(), &list[0]);
+        }
+    }
+    r.frames(3);
+    std::fs::create_dir_all("shots").unwrap();
+    crate::fileio::export_song(&r.app.file.song, std::path::Path::new("shots/chord-diagrams.gp")).unwrap();
+}
+
+#[test]
+#[ignore]
+fn which_sound_does_each_track_of_the_file_get() {
+    for path in ["shots/chord-diagrams.gp"] {
+        let song = crate::fileio::load_song(std::path::Path::new(path)).unwrap();
+        for t in &song.tracks {
+            println!("{}: instrument {:?}, program {}, midi_program {}, patch {:?}, sound {:?}", t.name, t.instrument, t.program(), t.instrument.midi_program(), t.patch, adua_audio::audio::Timbre::of_track(t));
+        }
+    }
+    let fresh = Track::of_instrument(Instrument::Banjo, "fresh");
+    println!("fresh banjo: program {} sound {:?}", fresh.program(), adua_audio::audio::Timbre::of_track(&fresh));
+    let blue = crate::app::samples::by_key("bluegrass").unwrap();
+    for t in &blue.tracks {
+        println!("bluegrass {}: {:?} program {} sound {:?}", t.name, t.instrument, t.program(), adua_audio::audio::Timbre::of_track(t));
+    }
+}
+
+#[test]
+fn the_caged_tab_draws_and_the_other_tabs_leave_it() {
+    let mut r = on_the_demo();
+    r.app.open_caged();
+    r.frames(3);
+    let cs = &r.app.tools.chord_scales;
+    assert!(cs.open && cs.caged && cs.mode == chordscales::Mode::Chords);
+    // Opening the tool another way, or jumping to a chord, is the ordinary Chords tab again.
+    r.app.open_chord_scales(chordscales::Mode::Chords);
+    assert!(!r.app.tools.chord_scales.caged);
+    r.app.open_caged();
+    r.app.tools.chord_scales.goto_chord(7, 0);
+    assert!(!r.app.tools.chord_scales.caged);
+}
+
 #[test]
 fn the_user_guide_shows_over_a_chord_chart() {
     let mut r = Rig::new();

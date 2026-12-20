@@ -135,15 +135,68 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 
 ## Learning tools
 
-- [ ] CAGED chords up and down the neck: a tool that shows how the five shapes (C, A, G, E, D) of
-  a chord link along the neck, for a chosen root and type, on the guitar and also on the banjo and
-  mandolin (and other tunings, as the fretboard views already follow a track's tuning). Not built;
-  the Chords and Scales window (`chordscales.rs`) shows one chord or scale on a fretboard, and
-  `fretboard.rs` draws the guitar, bass, mandolin and banjo necks, but nothing there knows the five
-  shapes or lays them end to end. Open points: CAGED is a guitar idea in standard tuning, so on a
-  banjo (open G, short fifth string) and a mandolin (fifths) the "shapes" would be the movable
-  shapes of that tuning, found by search from the tuning rather than from a table (believed, not
-  tried).
+- [ ] Chord fingerings for strings other than six, outside Chords & Scales: the chord search
+  (`chordshape.rs`, `voicings_n`), Chords & Scales (with its CAGED tab and Put on beat) take any
+  number of strings (tried on the seven-string guitar, bass, ukulele, mandolin and banjo) and know a
+  banjo's short string (played open, never fretted, in a diagram; a moved CAGED shape plays it open
+  only if its note is in the chord). A score draws a beat's diagram from its notes for any string
+  count, so Put on beat gives a mandolin, banjo or bass beat its name, notes and diagram (kept in
+  `.gp` files in a test; not looked at in Guitar Pro 8). Left: a *chosen* fingering kept apart from
+  the notes, `Beat.chord_frets`, is exactly six frets (the chord editor and chord library set it;
+  `gp5write.rs`, `gpif.rs` and `gpifwrite.rs` store it for six-string tracks), so those stay
+  six-string; a fingering for another string count is a change to the file formats and needs a
+  check in Guitar Pro 8. Chord charts (`chart::shape`) and the Circle of Fifths' hover diagram and
+  Play are six-string too (the circle is not a file-format matter, so it could follow the track).
+  Add Harmony not checked. Never tried by a player: all of it on the instruments other than the
+  guitar (the tests check that every chord type on every root sounds exactly its notes, that G, C,
+  D, A and Em match the usual mandolin and banjo chords, and that each CAGED shape is its chord);
+  nobody has heard them play. Chords with five or more different notes (9b5, alt) have no shape on
+  the four-string instruments, so the window says none was found.
+
+## Markup and Adua's own file
+
+Three linked ideas from the owner (2026-12-20); none is built. Guitar Pro files have no place for
+any of it, so the markup layer and lyric colour can only be saved through the file format (the first
+item), whose design is settled but not written in code.
+
+- [ ] A custom file format for what Guitar Pro files can't hold (markup, highlighting, lyric colours,
+  and whatever comes later). **Decided and written down 2026-12-20**: a JSON companion file beside
+  the score, `<score file name>.adua`, written with the score only when there is something in it,
+  with a version, a fingerprint of the score's music and a shape check on opening, and unknown or
+  newer parts kept untouched (the format and the opening rules are in "Adua's own file" in
+  `docs/development.md`). Not built: the `companion` module in `adua-formats`, its tests, and the
+  saving and opening in the app (a message for each opening case). Left open: what a person sees
+  when extras exist but the score has changed (a window or only the status line), and whether
+  Preferences needs a switch to stop companion files being written.
+- [ ] A markup layer: highlight or mark up a score (colour over notes, bars or ranges, perhaps pen or
+  text notes) on a layer of its own that never changes the music. Full undo and redo; clear the
+  whole layer at any time (with a way back, as one undo step); show or hide it; kept in the custom
+  file. Open points: that printing and PDF export say whether the markup is included; that the
+  layer is not written into a `.gp` file, and saving as `.gp` says so.
+- [ ] Colour in the lyrics (a word, a syllable or a line), kept in the custom file. Open points: that
+  the colour follows the lyric if the lyrics are edited, and what the Lyrics tool and any export
+  (ChordPro, text) do with it: the text stays as it is, the colour is dropped, and the save says so.
+
+## MCP server
+
+- [ ] An MCP server (a separate stdio mode, such as `adua --mcp`, so the window and its tests are
+  untouched) that lets the person's own AI client work with a score. Not built; nothing in the code
+  is started. Decided with the owner (2026-12-20):
+  - **Read and analyse first:** open a file, list tracks, bars, chords and key, run the Chords &
+    Scales, key and capo tools, and the Guitar Pro compatibility checks.
+  - **Then validated writes, never garbage:** narrow operations (add notes, set a chord, transpose a
+    range), not "here is a whole file". Each goes through the checks AI answers already get (parse,
+    then validate against the model) plus musical ones (bar lengths add up, notes in range and
+    playable on the tuning and capo, ties consistent). A failure is refused with a plain message the
+    caller can act on; nothing is half-applied. Work on a copy and save only when every check passes;
+    with Adua open the change is one undo step, with it closed a new file is written beside the
+    original. Prove two or three operations on `samples/Morning Walk.gp`, opened in Guitar Pro 8,
+    before adding more.
+  - **Off by default:** a Preferences switch for the server, and a separate one for writes; the
+    README, the guide and the privacy policy must say what it exposes.
+  - **Never the AI assistant:** no tool calls `ai_send` or any provider (Ollama, Claude Code, a key),
+    and none reads the panel's history. The model is the caller's own, under the caller's own
+    account and terms; Adua must not act as a gateway to someone's Claude sign-in. Don't add it.
 
 ## AI assistant
 

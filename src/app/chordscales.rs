@@ -7,13 +7,16 @@
 //!   fretboard shows the notes with finger numbers.
 //! - Identify (the magnifier): click notes on the fretboard, one per string, and
 //!   the chord is named, with its other names and the scales that hold those notes.
+//! - CAGED: the chosen chord in the five places up the neck that the shapes of the open C, A, G, E
+//!   and D chords give it (see `caged.rs`), all at once or one at a time.
 //! - Matching Chords for a scale, Matching Scales for a chord or arpeggio, play the
 //!   notes, or put a chord on the beat under the cursor.
 
 use crate::num;
 use super::App;
+use crate::caged;
 use crate::chordshape;
-use crate::model::{Note, Track};
+use crate::model::{Instrument, Note, Track};
 use crate::theory::{self, CHORDS, SCALES};
 use egui::{Align, Align2, Color32, FontFamily, FontId, Layout, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 
@@ -23,6 +26,14 @@ const ROW_HOVER: Color32 = Color32::from_rgb(66, 70, 80);
 const HEAD_BG: Color32 = Color32::from_rgb(30, 32, 38);
 /// The frets shown.
 const FRETS: u8 = 22;
+/// The colours of the five CAGED shapes: C, A, G, E and D.
+const SHAPE_COLORS: [Color32; 5] = [
+    Color32::from_rgb(214, 76, 76),
+    Color32::from_rgb(226, 148, 40),
+    Color32::from_rgb(76, 172, 88),
+    Color32::from_rgb(64, 146, 214),
+    Color32::from_rgb(160, 104, 214),
+];
 
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
 pub enum Mode {
@@ -32,17 +43,72 @@ pub enum Mode {
     Chords,
 }
 
-/// Six-string tunings to choose from, low string to high, as MIDI notes.
-const TUNINGS: [(&str, [i32; 6]); 8] = [
-    ("Standard", [40, 45, 50, 55, 59, 64]),
-    ("Drop D", [38, 45, 50, 55, 59, 64]),
-    ("Half step down", [39, 44, 49, 54, 58, 63]),
-    ("Whole step down", [38, 43, 48, 53, 57, 62]),
-    ("DADGAD", [38, 45, 50, 55, 57, 62]),
-    ("Open G", [38, 43, 50, 55, 59, 62]),
-    ("Open D", [38, 45, 50, 54, 57, 62]),
-    ("Open E", [40, 47, 52, 56, 59, 64]),
+/// Tunings to choose from, low string to high, as MIDI notes: the guitar's, the mandolin's, the
+/// five-string banjo's, the ukulele's, the bass's and the seven-string guitar's. The banjo's short fifth string is listed first, as the bottom line of
+/// its tab, and is the "drone" (its index, here 0).
+const TUNINGS: [(&str, &[i32], Option<usize>); 14] = [
+    ("Standard", &[40, 45, 50, 55, 59, 64], None),
+    ("Drop D", &[38, 45, 50, 55, 59, 64], None),
+    ("Half step down", &[39, 44, 49, 54, 58, 63], None),
+    ("Whole step down", &[38, 43, 48, 53, 57, 62], None),
+    ("DADGAD", &[38, 45, 50, 55, 57, 62], None),
+    ("Open G", &[38, 43, 50, 55, 59, 62], None),
+    ("Open D", &[38, 45, 50, 54, 57, 62], None),
+    ("Open E", &[40, 47, 52, 56, 59, 64], None),
+    ("Mandolin", &[55, 62, 69, 76], None),
+    ("Banjo open G", &[67, 50, 55, 59, 62], Some(0)),
+    // The ukulele's G is the one above its C: listed in the order the strings lie.
+    ("Ukulele", &[67, 60, 64, 69], None),
+    ("Bass", &[28, 33, 38, 43], None),
+    ("5-string bass", &[23, 28, 33, 38, 43], None),
+    ("7-string guitar", &[35, 40, 45, 50, 55, 59, 64], None),
 ];
+
+/// The strings of the instrument on show, as the window works with them: any number of strings,
+/// lowest first, so a banjo's short string (the drone) comes first and is only played open or
+/// from the fifth fret up. Indexes like the slice of open notes it stands for.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub(super) struct Neck {
+    /// The open notes (MIDI), lowest string first.
+    pub tuning: Vec<i32>,
+    /// A banjo's short string: its index in `tuning`.
+    pub drone: Option<usize>,
+}
+
+impl std::ops::Deref for Neck {
+    type Target = [i32];
+    fn deref(&self) -> &[i32] {
+        &self.tuning
+    }
+}
+
+/// The fret where a banjo's short string begins (its open note is played there).
+const DRONE_START: u8 = 5;
+
+impl Neck {
+    fn new(tuning: &[i32], drone: Option<usize>) -> Self {
+        Neck { tuning: tuning.to_vec(), drone }
+    }
+
+    /// A track's strings, lowest first, when it is a stringed instrument of four to seven strings
+    /// (a guitar, bass, ukulele, mandolin or five-string banjo). The score keeps the highest
+    /// string first and a banjo's short string last, so this turns it round.
+    fn of_track(tr: &Track) -> Option<Neck> {
+        let n = tr.strings();
+        let banjo = tr.instrument == Instrument::Banjo && n == 5;
+        (tr.has_strings() && (4..=7).contains(&n)).then(|| Neck { tuning: (0..n).map(|s| tr.tuning[n - 1 - s] as i32).collect(), drone: banjo.then_some(0) })
+    }
+
+    /// The neck fret where string `s` begins: 0, or the fifth fret for the banjo's short string.
+    fn start(&self, s: usize) -> u8 {
+        if Some(s) == self.drone { DRONE_START } else { 0 }
+    }
+
+    /// The highest fret (as written) string `s` has.
+    fn last_fret(&self, s: usize) -> u8 {
+        FRETS - self.start(s)
+    }
+}
 
 /// The tool's state (kept while the window is closed).
 #[derive(Default)]
@@ -62,12 +128,17 @@ pub struct ChordScales {
     /// Scales and arpeggios: show only the part of the neck starting at this fret.
     pub pos: Option<u8>,
     pub voicing: usize,
+    /// Chords: the CAGED view, the chord in the five places up the neck, in place of the
+    /// list of fingerings.
+    pub caged: bool,
+    /// CAGED: the one shape being looked at (by its letter), or all five.
+    pub shape: Option<char>,
     /// 0 note names, 1 intervals, 2 finger numbers (chords).
     pub label: u8,
     /// An entry of TUNINGS, or the current track's tuning after them.
     pub tuning: usize,
     /// Identify: the fret clicked on each string, low string first.
-    pub picks: [Option<u8>; 6],
+    pub picks: Vec<Option<u8>>,
     /// Showing the matching chords or scales instead of the types.
     pub related: bool,
     pub auto_play: bool,
@@ -81,14 +152,14 @@ pub struct ChordScales {
 
 /// What the window asks the app to do.
 enum Act {
-    Play(Vec<(f32, u8, u8)>, [i32; 6]),
-    Put { name: String, frets: [i8; 6] },
+    Play(Vec<(f32, u8, u8)>, Vec<i32>),
+    Put { name: String, frets: Vec<i8> },
 }
 
 /// What the window needs to know about the song.
 struct Env {
     /// The current track's tuning when it has six strings.
-    track_tuning: Option<[i32; 6]>,
+    track_tuning: Option<Neck>,
     /// A score is open with a beat under the cursor (not a chord chart).
     can_put: bool,
     /// The notes (0 to 11) in the selected bars, or the bar under the cursor, and what to call them.
@@ -104,6 +175,9 @@ enum MarkKind {
     Pick,
     Muted,
     Ring,
+    /// A note of one of the CAGED shapes: which of the five (0 to 4, C A G E D), whether it is
+    /// the chord's root, and whether another shape is the one being looked at.
+    Shape { hue: u8, root: bool, dim: bool },
 }
 
 struct Mark {
@@ -114,7 +188,7 @@ struct Mark {
     kind: MarkKind,
 }
 
-fn tuning_text(t: &[i32; 6]) -> String {
+fn tuning_text(t: &[i32]) -> String {
     t.iter().map(|m| theory::note_name(num::fit::<u8>(m.rem_euclid(12)), false)).collect::<Vec<_>>().join("")
 }
 
@@ -131,17 +205,17 @@ impl ChordScales {
         }
     }
 
-    fn tuning_choices(&self, env: &Env) -> Vec<(String, [i32; 6])> {
-        let mut v: Vec<(String, [i32; 6])> = TUNINGS.iter().map(|t| (t.0.to_string(), t.1)).collect();
-        if let Some(t) = env.track_tuning {
-            v.push(("Current track".into(), t));
+    fn tuning_choices(&self, env: &Env) -> Vec<(String, Neck)> {
+        let mut v: Vec<(String, Neck)> = TUNINGS.iter().map(|t| (t.0.to_string(), Neck::new(t.1, t.2))).collect();
+        if let Some(t) = &env.track_tuning {
+            v.push(("Current track".into(), t.clone()));
         }
         v
     }
 
-    fn tuning_arr(&self, env: &Env) -> [i32; 6] {
+    fn tuning_arr(&self, env: &Env) -> Neck {
         let all = self.tuning_choices(env);
-        all.get(self.tuning).map(|t| t.1).unwrap_or(TUNINGS[0].1)
+        all.get(self.tuning).map(|t| t.1.clone()).unwrap_or_else(|| Neck::new(TUNINGS[0].1, TUNINGS[0].2))
     }
 
     fn pattern(&self) -> Vec<u8> {
@@ -153,6 +227,7 @@ impl ChordScales {
 
     pub(super) fn goto_chord(&mut self, root: u8, kind: usize) {
         self.mode = Mode::Chords;
+        self.caged = false;
         self.identify = false;
         self.related = false;
         self.set_root(root);
@@ -163,6 +238,7 @@ impl ChordScales {
 
     pub(super) fn goto_scale(&mut self, root: u8, scale: usize) {
         self.mode = Mode::Scales;
+        self.caged = false;
         self.identify = false;
         self.related = false;
         self.set_root(root);
@@ -215,13 +291,67 @@ impl ChordScales {
         if root == self.root { self.root_name() } else { theory::note_name(root, theory::flats_for(root)) }
     }
 
-    fn voicings(&self, tuning: &[i32; 6]) -> Vec<[i8; 6]> {
-        chordshape::voicings(tuning, self.root as i32, CHORDS[self.chord].suffix, None, 17)
+    fn voicings(&self, neck: &Neck) -> Vec<Vec<i8>> {
+        chordshape::voicings_n(neck, neck.drone, self.root as i32, CHORDS[self.chord].suffix, None, 17)
+    }
+
+    /// The CAGED shapes of the chosen chord.
+    fn caged_shapes(&self, neck: &Neck) -> Vec<caged::Shape> {
+        caged::shapes(neck, neck.drone, self.root as i32, CHORDS[self.chord].suffix)
+    }
+
+    /// The fingering that Play and Put on beat use: the chosen fingering, or the chosen CAGED shape.
+    fn current_fingering(&self, neck: &Neck) -> Option<Vec<i8>> {
+        if self.caged {
+            let letter = self.shape?;
+            return self.caged_shapes(neck).into_iter().find(|s| s.letter == letter && !s.octave).map(|s| s.frets);
+        }
+        let list = self.voicings(neck);
+        list.get(self.voicing.min(list.len().saturating_sub(1))).cloned()
+    }
+
+    /// The five shapes on the neck: each note a disc in the shape's colour, the roots ringed. When
+    /// one shape is chosen the others dim, and the chosen one also shows its open and muted strings.
+    fn caged_marks(&self, tuning: &Neck, shapes: &[caged::Shape]) -> Vec<Mark> {
+        let notes = theory::chord_notes(self.chord);
+        let pattern: Vec<u8> = notes.iter().map(|n| n.0).collect();
+        let names = theory::spell_from(&self.root_name(), self.root, &pattern);
+        let mut out = vec![];
+        // The dimmed shapes first, so the chosen one is drawn over them.
+        for pass_dim in [true, false] {
+            for sh in shapes {
+                let dim = self.shape.is_some_and(|l| l != sh.letter);
+                if dim != pass_dim {
+                    continue;
+                }
+                let hue = num::fit::<u8>(caged::LETTERS.iter().position(|l| l.0 == sh.letter).unwrap_or(0));
+                let fingers = chordshape::fingers(&sh.frets);
+                for s in 0..sh.frets.len() {
+                    let f = sh.frets[s];
+                    if f < 0 {
+                        if !dim && self.shape.is_some() && !sh.octave {
+                            out.push(Mark { s, fret: 0, text: "\u{00D7}".into(), kind: MarkKind::Muted });
+                        }
+                        continue;
+                    }
+                    let rel = num::fit::<u8>((tuning[s] + f as i32 - self.root as i32).rem_euclid(12));
+                    let k = pattern.iter().position(|&x| x == rel);
+                    let text = match (self.label, k) {
+                        (2, _) if f > 0 && fingers[s] > 0 => format!("{}", fingers[s]),
+                        (1, Some(k)) => notes[k].1.clone(),
+                        (_, Some(k)) => names[k].clone(),
+                        _ => String::new(),
+                    };
+                    out.push(Mark { s, fret: f as u8, text, kind: MarkKind::Shape { hue, root: rel == 0, dim } });
+                }
+            }
+        }
+        out
     }
 
     /// Where the identified notes lie: the lowest note's pitch class and all pitch classes.
-    fn picked(&self, tuning: &[i32; 6]) -> (u8, Vec<u8>) {
-        let notes: Vec<i32> = (0..6).filter_map(|s| self.picks[s].map(|f| tuning[s] + f as i32)).collect();
+    fn picked(&self, tuning: &Neck) -> (u8, Vec<u8>) {
+        let notes: Vec<i32> = (0..tuning.len()).filter_map(|s| self.picks.get(s).copied().flatten().map(|f| tuning[s] + f as i32)).collect();
         let bass = notes.iter().copied().min().map(|m| num::fit::<u8>(m.rem_euclid(12))).unwrap_or(0);
         let mut pcs: Vec<u8> = notes.iter().map(|m| num::fit::<u8>(m.rem_euclid(12))).collect();
         pcs.sort();
@@ -229,13 +359,13 @@ impl ChordScales {
         (bass, pcs)
     }
 
-    fn found(&self, tuning: &[i32; 6]) -> Vec<theory::Found> {
+    fn found(&self, tuning: &Neck) -> Vec<theory::Found> {
         let (bass, pcs) = self.picked(tuning);
         theory::identify(&pcs, bass)
     }
 
     /// The notes of the pattern on the neck, all of it or one position.
-    fn pattern_marks(&self, tuning: &[i32; 6], window: Option<u8>) -> Vec<Mark> {
+    fn pattern_marks(&self, tuning: &Neck, window: Option<u8>) -> Vec<Mark> {
         let iv = self.pattern();
         let names = theory::spell_from(&self.root_name(), self.root, &iv);
         let labels: Vec<String> = match self.mode {
@@ -247,11 +377,13 @@ impl ChordScales {
         };
         let mut out = vec![];
         for (s, open) in tuning.iter().enumerate() {
-            for f in 0..=FRETS {
+            for f in 0..=tuning.last_fret(s) {
                 let rel = num::fit::<u8>((open + f as i32 - self.root as i32).rem_euclid(12));
                 let Some(k) = iv.iter().position(|&x| x == rel) else { continue };
+                // Where the note lies on the neck (a banjo's short string begins at the fifth fret).
+                let at = f + tuning.start(s);
                 if let Some(w) = window
-                    && !(f >= w && f < w + theory::POSITION_SPAN)
+                    && !(at >= w && at < w + theory::POSITION_SPAN)
                 {
                     continue;
                 }
@@ -263,15 +395,15 @@ impl ChordScales {
     }
 
     /// The starts of the parts of the neck that hold notes of the pattern.
-    fn positions(&self, tuning: &[i32; 6]) -> Vec<u8> {
+    fn positions(&self, tuning: &Neck) -> Vec<u8> {
         theory::POSITIONS.iter().copied().filter(|&p| !self.pattern_marks(tuning, Some(p)).is_empty()).collect()
     }
 
     /// A fingering as marks: finger numbers, muted strings and open strings.
-    fn chord_marks(&self, frets: &[i8; 6]) -> Vec<Mark> {
+    fn chord_marks(&self, frets: &[i8]) -> Vec<Mark> {
         let fingers = chordshape::fingers(frets);
         let mut out = vec![];
-        for s in 0..6 {
+        for s in 0..frets.len() {
             let f = frets[s];
             if f < 0 {
                 out.push(Mark { s, fret: 0, text: "\u{00D7}".into(), kind: MarkKind::Muted });
@@ -288,7 +420,7 @@ impl ChordScales {
 }
 
 /// Marks for a chord fingering, labelled as chosen: finger numbers, note names or intervals.
-fn voicing_marks(cs: &ChordScales, tuning: &[i32; 6], frets: &[i8; 6]) -> Vec<Mark> {
+fn voicing_marks(cs: &ChordScales, tuning: &Neck, frets: &[i8]) -> Vec<Mark> {
     let mut marks = cs.chord_marks(frets);
     if cs.label == 2 {
         return marks;
@@ -317,9 +449,18 @@ fn fret_x(nut: f32, right: f32, f: u8) -> f32 {
     nut + (right - nut) * (1.0 - 2f32.powf(-(f as f32) / 12.0)) / total
 }
 
+/// The fret (as written) at horizontal position `x` on a string that begins at neck fret `start`:
+/// 0 left of the nut or, on a banjo's short string, anywhere before its fifth fret (those frets
+/// aren't there, so that is its open note). None past the end of the neck.
+fn fret_at(x: f32, nut: f32, right: f32, start: u8) -> Option<u8> {
+    let neck_fret = if x < nut { 0 } else { (1..=FRETS).find(|&f| x < fret_x(nut, right, f))? };
+    Some(neck_fret.saturating_sub(start))
+}
+
 /// Draws the fretboard (strings low to high from the bottom up) and returns the
 /// string and fret under a click, when `clickable`.
-fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &[i32; 6]) -> Option<(usize, u8)> {
+fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &Neck) -> Option<(usize, u8)> {
+    let n = tuning.len().max(2);
     let w = ui.available_width();
     let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 216.0), if clickable { Sense::click() } else { Sense::hover() });
     let p = ui.painter_at(r);
@@ -327,7 +468,7 @@ fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &
     let nut = r.left() + 64.0;
     let right = r.right() - 10.0;
     let (top, bottom) = (r.top() + 22.0, r.top() + 146.0);
-    let sy = |s: usize| top + (5 - s) as f32 * (bottom - top) / 5.0;
+    let sy = |s: usize| top + (n - 1 - s) as f32 * (bottom - top) / (n - 1) as f32;
     // The wood, the nut and the frets.
     let board = Rect::from_min_max(Pos2::new(nut, top - 14.0), Pos2::new(right, bottom + 14.0));
     p.rect_filled(board, 2.0, Color32::from_rgb(66, 38, 24));
@@ -340,43 +481,70 @@ fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &
     // Position markers and fret numbers.
     let mid = |f: u8| (fret_x(nut, right, f - 1) + fret_x(nut, right, f)) * 0.5;
     for f in [3u8, 5, 7, 9, 12, 15, 17, 19, 21] {
-        let ys: Vec<f32> = if f == 12 { vec![(sy(4) + sy(3)) * 0.5, (sy(2) + sy(1)) * 0.5] } else { vec![(sy(3) + sy(2)) * 0.5] };
+        let ys: Vec<f32> = if f == 12 { vec![top + (bottom - top) * 0.3, top + (bottom - top) * 0.7] } else { vec![(top + bottom) * 0.5] };
         for y in ys {
             p.circle_filled(Pos2::new(mid(f), y), 5.0, Color32::from_rgba_unmultiplied(214, 204, 170, 70));
         }
         p.text(Pos2::new(mid(f), bottom + 26.0), Align2::CENTER_CENTER, format!("{f}"), FontId::proportional(11.0), Color32::from_gray(150));
     }
     // The strings, the wound ones thicker.
-    for s in 0..6 {
-        let col = if s < 3 { Color32::from_rgb(196, 160, 100) } else { Color32::from_rgb(220, 220, 226) };
-        let width = [2.8, 2.3, 1.9, 1.5, 1.2, 1.0][s];
-        p.line_segment([Pos2::new(r.left() + 28.0, sy(s)), Pos2::new(right, sy(s))], Stroke::new(width, col));
-        p.text(Pos2::new(r.left() + 13.0, sy(s)), Align2::CENTER_CENTER, theory::note_name(num::fit::<u8>(tuning[s].rem_euclid(12)), false), FontId::proportional(11.5), Color32::from_gray(140));
+    for s in 0..tuning.len() {
+        // A guitar's three low strings are wound; a mandolin's and a banjo's are plain steel.
+        let guitar = tuning.len() == 6;
+        let col = if guitar && s < 3 { Color32::from_rgb(196, 160, 100) } else { Color32::from_rgb(220, 220, 226) };
+        let width = if guitar { [2.8, 2.3, 1.9, 1.5, 1.2, 1.0][s] } else { 1.4 };
+        // A banjo's short string begins at the fifth fret.
+        let begin = match tuning.start(s) {
+            0 => r.left() + 28.0,
+            st => fret_x(nut, right, st) - 6.0,
+        };
+        p.line_segment([Pos2::new(begin, sy(s)), Pos2::new(right, sy(s))], Stroke::new(width, col));
+        let label_at = if tuning.start(s) == 0 { r.left() + 13.0 } else { begin - 36.0 };
+        p.text(Pos2::new(label_at, sy(s)), Align2::CENTER_CENTER, theory::note_name(num::fit::<u8>(tuning[s].rem_euclid(12)), false), FontId::proportional(11.5), Color32::from_gray(140));
     }
-    let cx = |f: u8| if f == 0 { nut - 22.0 } else { mid(f) };
+    // Where a note sits: its string and the fret as written (a banjo's short string is that many
+    // frets above its fifth).
+    let cx = |s: usize, f: u8| match tuning.start(s) {
+        0 if f == 0 => nut - 22.0,
+        0 => mid(f),
+        st if f == 0 => fret_x(nut, right, st) - 20.0,
+        st => mid(st + f),
+    };
     // What the pointer points at (to click in identify mode).
     let cell = resp.hover_pos().and_then(|pos| {
-        let s = (0..6).min_by(|&a, &b| (sy(a) - pos.y).abs().partial_cmp(&(sy(b) - pos.y).abs()).unwrap_or(std::cmp::Ordering::Equal))?;
+        let s = (0..tuning.len()).min_by(|&a, &b| (sy(a) - pos.y).abs().partial_cmp(&(sy(b) - pos.y).abs()).unwrap_or(std::cmp::Ordering::Equal))?;
         if (sy(s) - pos.y).abs() > 16.0 || pos.x < r.left() + 30.0 || pos.x > right {
             return None;
         }
-        let f = if pos.x < nut { 0 } else { (1..=FRETS).find(|&f| pos.x < fret_x(nut, right, f))? };
-        Some((s, f))
+        Some((s, fret_at(pos.x, nut, right, tuning.start(s))?))
     });
     if clickable
         && let Some((s, f)) = cell
     {
-        p.circle_filled(Pos2::new(cx(f), sy(s)), 11.0, Color32::from_white_alpha(40));
+        p.circle_filled(Pos2::new(cx(s, f), sy(s)), 11.0, Color32::from_white_alpha(40));
     }
     // The marks: roots blue, the other notes dark, fingers red.
     for m in marks {
-        let c = Pos2::new(cx(m.fret), sy(m.s));
+        let c = Pos2::new(cx(m.s, m.fret), sy(m.s));
         match m.kind {
             MarkKind::Muted => {
                 p.text(c, Align2::CENTER_CENTER, &m.text, FontId::new(18.0, FontFamily::Name("bold".into())), Color32::from_gray(225));
             }
             MarkKind::Ring => {
                 p.circle_stroke(c, 7.0, Stroke::new(1.8, Color32::from_gray(235)));
+            }
+            MarkKind::Shape { hue, root, dim } => {
+                let [r, g, b, _] = SHAPE_COLORS[hue as usize % 5].to_array();
+                let fade = if dim { 0.28 } else { 1.0 };
+                let a = |v: u8| num::whole::<u8>(v as f32 * fade);
+                p.circle_filled(c, 12.0, Color32::from_rgba_unmultiplied(r, g, b, a(255)));
+                if root {
+                    p.circle_stroke(c, 12.0, Stroke::new(2.6, Color32::from_rgba_unmultiplied(255, 255, 255, a(255))));
+                } else {
+                    p.circle_stroke(c, 12.0, Stroke::new(1.0, Color32::from_rgba_unmultiplied(255, 255, 255, a(90))));
+                }
+                let size = if m.text.chars().count() > 2 { 9.5 } else { 12.5 };
+                p.text(c, Align2::CENTER_CENTER, &m.text, FontId::new(size, FontFamily::Name("bold".into())), Color32::from_rgba_unmultiplied(255, 255, 255, a(255)));
             }
             _ => {
                 let fill = match m.kind {
@@ -399,19 +567,21 @@ fn fretboard(ui: &mut Ui, marks: &[Mark], clickable: bool, name: &str, tuning: &
 }
 
 /// A small chord diagram of a fingering, for the list of fingerings.
-fn mini_diagram(p: &egui::Painter, area: Rect, frets: &[i8; 6], col: Color32) {
+fn mini_diagram(p: &egui::Painter, area: Rect, frets: &[i8], col: Color32) {
+    let n = frets.len().max(2);
     let lo = chordshape::lowest_fret(frets);
     let hi = frets.iter().copied().max().unwrap_or(0);
     let base = if hi <= 4 { 1 } else { lo.max(1) };
     let (gx, gy) = (area.left() + 6.0, area.top() + 11.0);
-    let (dx, dy) = (7.0, 6.5);
+    // The grid is 35 wide whatever the number of strings.
+    let (dx, dy) = (35.0 / (n - 1) as f32, 6.5);
     let st = Stroke::new(0.8, col);
-    for s in 0..6 {
+    for s in 0..n {
         p.line_segment([Pos2::new(gx + s as f32 * dx, gy), Pos2::new(gx + s as f32 * dx, gy + 4.0 * dy)], st);
     }
     for f in 0..=4 {
         let w = if f == 0 && base == 1 { Stroke::new(2.0, col) } else { st };
-        p.line_segment([Pos2::new(gx, gy + f as f32 * dy), Pos2::new(gx + 5.0 * dx, gy + f as f32 * dy)], w);
+        p.line_segment([Pos2::new(gx, gy + f as f32 * dy), Pos2::new(gx + 35.0, gy + f as f32 * dy)], w);
     }
     for (s, &f) in frets.iter().enumerate() {
         let x = gx + s as f32 * dx;
@@ -431,7 +601,7 @@ fn mini_diagram(p: &egui::Painter, area: Rect, frets: &[i8; 6], col: Color32) {
         }
     }
     if base > 1 {
-        p.text(Pos2::new(gx + 5.0 * dx + 5.0, gy + dy * 0.5), Align2::LEFT_CENTER, format!("{base}"), FontId::proportional(9.0), col);
+        p.text(Pos2::new(gx + 35.0 + 5.0, gy + dy * 0.5), Align2::LEFT_CENTER, format!("{base}"), FontId::proportional(9.0), col);
     }
 }
 
@@ -493,15 +663,18 @@ impl ChordScales {
             self.tuning = 0;
         }
         let tuning = self.tuning_arr(env);
+        self.picks.resize(tuning.len(), None);
         // ---- tabs, tuning
         ui.horizontal(|ui| {
-            for (m, name) in [(Mode::Scales, "Scales"), (Mode::Arpeggios, "Arpeggios"), (Mode::Chords, "Chords")] {
-                let on = self.mode == m;
+            for (m, caged, name) in [(Mode::Scales, false, "Scales"), (Mode::Arpeggios, false, "Arpeggios"), (Mode::Chords, false, "Chords"), (Mode::Chords, true, "CAGED")] {
+                let on = self.mode == m && self.caged == caged;
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(112.0, 30.0), Sense::click());
                 ui.painter().rect_filled(r, 5.0, if on { BLUE } else if resp.hovered() { ROW_HOVER } else { Color32::from_rgb(52, 56, 66) });
                 ui.painter().text(r.center(), Align2::CENTER_CENTER, name, FontId::new(14.0, FontFamily::Name("bold".into())), if on { Color32::WHITE } else { Color32::from_gray(200) });
                 if resp.clicked() {
                     self.mode = m;
+                    self.caged = caged;
+                    self.shape = None;
                     self.related = false;
                     self.pos = None;
                     self.voicing = 0;
@@ -509,12 +682,13 @@ impl ChordScales {
                 }
             }
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let cur = tunings.get(self.tuning).map(|t| format!("6 String \u{00B7} {} {}", t.0, tuning_text(&t.1))).unwrap_or_default();
+                let cur = tunings.get(self.tuning).map(|t| format!("{} String \u{00B7} {} {}", t.1.len(), t.0, tuning_text(&t.1))).unwrap_or_default();
                 egui::ComboBox::from_id_salt("cs-tuning").selected_text(cur).width(250.0).show_ui(ui, |ui| {
                     for (k, (name, t)) in tunings.iter().enumerate() {
                         if ui.selectable_label(self.tuning == k, format!("{name}  {}", tuning_text(t))).clicked() {
                             self.tuning = k;
                             self.voicing = 0;
+                            self.picks.clear();
                         }
                     }
                 });
@@ -539,7 +713,7 @@ impl ChordScales {
         });
         // ---- the fretboard and what it shows
         let (marks, name, clickable) = if self.identify {
-            let marks: Vec<Mark> = (0..6)
+            let marks: Vec<Mark> = (0..tuning.len())
                 .map(|s| match self.picks[s] {
                     Some(f) => {
                         let pc = num::fit::<u8>((tuning[s] + f as i32).rem_euclid(12));
@@ -551,6 +725,10 @@ impl ChordScales {
                 .collect();
             let name = self.found(&tuning).first().map(|f| theory::chord_display(f.root, f.kind, Some(f.bass))).unwrap_or_default();
             (marks, name, true)
+        } else if self.mode == Mode::Chords && self.caged {
+            let shapes = self.caged_shapes(&tuning);
+            let name = format!("{} \u{00B7} CAGED", theory::chord_display_as(&self.root_name(), self.chord));
+            (self.caged_marks(&tuning, &shapes), name, false)
         } else if self.mode == Mode::Chords {
             let list = self.voicings(&tuning);
             let v = self.voicing.min(list.len().saturating_sub(1));
@@ -568,7 +746,7 @@ impl ChordScales {
             // One note on a string; clicking it again takes it off.
             self.picks[s] = if self.picks[s] == Some(f) { None } else { Some(f) };
             if self.auto_play {
-                *act = Some(Act::Play(self.pick_notes(), tuning));
+                *act = Some(Act::Play(self.pick_notes(), tuning.tuning.clone()));
             }
         }
         ui.add_space(2.0);
@@ -581,10 +759,11 @@ impl ChordScales {
     }
 
     fn pick_notes(&self) -> Vec<(f32, u8, u8)> {
-        (0..6).filter_map(|s| self.picks[s].map(|f| (s, f))).enumerate().map(|(i, (s, f))| (i as f32 * 0.045, num::fit::<u8>(5 - s), f)).collect()
+        let n = self.picks.len();
+        (0..n).filter_map(|s| self.picks[s].map(|f| (s, f))).enumerate().map(|(i, (s, f))| (i as f32 * 0.045, num::fit::<u8>(n - 1 - s), f)).collect()
     }
 
-    fn browse_panel(&mut self, ui: &mut Ui, env: &Env, tuning: &[i32; 6], act: &mut Option<Act>) {
+    fn browse_panel(&mut self, ui: &mut Ui, env: &Env, tuning: &Neck, act: &mut Option<Act>) {
         let h = 252.0;
         let avail = ui.available_width();
         let (w_root, w_side, w_third) = (150.0, 196.0, 176.0);
@@ -620,7 +799,9 @@ impl ChordScales {
             // ---- positions or fingerings
             ui.allocate_ui_with_layout(Vec2::new(w_third, h), Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                if self.mode == Mode::Chords {
+                if self.mode == Mode::Chords && self.caged {
+                    self.caged_list(ui, w_third, h, tuning, act);
+                } else if self.mode == Mode::Chords {
                     self.voicing_list(ui, w_third, h, tuning, scroll, act);
                 } else {
                     self.position_list(ui, w_third, h, tuning, scroll);
@@ -738,7 +919,7 @@ impl ChordScales {
         }
     }
 
-    fn position_list(&mut self, ui: &mut Ui, w: f32, h: f32, tuning: &[i32; 6], scroll: bool) {
+    fn position_list(&mut self, ui: &mut Ui, w: f32, h: f32, tuning: &Neck, scroll: bool) {
         header_row(ui, w - 8.0, "Position");
         let positions = self.positions(tuning);
         egui::ScrollArea::vertical().id_salt("cs-pos").max_height(h - 20.0).auto_shrink([false, false]).show(ui, |ui| {
@@ -753,7 +934,43 @@ impl ChordScales {
         });
     }
 
-    fn voicing_list(&mut self, ui: &mut Ui, w: f32, h: f32, tuning: &[i32; 6], scroll: bool, act: &mut Option<Act>) {
+    /// The five shapes, each with a small diagram, for choosing one.
+    fn caged_list(&mut self, ui: &mut Ui, w: f32, h: f32, tuning: &Neck, act: &mut Option<Act>) {
+        header_row(ui, w - 8.0, "CAGED shapes");
+        let shapes = self.caged_shapes(tuning);
+        let base: Vec<&caged::Shape> = shapes.iter().filter(|s| !s.octave).collect();
+        if base.is_empty() {
+            ui.label(RichText::new("No playable shapes found for this chord.").color(Color32::from_gray(160)));
+            return;
+        }
+        if caged::offset(tuning, tuning.drone).is_none() {
+            ui.label(RichText::new("This tuning's own open chords, moved up the neck.").size(12.0).color(Color32::from_gray(170)));
+        }
+        egui::ScrollArea::vertical().id_salt("cs-caged").max_height(h - 20.0).auto_shrink([false, false]).show(ui, |ui| {
+            if list_row(ui, w - 8.0, 30.0, self.shape.is_none(), false, "All").0.clicked() {
+                self.shape = None;
+            }
+            for sh in base {
+                let hue = caged::LETTERS.iter().position(|l| l.0 == sh.letter).unwrap_or(0);
+                let place = if sh.frets.contains(&0) { "Open".to_string() } else { format!("Fret {}", sh.lowest()) };
+                let on = self.shape == Some(sh.letter);
+                let (resp, r) = list_row(ui, w - 8.0, 46.0, on, false, "");
+                let p = ui.painter();
+                p.circle_filled(Pos2::new(r.left() + 16.0, r.center().y), 7.0, SHAPE_COLORS[hue]);
+                p.text(Pos2::new(r.left() + 32.0, r.center().y - 8.0), Align2::LEFT_CENTER, format!("{} shape", sh.letter), FontId::proportional(15.0), Color32::WHITE);
+                p.text(Pos2::new(r.left() + 32.0, r.center().y + 10.0), Align2::LEFT_CENTER, place, FontId::proportional(12.5), Color32::from_gray(200));
+                mini_diagram(&ui.painter().clone(), Rect::from_min_size(Pos2::new(r.right() - 66.0, r.top() + 5.0), Vec2::new(60.0, 40.0)), &sh.frets, Color32::from_gray(235));
+                if resp.clicked() {
+                    self.shape = Some(sh.letter);
+                    if self.auto_play {
+                        *act = Some(Act::Play(chord_notes_to_play(&sh.frets), tuning.tuning.clone()));
+                    }
+                }
+            }
+        });
+    }
+
+    fn voicing_list(&mut self, ui: &mut Ui, w: f32, h: f32, tuning: &Neck, scroll: bool, act: &mut Option<Act>) {
         header_row(ui, w - 8.0, "Fingerings");
         let list = self.voicings(tuning);
         if list.is_empty() {
@@ -770,14 +987,14 @@ impl ChordScales {
                 if resp.clicked() {
                     self.voicing = k;
                     if self.auto_play {
-                        *act = Some(Act::Play(chord_notes_to_play(f), *tuning));
+                        *act = Some(Act::Play(chord_notes_to_play(f), tuning.tuning.clone()));
                     }
                 }
             }
         });
     }
 
-    fn buttons(&mut self, ui: &mut Ui, w: f32, env: &Env, tuning: &[i32; 6], act: &mut Option<Act>) {
+    fn buttons(&mut self, ui: &mut Ui, w: f32, env: &Env, tuning: &Neck, act: &mut Option<Act>) {
         match self.mode {
             Mode::Chords => {
                 let label = ["Notes", "Intervals", "Fingers"][self.label.min(2) as usize];
@@ -788,12 +1005,11 @@ impl ChordScales {
                 if side_button(ui, w, "Matching Scales", "\u{27A6}", None, true).clicked() {
                     self.related = !self.related;
                 }
-                let list = self.voicings(tuning);
-                let cur = list.get(self.voicing.min(list.len().saturating_sub(1))).copied();
+                let cur = self.current_fingering(tuning);
                 if side_button(ui, w, "\u{25B6} Play", "", None, cur.is_some()).clicked()
-                    && let Some(f) = cur
+                    && let Some(f) = &cur
                 {
-                    *act = Some(Act::Play(chord_notes_to_play(&f), *tuning));
+                    *act = Some(Act::Play(chord_notes_to_play(f), tuning.tuning.clone()));
                 }
                 let mut auto = self.auto_play;
                 if side_button(ui, w, "Auto-strum", "", Some(auto), true).clicked() {
@@ -827,7 +1043,7 @@ impl ChordScales {
                     self.goto_chord(r, k);
                 }
                 if side_button(ui, w, "\u{25B6} Play", "", None, true).clicked() {
-                    *act = Some(Act::Play(self.pattern_notes(tuning), *tuning));
+                    *act = Some(Act::Play(self.pattern_notes(tuning), tuning.tuning.clone()));
                 }
                 let mut on = self.overlay;
                 if side_button(ui, w, "On main fretboard", "", Some(on), true).on_hover_text("Also show these notes on the fretboard under the score").clicked() {
@@ -839,8 +1055,10 @@ impl ChordScales {
     }
 
     /// The notes of the scale or arpeggio, going up from the root to its octave.
-    pub(super) fn pattern_notes(&self, tuning: &[i32; 6]) -> Vec<(f32, u8, u8)> {
-        let low = tuning[0];
+    pub(super) fn pattern_notes(&self, tuning: &[i32]) -> Vec<(f32, u8, u8)> {
+        let n = tuning.len();
+        // The lowest sounding string (a banjo's short string is the highest-sounding one).
+        let low = tuning.iter().copied().min().unwrap_or(40);
         let base = low + (self.root as i32 - low).rem_euclid(12);
         let mut iv = self.pattern();
         iv.sort();
@@ -851,18 +1069,18 @@ impl ChordScales {
             .filter_map(|(k, i)| {
                 let pitch = base + *i as i32;
                 // The string where this pitch is nearest the nut.
-                (0..6)
+                (0..n)
                     .filter_map(|s| {
                         let f = pitch - tuning[s];
                         (0..=FRETS as i32).contains(&f).then_some((s, num::fit::<u8>(f)))
                     })
                     .min_by_key(|&(_, f)| f)
-                    .map(|(s, f)| (k as f32 * step, num::fit::<u8>(5 - s), f))
+                    .map(|(s, f)| (k as f32 * step, num::fit::<u8>(n - 1 - s), f))
             })
             .collect()
     }
 
-    fn identify_panel(&mut self, ui: &mut Ui, tuning: &[i32; 6], act: &mut Option<Act>) {
+    fn identify_panel(&mut self, ui: &mut Ui, tuning: &Neck, act: &mut Option<Act>) {
         let h = 252.0;
         let avail = ui.available_width();
         let (w_side, w_scales) = (196.0, 260.0);
@@ -925,10 +1143,10 @@ impl ChordScales {
             ui.allocate_ui_with_layout(Vec2::new(w_side, h), Layout::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 if side_button(ui, w_side, "\u{2715} Clear", "", None, self.picks.iter().any(|p| p.is_some())).clicked() {
-                    self.picks = [None; 6];
+                    self.picks = vec![None; tuning.len()];
                 }
                 if side_button(ui, w_side, "\u{25B6} Play", "", None, pcs.len() >= 2).clicked() {
-                    *act = Some(Act::Play(self.pick_notes(), *tuning));
+                    *act = Some(Act::Play(self.pick_notes(), tuning.tuning.clone()));
                 }
                 let mut auto = self.auto_play;
                 if side_button(ui, w_side, "Auto-strum", "", Some(auto), true).clicked() {
@@ -940,9 +1158,9 @@ impl ChordScales {
         match jump {
             Some((true, root, kind)) => {
                 // Go to the chord, on the fingering just played when it is one of its fingerings.
-                let picks = self.picks;
+                let picks = self.picks.clone();
                 self.goto_chord(root, kind);
-                let played: [i8; 6] = std::array::from_fn(|s| picks[s].map(|f| f as i8).unwrap_or(-1));
+                let played: Vec<i8> = picks.iter().map(|p| p.map(|f| f as i8).unwrap_or(-1)).collect();
                 if let Some(k) = self.voicings(tuning).iter().position(|v| *v == played) {
                     self.voicing = k;
                 }
@@ -966,8 +1184,9 @@ fn preview_secs(notes: &[(f32, u8, u8)], start: f32) -> f32 {
 }
 
 /// A fingering's notes as a strum, low string first.
-pub(super) fn chord_notes_to_play(f: &[i8; 6]) -> Vec<(f32, u8, u8)> {
-    (0..6).filter(|&s| f[s] >= 0).enumerate().map(|(i, s)| (i as f32 * 0.045, num::fit::<u8>(5 - s), f[s] as u8)).collect()
+pub(super) fn chord_notes_to_play(f: &[i8]) -> Vec<(f32, u8, u8)> {
+    let n = f.len();
+    (0..n).filter(|&s| f[s] >= 0).enumerate().map(|(i, s)| (i as f32 * 0.045, num::fit::<u8>(n - 1 - s), f[s] as u8)).collect()
 }
 
 impl App {
@@ -975,9 +1194,17 @@ impl App {
     pub(super) fn open_chord_scales(&mut self, mode: Mode) {
         self.tools.chord_scales.open = true;
         self.tools.chord_scales.mode = mode;
+        self.tools.chord_scales.caged = false;
         self.tools.chord_scales.identify = false;
         self.tools.chord_scales.related = false;
         self.tools.chord_scales.scroll = true;
+    }
+
+    /// Opens the Chords & Scales tool on its CAGED tab.
+    pub(super) fn open_caged(&mut self) {
+        self.open_chord_scales(Mode::Chords);
+        self.tools.chord_scales.caged = true;
+        self.tools.chord_scales.shape = None;
     }
 
     pub(super) fn chord_scales_window(&mut self, ctx: &egui::Context) {
@@ -987,8 +1214,8 @@ impl App {
         let tr = self.tr();
         // On the start screen no song is showing: no track tuning, nothing to put notes into.
         let song = !self.browse.show;
-        // The current track's tuning, lowest string first, when it is a six-string.
-        let track_tuning: Option<[i32; 6]> = (song && tr.has_strings() && tr.strings() == 6).then(|| std::array::from_fn(|s| tr.tuning[5 - s] as i32));
+        // The current track's strings, when it is an instrument the window knows.
+        let track_tuning: Option<Neck> = if song { Neck::of_track(tr) } else { None };
         let can_put = song && self.chart.is_none();
         let (song_pcs, song_label) = if can_put { self.song_notes() } else { (vec![], String::new()) };
         let env = Env { track_tuning, can_put, song_pcs, song_label };
@@ -1010,7 +1237,7 @@ impl App {
         self.tools.chord_scales = cs;
         match act {
             Some(Act::Play(notes, tuning)) => self.play_cs(&notes, &tuning),
-            Some(Act::Put { name, frets }) => self.put_chord(name, frets),
+            Some(Act::Put { name, frets }) => self.put_chord(name, &frets),
             None => {}
         }
     }
@@ -1031,7 +1258,7 @@ impl App {
     }
 
     /// Plays notes (when, string counted from the highest, fret) as a preview.
-    pub(super) fn play_cs(&mut self, notes: &[(f32, u8, u8)], tuning: &[i32; 6]) {
+    pub(super) fn play_cs(&mut self, notes: &[(f32, u8, u8)], tuning: &[i32]) {
         if !self.play.sound_allowed {
             return;
         }
@@ -1055,13 +1282,20 @@ impl App {
     }
 
     /// Puts a chord on the beat under the cursor: its name and diagram, and its notes on an empty beat.
-    pub(super) fn put_chord(&mut self, name: String, frets: [i8; 6]) {
+    pub(super) fn put_chord(&mut self, name: String, frets: &[i8]) {
         let tr = self.tr();
-        if !tr.has_strings() || tr.strings() != 6 {
-            self.refuse("Chords are put on beats of a six-string track.");
+        if !tr.has_strings() {
+            self.refuse("Chords are put on beats of a track with strings.");
             return;
         }
-        let mut notes: Vec<Note> = (0..6).filter(|&s| frets[s] >= 0).map(|s| Note::new(num::fit::<u8>(5 - s), frets[s] as u8)).collect();
+        let n = frets.len();
+        if tr.strings() != n {
+            let have = tr.strings();
+            self.refuse(format!("That chord is for {n} strings and this track has {have}: choose this track's tuning in Chords & Scales."));
+            return;
+        }
+        // The window counts strings from the lowest, the score from the highest.
+        let mut notes: Vec<Note> = (0..n).filter(|&s| frets[s] >= 0).map(|s| Note::new(num::fit::<u8>(n - 1 - s), frets[s] as u8)).collect();
         notes.sort_by_key(|n| n.string);
         let empty = self.cur_beat().is_rest();
         let shown = name.clone();
@@ -1093,8 +1327,114 @@ mod tests {
     }
 
     #[test]
+    fn caged_marks_show_all_five_shapes_or_one_with_the_rest_dimmed() {
+        let tuning = Neck::new(&caged::STANDARD, None);
+        let mut cs = ChordScales { mode: Mode::Chords, caged: true, root: 0, chord: 0, ..Default::default() };
+        let shapes = cs.caged_shapes(&tuning);
+        let shape_marks = |m: &[Mark]| m.iter().filter(|m| matches!(m.kind, MarkKind::Shape { .. })).count();
+        let all = cs.caged_marks(&tuning, &shapes);
+        assert!(all.iter().all(|m| !matches!(m.kind, MarkKind::Shape { dim: true, .. })), "nothing dims with all five showing");
+        assert!(all.iter().all(|m| m.kind != MarkKind::Muted), "no crosses until one shape is chosen");
+        // Every disc is the root's note or one of the chord's: C, E or G.
+        assert!(all.iter().all(|m| matches!(m.text.as_str(), "C" | "E" | "G")));
+        let roots = all.iter().filter(|m| matches!(m.kind, MarkKind::Shape { root: true, .. })).count();
+        assert!(roots >= 5 && shape_marks(&all) > roots);
+        // One shape chosen: the others dim and the chosen one shows its muted strings.
+        cs.shape = Some('A');
+        let one = cs.caged_marks(&tuning, &shapes);
+        assert_eq!(shape_marks(&one), shape_marks(&all));
+        assert!(one.iter().any(|m| matches!(m.kind, MarkKind::Shape { dim: true, .. })));
+        assert!(one.iter().any(|m| matches!(m.kind, MarkKind::Shape { dim: false, hue: 1, .. })));
+        assert!(one.iter().any(|m| m.kind == MarkKind::Muted), "the A shape does not play the low E string");
+        assert_eq!(cs.current_fingering(&tuning), Some(vec![-1, 3, 5, 5, 5, 3]));
+        cs.shape = None;
+        assert_eq!(cs.current_fingering(&tuning), None, "Play needs one shape chosen");
+    }
+
+    #[test]
+    fn the_mandolin_and_the_banjo_have_their_own_necks_chords_and_caged_shapes() {
+        let neck = |name: &str| TUNINGS.iter().find(|t| t.0 == name).map(|t| Neck::new(t.1, t.2)).unwrap();
+        let (mandolin, banjo) = (neck("Mandolin"), neck("Banjo open G"));
+        assert_eq!((mandolin.len(), banjo.len(), banjo.drone), (4, 5, Some(0)));
+        // The banjo's short string begins at the fifth fret: it has 17 frets of the 22.
+        assert_eq!((banjo.start(0), banjo.last_fret(0), banjo.start(1), banjo.last_fret(1)), (5, 17, 0, 22));
+        let mut cs = ChordScales { mode: Mode::Chords, root: 7, chord: 0, ..Default::default() };
+        // G major: 0023 on the mandolin, every string open on the banjo.
+        assert_eq!(cs.voicings(&mandolin)[0], vec![0, 0, 2, 3]);
+        assert_eq!(cs.voicings(&banjo)[0], vec![0, 0, 0, 0, 0]);
+        // The scale on a banjo's short string stops at its last fret and lies from the fifth.
+        let marks = ChordScales { mode: Mode::Scales, root: 7, scale: 0, ..Default::default() }.pattern_marks(&banjo, None);
+        assert!(marks.iter().filter(|m| m.s == 0).all(|m| m.fret <= 17));
+        // The CAGED tab has shapes for both, each one a chord of the right number of strings.
+        cs.caged = true;
+        for neck in [&mandolin, &banjo] {
+            let shapes = cs.caged_shapes(neck);
+            assert!(shapes.len() >= 3, "{}", neck.len());
+            assert!(shapes.iter().all(|s| s.frets.len() == neck.len()));
+            let marks = cs.caged_marks(neck, &shapes);
+            assert!(marks.iter().all(|m| m.s < neck.len()));
+        }
+        // The banjo's short string is only ever open (or left out) in a moved shape.
+        for sh in cs.caged_shapes(&banjo) {
+            assert!(sh.frets[0] <= 0, "{:?}", sh.frets);
+        }
+    }
+
+    #[test]
+    fn a_tracks_strings_are_turned_round_for_the_window() {
+        let std = Neck::of_track(&Track::of_instrument(Instrument::SteelGuitar, "Guitar")).unwrap();
+        assert_eq!((std.tuning.clone(), std.drone), (vec![40, 45, 50, 55, 59, 64], None));
+        let mandolin = Neck::of_track(&Track::of_instrument(Instrument::Mandolin, "Mandolin")).unwrap();
+        assert_eq!(mandolin.tuning, vec![55, 62, 69, 76]);
+        // The score has the banjo's short string last; the window puts it first, as the tab's bottom line.
+        let banjo = Neck::of_track(&Track::of_instrument(Instrument::Banjo, "Banjo")).unwrap();
+        assert_eq!((banjo.tuning.clone(), banjo.drone), (vec![67, 50, 55, 59, 62], Some(0)));
+        // A bass and a ukulele (whose G lies above its C) are turned round the same way.
+        assert_eq!(Neck::of_track(&Track::of_instrument(Instrument::Bass, "Bass")).unwrap().tuning, vec![28, 33, 38, 43]);
+        assert_eq!(Neck::of_track(&Track::of_instrument(Instrument::Ukulele, "Ukulele")).unwrap().tuning, vec![67, 60, 64, 69]);
+        // A keyboard has no strings.
+        assert!(Neck::of_track(&Track::of_instrument(Instrument::Piano, "Piano")).is_none());
+        // Playing a banjo chord strikes the score's strings: the short one is the fifth, number 4.
+        let notes = chord_notes_to_play(&[0, 0, 0, 0, 0]);
+        assert_eq!(notes.iter().map(|n| n.1).collect::<Vec<_>>(), vec![4, 3, 2, 1, 0]);
+    }
+
+    #[test]
+    fn a_click_on_the_neck_finds_the_fret_as_written() {
+        let (nut, right) = (64.0, 940.0);
+        let mid = |f: u8| (fret_x(nut, right, f - 1) + fret_x(nut, right, f)) * 0.5;
+        // An ordinary string: left of the nut is open, then fret 1, 2 ...
+        assert_eq!(fret_at(nut - 10.0, nut, right, 0), Some(0));
+        assert_eq!(fret_at(mid(1), nut, right, 0), Some(1));
+        assert_eq!(fret_at(mid(7), nut, right, 0), Some(7));
+        assert_eq!(fret_at(mid(22), nut, right, 0), Some(22));
+        assert_eq!(fret_at(right + 5.0, nut, right, 0), None);
+        // A banjo's short string begins at the fifth fret: before that is its open note, and the
+        // sixth fret of the neck is its fret 1.
+        assert_eq!(fret_at(nut - 10.0, nut, right, 5), Some(0));
+        assert_eq!(fret_at(mid(3), nut, right, 5), Some(0));
+        assert_eq!(fret_at(mid(5), nut, right, 5), Some(0));
+        assert_eq!(fret_at(mid(6), nut, right, 5), Some(1));
+        assert_eq!(fret_at(mid(12), nut, right, 5), Some(7));
+        assert_eq!(fret_at(mid(22), nut, right, 5), Some(17));
+        // What is clicked is drawn where it was clicked: a mark at fret f of the short string
+        // sits at the neck's fret 5 + f.
+        for f in 1..=17u8 {
+            assert_eq!(fret_at(mid(5 + f), nut, right, 5), Some(f));
+        }
+    }
+
+    #[test]
+    fn caged_has_shapes_in_every_tuning_of_the_window() {
+        let cs = ChordScales { mode: Mode::Chords, caged: true, ..Default::default() };
+        for (name, t, drone) in TUNINGS {
+            assert!(!cs.caged_shapes(&Neck::new(t, drone)).is_empty(), "{name}");
+        }
+    }
+
+    #[test]
     fn scale_marks_cover_the_neck_and_a_position() {
-        let tuning = TUNINGS[0].1;
+        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
         let cs = ChordScales { mode: Mode::Scales, root: 2, scale: 0, ..Default::default() };
         let all = cs.pattern_marks(&tuning, None);
         // D major on the open D string: D at fret 0, E at 2, F# at 4.
@@ -1111,7 +1451,7 @@ mod tests {
 
     #[test]
     fn a_roots_spelling_is_chosen_and_kept() {
-        let tuning = TUNINGS[0].1;
+        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
         let mut cs = ChordScales { mode: Mode::Scales, root: 6, scale: 0, ..Default::default() };
         let has = |cs: &ChordScales, name: &str| cs.pattern_marks(&tuning, None).iter().any(|m| m.text == name);
         assert_eq!(cs.root_name(), "F\u{266F}");
@@ -1133,9 +1473,9 @@ mod tests {
 
     #[test]
     fn identify_picks_name_the_chord() {
-        let tuning = TUNINGS[0].1;
+        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
         // Open E major: 022100.
-        let mut cs = ChordScales::default();
+        let mut cs = ChordScales { picks: vec![None; 6], ..Default::default() };
         for (s, f) in [0, 2, 2, 1, 0, 0].iter().enumerate() {
             cs.picks[s] = Some(*f);
         }
@@ -1143,7 +1483,7 @@ mod tests {
         assert_eq!(theory::chord_name(found[0].root, found[0].kind, Some(found[0].bass)), "E");
         assert_eq!(cs.pick_notes().len(), 6);
         // The same notes with the G# lowest is E/G#.
-        let mut cs = ChordScales::default();
+        let mut cs = ChordScales { picks: vec![None; 6], ..Default::default() };
         cs.picks[0] = Some(4);
         cs.picks[2] = Some(2);
         cs.picks[4] = Some(0);
@@ -1153,7 +1493,7 @@ mod tests {
 
     #[test]
     fn a_runs_notes_stop_before_the_next_and_a_strum_rings() {
-        let tuning = TUNINGS[0].1;
+        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
         let cs = ChordScales { mode: Mode::Scales, root: 2, scale: 0, ..Default::default() };
         let run = cs.pattern_notes(&tuning);
         for pair in run.windows(2) {
@@ -1167,7 +1507,7 @@ mod tests {
 
     #[test]
     fn scales_play_from_the_root_to_its_octave() {
-        let tuning = TUNINGS[0].1;
+        let tuning = Neck::new(TUNINGS[0].1, TUNINGS[0].2);
         let cs = ChordScales { mode: Mode::Scales, root: 4, scale: 0, ..Default::default() };
         let notes = cs.pattern_notes(&tuning);
         assert_eq!(notes.len(), 8);

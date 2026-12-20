@@ -54,6 +54,91 @@ What the model crate keeps for a file format (`kept`) is held without being unde
 Guitar Pro code puts its own type in it and takes it out again. A test that needs two crates
 goes in the higher one, or in the lower one with the other as a development dependency.
 
+## Adua's own file (the companion file)
+
+Decided 2026-12-20, **not built yet**: this is the format the code will be written to. It holds what
+a Guitar Pro file has no place for and what doesn't belong inside the score (markup, lyric colours
+and whatever comes later). Marks that are part of the music (`extras.rs`) stay as they are, inside
+the `.gp` as a hidden note.
+
+**Where it lives.** Beside the score, named by adding `.adua` to the score's whole file name:
+`Morning Walk.gp` has `Morning Walk.gp.adua`. The score stays a normal Guitar Pro file that Guitar
+Pro 8 opens, and nothing of this is written into it. A score moved or renamed without its companion
+loses the extras; Adua says so when it can tell (see "Opening"), and never deletes a companion.
+
+**When it is written.**
+- Saving the score also writes the companion, **only if there is something in it**. With nothing to
+  keep, no file is made, so people who never use these features see no change. If the last extra is
+  cleared, an existing companion is rewritten empty, not deleted.
+- A companion is written with `safefile::write`, like a score, and only when an extra changed or the
+  score was saved. A score saved under another name takes its extras to the new name; the old
+  companion stays.
+- Saving as `.gp5`, exporting (MIDI, MusicXML, text, PDF) and printing never write or read it; saving
+  as `.gp5` tells the person the extras are not kept in that file.
+
+**The format.** UTF-8 JSON without a byte order mark, one object:
+
+```json
+{
+  "format": "adua-companion",
+  "version": 1,
+  "score": {
+    "name": "Morning Walk.gp",
+    "shape": { "tracks": [32, 32] },
+    "fingerprint": "9f2c...64 hex digits..."
+  },
+  "sections": {
+    "markup": { },
+    "lyric_colours": { }
+  }
+}
+```
+
+- `format` is always `adua-companion`; a file without it is refused as not a companion file.
+- `version` is a whole number. A reader accepts its own version and older ones. A **newer** version
+  is opened read-only for the parts it understands and **kept as it is** on save (see below), with a
+  message that a newer Adua wrote it.
+- `score.name` is the score's file name when the companion was last written, for the message when
+  the two have drifted apart. It is never used to find the score.
+- `score.shape` is the number of bars of each track, in track order.
+- `score.fingerprint` is the SHA-256 (lower-case hex) of a canonical text of the score's music:
+  each track's tuning and capo, each bar's time signature and key, each beat's start, duration and
+  rest or its notes' strings and frets. Names, colours, mix settings, text and everything else are
+  left out, so changing a track's name, or saving again in Guitar Pro, doesn't change it. The text
+  is built by one function in `adua-formats`, which the tests pin.
+- `sections` holds one object per kind of extra, by name. A section's own layout is described where
+  that feature is (markup, lyric colours); each carries its own `version`, so one can change without
+  the file's version moving.
+- **Unknown parts are kept.** A section a reader doesn't know, and every part of a newer version,
+  is held as it was read and written back unchanged. An older Adua never drops what a newer one
+  wrote.
+
+**Where an extra points.** Always by track, bar, voice and beat (counting from 0, as `extras.rs`
+does), with a string where a note is meant, and never by a position on screen. Lyric colour also
+holds the syllable's text, to check it is still the same one.
+
+**Opening.** After the score is open, Adua looks for `<score file name>.adua` beside it:
+- no file: nothing happens;
+- the file is not JSON, or isn't a companion file: the score opens as usual, and Adua says the
+  companion could not be read and leaves it alone (a later save does not overwrite it unless the
+  person agrees);
+- the fingerprint matches: every extra is placed exactly;
+- the fingerprint differs but the shape matches (the score was edited elsewhere, not restructured):
+  extras are placed by track, bar and beat, and Adua says the score changed since the extras were
+  made, so they are worth checking. Anything that no longer lands on a beat or note is **not
+  dropped**: it is kept in the companion and listed to the person;
+- the shape differs (tracks or bars added, removed or moved): no extra is placed, none is changed,
+  and Adua says the extras belong to a different version of the score. The companion stays as it
+  is until the person clears it or saves the extras again on purpose.
+
+**Code.** In `crates/adua-formats`, a module `companion` (reading, writing, the fingerprint, the
+kept unknown parts); it needs `sha2`, now used only by the root's update check. The model holds the
+extras themselves in `adua-model` when a feature needs them (the markup layer's own undo, for
+example), and `companion` only turns them into JSON and back. Tests: a round trip; a file with an
+unknown section and a newer version, unchanged by a save; each Opening case above; the fingerprint
+is unchanged by a track rename and changes with a note; no file is written when there is nothing to
+keep.
+
 ## Command-line options
 
 A few options help with checking and converting:
@@ -83,7 +168,7 @@ its own in (`docs/guide/`; the list is `GUIDE_PICTURES` in `src/app/tools.rs`).
 | `readme/falling.png` | `--show band,falling=1` |
 | `readme/kit.png` | `--show band,kit,ribbonsound` |
 | `readme/chart.png` | `--show chart,ribbonsection` |
-| `readme/scales.png`, `arpeggios.png`, `chords.png`, `identify.png` | `--show` with the same name, cropped to the Chords & Scales window |
+| `readme/scales.png`, `arpeggios.png`, `chords.png`, `identify.png`; `guide/caged.png`, `guide/caged-banjo.png` | `--show` with the same name (`caged`, `cagedbanjo`; `cagedmandolin`, `banjochords` and `caged2` for DADGAD show the others), `--height 1000`, cropped to the Chords & Scales window (960 by 625 at 240,189) |
 | `readme/circle.png` | `--show circle`, cropped to the Circle of Fifths window |
 | `readme/numbers.png`, `stage.png` | `--show numberchart,ribbonview`; `--show chart,stage` |
 | `readme/setlist.png`, `ear.png` | `--show chart,setlist`; `--show ear`; cropped to their windows |

@@ -172,9 +172,12 @@ pub fn formula(quality: &str) -> Option<Formula> {
     Some(Formula { tones: out, power })
 }
 
-/// How hard a fingering is (lower is better), or None when a hand can't play it.
-fn cost(tuning: &[i32; 6], frets: &[i8; 6], f: &Formula, root: i32, bass: i32) -> Option<f32> {
-    let played: Vec<usize> = (0..6).filter(|&s| frets[s] >= 0).collect();
+/// How hard a fingering is (lower is better), or None when a hand can't play it. `drone` is a
+/// banjo's short string, which is only ever played open: it is left out of the reach and of the
+/// rule that notes rise across the strings.
+fn cost(tuning: &[i32], drone: Option<usize>, frets: &[i8], f: &Formula, root: i32, bass: Option<i32>) -> Option<f32> {
+    let n = tuning.len();
+    let played: Vec<usize> = (0..n).filter(|&s| frets[s] >= 0).collect();
     if played.len() < 2 {
         return None;
     }
@@ -185,7 +188,9 @@ fn cost(tuning: &[i32; 6], frets: &[i8; 6], f: &Formula, root: i32, bass: i32) -
         return None;
     }
     let low = notes.iter().copied().min()?;
-    if low.rem_euclid(12) != bass.rem_euclid(12) {
+    if let Some(bass) = bass
+        && low.rem_euclid(12) != bass.rem_euclid(12)
+    {
         return None;
     }
     // Two notes at one fret with higher notes between them need a barre at
@@ -224,10 +229,11 @@ fn cost(tuning: &[i32; 6], frets: &[i8; 6], f: &Formula, root: i32, bass: i32) -
     let inner_mutes = (first..=last).filter(|&s| frets[s] < 0).count();
     let opens = played.iter().filter(|&&s| frets[s] == 0).count();
     let missing = f.tones.iter().filter(|(pc, need)| !*need && !pcs.contains(pc)).count();
-    let strings = if f.power { (played.len() as f32 - 3.0).abs() } else { 6.0 - played.len() as f32 };
+    let strings = if f.power { (played.len() as f32 - 3.0).abs() } else { n as f32 - played.len() as f32 };
     // Strings sounding as high as (or higher than) the next string up are
     // awkward and unusual: the notes should rise across the strings.
-    let crossings = notes.windows(2).filter(|w| w[0] >= w[1]).count();
+    let rising: Vec<i32> = played.iter().zip(&notes).filter(|(s, _)| Some(**s) != drone).map(|(_, n)| *n).collect();
+    let crossings = rising.windows(2).filter(|w| w[0] >= w[1]).count();
     let mut c = 0.5 * lo as f32 + 1.2 * strings + 3.0 * inner_mutes as f32 + 0.5 * fingers as f32 - 0.2 * opens as f32 + 1.5 * missing as f32 + 1.5 * crossings as f32;
     // Reaching across four frets is hard.
     if hi - lo >= 3 {
@@ -244,20 +250,28 @@ const OPEN_UP_TO: i8 = 4;
 /// `last_start` (reaching at most four frets; at fret 1, also fingerings of
 /// open strings only), with its cost. Anchoring each fingering to its lowest
 /// fret keeps a cheap low fingering from standing in for every stretch above it,
-/// so each part of the neck gets a shape of its own.
-pub fn voicing_list(tuning: &[i32; 6], root: i32, f: &Formula, bass: Option<i32>, last_start: i8) -> Vec<(f32, [i8; 6])> {
-    let bass = bass.unwrap_or(root);
+/// so each part of the neck gets a shape of its own. `tuning` is any number of
+/// strings, lowest first; `drone` is a banjo's short string, played open or not at all.
+pub fn voicing_list_n(tuning: &[i32], drone: Option<usize>, root: i32, f: &Formula, bass: Option<i32>, last_start: i8) -> Vec<(f32, Vec<i8>)> {
+    let n = tuning.len();
+    // A guitar's chord has its root (or a slash chord's bass note) lowest. A mandolin's or a
+    // banjo's chords are often inversions (G on the mandolin is 0023, on the banjo every string
+    // open), so they have no such rule unless a bass note is asked for.
+    let needs_bass = bass.or((n >= 6 && drone.is_none()).then_some(root));
     let mut allowed: Vec<i32> = f.tones.iter().map(|t| (root + t.0).rem_euclid(12)).collect();
-    if !allowed.contains(&bass.rem_euclid(12)) {
-        allowed.push(bass.rem_euclid(12));
+    if let Some(b) = needs_bass
+        && !allowed.contains(&b.rem_euclid(12))
+    {
+        allowed.push(b.rem_euclid(12));
     }
     let mut out = vec![];
     for start in 1..=last_start {
         let open = start <= OPEN_UP_TO;
-        let options: Vec<Vec<i8>> = (0..6)
+        let options: Vec<Vec<i8>> = (0..n)
             .map(|s| {
                 let mut o = vec![-1i8];
-                for fr in std::iter::once(0).filter(|_| open).chain(start..start + 4) {
+                let frets: Vec<i8> = if Some(s) == drone { vec![0] } else { std::iter::once(0).filter(|_| open).chain(start..start + 4).collect() };
+                for fr in frets {
                     if allowed.contains(&((tuning[s] + fr as i32).rem_euclid(12))) {
                         o.push(fr);
                     }
@@ -265,31 +279,37 @@ pub fn voicing_list(tuning: &[i32; 6], root: i32, f: &Formula, bass: Option<i32>
                 o
             })
             .collect();
-        let mut frets = [-1i8; 6];
-        let mut best: Option<(f32, [i8; 6])> = None;
+        let mut frets = vec![-1i8; n];
+        let mut best: Option<(f32, Vec<i8>)> = None;
         // Near the nut, also the best moveable one (no open strings), so a
         // shape like E major's D shape (x x 2 4 5 4) isn't lost to an open one.
-        let mut closed: Option<(f32, [i8; 6])> = None;
+        let mut closed: Option<(f32, Vec<i8>)> = None;
         search(&options, 0, &mut frets, &mut |fr| {
             let low = lowest_fret(fr);
             if low != start && !(start == 1 && low == 0) {
                 return;
             }
-            if let Some(c) = cost(tuning, fr, f, root, bass) {
-                if best.map(|b| c < b.0 - 1e-6).unwrap_or(true) {
-                    best = Some((c, *fr));
+            if let Some(c) = cost(tuning, drone, fr, f, root, needs_bass) {
+                if best.as_ref().map(|b| c < b.0 - 1e-6).unwrap_or(true) {
+                    best = Some((c, fr.to_vec()));
                 }
-                if open && !fr.contains(&0) && closed.map(|b| c < b.0 - 1e-6).unwrap_or(true) {
-                    closed = Some((c, *fr));
+                if open && !fr.contains(&0) && closed.as_ref().map(|b| c < b.0 - 1e-6).unwrap_or(true) {
+                    closed = Some((c, fr.to_vec()));
                 }
             }
         });
+        let same = closed.as_ref().map(|c| &c.1) == best.as_ref().map(|b| &b.1);
         out.extend(best);
-        if closed.map(|c| c.1) != best.map(|b| b.1) {
+        if !same {
             out.extend(closed);
         }
     }
     out
+}
+
+/// The same for a six-string guitar.
+pub fn voicing_list(tuning: &[i32; 6], root: i32, f: &Formula, bass: Option<i32>, last_start: i8) -> Vec<(f32, [i8; 6])> {
+    voicing_list_n(tuning, None, root, f, bass, last_start).into_iter().filter_map(|(c, v)| Some((c, v.try_into().ok()?))).collect()
 }
 
 /// The best fingering found for a chord in standard tuning: root, the chord's
@@ -301,12 +321,20 @@ pub fn voicing(root: i32, f: &Formula, bass: Option<i32>) -> Option<[i8; 6]> {
         .map(|b| b.1)
 }
 
+/// Does a fingering sound every note the chord needs? (The check for a fingering that was made by
+/// moving another one.)
+pub fn complete(tuning: &[i32], frets: &[i8], root: i32, quality: &str) -> bool {
+    let Some(f) = formula(quality) else { return false };
+    let pcs: Vec<i32> = (0..tuning.len()).filter(|&s| frets[s] >= 0).map(|s| (tuning[s] + frets[s] as i32 - root).rem_euclid(12)).collect();
+    f.tones.iter().all(|(pc, need)| !*need || pcs.contains(pc))
+}
+
 /// The lowest fretted fret of a fingering (0 when only open strings are played).
-pub fn lowest_fret(frets: &[i8; 6]) -> i8 {
+pub fn lowest_fret(frets: &[i8]) -> i8 {
     frets.iter().copied().filter(|&f| f > 0).min().unwrap_or(0)
 }
 
-static LISTS: Mutex<Option<HashMap<String, Vec<[i8; 6]>>>> = Mutex::new(None);
+static LISTS: Mutex<Option<HashMap<String, Vec<Vec<i8>>>>> = Mutex::new(None);
 
 /// Playable fingerings of a chord, one for each part of the neck up to
 /// `max_fret`, nearest the nut first. `quality` is the name after the root
@@ -318,7 +346,17 @@ pub fn voicings(tuning: &[i32; 6], root: i32, quality: &str, bass: Option<i32>, 
 /// The same, leaving out the chord's notes at the given distances above the root
 /// (0 the root, 3 or 4 the third, 7 the fifth ...). Leaving out every note is ignored.
 pub fn voicings_omitting(tuning: &[i32; 6], root: i32, quality: &str, omit: &[i32], bass: Option<i32>, max_fret: i8) -> Vec<[i8; 6]> {
-    let key = format!("{tuning:?}|{root}|{quality}|{omit:?}|{bass:?}|{max_fret}");
+    voicings_omitting_n(tuning, None, root, quality, omit, bass, max_fret).into_iter().filter_map(|v| v.try_into().ok()).collect()
+}
+
+/// The fingerings of a chord on any number of strings (lowest first); `drone` is a banjo's short
+/// string, which is only played open.
+pub fn voicings_n(tuning: &[i32], drone: Option<usize>, root: i32, quality: &str, bass: Option<i32>, max_fret: i8) -> Vec<Vec<i8>> {
+    voicings_omitting_n(tuning, drone, root, quality, &[], bass, max_fret)
+}
+
+pub fn voicings_omitting_n(tuning: &[i32], drone: Option<usize>, root: i32, quality: &str, omit: &[i32], bass: Option<i32>, max_fret: i8) -> Vec<Vec<i8>> {
+    let key = format!("{tuning:?}|{drone:?}|{root}|{quality}|{omit:?}|{bass:?}|{max_fret}");
     if let Ok(c) = LISTS.lock()
         && let Some(v) = c.as_ref().and_then(|m| m.get(&key))
     {
@@ -331,10 +369,12 @@ pub fn voicings_omitting(tuning: &[i32; 6], root: i32, quality: &str, omit: &[i3
             f.tones = kept;
         }
     }
-    let mut all = voicing_list(tuning, root, &f, bass, (max_fret - 3).max(1));
+    let mut all = voicing_list_n(tuning, drone, root, &f, bass, (max_fret - 3).max(1));
     // Fragments of two or three strings aren't the chord's shapes (a power
-    // chord excepted), unless nothing fuller can be played.
-    let full = |v: &[i8; 6]| f.power || v.iter().filter(|&&x| x >= 0).count() >= 4;
+    // chord excepted), unless nothing fuller can be played. A fragment is anything with
+    // two strings fewer than the instrument has (four of six, three of four or five).
+    let enough = tuning.len().saturating_sub(2).clamp(3, 4);
+    let full = |v: &[i8]| f.power || v.iter().filter(|&&x| x >= 0).count() >= enough;
     if all.iter().any(|a| full(&a.1)) {
         all.retain(|a| full(&a.1));
     }
@@ -342,18 +382,18 @@ pub fn voicings_omitting(tuning: &[i32; 6], root: i32, quality: &str, omit: &[i3
     // neck (every part of the neck gets its best), a fingering must not be far
     // worse than the best of them. (Room for the stretchier moveable shapes,
     // like the D and C shapes of the CAGED system.)
-    let plain = |c: f32, v: &[i8; 6]| c - 0.5 * lowest_fret(v) as f32;
+    let plain = |c: f32, v: &[i8]| c - 0.5 * lowest_fret(v) as f32;
     let best = all.iter().map(|a| plain(a.0, &a.1)).fold(f32::MAX, f32::min);
     all.retain(|a| plain(a.0, &a.1) <= best + 6.0);
     // Where the hand is: the nut for a fingering with open strings, else its lowest fret.
-    let at = |v: &[i8; 6]| if v.contains(&0) { 0 } else { lowest_fret(v) };
+    let at = |v: &[i8]| if v.contains(&0) { 0 } else { lowest_fret(v) };
     // One fingering per place on the neck: of two a fret or less apart, the better one.
-    let mut out: Vec<[i8; 6]> = vec![];
-    let mut by_cost: Vec<&(f32, [i8; 6])> = all.iter().collect();
+    let mut out: Vec<Vec<i8>> = vec![];
+    let mut by_cost: Vec<&(f32, Vec<i8>)> = all.iter().collect();
     by_cost.sort_by(|a, b| plain(a.0, &a.1).partial_cmp(&plain(b.0, &b.1)).unwrap_or(std::cmp::Ordering::Equal));
     for (_, v) in by_cost {
         if !out.iter().any(|o| (at(o) - at(v)).abs() <= 1) {
-            out.push(*v);
+            out.push(v.clone());
         }
     }
     // Nearest the nut first.
@@ -367,9 +407,10 @@ pub fn voicings_omitting(tuning: &[i32; 6], root: i32, quality: &str, omit: &[i3
 /// Which finger plays each string of a fingering (0 = none, 1 index ... 4
 /// little finger). When more than four strings are fretted, the index finger
 /// lies across them as a barre at the lowest fret.
-pub fn fingers(frets: &[i8; 6]) -> [u8; 6] {
-    let fretted: Vec<usize> = (0..6).filter(|&s| frets[s] > 0).collect();
-    let mut out = [0u8; 6];
+pub fn fingers(frets: &[i8]) -> Vec<u8> {
+    let n = frets.len();
+    let fretted: Vec<usize> = (0..n).filter(|&s| frets[s] > 0).collect();
+    let mut out = vec![0u8; n];
     let Some(min) = fretted.iter().map(|&s| frets[s]).min() else { return out };
     let at_min: Vec<usize> = fretted.iter().copied().filter(|&s| frets[s] == min).collect();
     let barre = fretted.len() > 4 && at_min.len() >= 2;
@@ -389,8 +430,8 @@ pub fn fingers(frets: &[i8; 6]) -> [u8; 6] {
     out
 }
 
-fn search(options: &[Vec<i8>], s: usize, frets: &mut [i8; 6], visit: &mut dyn FnMut(&[i8; 6])) {
-    if s == 6 {
+fn search(options: &[Vec<i8>], s: usize, frets: &mut Vec<i8>, visit: &mut dyn FnMut(&[i8])) {
+    if s == options.len() {
         visit(frets);
         return;
     }
@@ -543,5 +584,81 @@ mod voicing_tests {
         assert_eq!(fingers(&[-1, 3, 2, 0, 1, 0]), [0, 3, 2, 0, 1, 0]);
         // A barre chord: F uses the index finger across fret 1.
         assert_eq!(fingers(&[1, 3, 3, 2, 1, 1]), [1, 3, 4, 2, 1, 1]);
+    }
+
+    const MANDOLIN: [i32; 4] = [55, 62, 69, 76];
+    /// Open G, the short fifth string first (it is the lowest "string" of the list, the first in
+    /// the tab's bottom line).
+    const BANJO: [i32; 5] = [67, 50, 55, 59, 62];
+
+    #[test]
+    fn the_mandolin_and_the_banjo_get_their_usual_chords() {
+        let m = |root, q| voicings_n(&MANDOLIN, None, root, q, None, 12);
+        assert_eq!(m(7, "")[0], vec![0, 0, 2, 3], "G");
+        assert_eq!(m(2, "")[0], vec![2, 0, 0, 2], "D");
+        assert_eq!(m(4, "m")[0], vec![0, 2, 2, 0], "Em");
+        assert!(m(9, "").iter().any(|f| f == &vec![2, 2, 4, 0]), "A");
+        let b = |root, q| voicings_n(&BANJO, Some(0), root, q, None, 12);
+        assert_eq!(b(7, "")[0], vec![0, 0, 0, 0, 0], "G: every string open, an inversion");
+        assert_eq!(b(2, "")[0], vec![-1, 0, 2, 3, 4], "D");
+        assert_eq!(b(9, "")[0], vec![-1, 2, 2, 2, 2], "A");
+        assert_eq!(b(0, "")[0], vec![0, 2, 0, 1, 2], "C");
+    }
+
+    #[test]
+    fn every_fingering_sounds_the_chord_on_any_number_of_strings() {
+        for (tuning, drone) in [(&MANDOLIN[..], None), (&BANJO[..], Some(0))] {
+            for (quality, tones) in [("", vec![0, 4, 7]), ("m", vec![0, 3, 7]), ("7", vec![0, 4, 7, 10])] {
+                for root in 0..12 {
+                    let list = voicings_n(tuning, drone, root, quality, None, 17);
+                    assert!(!list.is_empty(), "{tuning:?} {root}{quality}");
+                    for f in &list {
+                        assert_eq!(f.len(), tuning.len());
+                        let heard: Vec<i32> = (0..f.len()).filter(|&s| f[s] >= 0).map(|s| (tuning[s] + f[s] as i32).rem_euclid(12)).collect();
+                        let want: Vec<i32> = tones.iter().map(|t| (root + t) % 12).collect();
+                        assert!(heard.iter().all(|n| want.contains(n)), "{tuning:?} {root}{quality} {f:?}");
+                        assert!(heard.contains(&root) && heard.contains(&((root + tones[1]) % 12)), "{tuning:?} {root}{quality} {f:?} lacks the root or the third");
+                        // The banjo's short string is played open or not at all.
+                        if let Some(d) = drone {
+                            assert!(f[d] <= 0, "{f:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// Every chord type the Chords & Scales tool lists, on every root, on every instrument it
+    /// offers: each fingering sounds all the notes the chord needs and no others.
+    #[test]
+    fn every_chord_type_on_every_root_sounds_exactly_its_notes_on_every_instrument() {
+        let tunings: [(&str, Vec<i32>, Option<usize>); 8] = [
+            ("guitar", vec![40, 45, 50, 55, 59, 64], None),
+            ("DADGAD", vec![38, 45, 50, 55, 57, 62], None),
+            ("7-string", vec![35, 40, 45, 50, 55, 59, 64], None),
+            ("mandolin", MANDOLIN.to_vec(), None),
+            ("banjo", BANJO.to_vec(), Some(0)),
+            ("ukulele", vec![67, 60, 64, 69], None),
+            ("bass", vec![28, 33, 38, 43], None),
+            ("5-string bass", vec![23, 28, 33, 38, 43], None),
+        ];
+        for (name, tuning, drone) in &tunings {
+            for kind in crate::theory::CHORDS.iter() {
+                let f = formula(kind.suffix).expect("the tool's own chord types are readable");
+                for root in 0..12 {
+                    for fingering in voicings_n(tuning, *drone, root, kind.suffix, None, 17) {
+                        assert_eq!(fingering.len(), tuning.len());
+                        assert!(complete(tuning, &fingering, root, kind.suffix), "{name} {root}{} {fingering:?} lacks a needed note", kind.suffix);
+                        for s in (0..tuning.len()).filter(|&s| fingering[s] >= 0) {
+                            let pc = (tuning[s] + fingering[s] as i32 - root).rem_euclid(12);
+                            assert!(f.tones.iter().any(|t| t.0 == pc), "{name} {root}{} {fingering:?} sounds a note that is not in the chord", kind.suffix);
+                        }
+                        if let Some(d) = drone {
+                            assert!(fingering[*d] <= 0, "{name} {fingering:?}");
+                        }
+                    }
+                }
+            }
+        }
     }
 }

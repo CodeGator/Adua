@@ -145,29 +145,6 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   shapes of that tuning, found by search from the tuning rather than from a table (believed, not
   tried).
 
-## Messages and errors
-
-Today an error or warning (`notice.rs`: `error`, `warning`, `refuse`, `failed`) is queued as a box
-and shown one at a time; once dismissed it is gone, and the status bar only repeats the last one.
-Nothing carries where the problem is. Idea from the owner (2026-12-20); not built.
-
-- [ ] A Messages window: a log of every error and warning (time, kind, text; capped at about 200)
-  that `notice.rs` appends to, opened from the Help menu or by clicking the status bar text, with
-  Copy and Clear buttons. Small. Build the log entry with an optional target from the start (below),
-  as adding it later means changing every entry.
-- [ ] Double-click a message to go to the cause: an optional target on each entry (a bar on a track, a
-  track, a panel or Preferences page, or a file) and one `goto(target)` on `App`. Start with
-  errors that know a score location (a bar that doesn't add up, a note out of range, a tie with no
-  partner, import warnings; the same target would serve a future MCP server's refusals) and select
-  and scroll to that bar. The existing Go To Bar code is believed to do the selecting (not
-  checked). Later, one at a time: "Sound unavailable" opening Preferences on the audio page (needs a
-  way to open a given page, not checked), and "Show in folder" for a failed save (`actions.rs` has
-  an open-folder action). Errors with no place (a failed update, an Ollama timeout) stay plain text
-  and do nothing on double-click.
-- [ ] Many errors in one run (batch conversion, a folder of files) raise one box each: show one
-  summary box ("12 files failed, see Messages") instead. Not known to be a problem yet; how
-  batch and jobs report errors was not checked, so try a batch with several bad files first.
-
 ## Markup and Adua's own file
 
 Three linked ideas from the owner (2026-12-20); none is built or started. Guitar Pro files have no

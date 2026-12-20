@@ -83,7 +83,7 @@ its own in (`docs/guide/`; the list is `GUIDE_PICTURES` in `src/app/tools.rs`).
 | `readme/falling.png` | `--show band,falling=1` |
 | `readme/kit.png` | `--show band,kit,ribbonsound` |
 | `readme/chart.png` | `--show chart,ribbonsection` |
-| `readme/scales.png`, `arpeggios.png`, `chords.png`, `identify.png`; `guide/caged.png` | `--show` with the same name (`caged`), `--height 1000`, cropped to the Chords & Scales window (960 by 625 at 240,189) |
+| `readme/scales.png`, `arpeggios.png`, `chords.png`, `identify.png`; `guide/caged.png`, `guide/caged-banjo.png` | `--show` with the same name (`caged`, `cagedbanjo`; `cagedmandolin`, `banjochords` and `caged2` for DADGAD show the others), `--height 1000`, cropped to the Chords & Scales window (960 by 625 at 240,189) |
 | `readme/circle.png` | `--show circle`, cropped to the Circle of Fifths window |
 | `readme/numbers.png`, `stage.png` | `--show numberchart,ribbonview`; `--show chart,stage` |
 | `readme/setlist.png`, `ear.png` | `--show chart,setlist`; `--show ear`; cropped to their windows |

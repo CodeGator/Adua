@@ -1018,10 +1018,25 @@ impl App {
                 app.tools.chord_scales.label = 2;
                 app.status.clear();
             }
-            "caged" | "caged1" => {
+            "caged" | "caged1" | "caged2" | "cagedmandolin" | "cagedbanjo" | "banjochords" => {
                 app.open_caged();
                 app.tools.chord_scales.root = 0;
                 app.tools.chord_scales.chord = 0;
+                match part {
+                    // DADGAD, which has no CAGED shapes of its own.
+                    "caged2" => {
+                        app.tools.chord_scales.tuning = 4;
+                        app.tools.chord_scales.root = 2;
+                    }
+                    "cagedmandolin" => app.tools.chord_scales.tuning = 8,
+                    "cagedbanjo" => app.tools.chord_scales.tuning = 9,
+                    "banjochords" => {
+                        app.tools.chord_scales.tuning = 9;
+                        app.tools.chord_scales.caged = false;
+                        app.tools.chord_scales.root = 7;
+                    }
+                    _ => {}
+                }
                 if part == "caged1" {
                     app.tools.chord_scales.shape = Some('A');
                 }
@@ -1030,7 +1045,7 @@ impl App {
             "identify" => {
                 app.open_chord_scales(chordscales::Mode::Chords);
                 app.tools.chord_scales.identify = true;
-                app.tools.chord_scales.picks = [None, None, Some(4), Some(4), Some(2), None];
+                app.tools.chord_scales.picks = vec![None, None, Some(4), Some(4), Some(2), None];
                 app.status.clear();
             }
             "scalesrelated" => {

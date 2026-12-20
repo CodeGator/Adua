@@ -135,15 +135,16 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 
 ## Learning tools
 
-- [ ] CAGED beyond standard tuning: the CAGED tab of Chords & Scales (`caged.rs`) works on a
-  six-string guitar in standard tuning and the same tuning lowered as a whole (half or whole step
-  down), by moving the open C, A, G, E and D chords of the chosen chord. Missing: Drop D, DADGAD,
-  open tunings and other six-string tunings (the shapes there would be found by search from the
-  tuning, not moved), and the banjo (open G, short fifth string) and mandolin (fifths), where the
-  "shapes" would be that tuning's own movable shapes (believed, not tried). The shape list says so
-  for those tunings. Also open: a shape with no playable open chord is left out, so some chords (the
-  larger jazz ones) show fewer than five; only major, minor, 7th and minor 7th are checked (in the
-  tests, on every root), and no guitarist has looked at the others.
+- [ ] Chord diagrams for the mandolin and banjo outside Chords & Scales: the chord search
+  (`chordshape.rs`, `voicings_n`) and Chords & Scales (with its CAGED tab) now take any number of
+  strings and know a banjo's short string (played open, never fretted, in a diagram; a moved CAGED
+  shape plays it open only if its note is in the chord), but chord charts, Add Harmony, the chord
+  editor, the Circle of Fifths' diagrams and Put on beat still use six strings, as does the chord
+  diagram drawn in a score. The ukulele (its G is higher than its C), the bass and seven-string
+  guitars are not offered in the window. Never tried by a player: the mandolin's and banjo's
+  chords (they match the usual ones for G, C, D, A and Em in the tests), the CAGED shapes on them
+  and in the non-standard six-string tunings, and clicking notes in Identify on a banjo's short
+  string. Only major, minor, 7th and minor 7th are checked on every root.
 
 ## Markup and Adua's own file
 

@@ -156,11 +156,11 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
 ## Markup and Adua's own file
 
 Three linked ideas from the owner (2026-12-20); none is built. Guitar Pro files have no place for
-any of it, so the markup layer and lyric colour can only be saved through the file format (the first
-item), whose design is settled but not written in code.
+any of it, so lyric colour can only be saved through the file format (the first
+item), whose design is settled but not written in code. The markup layer is not saved at all.
 
-- [ ] A custom file format for what Guitar Pro files can't hold (markup, highlighting, lyric colours,
-  and whatever comes later). **Decided and written down 2026-12-20**: a JSON companion file beside
+- [ ] A custom file format for what Guitar Pro files can't hold (lyric colours,
+  and whatever comes later; not the markup layer, which is never saved). **Decided and written down 2026-12-20**: a JSON companion file beside
   the score, `<score file name>.adua`, written with the score only when there is something in it,
   with a version, a fingerprint of the score's music and a shape check on opening, and unknown or
   newer parts kept untouched (the format and the opening rules are in "Adua's own file" in
@@ -168,11 +168,14 @@ item), whose design is settled but not written in code.
   saving and opening in the app (a message for each opening case). Left open: what a person sees
   when extras exist but the score has changed (a window or only the status line), and whether
   Preferences needs a switch to stop companion files being written.
-- [ ] A markup layer: highlight or mark up a score (colour over notes, bars or ranges, perhaps pen or
-  text notes) on a layer of its own that never changes the music. Full undo and redo; clear the
-  whole layer at any time (with a way back, as one undo step); show or hide it; kept in the custom
-  file. Open points: that printing and PDF export say whether the markup is included; that the
-  layer is not written into a `.gp` file, and saving as `.gp` says so.
+- [ ] A markup layer (decided 2026-12-20: **never saved**, so no companion file for it): highlight
+  or mark up a score (colour over notes, bars or ranges, perhaps pen or text notes) on a layer of
+  its own that never changes the music. It lives only while the score is open and is gone when the
+  score closes, so closing says it won't be kept. Full undo and redo of its own; clear the whole
+  layer at any time (with a way back, as one undo step); show or hide it. It never touches the
+  file, the music's undo steps or the "modified" mark, so it can't cause a "save changes?" prompt.
+  Open points: what the marks are (colour over notes and bars, pen, text); that printing and PDF
+  export say whether the markup is included.
 - [ ] Colour in the lyrics (a word, a syllable or a line), kept in the custom file. Open points: that
   the colour follows the lyric if the lyrics are edited, and what the Lyrics tool and any export
   (ChordPro, text) do with it: the text stays as it is, the colour is dropped, and the save says so.

@@ -69,11 +69,16 @@ not in any file and not in the music's undo or the "modified" mark).
 - **Markup mode** is `App::marking()`: the markup shows and a tool is in hand (and a score is open).
   In it `score_pane` (`bottom.rs`) turns the mouse into drawing instead of selecting;
   `handle_markup_keys` (`keys.rs`) keeps the keyboard off the score (Esc, Ctrl+Z and Ctrl+Y, the
-  file commands and play and pause still work); `markup_mode_ui` dims everything under the
+  file commands and play and pause still work); `markup_mode_ui` covers everything under the
   toolbar but the score and the Tracks panel with veils that take the clicks (one area for each
   piece, as one big area would take the clicks meant for the score), draws the border and the note
-  with Done; `ribbon_ui` greys out the other tabs; the toolbar greys out the panel toggles. Floating
-  panels and windows sit above the veil and aren't dimmed.
+  with Done; `ribbon_ui` greys out the other tabs; the toolbar greys out the panel toggles. The veil is
+  opaque, `pane_ui` draws nothing for a panel but the score and Tracks, and `popped_panels` skips
+  the panels in windows of their own (windows of their own sat above the veil, dropped behind the
+  main window when it was clicked, and could still edit); the Tracks panel is left as it is. A
+  window of its own comes back where it was: `float.rs` returns its place each frame, `popped_panels`
+  keeps it in `Layout::places` (saved in `layout.json`), and a place that is on no screen, or none,
+  gives the cascaded default.
 - `Doc` (`tabs.rs`) carries each tab's markup; `reset_after_load` clears it.
 
 ## Adua's own file (the companion file)

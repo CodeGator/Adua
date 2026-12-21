@@ -152,7 +152,7 @@ impl App {
         for (k, r) in parts.into_iter().enumerate().filter(|(_, r)| r.width() > 0.0 && r.height() > 0.0) {
             egui::Area::new(egui::Id::new(("markup-veil", k))).order(egui::Order::Background).fixed_pos(r.min).constrain(false).show(ctx, |ui| {
                 ui.allocate_exact_size(r.size(), Sense::click_and_drag());
-                ui.painter().rect_filled(r, 0.0, Color32::from_black_alpha(120));
+                ui.painter().rect_filled(r, 0.0, Color32::from_rgb(24, 25, 29));
             });
         }
         let [r, g, b] = self.markup_tool_color();

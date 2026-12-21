@@ -202,11 +202,16 @@ impl App {
     /// View > Reset Panel Layout.
     pub(super) fn reset_panel_layout(&mut self) {
         self.layout.popped.clear();
+        self.layout.places.clear();
         self.layout.dock = dock::default_layout();
     }
 
     /// The contents of one pane, as the dock or a window of its own shows it.
     pub(super) fn pane_ui(&mut self, ui: &mut Ui, pane: Pane) {
+        // Markup mode hides every panel but the Tracks panel (which plays); the score is the page.
+        if self.marking() && !matches!(pane, Pane::Score | Pane::Tracks) {
+            return;
+        }
         match pane {
             Pane::Score if self.falling_shown() => filled(ui, SCORE_BG, 0, |ui| self.falling_ui(ui)),
             Pane::Score => filled(ui, SCORE_BG, 0, |ui| self.score(ui)),
@@ -280,14 +285,38 @@ impl App {
 
     /// The panels popped out into windows of their own.
     pub(super) fn popped_panels(&mut self, ctx: &egui::Context) {
-        for pane in self.layout.popped.clone() {
-            let out = float::popped_window(ctx, pane, |ui| self.pane_ui(ui, pane));
+        let marking = self.marking();
+        let mut live = Vec::new();
+        let frame = ctx.cumulative_frame_nr();
+        // A window not drawn for a frame is closed; it opens afresh, at its saved place.
+        if self.layout.live_frame + 1 != frame {
+            self.layout.live.clear();
+        }
+        let main = ctx.input(|i| i.viewport().outer_rect).map_or([0.0, 0.0], |r| [r.min.x, r.min.y]);
+        for (n, pane) in self.layout.popped.clone().into_iter().enumerate() {
+            // Markup mode hides the panels in windows of their own, except the Tracks panel.
+            if marking && pane != Pane::Tracks {
+                continue;
+            }
+            let saved = self.layout.places.iter().find(|(p, _)| *p == pane).map(|(_, r)| *r);
+            // Only a window that is opening is told where to go.
+            let start = (!self.layout.live.contains(&pane)).then(|| (saved, float::default_corner(main, n)));
+            live.push(pane);
+            let out = float::popped_window(ctx, pane, start, |ui| self.pane_ui(ui, pane));
+            if let Some(place) = out.place {
+                match self.layout.places.iter_mut().find(|(p, _)| *p == pane) {
+                    Some(entry) => entry.1 = place,
+                    None => self.layout.places.push((pane, place)),
+                }
+            }
             if out.dock_back {
                 self.dock_panel(pane);
             } else if out.closed {
                 self.layout.popped.retain(|p| *p != pane);
             }
         }
+        self.layout.live = live;
+        self.layout.live_frame = frame;
         self.save_layout(ctx);
     }
 
@@ -297,7 +326,7 @@ impl App {
         if ctx.input(|i| i.pointer.any_down()) {
             return;
         }
-        let now = dock::to_json(&self.layout.dock, &self.layout.popped);
+        let now = dock::to_json(&self.layout.dock, &self.layout.popped, &self.layout.places);
         if &now != saved {
             dock::save(&now);
             self.layout.saved = Some(now);

@@ -395,6 +395,9 @@ impl App {
             layout: state::Layout {
                 dock: dock::default_layout(),
                 popped: vec![],
+                places: vec![],
+                live: vec![],
+                live_frame: 0,
                 busy: false,
                 cmds: vec![],
                 saved: None,
@@ -510,7 +513,8 @@ impl App {
             let layout = dock::load();
             app.layout.dock = layout.dock;
             app.layout.popped = layout.popped;
-            app.layout.saved = Some(dock::to_json(&app.layout.dock, &app.layout.popped));
+            app.layout.places = layout.places;
+            app.layout.saved = Some(dock::to_json(&app.layout.dock, &app.layout.popped, &app.layout.places));
         }
         // The keys the person chose (the defaults for pictures and tests).
         shortcuts::set_keymap(shortcuts::Keymap::from_saved(&app.prefs.shortcuts));

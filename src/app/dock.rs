@@ -93,11 +93,13 @@ impl Pane {
 pub struct Layout {
     pub dock: DockState<Pane>,
     pub popped: Vec<Pane>,
+    /// Where each panel's window was last (x, y, width, height, in points; see `float.rs`).
+    pub places: Vec<(Pane, [f32; 4])>,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { dock: default_layout(), popped: Vec::new() }
+        Layout { dock: default_layout(), popped: Vec::new(), places: Vec::new() }
     }
 }
 
@@ -221,11 +223,12 @@ pub fn load() -> Layout {
 struct LayoutRef<'a> {
     dock: &'a DockState<Pane>,
     popped: &'a [Pane],
+    places: &'a [(Pane, [f32; 4])],
 }
 
 /// The layout as the text that is saved.
-pub fn to_json(dock: &DockState<Pane>, popped: &[Pane]) -> String {
-    serde_json::to_string_pretty(&LayoutRef { dock, popped }).unwrap_or_default()
+pub fn to_json(dock: &DockState<Pane>, popped: &[Pane], places: &[(Pane, [f32; 4])]) -> String {
+    serde_json::to_string_pretty(&LayoutRef { dock, popped, places }).unwrap_or_default()
 }
 
 pub fn save(json: &str) {
@@ -253,6 +256,12 @@ pub fn tidy_score_bar(dock: &mut DockState<Pane>) {
 pub fn sanitize(mut layout: Layout) -> Layout {
     layout.popped.retain(|p| p.closeable() && *p != Pane::Retired);
     layout.popped.dedup();
+    // One place for each panel that can have one; the first wins.
+    let mut placed: Vec<Pane> = Vec::new();
+    layout.places.retain(|(p, _)| p.closeable() && *p != Pane::Retired && !placed.contains(p) && {
+        placed.push(*p);
+        true
+    });
     let popped = layout.popped.clone();
     let mut seen: Vec<Pane> = Vec::new();
     layout.dock.retain_tabs(|p| {
@@ -360,8 +369,8 @@ mod tests {
         open(&mut l.dock, Pane::Keyboard);
         close(&mut l.dock, Pane::Palette);
         l.popped.push(Pane::Palette);
-        let l = drawn(l);
-        let json = to_json(&l.dock, &l.popped);
+        let mut l = drawn(l);
+        let json = to_json(&l.dock, &l.popped, &l.places);
         let back = sanitize(serde_json::from_str::<Layout>(&json).unwrap());
         let mut a = panes(&l.dock);
         let mut b = panes(&back.dock);
@@ -369,6 +378,10 @@ mod tests {
         b.sort_by_key(|p| p.title());
         assert_eq!(a, b);
         assert_eq!(back.popped, vec![Pane::Palette]);
+        // Where its window was comes back too.
+        l.places.push((Pane::Palette, [10.0, 20.0, 300.0, 400.0]));
+        let back = sanitize(serde_json::from_str(&to_json(&l.dock, &l.popped, &l.places)).unwrap());
+        assert_eq!(back.places, vec![(Pane::Palette, [10.0, 20.0, 300.0, 400.0])]);
     }
 
     #[test]
@@ -379,7 +392,7 @@ mod tests {
         let fixed = sanitize(drawn(l));
         assert!(!is_open(&fixed.dock, Pane::Tracks));
         let l = drawn(Layout::default());
-        let old: Layout = serde_json::from_str(&to_json(&l.dock, &l.popped).replace("\"Tracks\"", "\"Gone\"")).unwrap();
+        let old: Layout = serde_json::from_str(&to_json(&l.dock, &l.popped, &l.places).replace("\"Tracks\"", "\"Gone\"")).unwrap();
         assert!(!is_open(&sanitize(old).dock, Pane::Retired));
         // No score: the default comes back.
         let mut none = Layout::default();

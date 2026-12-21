@@ -11,12 +11,14 @@ git history if a detail is missed.
 
 - **Released:** v0.33.0, 2026-12-20 (https://github.com/CodeGator/Adua/releases/tag/v0.33.0): a
   **Markup** ribbon tab (pens in four colours and widths, a highlighter, an eraser; never saved;
-  prints while it shows; markup mode dims the panels and keeps the keyboard off the score, but
+  prints while it shows; markup mode hides the panels and keeps the keyboard off the score, but
   playing and the Tracks panel work; see "The markup layer" in `docs/development.md`); Chords &
   Scales follows the selected track's instrument and tuning, Put on beat (and the circle's)
   refuses a fingering made for another tuning, and Play on the Scales and Arpeggios tabs sounds the
-  chosen position. The owner tried the markup in the app and said it looks good; not tried:
-  printing it on paper, a pen tablet or a touch screen, with floating panels open. The
+  chosen position. The owner tried the markup in the app and said it looks good, and printed a score with markup. After
+  0.34.0's change (markup mode now hides the panels, floating ones too, but not Tracks; floating
+  windows reopen where they were left) the owner tried it with floating panels. Not tried, and not
+  wanted: a pen tablet or a touch screen (the owner uses a mouse). The
   companion-file format for lyric colour is written in `docs/development.md` but not built. None of
   the chords on the other instruments was tried by a player; the `.gp` diagrams for them were not
   opened in Guitar Pro 8. 0.32.0 had the CAGED tab and chords for any number of strings. Releases
@@ -51,8 +53,12 @@ git history if a detail is missed.
 - **Never tried with hardware:** a MIDI keyboard (note entry; real-time recording isn't built), the
   tuner (the owner's microphone isn't working), Key & Capo's singing. **Don't ask the owner to test
   anything with the microphone until they say it works.**
-- **The tour** (below): not tried with a floated panel, a customised layout or a chord chart open at
-  start; the Preferences switch wasn't flipped by hand.
+- **The tour** (below): tried in 0.34.0 with a floated palette (it stays where it was left; the
+  start-screen step hides floating windows, which reopen at their saved place), with a customised
+  layout, with a chord chart open (the chart gets in the way, as it has no ribbon, palette or Tracks
+  for the tour to point at; left as it is because it is rare and the tour can be skipped; the cheap
+  fix, if wanted: Take the Tour switches to the score first) and with the Preferences switch
+  flipped by hand. Nothing about the tour is left untried.
 - **Claude with an API key** was never asked a question (needs prepaid credits the owner won't
   buy). Don't spend time there.
 - **Guitar Pro file gaps** (older formats, and a `.gp` opened and saved again), the checks still to

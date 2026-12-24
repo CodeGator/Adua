@@ -4,7 +4,18 @@
 /// The intervals, from a half step to an octave: the one `i` places along is `i + 1` half steps.
 use crate::num;
 pub const INTERVALS: [&str; 12] = [
-    "Minor 2nd", "Major 2nd", "Minor 3rd", "Major 3rd", "Perfect 4th", "Tritone", "Perfect 5th", "Minor 6th", "Major 6th", "Minor 7th", "Major 7th", "Octave",
+    "Minor 2nd",
+    "Major 2nd",
+    "Minor 3rd",
+    "Major 3rd",
+    "Perfect 4th",
+    "Tritone",
+    "Perfect 5th",
+    "Minor 6th",
+    "Major 6th",
+    "Minor 7th",
+    "Major 7th",
+    "Octave",
 ];
 
 /// The chords: name and half steps above the root.
@@ -94,7 +105,13 @@ pub fn chosen(bits: u16, n: usize) -> Vec<usize> {
 
 /// A new question from the choices in `bits`, never the last one over again. None when
 /// fewer than two are chosen.
-pub fn ask(kind: Kind, bits: u16, direction: Direction, last: Option<Question>, dice: &mut Dice) -> Option<Question> {
+pub fn ask(
+    kind: Kind,
+    bits: u16,
+    direction: Direction,
+    last: Option<Question>,
+    dice: &mut Dice,
+) -> Option<Question> {
     let n = match kind {
         Kind::Intervals => INTERVALS.len(),
         Kind::Chords => CHORDS.len(),
@@ -130,7 +147,11 @@ impl Question {
     pub fn pitches(&self) -> Vec<u8> {
         match self.kind {
             Kind::Intervals => vec![self.root, self.second()],
-            Kind::Chords => CHORDS[self.answer].1.iter().map(|s| self.root + s).collect(),
+            Kind::Chords => CHORDS[self.answer]
+                .1
+                .iter()
+                .map(|s| self.root + s)
+                .collect(),
         }
     }
 
@@ -176,21 +197,39 @@ mod tests {
         let mut last = None;
         let mut seen = [false; 12];
         for _ in 0..500 {
-            let q = ask(Kind::Intervals, FIRST_INTERVALS, Direction::Down, last, &mut dice).unwrap();
+            let q = ask(
+                Kind::Intervals,
+                FIRST_INTERVALS,
+                Direction::Down,
+                last,
+                &mut dice,
+            )
+            .unwrap();
             assert!(FIRST_INTERVALS & (1 << q.answer) != 0 && ROOTS.contains(&q.root));
-            assert_ne!(Some((q.root, q.answer)), last.map(|l: Question| (l.root, l.answer)));
+            assert_ne!(
+                Some((q.root, q.answer)),
+                last.map(|l: Question| (l.root, l.answer))
+            );
             // Within a six-string guitar: the low E to the 24th fret of the high one.
             assert!(q.pitches().iter().all(|p| (40..=88).contains(p)), "{q:?}");
             seen[q.answer] = true;
             last = Some(q);
         }
-        assert_eq!(chosen(FIRST_INTERVALS, 12), (0..12).filter(|&i| seen[i]).collect::<Vec<_>>());
+        assert_eq!(
+            chosen(FIRST_INTERVALS, 12),
+            (0..12).filter(|&i| seen[i]).collect::<Vec<_>>()
+        );
         assert_eq!(ask(Kind::Chords, 1, Direction::Up, None, &mut dice), None);
     }
 
     #[test]
     fn the_notes_are_those_of_the_answer() {
-        let mut q = Question { kind: Kind::Intervals, root: 60, answer: 3, direction: Direction::Up };
+        let mut q = Question {
+            kind: Kind::Intervals,
+            root: 60,
+            answer: 3,
+            direction: Direction::Up,
+        };
         assert_eq!((q.pitches(), q.name()), (vec![60, 64], "Major 3rd"));
         // One after the other, or at once.
         assert!(q.notes(false)[1].0 >= q.notes(false)[0].1);
@@ -198,7 +237,12 @@ mod tests {
         assert_eq!(q.pitches(), [60, 56]);
         q.direction = Direction::Together;
         assert!(q.notes(false)[1].0 < 0.1);
-        let c = Question { kind: Kind::Chords, root: 57, answer: 8, direction: Direction::Up };
+        let c = Question {
+            kind: Kind::Chords,
+            root: 57,
+            answer: 8,
+            direction: Direction::Up,
+        };
         assert_eq!((c.pitches(), c.name()), (vec![57, 60, 64, 67], "Minor 7th"));
         assert!(c.notes(false).iter().all(|n| n.0 < 0.1));
         assert!(c.notes(true).windows(2).all(|w| w[1].0 - w[0].0 > 0.5));

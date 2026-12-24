@@ -3,15 +3,15 @@
 //! chart's pages in the middle, and the chart's details and the selected
 //! section's text on the right. Charts are saved as .gcx files.
 
-use crate::num;
 use super::icons::glyph_toggle;
-use egui_phosphor::regular as ph;
 use super::panels::BLUE;
+use super::shortcuts::{Act, Binding, Place, find};
 use super::{App, Pending};
 use crate::chart::{self, ChordChart, Kind, MapEntry, Rgb, Section};
 use crate::chartnum::ChordsAs;
-use super::shortcuts::{Act, Binding, Place, find};
+use crate::num;
 use egui::{Align2, Color32, FontFamily, FontId, RichText, Sense, Ui, Vec2};
+use egui_phosphor::regular as ph;
 use std::path::PathBuf;
 
 const PANEL_BG: Color32 = Color32::from_rgb(44, 47, 54);
@@ -55,13 +55,37 @@ impl ChartState {
     pub fn new(mut doc: ChordChart) -> ChartState {
         // The sections list shows the playing order.
         doc.sync_sections();
-        ChartState { doc, sel: 0, map_sel: None, tab: 1, zoom: 1.0, page_count: 1, undo: vec![], redo: vec![], last_field: None, press_merge: false, style_dlg: None, xpose: None, melody: Default::default(), diagrams_open: false, suggest: None, tempo_open: false, tempo_ed: Default::default(), sig: None }
+        ChartState {
+            doc,
+            sel: 0,
+            map_sel: None,
+            tab: 1,
+            zoom: 1.0,
+            page_count: 1,
+            undo: vec![],
+            redo: vec![],
+            last_field: None,
+            press_merge: false,
+            style_dlg: None,
+            xpose: None,
+            melody: Default::default(),
+            diagrams_open: false,
+            suggest: None,
+            tempo_open: false,
+            tempo_ed: Default::default(),
+            sig: None,
+        }
     }
 }
 
 fn heading(ui: &mut Ui, t: &str) {
     ui.add_space(6.0);
-    ui.label(RichText::new(t).size(14.0).family(FontFamily::Name("bold".into())).color(Color32::from_gray(235)));
+    ui.label(
+        RichText::new(t)
+            .size(14.0)
+            .family(FontFamily::Name("bold".into()))
+            .color(Color32::from_gray(235)),
+    );
     ui.add_space(2.0);
 }
 
@@ -74,7 +98,12 @@ fn swatch(ui: &mut Ui, c: Option<Rgb>) {
             ui.painter().rect_filled(r, 2.0, chart::color(c));
         }
         None => {
-            ui.painter().rect_stroke(r, 2.0, egui::Stroke::new(1.0, Color32::from_gray(150)), egui::StrokeKind::Inside);
+            ui.painter().rect_stroke(
+                r,
+                2.0,
+                egui::Stroke::new(1.0, Color32::from_gray(150)),
+                egui::StrokeKind::Inside,
+            );
         }
     }
 }
@@ -82,9 +111,16 @@ fn swatch(ui: &mut Ui, c: Option<Rgb>) {
 /// The chord chart's time or key signature being edited.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum ChartSig {
-    Time { num: u8, den: u8 },
+    Time {
+        num: u8,
+        den: u8,
+    },
     /// `none`: the chart shows no key.
-    Key { key: i8, minor: bool, none: bool },
+    Key {
+        key: i8,
+        minor: bool,
+        none: bool,
+    },
 }
 
 /// A chart's time ("6/8") as beats and beat value; 4/4 when it can't be read.
@@ -106,15 +142,28 @@ pub fn chart_key(k: &str) -> Option<(i8, bool)> {
         _ => 0,
     };
     let want = acc(k.trim());
-    let mut found: Vec<i8> = (-7i8..=7).filter(|&s| chart::split_key(&super::popups::key_short(s, minor)).map(|p| p.0) == Some(root)).collect();
+    let mut found: Vec<i8> = (-7i8..=7)
+        .filter(|&s| {
+            chart::split_key(&super::popups::key_short(s, minor)).map(|p| p.0) == Some(root)
+        })
+        .collect();
     // The same spelling first, then the fewest sharps or flats.
     found.sort_by_key(|&s| (acc(&super::popups::key_short(s, minor)) != want, s.abs()));
     found.first().map(|&s| (s, minor))
 }
 
 /// A small square button with a drawn icon (dimmed when it can't be used).
-fn icon_button(ui: &mut Ui, enabled: bool, tip: &str, draw: impl Fn(&egui::Painter, egui::Rect, Color32)) -> egui::Response {
-    let sense = if enabled { Sense::click() } else { Sense::hover() };
+fn icon_button(
+    ui: &mut Ui,
+    enabled: bool,
+    tip: &str,
+    draw: impl Fn(&egui::Painter, egui::Rect, Color32),
+) -> egui::Response {
+    let sense = if enabled {
+        Sense::click()
+    } else {
+        Sense::hover()
+    };
     let (r, resp) = ui.allocate_exact_size(Vec2::new(30.0, 26.0), sense);
     let p = ui.painter();
     let bg = if !enabled {
@@ -127,8 +176,16 @@ fn icon_button(ui: &mut Ui, enabled: bool, tip: &str, draw: impl Fn(&egui::Paint
         Color32::from_rgb(62, 66, 76)
     };
     p.rect_filled(r, 4.0, bg);
-    let c = if enabled { Color32::from_gray(235) } else { Color32::from_gray(105) };
-    draw(p, egui::Rect::from_center_size(r.center(), Vec2::splat(14.0)), c);
+    let c = if enabled {
+        Color32::from_gray(235)
+    } else {
+        Color32::from_gray(105)
+    };
+    draw(
+        p,
+        egui::Rect::from_center_size(r.center(), Vec2::splat(14.0)),
+        c,
+    );
     resp.on_hover_text(tip)
 }
 
@@ -152,8 +209,20 @@ fn draw_copy(p: &egui::Painter, r: egui::Rect, c: Color32) {
 fn draw_bin(p: &egui::Painter, r: egui::Rect, c: Color32) {
     let st = egui::Stroke::new(1.4, c);
     let top = r.top() + 3.0;
-    p.line_segment([egui::Pos2::new(r.left(), top), egui::Pos2::new(r.right(), top)], st);
-    p.line_segment([egui::Pos2::new(r.center().x - 2.5, r.top()), egui::Pos2::new(r.center().x + 2.5, r.top())], st);
+    p.line_segment(
+        [
+            egui::Pos2::new(r.left(), top),
+            egui::Pos2::new(r.right(), top),
+        ],
+        st,
+    );
+    p.line_segment(
+        [
+            egui::Pos2::new(r.center().x - 2.5, r.top()),
+            egui::Pos2::new(r.center().x + 2.5, r.top()),
+        ],
+        st,
+    );
     let body = [
         egui::Pos2::new(r.left() + 2.0, top),
         egui::Pos2::new(r.left() + 3.0, r.bottom()),
@@ -163,21 +232,38 @@ fn draw_bin(p: &egui::Painter, r: egui::Rect, c: Color32) {
     p.add(egui::Shape::line(body.to_vec(), st));
     for dx in [-2.2f32, 0.0, 2.2] {
         let x = r.center().x + dx;
-        p.line_segment([egui::Pos2::new(x, top + 3.0), egui::Pos2::new(x, r.bottom() - 2.0)], egui::Stroke::new(1.0, c));
+        p.line_segment(
+            [
+                egui::Pos2::new(x, top + 3.0),
+                egui::Pos2::new(x, r.bottom() - 2.0),
+            ],
+            egui::Stroke::new(1.0, c),
+        );
     }
 }
 
 fn draw_arrow(p: &egui::Painter, r: egui::Rect, c: Color32, up: bool) {
-    let (tip, base) = if up { (r.top() + 1.0, r.bottom() - 2.0) } else { (r.bottom() - 1.0, r.top() + 2.0) };
+    let (tip, base) = if up {
+        (r.top() + 1.0, r.bottom() - 2.0)
+    } else {
+        (r.bottom() - 1.0, r.top() + 2.0)
+    };
     let w = 6.0;
     let neck = if up { tip + 6.0 } else { tip - 6.0 };
     let x = r.center().x;
     p.add(egui::Shape::convex_polygon(
-        vec![egui::Pos2::new(x, tip), egui::Pos2::new(x + w, neck), egui::Pos2::new(x - w, neck)],
+        vec![
+            egui::Pos2::new(x, tip),
+            egui::Pos2::new(x + w, neck),
+            egui::Pos2::new(x - w, neck),
+        ],
         c,
         egui::Stroke::NONE,
     ));
-    p.line_segment([egui::Pos2::new(x, neck), egui::Pos2::new(x, base)], egui::Stroke::new(2.4, c));
+    p.line_segment(
+        [egui::Pos2::new(x, neck), egui::Pos2::new(x, base)],
+        egui::Stroke::new(2.4, c),
+    );
 }
 
 /// Colours offered with one click (the picker has every colour).
@@ -198,12 +284,17 @@ const QUICK_COLORS: [Rgb; 10] = [
 fn optional_color(ui: &mut Ui, c: &mut Option<Rgb>, default: Rgb, quick: bool) {
     ui.horizontal(|ui| {
         let mut on = c.is_some();
-        if ui.checkbox(&mut on, "").on_hover_text("Use a colour").changed() {
+        if ui
+            .checkbox(&mut on, "")
+            .on_hover_text("Use a colour")
+            .changed()
+        {
             *c = if on { Some(default) } else { None };
         }
         match c {
             Some(v) => {
-                ui.color_edit_button_srgb(v).on_hover_text("Choose the colour");
+                ui.color_edit_button_srgb(v)
+                    .on_hover_text("Choose the colour");
             }
             None => {
                 ui.label(RichText::new("No colour").color(Color32::from_gray(160)));
@@ -216,8 +307,13 @@ fn optional_color(ui: &mut Ui, c: &mut Option<Rgb>, default: Rgb, quick: bool) {
             for q in QUICK_COLORS {
                 let (r, resp) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::click());
                 ui.painter().rect_filled(r, 3.0, chart::color(q));
-                let edge = if *c == Some(q) { egui::Stroke::new(2.0, Color32::WHITE) } else { egui::Stroke::new(1.0, Color32::from_gray(90)) };
-                ui.painter().rect_stroke(r, 3.0, edge, egui::StrokeKind::Inside);
+                let edge = if *c == Some(q) {
+                    egui::Stroke::new(2.0, Color32::WHITE)
+                } else {
+                    egui::Stroke::new(1.0, Color32::from_gray(90))
+                };
+                ui.painter()
+                    .rect_stroke(r, 3.0, edge, egui::StrokeKind::Inside);
                 if resp.on_hover_text("Use this colour").clicked() {
                     *c = Some(q);
                 }
@@ -241,7 +337,8 @@ impl App {
         self.file.path = None;
         self.file.dirty = false;
         self.browse.show = false;
-        self.status = "New chord chart. Write chords in [brackets] in the section text on the right.".into();
+        self.status =
+            "New chord chart. Write chords in [brackets] in the section text on the right.".into();
     }
 
     pub(super) fn open_chart_path(&mut self, p: PathBuf) {
@@ -253,9 +350,16 @@ impl App {
                 self.file.dirty = false;
                 self.browse.show = false;
                 self.add_recent(&p);
-                self.status = format!("Opened {}.", p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default());
+                self.status = format!(
+                    "Opened {}.",
+                    p.file_name()
+                        .map(|f| f.to_string_lossy().to_string())
+                        .unwrap_or_default()
+                );
             }
-            Err(e) => self.status = super::notice::failed(format!("Couldn't open the chord chart: {e}")),
+            Err(e) => {
+                self.status = super::notice::failed(format!("Couldn't open the chord chart: {e}"))
+            }
         }
     }
 
@@ -270,10 +374,16 @@ impl App {
                 self.file.dirty = false;
                 self.browse.show = false;
                 self.add_recent(&p);
-                let name = p.file_name().map(|f| f.to_string_lossy().to_string()).unwrap_or_default();
+                let name = p
+                    .file_name()
+                    .map(|f| f.to_string_lossy().to_string())
+                    .unwrap_or_default();
                 self.status = format!("Imported {name}. Save it to keep it as a chord chart.");
             }
-            Err(e) => self.status = super::notice::failed(format!("Couldn't import the ChordPro file: {e}")),
+            Err(e) => {
+                self.status =
+                    super::notice::failed(format!("Couldn't import the ChordPro file: {e}"))
+            }
         }
     }
 
@@ -282,7 +392,11 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        if let Some(p) = self.file_dialog().add_filter("ChordPro", &crate::chordpro::EXTS).pick_file() {
+        if let Some(p) = self
+            .file_dialog()
+            .add_filter("ChordPro", &crate::chordpro::EXTS)
+            .pick_file()
+        {
             self.open_path(p);
         }
     }
@@ -296,9 +410,20 @@ impl App {
         let ext = crate::chordpro::EXTS[0];
         let name = format!("{}.{ext}", super::widgets::sanitize(&st.doc.title));
         let text = crate::chordpro::export(&st.doc);
-        let Some(p) = self.file_dialog().add_filter("ChordPro", &crate::chordpro::EXTS).set_file_name(name).save_file() else { return };
+        let Some(p) = self
+            .file_dialog()
+            .add_filter("ChordPro", &crate::chordpro::EXTS)
+            .set_file_name(name)
+            .save_file()
+        else {
+            return;
+        };
         // Never over a chart or another kind of file.
-        let p = if crate::chordpro::is_chordpro_path(&p) { p } else { p.with_extension(ext) };
+        let p = if crate::chordpro::is_chordpro_path(&p) {
+            p
+        } else {
+            p.with_extension(ext)
+        };
         self.write_export(&p, text);
     }
 
@@ -308,15 +433,29 @@ impl App {
             return;
         }
         let Some(st) = &self.chart else { return };
-        let is_chart = |p: &PathBuf| p.extension().map(|e| e.eq_ignore_ascii_case(chart::EXT)).unwrap_or(false);
+        let is_chart = |p: &PathBuf| {
+            p.extension()
+                .map(|e| e.eq_ignore_ascii_case(chart::EXT))
+                .unwrap_or(false)
+        };
         let path = match &self.file.path {
             Some(p) if !save_as && is_chart(p) => Some(p.clone()),
             _ => self
                 .file_dialog()
                 .add_filter("Adua chord chart", &[chart::EXT])
-                .set_file_name(format!("{}.{}", super::widgets::sanitize(&st.doc.title), chart::EXT))
+                .set_file_name(format!(
+                    "{}.{}",
+                    super::widgets::sanitize(&st.doc.title),
+                    chart::EXT
+                ))
                 .save_file()
-                .map(|p| if is_chart(&p) { p } else { p.with_extension(chart::EXT) }),
+                .map(|p| {
+                    if is_chart(&p) {
+                        p
+                    } else {
+                        p.with_extension(chart::EXT)
+                    }
+                }),
         };
         let Some(p) = path else { return };
         match st.doc.save(&p) {
@@ -359,9 +498,17 @@ impl App {
         let typing = ctx.egui_wants_keyboard_input();
         let events = ctx.input(|i| i.events.clone());
         for ev in events {
-            if let egui::Event::Key { key, pressed: true, modifiers: m, .. } = ev {
+            if let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers: m,
+                ..
+            } = ev
+            {
                 let b = Binding::of(key, m);
-                let Some(act) = find(Place::Chart, &b) else { continue };
+                let Some(act) = find(Place::Chart, &b) else {
+                    continue;
+                };
                 // In a text field only Ctrl, Alt and function keys work, and Undo
                 // and Redo are the field's own.
                 if typing && (!b.works_while_typing() || matches!(act, Act::Undo | Act::Redo)) {
@@ -414,9 +561,23 @@ impl App {
         let Some(st) = &mut self.chart else { return };
         let id = st.doc.next_id();
         let name = st.doc.new_name(kind);
-        let text = if matches!(kind, Kind::Intro | Kind::Interlude | Kind::Instrumental | Kind::Solo | Kind::Outro) { "| G /// | C /// |".to_string() } else { "[G]New line of [C]words".to_string() };
+        let text = if matches!(
+            kind,
+            Kind::Intro | Kind::Interlude | Kind::Instrumental | Kind::Solo | Kind::Outro
+        ) {
+            "| G /// | C /// |".to_string()
+        } else {
+            "[G]New line of [C]words".to_string()
+        };
         let color = st.doc.look.kind_color(kind);
-        st.doc.sections.push(Section { id, name, kind, text, color, new_column: false });
+        st.doc.sections.push(Section {
+            id,
+            name,
+            kind,
+            text,
+            color,
+            new_column: false,
+        });
         st.sel = st.doc.sections.len() - 1;
         // A new section is also played: it goes at the end of the map.
         st.doc.map.push(MapEntry::new(id, 1));
@@ -425,10 +586,14 @@ impl App {
 
     pub(super) fn chart_duplicate(&mut self) {
         let Some(st) = &mut self.chart else { return };
-        let Some(src) = st.doc.sections.get(st.sel).cloned() else { return };
+        let Some(src) = st.doc.sections.get(st.sel).cloned() else {
+            return;
+        };
         let id = st.doc.next_id();
         let name = st.doc.new_name(src.kind);
-        st.doc.sections.insert(st.sel + 1, Section { id, name, ..src });
+        st.doc
+            .sections
+            .insert(st.sel + 1, Section { id, name, ..src });
         st.sel += 1;
         // The copy is played right after the original's first time.
         if let Some(p) = st.doc.map.iter().position(|e| e.section == src.id) {
@@ -452,32 +617,52 @@ impl App {
     /// Adds the selected section to the map, after the selected entry (or at the end).
     pub(super) fn chart_map_add(&mut self) {
         let Some(st) = &mut self.chart else { return };
-        let Some(s) = st.doc.sections.get(st.sel) else { return };
+        let Some(s) = st.doc.sections.get(st.sel) else {
+            return;
+        };
         let e = MapEntry::new(s.id, 1);
-        let at = st.map_sel.map(|k| k + 1).unwrap_or(st.doc.map.len()).min(st.doc.map.len());
+        let at = st
+            .map_sel
+            .map(|k| k + 1)
+            .unwrap_or(st.doc.map.len())
+            .min(st.doc.map.len());
         st.doc.map.insert(at, e);
         st.map_sel = Some(at);
     }
 
     /// The chart screen (everything under the menu bar).
     pub(super) fn chart_screen(&mut self, ui: &mut Ui) {
-        let Some(before) = self.chart.as_ref().map(|s| s.doc.clone()) else { return };
+        let Some(before) = self.chart.as_ref().map(|s| s.doc.clone()) else {
+            return;
+        };
         let ctx = ui.ctx().clone();
         egui::Panel::top("chart-toolbar")
-            .frame(egui::Frame::new().fill(Color32::from_rgb(40, 43, 50)).inner_margin(egui::Margin::symmetric(8, 5)))
+            .frame(
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(40, 43, 50))
+                    .inner_margin(egui::Margin::symmetric(8, 5)),
+            )
             .show(ui, |ui| self.chart_toolbar(ui));
         self.tab_panel(ui);
         egui::Panel::left("chart-sections")
             .exact_size(250.0)
-            .frame(egui::Frame::new().fill(PANEL_BG).inner_margin(egui::Margin::same(8)))
+            .frame(
+                egui::Frame::new()
+                    .fill(PANEL_BG)
+                    .inner_margin(egui::Margin::same(8)),
+            )
             .show(ui, |ui| {
-                egui::ScrollArea::vertical().id_salt("chart-left").show(ui, |ui| self.chart_left(ui));
+                egui::ScrollArea::vertical()
+                    .id_salt("chart-left")
+                    .show(ui, |ui| self.chart_left(ui));
             });
         egui::Panel::right("chart-details")
             .exact_size(320.0)
             .frame(egui::Frame::new().fill(PANEL_BG))
             .show(ui, |ui| self.chart_right(ui));
-        egui::CentralPanel::default().frame(egui::Frame::new().fill(Color32::from_rgb(232, 233, 237))).show(ui, |ui| self.chart_pages(ui));
+        egui::CentralPanel::default()
+            .frame(egui::Frame::new().fill(Color32::from_rgb(232, 233, 237)))
+            .show(ui, |ui| self.chart_pages(ui));
         self.chart_style_window(&ctx);
         self.transpose_window(&ctx);
         self.keyfit_window(&ctx);
@@ -532,44 +717,102 @@ impl App {
                 if glyph_toggle(ui, false, "Zoom out", ph::MAGNIFYING_GLASS_MINUS).clicked() {
                     st.zoom = (st.zoom / 1.1).max(0.4);
                 }
-                ui.label(RichText::new(format!("{:.0} %", st.zoom * 100.0)).color(Color32::from_gray(220)));
+                ui.label(
+                    RichText::new(format!("{:.0} %", st.zoom * 100.0))
+                        .color(Color32::from_gray(220)),
+                );
                 if glyph_toggle(ui, false, "Zoom in", ph::MAGNIFYING_GLASS_PLUS).clicked() {
                     st.zoom = (st.zoom * 1.1).min(3.0);
                 }
                 ui.add_space(12.0);
                 ui.label(RichText::new("Columns:").color(Color32::from_gray(200)));
-                ui.add(egui::DragValue::new(&mut st.doc.look.columns).range(1..=chart::MAX_COLUMNS)).on_hover_text("Columns of text on each page (part of the stylesheet)");
+                ui.add(
+                    egui::DragValue::new(&mut st.doc.look.columns).range(1..=chart::MAX_COLUMNS),
+                )
+                .on_hover_text("Columns of text on each page (part of the stylesheet)");
             }
             ui.add_space(12.0);
             // Transposing: a half step down, the window, a half step up.
-            if glyph_toggle(ui, false, "Transpose the chart down a half step", ph::CARET_DOWN).clicked() {
+            if glyph_toggle(
+                ui,
+                false,
+                "Transpose the chart down a half step",
+                ph::CARET_DOWN,
+            )
+            .clicked()
+            {
                 self.transpose_step(-1);
             }
-            if ui.button(format!("{} Transpose", ph::ARROWS_DOWN_UP)).on_hover_text(super::shortcuts::tip("Move the chords to another key", super::shortcuts::Act::ChartTranspose)).clicked() {
+            if ui
+                .button(format!("{} Transpose", ph::ARROWS_DOWN_UP))
+                .on_hover_text(super::shortcuts::tip(
+                    "Move the chords to another key",
+                    super::shortcuts::Act::ChartTranspose,
+                ))
+                .clicked()
+            {
                 self.open_transpose(None);
             }
-            if glyph_toggle(ui, false, "Transpose the chart up a half step", ph::CARET_UP).clicked() {
+            if glyph_toggle(
+                ui,
+                false,
+                "Transpose the chart up a half step",
+                ph::CARET_UP,
+            )
+            .clicked()
+            {
                 self.transpose_step(1);
             }
-            if ui.button(format!("{} Key & Capo", ph::KEY)).on_hover_text("Find a capo with easier chords, or a key that suits your voice").clicked() {
+            if ui
+                .button(format!("{} Key & Capo", ph::KEY))
+                .on_hover_text("Find a capo with easier chords, or a key that suits your voice")
+                .clicked()
+            {
                 self.open_keyfit();
             }
             ui.add_space(8.0);
-            if ui.button(format!("{} Stylesheet", ph::PALETTE)).on_hover_text(super::shortcuts::tip("Fonts, sizes, colours and columns of this chart", super::shortcuts::Act::Stylesheet)).clicked() {
+            if ui
+                .button(format!("{} Stylesheet", ph::PALETTE))
+                .on_hover_text(super::shortcuts::tip(
+                    "Fonts, sizes, colours and columns of this chart",
+                    super::shortcuts::Act::Stylesheet,
+                ))
+                .clicked()
+            {
                 self.open_chart_style(0);
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                if ui.button(format!("{} Print", ph::PRINTER)).on_hover_text(super::shortcuts::tip("Print the chart", super::shortcuts::Act::Print)).clicked() {
+                if ui
+                    .button(format!("{} Print", ph::PRINTER))
+                    .on_hover_text(super::shortcuts::tip(
+                        "Print the chart",
+                        super::shortcuts::Act::Print,
+                    ))
+                    .clicked()
+                {
                     self.print_song();
                 }
                 if ui.button(format!("{} Export PDF", ph::FILE_PDF)).clicked() {
                     self.open_export(super::printing::ExportKind::Pdf);
                 }
-                if ui.button(format!("{} Stage", ph::PRESENTATION)).on_hover_text("Show this chart on the whole screen in large type, to play from").clicked() {
+                if ui
+                    .button(format!("{} Stage", ph::PRESENTATION))
+                    .on_hover_text(
+                        "Show this chart on the whole screen in large type, to play from",
+                    )
+                    .clicked()
+                {
                     let ctx = ui.ctx().clone();
                     self.stage_open_chart(&ctx);
                 }
-                if ui.button(format!("{} Save", ph::FLOPPY_DISK)).on_hover_text(super::shortcuts::tip("Save the chord chart", super::shortcuts::Act::Save)).clicked() {
+                if ui
+                    .button(format!("{} Save", ph::FLOPPY_DISK))
+                    .on_hover_text(super::shortcuts::tip(
+                        "Save the chord chart",
+                        super::shortcuts::Act::Save,
+                    ))
+                    .clicked()
+                {
                     self.save_chart(false);
                 }
             });
@@ -584,7 +827,11 @@ impl App {
             ui.horizontal(|ui| {
                 swatch(ui, s.color);
                 let used = st.doc.map.iter().filter(|e| e.section == s.id).count();
-                let lab = if used == 0 { format!("{}  (not in the map)", s.name) } else { s.name.clone() };
+                let lab = if used == 0 {
+                    format!("{}  (not in the map)", s.name)
+                } else {
+                    s.name.clone()
+                };
                 if ui.selectable_label(st.sel == i, lab).clicked() {
                     select = Some(i);
                 }
@@ -603,15 +850,30 @@ impl App {
             ui.spacing_mut().item_spacing.x = 4.0;
             let add = icon_button(ui, true, "Add a section\u{2026}", draw_plus);
             egui::Popup::menu(&add).show(|ui| {
-                ui.label(RichText::new("Add a section").size(11.5).color(Color32::from_gray(170)));
+                ui.label(
+                    RichText::new("Add a section")
+                        .size(11.5)
+                        .color(Color32::from_gray(170)),
+                );
                 for k in Kind::ALL {
                     if ui.button(k.label()).clicked() {
-                        act = Some(100 + num::fit::<u8>(Kind::ALL.iter().position(|x| *x == k).unwrap_or(0)));
+                        act = Some(
+                            100 + num::fit::<u8>(
+                                Kind::ALL.iter().position(|x| *x == k).unwrap_or(0),
+                            ),
+                        );
                         ui.close();
                     }
                 }
             });
-            if icon_button(ui, n > 0, "Duplicate the section (the copy is played right after it)", draw_copy).clicked() {
+            if icon_button(
+                ui,
+                n > 0,
+                "Duplicate the section (the copy is played right after it)",
+                draw_copy,
+            )
+            .clicked()
+            {
                 act = Some(1);
             }
             if icon_button(ui, n > 1, "Delete the section", draw_bin).clicked() {
@@ -619,10 +881,24 @@ impl App {
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = 4.0;
-                if icon_button(ui, st.doc.can_move_section(st.sel, 1), "Play this section later (the map changes too)", |p, r, c| draw_arrow(p, r, c, false)).clicked() {
+                if icon_button(
+                    ui,
+                    st.doc.can_move_section(st.sel, 1),
+                    "Play this section later (the map changes too)",
+                    |p, r, c| draw_arrow(p, r, c, false),
+                )
+                .clicked()
+                {
                     act = Some(4);
                 }
-                if icon_button(ui, st.doc.can_move_section(st.sel, -1), "Play this section earlier (the map changes too)", |p, r, c| draw_arrow(p, r, c, true)).clicked() {
+                if icon_button(
+                    ui,
+                    st.doc.can_move_section(st.sel, -1),
+                    "Play this section earlier (the map changes too)",
+                    |p, r, c| draw_arrow(p, r, c, true),
+                )
+                .clicked()
+                {
                     act = Some(3);
                 }
             });
@@ -652,25 +928,48 @@ impl App {
         ui.label(RichText::new("The order the song is played. A section played again prints as \u{201C}Repeat \u{2026}\u{201D}.").size(11.0).color(Color32::from_gray(160)));
         ui.add_space(4.0);
         let mut map_act: Option<(usize, u8)> = None;
-        let names: Vec<(u32, String, Option<Rgb>)> = st.doc.sections.iter().map(|s| (s.id, s.name.clone(), s.color)).collect();
+        let names: Vec<(u32, String, Option<Rgb>)> = st
+            .doc
+            .sections
+            .iter()
+            .map(|s| (s.id, s.name.clone(), s.color))
+            .collect();
         for (k, e) in st.doc.map.iter_mut().enumerate() {
-            let Some((_, name, col)) = names.iter().find(|x| x.0 == e.section).cloned() else { continue };
+            let Some((_, name, col)) = names.iter().find(|x| x.0 == e.section).cloned() else {
+                continue;
+            };
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = 3.0;
-                ui.label(RichText::new(format!("{:>2}.", k + 1)).monospace().color(Color32::from_gray(150)));
+                ui.label(
+                    RichText::new(format!("{:>2}.", k + 1))
+                        .monospace()
+                        .color(Color32::from_gray(150)),
+                );
                 swatch(ui, col);
-                let r = ui.add_sized(Vec2::new(98.0, 18.0), egui::Button::selectable(st.map_sel == Some(k), name));
+                let r = ui.add_sized(
+                    Vec2::new(98.0, 18.0),
+                    egui::Button::selectable(st.map_sel == Some(k), name),
+                );
                 if r.clicked() {
                     map_act = Some((k, 0));
                 }
-                ui.add(egui::DragValue::new(&mut e.repeat).range(1..=8).prefix("x")).on_hover_text("Times played in a row");
-                if ui.small_button("\u{25B2}").on_hover_text("Earlier").clicked() {
+                ui.add(egui::DragValue::new(&mut e.repeat).range(1..=8).prefix("x"))
+                    .on_hover_text("Times played in a row");
+                if ui
+                    .small_button("\u{25B2}")
+                    .on_hover_text("Earlier")
+                    .clicked()
+                {
                     map_act = Some((k, 1));
                 }
                 if ui.small_button("\u{25BC}").on_hover_text("Later").clicked() {
                     map_act = Some((k, 2));
                 }
-                if ui.small_button("\u{2715}").on_hover_text("Take out of the map").clicked() {
+                if ui
+                    .small_button("\u{2715}")
+                    .on_hover_text("Take out of the map")
+                    .clicked()
+                {
                     map_act = Some((k, 3));
                 }
             });
@@ -680,7 +979,12 @@ impl App {
             match a {
                 0 => {
                     st.map_sel = Some(k);
-                    if let Some(i) = st.doc.sections.iter().position(|s| s.id == st.doc.map[k].section) {
+                    if let Some(i) = st
+                        .doc
+                        .sections
+                        .iter()
+                        .position(|s| s.id == st.doc.map[k].section)
+                    {
                         st.sel = i;
                         st.tab = 1;
                     }
@@ -704,22 +1008,59 @@ impl App {
         if let Some(k) = st.map_sel.filter(|k| *k < st.doc.map.len()) {
             let sid = st.doc.map[k].section;
             let again = st.doc.map[..k].iter().any(|e| e.section == sid);
-            let sname = st.doc.section(sid).map(|s| s.name.clone()).unwrap_or_default();
-            let auto = if again { format!("Repeat {sname}") } else { sname };
-            let default_ink = if again { st.doc.look.repeat.color } else { st.doc.look.heading.color };
+            let sname = st
+                .doc
+                .section(sid)
+                .map(|s| s.name.clone())
+                .unwrap_or_default();
+            let auto = if again {
+                format!("Repeat {sname}")
+            } else {
+                sname
+            };
+            let default_ink = if again {
+                st.doc.look.repeat.color
+            } else {
+                st.doc.look.heading.color
+            };
             ui.add_space(6.0);
-            egui::Frame::new().fill(Color32::from_rgb(52, 56, 64)).corner_radius(4.0).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
-                ui.set_width(ui.available_width());
-                ui.label(RichText::new(format!("Entry {} prints as:", k + 1)).size(11.5).color(Color32::from_gray(210)));
-                let e = &mut st.doc.map[k];
-                ui.add(egui::TextEdit::singleline(&mut e.label).hint_text(auto).desired_width(f32::INFINITY));
-                ui.label(RichText::new("Its own colour (otherwise the LOOK tab's):").size(11.0).color(Color32::from_gray(170)));
-                optional_color(ui, &mut e.color, default_ink, false);
-            });
+            egui::Frame::new()
+                .fill(Color32::from_rgb(52, 56, 64))
+                .corner_radius(4.0)
+                .inner_margin(egui::Margin::same(6))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(
+                        RichText::new(format!("Entry {} prints as:", k + 1))
+                            .size(11.5)
+                            .color(Color32::from_gray(210)),
+                    );
+                    let e = &mut st.doc.map[k];
+                    ui.add(
+                        egui::TextEdit::singleline(&mut e.label)
+                            .hint_text(auto)
+                            .desired_width(f32::INFINITY),
+                    );
+                    ui.label(
+                        RichText::new("Its own colour (otherwise the LOOK tab's):")
+                            .size(11.0)
+                            .color(Color32::from_gray(170)),
+                    );
+                    optional_color(ui, &mut e.color, default_ink, false);
+                });
         }
         ui.add_space(4.0);
-        let sel_name = st.doc.sections.get(st.sel).map(|s| s.name.clone()).unwrap_or_default();
-        if ui.button(format!("+ Add \u{201C}{sel_name}\u{201D} to the map")).on_hover_text("After the selected map entry, or at the end").clicked() {
+        let sel_name = st
+            .doc
+            .sections
+            .get(st.sel)
+            .map(|s| s.name.clone())
+            .unwrap_or_default();
+        if ui
+            .button(format!("+ Add \u{201C}{sel_name}\u{201D} to the map"))
+            .on_hover_text("After the selected map entry, or at the end")
+            .clicked()
+        {
             self.chart_map_add();
         }
     }
@@ -732,7 +1073,15 @@ impl App {
         let mut open_sig: Option<bool> = None;
         let mut open_suggest = false;
         let suggest_blocked = self.suggest_blocked();
-        self.chart_right_body(ui, &mut open_style, &mut open_xpose, &mut open_diagrams, &mut open_tempo, &mut open_sig, (suggest_blocked, &mut open_suggest));
+        self.chart_right_body(
+            ui,
+            &mut open_style,
+            &mut open_xpose,
+            &mut open_diagrams,
+            &mut open_tempo,
+            &mut open_sig,
+            (suggest_blocked, &mut open_suggest),
+        );
         if open_suggest {
             self.open_suggest_chords();
         }
@@ -756,17 +1105,45 @@ impl App {
 
     /// `suggest`: why Suggest Chords can't be used (None when it can), and whether it was pressed.
     #[allow(clippy::too_many_arguments)]
-    fn chart_right_body(&mut self, ui: &mut Ui, open_style: &mut bool, open_xpose: &mut bool, open_diagrams: &mut bool, open_tempo: &mut bool, open_sig: &mut Option<bool>, suggest: (Option<&str>, &mut bool)) {
+    fn chart_right_body(
+        &mut self,
+        ui: &mut Ui,
+        open_style: &mut bool,
+        open_xpose: &mut bool,
+        open_diagrams: &mut bool,
+        open_tempo: &mut bool,
+        open_sig: &mut Option<bool>,
+        suggest: (Option<&str>, &mut bool),
+    ) {
         let Some(st) = &mut self.chart else { return };
         // Tabs across the top.
         let full = ui.available_rect_before_wrap();
         let (tr, _) = ui.allocate_exact_size(Vec2::new(full.width(), 26.0), Sense::hover());
         for (i, lab) in ["CHART", "SECTION"].iter().enumerate() {
-            let r = egui::Rect::from_min_size(egui::Pos2::new(tr.left() + i as f32 * tr.width() / 2.0, tr.top()), Vec2::new(tr.width() / 2.0, 26.0));
+            let r = egui::Rect::from_min_size(
+                egui::Pos2::new(tr.left() + i as f32 * tr.width() / 2.0, tr.top()),
+                Vec2::new(tr.width() / 2.0, 26.0),
+            );
             let resp = ui.interact(r, ui.id().with(("chart-tab", i)), Sense::click());
             let on = st.tab == num::fit::<u8>(i);
-            ui.painter().rect_filled(r, 0.0, if on { BLUE } else if resp.hovered() { Color32::from_rgb(66, 70, 80) } else { Color32::from_rgb(54, 58, 67) });
-            ui.painter().text(r.center(), Align2::CENTER_CENTER, *lab, FontId::new(11.5, FontFamily::Name("bold".into())), Color32::WHITE);
+            ui.painter().rect_filled(
+                r,
+                0.0,
+                if on {
+                    BLUE
+                } else if resp.hovered() {
+                    Color32::from_rgb(66, 70, 80)
+                } else {
+                    Color32::from_rgb(54, 58, 67)
+                },
+            );
+            ui.painter().text(
+                r.center(),
+                Align2::CENTER_CENTER,
+                *lab,
+                FontId::new(11.5, FontFamily::Name("bold".into())),
+                Color32::WHITE,
+            );
             if resp.clicked() {
                 st.tab = num::fit::<u8>(i);
             }
@@ -982,8 +1359,16 @@ impl App {
             ChartSig::Time { num, den }
         } else {
             match chart_key(&st.doc.key) {
-                Some((key, minor)) => ChartSig::Key { key, minor, none: false },
-                None => ChartSig::Key { key: 0, minor: false, none: true },
+                Some((key, minor)) => ChartSig::Key {
+                    key,
+                    minor,
+                    none: false,
+                },
+                None => ChartSig::Key {
+                    key: 0,
+                    minor: false,
+                    none: true,
+                },
             }
         });
     }
@@ -999,30 +1384,36 @@ impl App {
             ChartSig::Time { .. } => "Time Signature",
             ChartSig::Key { .. } => "Key Signature",
         };
-        egui::Window::new(title).collapsible(false).resizable(false).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 140.0)).show(ctx, |ui| {
-            ui.set_min_width(super::widgets::DIALOG_W);
-            match &mut sig {
-                ChartSig::Time { num, den } => {
-                    ui.label(RichText::new("The whole chart").weak());
-                    super::popups::time_sig_body(ui, num, den);
+        egui::Window::new(title)
+            .collapsible(false)
+            .resizable(false)
+            .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 140.0))
+            .show(ctx, |ui| {
+                ui.set_min_width(super::widgets::DIALOG_W);
+                match &mut sig {
+                    ChartSig::Time { num, den } => {
+                        ui.label(RichText::new("The whole chart").weak());
+                        super::popups::time_sig_body(ui, num, den);
+                    }
+                    ChartSig::Key { key, minor, none } => {
+                        ui.label(RichText::new("KEY SIGNATURE").strong().size(16.0));
+                        ui.label(RichText::new("The whole chart").weak());
+                        ui.add_enabled_ui(!*none, |ui| {
+                            super::popups::key_sig_body(ui, key, minor, false, music_font)
+                        });
+                        ui.checkbox(none, "Don't show a key on the chart");
+                    }
                 }
-                ChartSig::Key { key, minor, none } => {
-                    ui.label(RichText::new("KEY SIGNATURE").strong().size(16.0));
-                    ui.label(RichText::new("The whole chart").weak());
-                    ui.add_enabled_ui(!*none, |ui| super::popups::key_sig_body(ui, key, minor, false, music_font));
-                    ui.checkbox(none, "Don't show a key on the chart");
-                }
-            }
-            ui.add_space(6.0);
-            ui.horizontal(|ui| {
-                if ui.button(RichText::new("  OK  ").strong()).clicked() {
-                    ok = true;
-                }
-                if ui.button("Cancel").clicked() {
-                    cancel = true;
-                }
+                ui.add_space(6.0);
+                ui.horizontal(|ui| {
+                    if ui.button(RichText::new("  OK  ").strong()).clicked() {
+                        ok = true;
+                    }
+                    if ui.button("Cancel").clicked() {
+                        cancel = true;
+                    }
+                });
             });
-        });
         if ctx.input(|i| i.key_pressed(egui::Key::Enter)) {
             ok = true;
         }
@@ -1032,7 +1423,13 @@ impl App {
         if ok {
             match sig {
                 ChartSig::Time { num, den } => st.doc.time = format!("{num}/{den}"),
-                ChartSig::Key { key, minor, none } => st.doc.key = if none { String::new() } else { super::popups::key_short(key, minor) },
+                ChartSig::Key { key, minor, none } => {
+                    st.doc.key = if none {
+                        String::new()
+                    } else {
+                        super::popups::key_short(key, minor)
+                    }
+                }
             }
         } else if !cancel {
             st.sig = Some(sig);
@@ -1047,9 +1444,22 @@ impl App {
             return;
         }
         let doc = &mut st.doc;
-        let names: Vec<String> = doc.map.iter().map(|e| doc.section(e.section).map(|s| s.short()).unwrap_or_default()).collect();
+        let names: Vec<String> = doc
+            .map
+            .iter()
+            .map(|e| {
+                doc.section(e.section)
+                    .map(|s| s.short())
+                    .unwrap_or_default()
+            })
+            .collect();
         let label = |b: usize| names.get(b).cloned().unwrap_or_else(|| (b + 1).to_string());
-        let axis = super::automation::TempoAxis { unit: "Section", n: doc.map.len().max(1), label: &label, cursor: None };
+        let axis = super::automation::TempoAxis {
+            unit: "Section",
+            n: doc.map.len().max(1),
+            label: &label,
+            cursor: None,
+        };
         let pts = doc.tempo_points();
         let mut result = None;
         let mut open = true;
@@ -1088,21 +1498,42 @@ impl App {
         let gap = 24.0;
         let avail = ui.available_size();
         let mut clicked: Option<usize> = None;
-        egui::ScrollArea::both().id_salt("chart-pages").auto_shrink([false, false]).show(ui, |ui| {
-            let total = Vec2::new((chart::PAGE_W * z + 2.0 * gap).max(avail.x), pages.len() as f32 * (chart::PAGE_H * z + gap) + gap);
-            let (rect, resp) = ui.allocate_exact_size(total, Sense::click());
-            let p = ui.painter();
-            let mut hits = vec![];
-            for k in 0..pages.len() {
-                let o = egui::Pos2::new(rect.center().x - chart::PAGE_W * z * 0.5, rect.top() + gap + k as f32 * (chart::PAGE_H * z + gap));
-                hits.extend(chart::draw_page(p, &st.doc, &pages, k, o, z, Some(st.sel), false));
-            }
-            if resp.clicked()
-                && let Some(pp) = resp.interact_pointer_pos()
-            {
-                clicked = hits.iter().find(|(_, r)| r.expand(4.0).contains(pp)).map(|(i, _)| *i);
-            }
-        });
+        egui::ScrollArea::both()
+            .id_salt("chart-pages")
+            .auto_shrink([false, false])
+            .show(ui, |ui| {
+                let total = Vec2::new(
+                    (chart::PAGE_W * z + 2.0 * gap).max(avail.x),
+                    pages.len() as f32 * (chart::PAGE_H * z + gap) + gap,
+                );
+                let (rect, resp) = ui.allocate_exact_size(total, Sense::click());
+                let p = ui.painter();
+                let mut hits = vec![];
+                for k in 0..pages.len() {
+                    let o = egui::Pos2::new(
+                        rect.center().x - chart::PAGE_W * z * 0.5,
+                        rect.top() + gap + k as f32 * (chart::PAGE_H * z + gap),
+                    );
+                    hits.extend(chart::draw_page(
+                        p,
+                        &st.doc,
+                        &pages,
+                        k,
+                        o,
+                        z,
+                        Some(st.sel),
+                        false,
+                    ));
+                }
+                if resp.clicked()
+                    && let Some(pp) = resp.interact_pointer_pos()
+                {
+                    clicked = hits
+                        .iter()
+                        .find(|(_, r)| r.expand(4.0).contains(pp))
+                        .map(|(i, _)| *i);
+                }
+            });
         if let Some(i) = clicked {
             st.sel = i;
             st.tab = 1;

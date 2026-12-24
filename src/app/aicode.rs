@@ -24,7 +24,8 @@ pub const MODEL: &str = "sonnet";
 pub const MODELS: [&str; 3] = ["sonnet", "opus", "haiku"];
 
 const NOT_FOUND: &str = "Claude Code wasn't found. Install it, open a terminal and run `claude auth login`, then try again.";
-const SIGN_IN: &str = "Claude Code isn't signed in. Open a terminal, run `claude auth login`, then try again.";
+const SIGN_IN: &str =
+    "Claude Code isn't signed in. Open a terminal, run `claude auth login`, then try again.";
 
 /// Stops a question that is on its way, ending the program so it uses no more of the person's
 /// allowance. Clones stop the same question.
@@ -81,19 +82,28 @@ pub fn find() -> Option<PathBuf> {
 /// breaks can't be passed safely through a script. The Claude desktop app also has a
 /// `claude.exe`, which isn't Claude Code and is passed over.
 fn find_in(dirs: &[PathBuf]) -> Option<PathBuf> {
-    dirs.iter().filter(|d| !d.as_os_str().is_empty()).find_map(|dir| {
-        if !cfg!(windows) {
-            return Some(dir.join("claude")).filter(|p| p.is_file());
-        }
-        let exe = dir.join("claude.exe");
-        if exe.is_file() && !is_desktop_app(&exe) {
-            return Some(exe);
-        }
-        if !dir.join("claude.cmd").is_file() {
-            return None;
-        }
-        Some(dir.join("node_modules").join("@anthropic-ai").join("claude-code").join("bin").join("claude.exe")).filter(|p| p.is_file())
-    })
+    dirs.iter()
+        .filter(|d| !d.as_os_str().is_empty())
+        .find_map(|dir| {
+            if !cfg!(windows) {
+                return Some(dir.join("claude")).filter(|p| p.is_file());
+            }
+            let exe = dir.join("claude.exe");
+            if exe.is_file() && !is_desktop_app(&exe) {
+                return Some(exe);
+            }
+            if !dir.join("claude.cmd").is_file() {
+                return None;
+            }
+            Some(
+                dir.join("node_modules")
+                    .join("@anthropic-ai")
+                    .join("claude-code")
+                    .join("bin")
+                    .join("claude.exe"),
+            )
+            .filter(|p| p.is_file())
+        })
 }
 
 /// The Claude desktop app's own program: its installer's folder, or the Microsoft Store's.
@@ -153,9 +163,20 @@ fn command(program: &Path) -> Command {
 /// `system` as its only instructions, no tools, none of the person's Claude Code customizations,
 /// and nothing saved.
 fn question_args(system: &str, model: &str) -> Vec<String> {
-    let mut args: Vec<String> = ["-p", "--output-format", "json", "--system-prompt", system, "--tools", "", "--strict-mcp-config", "--safe-mode", "--no-session-persistence"]
-        .map(String::from)
-        .to_vec();
+    let mut args: Vec<String> = [
+        "-p",
+        "--output-format",
+        "json",
+        "--system-prompt",
+        system,
+        "--tools",
+        "",
+        "--strict-mcp-config",
+        "--safe-mode",
+        "--no-session-persistence",
+    ]
+    .map(String::from)
+    .to_vec();
     if !model.trim().is_empty() {
         args.extend(["--model".into(), model.trim().into()]);
     }
@@ -200,7 +221,13 @@ pub fn test() -> Test {
     };
     let mut cmd = command(&program);
     cmd.args(["auth", "status", "--json"]);
-    match run(cmd, NAME, String::new(), Duration::from_secs(15), &Stop::default()) {
+    match run(
+        cmd,
+        NAME,
+        String::new(),
+        Duration::from_secs(15),
+        &Stop::default(),
+    ) {
         Ok(out) => read_status(&out.stdout),
         Err(e) => Test::Failed(e.to_string()),
     }
@@ -214,15 +241,25 @@ pub(super) struct Output {
 }
 
 /// Runs the program to its end, giving it `input`, unless `stop` is used or `limit` passes first.
-pub(super) fn run(mut cmd: Command, who: &str, input: String, limit: Duration, stop: &Stop) -> Result<Output, AskError> {
-    cmd.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
+pub(super) fn run(
+    mut cmd: Command,
+    who: &str,
+    input: String,
+    limit: Duration,
+    stop: &Stop,
+) -> Result<Output, AskError> {
+    cmd.stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
     let (stdout, stderr) = {
         // Held while starting, so a Stop at this moment can't miss the program.
         let mut r = stop.lock();
         if r.stopped {
             return Err(AskError::Stopped);
         }
-        let mut child = cmd.spawn().map_err(|e| AskError::Setup(format!("Adua couldn't start {who}: {e}")))?;
+        let mut child = cmd
+            .spawn()
+            .map_err(|e| AskError::Setup(format!("Adua couldn't start {who}: {e}")))?;
         // Written on its own thread: a program that doesn't read must still be stoppable.
         if let Some(mut stdin) = child.stdin.take() {
             std::thread::spawn(move || {
@@ -248,7 +285,10 @@ pub(super) fn run(mut cmd: Command, who: &str, input: String, limit: Duration, s
                 Ok(None) if started.elapsed() < limit => {}
                 Ok(None) => {
                     end(&mut r);
-                    return Err(AskError::Unreachable(format!("{who} didn't answer within {} seconds.", limit.as_secs())));
+                    return Err(AskError::Unreachable(format!(
+                        "{who} didn't answer within {} seconds.",
+                        limit.as_secs()
+                    )));
                 }
                 Err(e) => {
                     end(&mut r);
@@ -260,7 +300,11 @@ pub(super) fn run(mut cmd: Command, who: &str, input: String, limit: Duration, s
     };
     // The pipes close with the program; the wait is limited in case something it started holds on.
     let text = |rx: Receiver<String>| rx.recv_timeout(Duration::from_secs(5)).unwrap_or_default();
-    Ok(Output { stdout: text(stdout), stderr: text(stderr), success })
+    Ok(Output {
+        stdout: text(stdout),
+        stderr: text(stderr),
+        success,
+    })
 }
 
 /// Everything a pipe delivers, read on its own thread so a full pipe never stalls the program.
@@ -281,7 +325,11 @@ fn json_in(text: &str) -> Option<Value> {
     let read = |s: &str| serde_json::from_str::<Value>(s.trim()).ok();
     read(text)
         // The reply on a line of its own.
-        .or_else(|| text.lines().rev().find_map(|l| read(l).filter(Value::is_object)))
+        .or_else(|| {
+            text.lines()
+                .rev()
+                .find_map(|l| read(l).filter(Value::is_object))
+        })
         // An object spread over several lines, as the sign-in status is.
         .or_else(|| text.get(text.find('{')?..=text.rfind('}')?).and_then(read))
 }
@@ -297,10 +345,12 @@ fn read_reply(stdout: &str, stderr: &str) -> Answer {
         if stderr.contains("unknown option") {
             return Err(AskError::Setup("This Claude Code is too old for Adua. Open a terminal, run `claude update`, then try again.".into()));
         }
-        return Err(AskError::Refused(match stderr.lines().map(str::trim).find(|l| !l.is_empty()) {
-            Some(why) => format!("Claude Code stopped: {why}"),
-            None => "Claude Code stopped without answering.".into(),
-        }));
+        return Err(AskError::Refused(
+            match stderr.lines().map(str::trim).find(|l| !l.is_empty()) {
+                Some(why) => format!("Claude Code stopped: {why}"),
+                None => "Claude Code stopped without answering.".into(),
+            },
+        ));
     };
     let text = v["result"].as_str().unwrap_or("").trim();
     // A failure says so in `is_error`; its `subtype` can still read "success".
@@ -308,13 +358,19 @@ fn read_reply(stdout: &str, stderr: &str) -> Answer {
         if text.contains("Not logged in") || text.contains("/login") {
             return Err(AskError::Setup(SIGN_IN.into()));
         }
-        let why = if text.is_empty() { v["subtype"].as_str().unwrap_or("no reason given") } else { text };
+        let why = if text.is_empty() {
+            v["subtype"].as_str().unwrap_or("no reason given")
+        } else {
+            text
+        };
         return Err(AskError::Refused(format!("Claude Code stopped: {why}")));
     }
     match v["result"].as_str() {
         Some(_) if !text.is_empty() => Ok(text.to_string()),
         Some(_) => Err(AskError::Unusable("Claude sent an empty answer.".into())),
-        None => Err(AskError::Unusable("Claude Code's answer wasn't something Adua understands.".into())),
+        None => Err(AskError::Unusable(
+            "Claude Code's answer wasn't something Adua understands.".into(),
+        )),
     }
 }
 
@@ -322,12 +378,18 @@ fn read_reply(stdout: &str, stderr: &str) -> Answer {
 /// in, and what pays for the questions. Their email address is never shown.
 fn read_status(stdout: &str) -> Test {
     let Some(v) = json_in(stdout).filter(Value::is_object) else {
-        return Test::Failed("Claude Code didn't say whether it is signed in. Try `claude update` in a terminal.".into());
+        return Test::Failed(
+            "Claude Code didn't say whether it is signed in. Try `claude update` in a terminal."
+                .into(),
+        );
     };
     match v["loggedIn"].as_bool() {
         Some(true) => {}
         Some(false) => return Test::Failed(SIGN_IN.into()),
-        None => return Test::Failed("Claude Code didn't say whether it is signed in. Try `claude update` in a terminal.".into()),
+        None => return Test::Failed(
+            "Claude Code didn't say whether it is signed in. Try `claude update` in a terminal."
+                .into(),
+        ),
     }
     Test::Ready(if let Some(key) = v["apiKeySource"].as_str() {
         format!("Signed in with an API key ({key}), which is billed.")
@@ -345,7 +407,10 @@ mod tests {
     use super::*;
 
     fn turn(from_user: bool, text: &str) -> Turn {
-        Turn { from_user, text: text.into() }
+        Turn {
+            from_user,
+            text: text.into(),
+        }
     }
 
     #[test]
@@ -356,18 +421,29 @@ mod tests {
         assert_eq!(after("--system-prompt"), "Be brief.\nSecond line.");
         assert_eq!(after("--tools"), "", "no tools at all");
         assert_eq!(after("--model"), "sonnet");
-        for f in ["--strict-mcp-config", "--safe-mode", "--no-session-persistence"] {
+        for f in [
+            "--strict-mcp-config",
+            "--safe-mode",
+            "--no-session-persistence",
+        ] {
             assert!(a.iter().any(|x| x == f), "{f}");
         }
         // --bare would ignore the sign-in and demand an API key.
         assert!(!a.iter().any(|x| x == "--bare"));
-        assert!(!question_args("s", "  ").iter().any(|x| x == "--model"), "Claude Code's own default");
+        assert!(
+            !question_args("s", "  ").iter().any(|x| x == "--model"),
+            "Claude Code's own default"
+        );
     }
 
     #[test]
     fn earlier_turns_go_with_the_new_question() {
         assert_eq!(prompt(&[turn(true, "What key?")]), "What key?");
-        let p = prompt(&[turn(true, "What key?"), turn(false, "E minor."), turn(true, "Which scale?")]);
+        let p = prompt(&[
+            turn(true, "What key?"),
+            turn(false, "E minor."),
+            turn(true, "Which scale?"),
+        ]);
         let at = |s: &str| p.find(s).unwrap_or_else(|| panic!("{s} missing from {p}"));
         assert!(at("<person>\nWhat key?\n</person>") < at("<assistant>\nE minor.\n</assistant>"));
         assert!(p.ends_with("newest message:\n\nWhich scale?"));
@@ -378,17 +454,38 @@ mod tests {
     fn replies_are_read_and_complaints_explained() {
         let ok = r#"{"type":"result","subtype":"success","is_error":false,"result":" E minor. "}"#;
         assert_eq!(read_reply(ok, ""), Ok("E minor.".into()));
-        assert_eq!(read_reply(&format!("Warning: something\n{ok}\n"), ""), Ok("E minor.".into()));
-        assert_eq!(read_reply(&format!(r#"[{{"type":"system"}},{ok}]"#), ""), Ok("E minor.".into()));
+        assert_eq!(
+            read_reply(&format!("Warning: something\n{ok}\n"), ""),
+            Ok("E minor.".into())
+        );
+        assert_eq!(
+            read_reply(&format!(r#"[{{"type":"system"}},{ok}]"#), ""),
+            Ok("E minor.".into())
+        );
         // As Claude Code 2.1 says it: an error, though the subtype reads "success".
         let out = r#"{"type":"result","subtype":"success","is_error":true,"result":"Not logged in · Please run /login"}"#;
         assert_eq!(read_reply(out, ""), Err(AskError::Setup(SIGN_IN.into())));
         let model = r#"{"type":"result","subtype":"success","is_error":true,"api_error_status":404,"result":"There's an issue with the selected model (x)."}"#;
-        assert_eq!(read_reply(model, ""), Err(AskError::Refused("Claude Code stopped: There's an issue with the selected model (x).".into())));
+        assert_eq!(
+            read_reply(model, ""),
+            Err(AskError::Refused(
+                "Claude Code stopped: There's an issue with the selected model (x).".into()
+            ))
+        );
         let turns = r#"{"type":"result","subtype":"error_max_turns","is_error":true}"#;
-        assert_eq!(read_reply(turns, ""), Err(AskError::Refused("Claude Code stopped: error_max_turns".into())));
-        assert!(matches!(read_reply("", "error: unknown option '--safe-mode'\n"), Err(AskError::Setup(m)) if m.contains("claude update")));
-        assert_eq!(read_reply("", "\nboom\n"), Err(AskError::Refused("Claude Code stopped: boom".into())));
+        assert_eq!(
+            read_reply(turns, ""),
+            Err(AskError::Refused(
+                "Claude Code stopped: error_max_turns".into()
+            ))
+        );
+        assert!(
+            matches!(read_reply("", "error: unknown option '--safe-mode'\n"), Err(AskError::Setup(m)) if m.contains("claude update"))
+        );
+        assert_eq!(
+            read_reply("", "\nboom\n"),
+            Err(AskError::Refused("Claude Code stopped: boom".into()))
+        );
         assert!(read_reply("", "").is_err());
         assert!(read_reply(r#"{"type":"result","is_error":false,"result":""}"#, "").is_err());
         assert!(read_reply("{}", "").is_err());
@@ -397,13 +494,28 @@ mod tests {
     #[test]
     fn the_sign_in_is_described_without_naming_the_person() {
         let plan = r#"{"loggedIn":true,"authMethod":"claude.ai","apiProvider":"firstParty","subscriptionType":"pro","email":"someone@example.com"}"#;
-        assert_eq!(read_status(plan), Test::Ready("Signed in with your Claude pro plan.".into()));
+        assert_eq!(
+            read_status(plan),
+            Test::Ready("Signed in with your Claude pro plan.".into())
+        );
         let key = r#"{"loggedIn":true,"authMethod":"api_key","apiProvider":"firstParty","apiKeySource":"ANTHROPIC_API_KEY"}"#;
-        assert_eq!(read_status(key), Test::Ready("Signed in with an API key (ANTHROPIC_API_KEY), which is billed.".into()));
+        assert_eq!(
+            read_status(key),
+            Test::Ready("Signed in with an API key (ANTHROPIC_API_KEY), which is billed.".into())
+        );
         let cloud = r#"{"loggedIn":true,"apiProvider":"bedrock"}"#;
-        assert_eq!(read_status(cloud), Test::Ready("Signed in. Questions go through bedrock.".into()));
-        assert_eq!(read_status(r#"{"loggedIn":false,"authMethod":"none"}"#), Test::Failed(SIGN_IN.into()));
-        assert_eq!(read_status("A warning.\n{\n  \"loggedIn\": true\n}\n"), Test::Ready("Signed in.".into()));
+        assert_eq!(
+            read_status(cloud),
+            Test::Ready("Signed in. Questions go through bedrock.".into())
+        );
+        assert_eq!(
+            read_status(r#"{"loggedIn":false,"authMethod":"none"}"#),
+            Test::Failed(SIGN_IN.into())
+        );
+        assert_eq!(
+            read_status("A warning.\n{\n  \"loggedIn\": true\n}\n"),
+            Test::Ready("Signed in.".into())
+        );
         assert!(matches!(read_status("not json"), Test::Failed(_)));
         assert!(matches!(read_status("{}"), Test::Failed(_)));
     }
@@ -411,8 +523,18 @@ mod tests {
     #[test]
     fn only_a_claude_sessions_own_variables_are_removed() {
         let names = |v: &[&str]| v.iter().map(OsString::from).collect::<Vec<_>>();
-        let all = ["PATH", "ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR", "CLAUDE_CODE_USE_BEDROCK", "CLAUDE_CODE_SESSION_ID", "CLAUDECODE"];
-        assert_eq!(session_vars(names(&all).into_iter()), names(&["CLAUDE_CODE_SESSION_ID", "CLAUDECODE"]));
+        let all = [
+            "PATH",
+            "ANTHROPIC_API_KEY",
+            "CLAUDE_CONFIG_DIR",
+            "CLAUDE_CODE_USE_BEDROCK",
+            "CLAUDE_CODE_SESSION_ID",
+            "CLAUDECODE",
+        ];
+        assert_eq!(
+            session_vars(names(&all).into_iter()),
+            names(&["CLAUDE_CODE_SESSION_ID", "CLAUDECODE"])
+        );
         // Outside a session they are the person's own settings.
         assert!(session_vars(names(&["CLAUDE_CODE_MAX_OUTPUT_TOKENS"]).into_iter()).is_empty());
     }
@@ -425,10 +547,19 @@ mod tests {
             std::fs::create_dir_all(p.parent().unwrap()).unwrap();
             std::fs::write(p, "").unwrap();
         };
-        let (empty, npm, app) = (root.join("empty"), root.join("npm"), root.join("AnthropicClaude"));
+        let (empty, npm, app) = (
+            root.join("empty"),
+            root.join("npm"),
+            root.join("AnthropicClaude"),
+        );
         std::fs::create_dir_all(&empty).unwrap();
         if cfg!(windows) {
-            let real = npm.join("node_modules").join("@anthropic-ai").join("claude-code").join("bin").join("claude.exe");
+            let real = npm
+                .join("node_modules")
+                .join("@anthropic-ai")
+                .join("claude-code")
+                .join("bin")
+                .join("claude.exe");
             put(&real);
             put(&npm.join("claude.cmd"));
             put(&app.join("claude.exe"));
@@ -438,7 +569,10 @@ mod tests {
             assert_eq!(find_in(&[root.join("bin")]), Some(native));
         } else {
             put(&npm.join("claude"));
-            assert_eq!(find_in(&[empty.clone(), npm.clone()]), Some(npm.join("claude")));
+            assert_eq!(
+                find_in(&[empty.clone(), npm.clone()]),
+                Some(npm.join("claude"))
+            );
         }
         assert_eq!(find_in(&[empty, app, PathBuf::new()]), None);
         let _ = std::fs::remove_dir_all(&root);
@@ -446,27 +580,51 @@ mod tests {
 
     /// A program that runs for half a minute.
     fn slow() -> Command {
-        let mut cmd = if cfg!(windows) { Command::new("ping") } else { Command::new("sleep") };
-        cmd.args(if cfg!(windows) { &["-n", "30", "127.0.0.1"][..] } else { &["30"][..] });
+        let mut cmd = if cfg!(windows) {
+            Command::new("ping")
+        } else {
+            Command::new("sleep")
+        };
+        cmd.args(if cfg!(windows) {
+            &["-n", "30", "127.0.0.1"][..]
+        } else {
+            &["30"][..]
+        });
         cmd
     }
 
     #[test]
     fn a_question_can_be_stopped_and_has_a_time_limit() {
         let started = Instant::now();
-        let late = run(slow(), NAME, String::new(), Duration::from_millis(200), &Stop::default());
-        assert!(matches!(late.err(), Some(AskError::Unreachable(m)) if m.contains("didn't answer")));
+        let late = run(
+            slow(),
+            NAME,
+            String::new(),
+            Duration::from_millis(200),
+            &Stop::default(),
+        );
+        assert!(
+            matches!(late.err(), Some(AskError::Unreachable(m)) if m.contains("didn't answer"))
+        );
 
         let stop = Stop::default();
         let other = stop.clone();
-        let waiting = std::thread::spawn(move || run(slow(), NAME, String::new(), Duration::from_secs(60), &other).err());
+        let waiting = std::thread::spawn(move || {
+            run(slow(), NAME, String::new(), Duration::from_secs(60), &other).err()
+        });
         std::thread::sleep(Duration::from_millis(200));
         stop.stop();
         assert_eq!(waiting.join().unwrap(), Some(AskError::Stopped));
 
         // Stopped before it began: nothing is started.
-        assert_eq!(run(slow(), NAME, String::new(), Duration::from_secs(60), &stop).err(), Some(AskError::Stopped));
-        assert!(started.elapsed() < Duration::from_secs(20), "the program was ended, not waited for");
+        assert_eq!(
+            run(slow(), NAME, String::new(), Duration::from_secs(60), &stop).err(),
+            Some(AskError::Stopped)
+        );
+        assert!(
+            started.elapsed() < Duration::from_secs(20),
+            "the program was ended, not waited for"
+        );
     }
 
     /// Asks Claude two things in a row through the installed, signed-in Claude Code, and shows
@@ -478,13 +636,30 @@ mod tests {
         println!("TEST: {:?}", test());
         let system = super::super::ai::SYSTEM;
         let model = std::env::var("CLAUDE_MODEL").unwrap_or_else(|_| MODEL.into());
-        let mut turns = vec![turn(true, "Which note is the open high E string on a guitar? Quote \"E\" in your answer.")];
-        let first = ask(system, &model, &turns, Duration::from_secs(120), &Stop::default()).expect("Claude should answer");
+        let mut turns = vec![turn(
+            true,
+            "Which note is the open high E string on a guitar? Quote \"E\" in your answer.",
+        )];
+        let first = ask(
+            system,
+            &model,
+            &turns,
+            Duration::from_secs(120),
+            &Stop::default(),
+        )
+        .expect("Claude should answer");
         println!("ANSWER: {first}");
         assert!(first.contains('E'));
         turns.push(turn(false, &first));
         turns.push(turn(true, "And the string below it? Then list the folder you are working in, if you were told one."));
-        let second = ask(system, &model, &turns, Duration::from_secs(120), &Stop::default()).expect("Claude should answer");
+        let second = ask(
+            system,
+            &model,
+            &turns,
+            Duration::from_secs(120),
+            &Stop::default(),
+        )
+        .expect("Claude should answer");
         println!("ANSWER: {second}");
         assert!(second.contains('B'));
     }

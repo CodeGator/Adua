@@ -43,7 +43,9 @@ pub const OLD_NAME: &str = "GuitarCraft";
 /// tests/fixtures/README.md for what each file is).
 #[cfg(test)]
 pub fn fixture(path: &str) -> Vec<u8> {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures").join(path);
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures")
+        .join(path);
     std::fs::read(&p).unwrap_or_else(|e| panic!("test fixture {} missing: {e}", p.display()))
 }
 use egui::{FontData, FontDefinitions, FontFamily};
@@ -72,7 +74,9 @@ fn main() -> eframe::Result {
                 .unwrap_or(150.0);
             // A chord chart ("chart" is the sample chart).
             let source = std::path::Path::new(&from);
-            let is_chart = from == "chart" || chart::is_chart_path(source) || chordpro::is_chordpro_path(source);
+            let is_chart = from == "chart"
+                || chart::is_chart_path(source)
+                || chordpro::is_chordpro_path(source);
             if is_chart {
                 let doc = if from == "chart" {
                     Ok(chart::ChordChart::sample())
@@ -92,7 +96,8 @@ fn main() -> eframe::Result {
                         return doc.save(&to).map_err(|e| e.to_string());
                     }
                     if chordpro::is_chordpro_path(&to) {
-                        return safefile::write(&to, chordpro::export(&doc)).map_err(|e| e.to_string());
+                        return safefile::write(&to, chordpro::export(&doc))
+                            .map_err(|e| e.to_string());
                     }
                     let imgs = render::render_chart(&doc, &pages, dpi);
                     if to
@@ -100,7 +105,9 @@ fn main() -> eframe::Result {
                         .map(|e| e.eq_ignore_ascii_case("png"))
                         .unwrap_or(false)
                     {
-                        render::stack(&imgs).and_then(|i| render::save_png(&i, &to)).map_err(|e| e.to_string())
+                        render::stack(&imgs)
+                            .and_then(|i| render::save_png(&i, &to))
+                            .map_err(|e| e.to_string())
                     } else {
                         safefile::write(
                             &to,
@@ -134,7 +141,9 @@ fn main() -> eframe::Result {
                     .unwrap_or(false);
                 let imgs = render::render_pages(&spec, &pages, dpi, false);
                 if png {
-                    render::stack(&imgs).and_then(|i| render::save_png(&i, &to)).map_err(|e| e.to_string())
+                    render::stack(&imgs)
+                        .and_then(|i| render::save_png(&i, &to))
+                        .map_err(|e| e.to_string())
                 } else {
                     let (w, h) = spec.page_mm();
                     safefile::write(&to, render::pdf(&imgs, w, h, &song.title))
@@ -150,7 +159,9 @@ fn main() -> eframe::Result {
             // "demo:classic" (or rock, jazz) is the demo song with a ready-made style.
             let song = if let Some(key) = from.strip_prefix("sample:") {
                 // "sample:bluegrass" (or rock, classical, blues) is one of the sample songs.
-                app::samples::by_key(key).ok_or_else(|| adua_formats::FormatError::Unsupported(format!("No sample song called {key}.")))
+                app::samples::by_key(key).ok_or_else(|| {
+                    adua_formats::FormatError::Unsupported(format!("No sample song called {key}."))
+                })
             } else if let Some(look) = from.strip_prefix("demo") {
                 let mut s = model::Song::demo();
                 match look {
@@ -178,28 +189,36 @@ fn main() -> eframe::Result {
             // Files for finding out which part of a .gpx file Guitar Pro 8 objects to:
             // our export; Guitar Pro 8's own files packed by us; our score with
             // Guitar Pro 8's other files (from tests/fixtures/gp8). Written to shots/gpx-checks.
-            let dir = std::path::PathBuf::from(
-                args.next().unwrap_or_else(|| "shots/gpx-checks".into()),
-            );
+            let dir =
+                std::path::PathBuf::from(args.next().unwrap_or_else(|| "shots/gpx-checks".into()));
             let _ = std::fs::create_dir_all(&dir);
             let demo = model::Song::demo();
-            let mut made = vec![("Check GPX 1 - Adua export", gpx::export_gpx(&demo).unwrap_or_default())];
+            let mut made = vec![(
+                "Check GPX 1 - Adua export",
+                gpx::export_gpx(&demo).unwrap_or_default(),
+            )];
             let gp8 = std::fs::read("tests/fixtures/gp8/Morning Walk - GP8.gpx")
                 .map_err(|e| e.to_string())
                 .and_then(|d| gpif::gpx_files(&d).map_err(|e| e.to_string()));
             match gp8 {
                 Ok(theirs) => {
                     let pack = |v: &[(String, Vec<u8>)]| {
-                        let f: Vec<(&str, Vec<u8>)> = v.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
+                        let f: Vec<(&str, Vec<u8>)> =
+                            v.iter().map(|(n, d)| (n.as_str(), d.clone())).collect();
                         gpx::pack(&f)
                     };
                     made.push(("Check GPX 2 - GP8 files, Adua packing", pack(&theirs)));
                     let ours = gpx::files(&demo);
                     let mixed: Vec<(String, Vec<u8>)> = theirs
                         .iter()
-                        .map(|(n, d)| match ours.iter().find(|o| o.0 == "score.gpif" && n == "score.gpif") {
-                            Some(o) => (n.clone(), o.1.clone()),
-                            None => (n.clone(), d.clone()),
+                        .map(|(n, d)| {
+                            match ours
+                                .iter()
+                                .find(|o| o.0 == "score.gpif" && n == "score.gpif")
+                            {
+                                Some(o) => (n.clone(), o.1.clone()),
+                                None => (n.clone(), d.clone()),
+                            }
                         })
                         .collect();
                     made.push(("Check GPX 3 - Adua score, GP8 other files", pack(&mixed)));
@@ -243,7 +262,9 @@ fn main() -> eframe::Result {
             "--home" => launch.home = true,
             "--width" => launch.width = args.next().and_then(|w| w.parse().ok()),
             "--height" => launch.height = args.next().and_then(|h| h.parse().ok()),
-            _ if a.starts_with(updater::AFTER) => launch.after_update = a[updater::AFTER.len()..].parse().ok(),
+            _ if a.starts_with(updater::AFTER) => {
+                launch.after_update = a[updater::AFTER.len()..].parse().ok()
+            }
             // A comma-separated list, such as "keyboard,fretboard".
             "--show" => {
                 if let Some(list) = args.next() {
@@ -259,7 +280,10 @@ fn main() -> eframe::Result {
     let screenshot = launch.screenshot.is_some();
     let mut viewport = egui::ViewportBuilder::default()
         .with_title("Adua")
-        .with_inner_size([launch.width.unwrap_or(1440.0), launch.height.unwrap_or(900.0)])
+        .with_inner_size([
+            launch.width.unwrap_or(1440.0),
+            launch.height.unwrap_or(900.0),
+        ])
         .with_min_inner_size([900.0, 600.0]);
     if let Some(icon) = app_icon() {
         viewport = viewport.with_icon(icon);

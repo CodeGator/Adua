@@ -2,9 +2,9 @@
 //! section, tempo, repeats, endings, text, bend, trill, grace note), opened from
 //! the menus, the palette, shortcuts or by clicking on the score.
 
-use crate::num;
 use super::App;
 use crate::model::{BarClef, ClefSign, Note};
+use crate::num;
 use egui::{Align2, Key, RichText, Vec2};
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -44,7 +44,10 @@ impl Popup {
         }
     }
     fn needs_note(self) -> bool {
-        matches!(self, Popup::Bend | Popup::Trill | Popup::Grace | Popup::ArpeggioUp | Popup::ArpeggioDown)
+        matches!(
+            self,
+            Popup::Bend | Popup::Trill | Popup::Grace | Popup::ArpeggioUp | Popup::ArpeggioDown
+        )
     }
 }
 
@@ -99,8 +102,19 @@ fn bend_body(ui: &mut egui::Ui, curve: &mut Vec<(u8, i16)>) {
     ui.horizontal_wrapped(|ui| {
         ui.label("Shape:");
         let kind = plain_bend_kind(curve);
-        for (k, label) in [(0u8, "Bend"), (1, "Bend + release"), (2, "Pre-bend"), (3, "Pre-bend + release")] {
-            if ui.selectable_label(kind == Some(k) && *curve == plain_bend_points(amount, k), label).clicked() {
+        for (k, label) in [
+            (0u8, "Bend"),
+            (1, "Bend + release"),
+            (2, "Pre-bend"),
+            (3, "Pre-bend + release"),
+        ] {
+            if ui
+                .selectable_label(
+                    kind == Some(k) && *curve == plain_bend_points(amount, k),
+                    label,
+                )
+                .clicked()
+            {
                 *curve = plain_bend_points(amount.max(1), k);
             }
         }
@@ -126,15 +140,29 @@ fn whammy_body(ui: &mut egui::Ui, curve: &mut Vec<(u8, i16)>) {
     // Four tones down and two up, or as far as a shape read from a file goes.
     let lowest = curve.iter().map(|p| p.1).min().unwrap_or(0);
     let highest = curve.iter().map(|p| p.1).max().unwrap_or(0);
-    let (floor, top) = ((lowest.div_euclid(100) * 100).min(-400), (highest + 99).div_euclid(100) * 100);
-    curve_editor(ui, egui::Id::new("whammy-curve"), curve, floor, top.max(200));
+    let (floor, top) = (
+        (lowest.div_euclid(100) * 100).min(-400),
+        (highest + 99).div_euclid(100) * 100,
+    );
+    curve_editor(
+        ui,
+        egui::Id::new("whammy-curve"),
+        curve,
+        floor,
+        top.max(200),
+    );
     ui.add_space(4.0);
     let shapes: [(&str, Vec<(u8, i16)>); 5] = [
         ("Dip", WHAMMY_DIP.to_vec()),
         ("Dive", vec![(0, 0), (60, -200)]),
         ("Pre-dive", vec![(0, -100), (60, -400)]),
         ("Dive and hold", vec![(0, 0), (15, -200), (60, -200)]),
-        ("Shake", (0..=12u8).map(|i| (i * 5, if i % 2 == 0 { 0 } else { -100 })).collect()),
+        (
+            "Shake",
+            (0..=12u8)
+                .map(|i| (i * 5, if i % 2 == 0 { 0 } else { -100 }))
+                .collect(),
+        ),
     ];
     ui.horizontal_wrapped(|ui| {
         ui.label("Shape:");
@@ -148,7 +176,13 @@ fn whammy_body(ui: &mut egui::Ui, curve: &mut Vec<(u8, i16)>) {
     ui.horizontal_wrapped(|ui| {
         ui.label("Depth:");
         for h in [50i16, 100, 150, 200, 300] {
-            if ui.selectable_label(deepest == -h, format!("{} tone{}", tones(h), if h > 100 { "s" } else { "" })).clicked() {
+            if ui
+                .selectable_label(
+                    deepest == -h,
+                    format!("{} tone{}", tones(h), if h > 100 { "s" } else { "" }),
+                )
+                .clicked()
+            {
                 *curve = scaled(curve, -h);
             }
         }
@@ -186,7 +220,9 @@ impl App {
                 return;
             }
             let t = self.tr();
-            self.pop.clef = t.bars[self.cursor.bar].clef.unwrap_or_else(|| t.usual_bar_clef());
+            self.pop.clef = t.bars[self.cursor.bar]
+                .clef
+                .unwrap_or_else(|| t.usual_bar_clef());
             self.pop.transpose = true;
         }
         let mut mb = self.file.song.master[self.cursor.bar].clone();
@@ -199,7 +235,8 @@ impl App {
         self.pop.text = match kind {
             Popup::Section => mb.marker.clone().unwrap_or_else(|| {
                 let k = self
-                    .file.song
+                    .file
+                    .song
                     .master
                     .iter()
                     .filter(|m| m.marker.is_some())
@@ -253,15 +290,30 @@ impl App {
                     }
                     Popup::Clef => {
                         ui.label(RichText::new("CLEF").strong().size(16.0));
-                        ui.label(RichText::new(format!("From bar {bar_no} to the next change")).weak());
-                        clef_body(ui, &mut self.pop.clef, &mut self.pop.transpose, self.music_font);
+                        ui.label(
+                            RichText::new(format!("From bar {bar_no} to the next change")).weak(),
+                        );
+                        clef_body(
+                            ui,
+                            &mut self.pop.clef,
+                            &mut self.pop.transpose,
+                            self.music_font,
+                        );
                     }
                     Popup::KeySig => {
                         ui.label(RichText::new("KEY SIGNATURE").strong().size(16.0));
                         ui.label(RichText::new(format!("Bar {bar_no}")).weak());
                         // The key on a staff, as it will look in the score.
-                        let bass = self.file.song.tracks[self.cursor.track].instrument.is_bass();
-                        key_sig_body(ui, &mut self.pop.bar.key, &mut self.pop.bar.key_minor, bass, self.music_font);
+                        let bass = self.file.song.tracks[self.cursor.track]
+                            .instrument
+                            .is_bass();
+                        key_sig_body(
+                            ui,
+                            &mut self.pop.bar.key,
+                            &mut self.pop.bar.key_minor,
+                            bass,
+                            self.music_font,
+                        );
                         ui.checkbox(&mut self.pop.until_next, "Until the next change");
                     }
                     Popup::Section => {
@@ -366,7 +418,10 @@ impl App {
                         });
                     }
                     Popup::Whammy => {
-                        ui.label(RichText::new(format!("Bar {bar_no}, beat {}", self.cursor.beat + 1)).weak());
+                        ui.label(
+                            RichText::new(format!("Bar {bar_no}, beat {}", self.cursor.beat + 1))
+                                .weak(),
+                        );
                         whammy_body(ui, &mut self.pop.curve);
                         ui.horizontal(|ui| {
                             hear |= ui.button("Hear it").clicked();
@@ -388,7 +443,13 @@ impl App {
                         });
                         ui.horizontal_wrapped(|ui| {
                             ui.label("Speed");
-                            for (period, name) in [(5, "Quarter"), (4, "Eighth"), (1, "Sixteenth"), (0, "Thirty-second"), (3, "Sixty-fourth")] {
+                            for (period, name) in [
+                                (5, "Quarter"),
+                                (4, "Eighth"),
+                                (1, "Sixteenth"),
+                                (0, "Thirty-second"),
+                                (3, "Sixty-fourth"),
+                            ] {
                                 let now = self.pop.note.trill_period;
                                 let on = now == period || (period == 0 && now == 2);
                                 if ui.selectable_label(on, name).clicked() {
@@ -427,15 +488,27 @@ impl App {
                 if matches!(kind, Popup::ArpeggioUp | Popup::ArpeggioDown) {
                     // As in the original: Remove on the left, OK and Cancel on the right.
                     ui.horizontal(|ui| {
-                        if ui.add(egui::Button::new("Remove").min_size(Vec2::new(60.0, 24.0))).clicked() {
+                        if ui
+                            .add(egui::Button::new("Remove").min_size(Vec2::new(60.0, 24.0)))
+                            .clicked()
+                        {
                             remove = true;
                         }
                         ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            if ui.add(egui::Button::new("Cancel").min_size(Vec2::new(56.0, 24.0))).clicked() {
+                            if ui
+                                .add(egui::Button::new("Cancel").min_size(Vec2::new(56.0, 24.0)))
+                                .clicked()
+                            {
                                 cancel = true;
                             }
                             if ui
-                                .add(egui::Button::new(RichText::new("OK").color(egui::Color32::WHITE)).fill(super::panels::BLUE).min_size(Vec2::new(36.0, 24.0)))
+                                .add(
+                                    egui::Button::new(
+                                        RichText::new("OK").color(egui::Color32::WHITE),
+                                    )
+                                    .fill(super::panels::BLUE)
+                                    .min_size(Vec2::new(36.0, 24.0)),
+                                )
                                 .clicked()
                             {
                                 ok = true;
@@ -489,8 +562,20 @@ impl App {
         };
         self.ensure_audio();
         let track = self.file.song.tracks[self.cursor.track].as_heard_at(self.cursor.bar);
-        let sr = self.play.audio.as_ref().filter(|a| a.error.is_none()).map(|a| a.sample_rate());
-        let ev = crate::audio::curve_preview(&track, self.cursor.track, &note, bar, sr.unwrap_or(48_000.0), SECS);
+        let sr = self
+            .play
+            .audio
+            .as_ref()
+            .filter(|a| a.error.is_none())
+            .map(|a| a.sample_rate());
+        let ev = crate::audio::curve_preview(
+            &track,
+            self.cursor.track,
+            &note,
+            bar,
+            sr.unwrap_or(48_000.0),
+            SECS,
+        );
         if self.midi.output_open() {
             let channels = crate::midi::playing(&self.file.song.tracks)[self.cursor.track];
             let curve = crate::midi::pitch_curve(
@@ -587,7 +672,9 @@ impl App {
                     i += 1;
                 }
             }),
-            Popup::KeySig => self.edit(move |s, _, _, _, _| set_key(s, bar, mb.key, mb.key_minor, until)),
+            Popup::KeySig => {
+                self.edit(move |s, _, _, _, _| set_key(s, bar, mb.key, mb.key_minor, until))
+            }
             Popup::Section => {
                 self.bar_edit(move |m| m.marker = if text.is_empty() { None } else { Some(text) })
             }
@@ -625,7 +712,9 @@ impl App {
                                 n.bend_kind = shaped.bend_kind;
                                 n.bend_points = std::mem::take(&mut shaped.bend_points);
                             }
-                            Popup::Trill => (n.trill, n.trill_period) = (note.trill, note.trill_period),
+                            Popup::Trill => {
+                                (n.trill, n.trill_period) = (note.trill, note.trill_period)
+                            }
                             _ => n.grace = note.grace,
                         }
                     }
@@ -640,7 +729,9 @@ impl App {
 pub(super) fn set_key(s: &mut crate::model::Song, bar: usize, key: i8, minor: bool, until: bool) {
     let old = (s.master[bar].key, s.master[bar].key_minor);
     let mut i = bar;
-    while i < s.master.len() && (i == bar || (until && (s.master[i].key, s.master[i].key_minor) == old)) {
+    while i < s.master.len()
+        && (i == bar || (until && (s.master[i].key, s.master[i].key_minor) == old))
+    {
         s.master[i].key = key;
         s.master[i].key_minor = minor;
         i += 1;
@@ -658,7 +749,13 @@ pub(super) fn clef_name(sign: ClefSign) -> &'static str {
 }
 
 /// The octave signs a clef can carry, as Guitar Pro lists them.
-const CLEF_OCTAVES: [(i8, &str); 5] = [(0, "Regular"), (1, "8va"), (2, "15ma"), (-1, "8vb"), (-2, "15mb")];
+const CLEF_OCTAVES: [(i8, &str); 5] = [
+    (0, "Regular"),
+    (1, "8va"),
+    (2, "15ma"),
+    (-1, "8vb"),
+    (-2, "15mb"),
+];
 
 /// The clef window's controls, laid out as Guitar Pro 8's: the clef on a staff, the clef, its
 /// octave sign, and Transpose.
@@ -670,7 +767,13 @@ fn clef_body(ui: &mut egui::Ui, clef: &mut BarClef, transpose: &mut bool, music_
     let top = r.center().y - 2.0 * ls;
     for line in 0..5 {
         let y = top + line as f32 * ls;
-        p.line_segment([egui::pos2(r.left() + 60.0, y), egui::pos2(r.right() - 60.0, y)], egui::Stroke::new(1.0, egui::Color32::from_gray(150)));
+        p.line_segment(
+            [
+                egui::pos2(r.left() + 60.0, y),
+                egui::pos2(r.right() - 60.0, y),
+            ],
+            egui::Stroke::new(1.0, egui::Color32::from_gray(150)),
+        );
     }
     // The glyph, and the line (from the top) it is centred on.
     let (glyph, letter, line, size) = match clef.sign {
@@ -681,11 +784,27 @@ fn clef_body(ui: &mut egui::Ui, clef: &mut BarClef, transpose: &mut bool, music_
     };
     let family = egui::FontFamily::Name(if music_font { "music" } else { "bold" }.into());
     let at = egui::pos2(r.center().x, top + line * ls);
-    p.text(at, Align2::CENTER_CENTER, if music_font { glyph } else { letter }, egui::FontId::new(ls * size, family), ink);
+    p.text(
+        at,
+        Align2::CENTER_CENTER,
+        if music_font { glyph } else { letter },
+        egui::FontId::new(ls * size, family),
+        ink,
+    );
     if clef.ottava != 0 {
-        let y = if clef.ottava > 0 { top - 22.0 } else { top + 4.0 * ls + 22.0 };
+        let y = if clef.ottava > 0 {
+            top - 22.0
+        } else {
+            top + 4.0 * ls + 22.0
+        };
         let label = if clef.ottava.abs() == 1 { "8" } else { "15" };
-        p.text(egui::pos2(r.center().x, y), Align2::CENTER_CENTER, label, egui::FontId::proportional(14.0), ink);
+        p.text(
+            egui::pos2(r.center().x, y),
+            Align2::CENTER_CENTER,
+            label,
+            egui::FontId::proportional(14.0),
+            ink,
+        );
     }
     egui::Grid::new("clefg").num_columns(2).spacing(Vec2::new(10.0, 8.0)).show(ui, |ui| {
         ui.label("Clef:");
@@ -722,15 +841,30 @@ pub(super) fn time_sig_body(ui: &mut egui::Ui, num: &mut u8, den: &mut u8) {
             r.request_focus();
         }
         ui.label(RichText::new("/").size(18.0));
-        egui::ComboBox::from_id_salt("pop_den").width(50.0).selected_text(format!("{den}")).show_ui(ui, |ui| {
-            for d in [1u8, 2, 4, 8, 16, 32] {
-                ui.selectable_value(den, d, format!("{d}"));
-            }
-        });
+        egui::ComboBox::from_id_salt("pop_den")
+            .width(50.0)
+            .selected_text(format!("{den}"))
+            .show_ui(ui, |ui| {
+                for d in [1u8, 2, 4, 8, 16, 32] {
+                    ui.selectable_value(den, d, format!("{d}"));
+                }
+            });
     });
     ui.horizontal_wrapped(|ui| {
-        for (n, d) in [(2u8, 4u8), (3, 4), (4, 4), (5, 4), (6, 8), (7, 8), (9, 8), (12, 8)] {
-            if ui.selectable_label(*num == n && *den == d, format!("{n}/{d}")).clicked() {
+        for (n, d) in [
+            (2u8, 4u8),
+            (3, 4),
+            (4, 4),
+            (5, 4),
+            (6, 8),
+            (7, 8),
+            (9, 8),
+            (12, 8),
+        ] {
+            if ui
+                .selectable_label(*num == n && *den == d, format!("{n}/{d}"))
+                .clicked()
+            {
                 *num = n;
                 *den = d;
             }
@@ -740,38 +874,62 @@ pub(super) fn time_sig_body(ui: &mut egui::Ui, num: &mut u8, den: &mut u8) {
 
 /// The key signature editor's controls (the score's popup and the chord
 /// chart's): the key on a staff, major or minor, and the key note.
-pub(super) fn key_sig_body(ui: &mut egui::Ui, key: &mut i8, key_minor: &mut bool, bass: bool, music_font: bool) {
+pub(super) fn key_sig_body(
+    ui: &mut egui::Ui,
+    key: &mut i8,
+    key_minor: &mut bool,
+    bass: bool,
+    music_font: bool,
+) {
     key_staff(ui, *key, bass, music_font);
-    egui::Grid::new("keysig").num_columns(2).spacing(Vec2::new(10.0, 8.0)).show(ui, |ui| {
-        ui.label("Mode:");
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            for (minor, lab) in [(true, "Minor"), (false, "Major")] {
-                let on = *key_minor == minor;
-                let b = egui::Button::new(RichText::new(lab).color(if on { egui::Color32::WHITE } else { egui::Color32::from_gray(200) }))
-                    .fill(if on { super::panels::BLUE } else { egui::Color32::from_rgb(60, 64, 74) })
+    egui::Grid::new("keysig")
+        .num_columns(2)
+        .spacing(Vec2::new(10.0, 8.0))
+        .show(ui, |ui| {
+            ui.label("Mode:");
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                for (minor, lab) in [(true, "Minor"), (false, "Major")] {
+                    let on = *key_minor == minor;
+                    let b = egui::Button::new(RichText::new(lab).color(if on {
+                        egui::Color32::WHITE
+                    } else {
+                        egui::Color32::from_gray(200)
+                    }))
+                    .fill(if on {
+                        super::panels::BLUE
+                    } else {
+                        egui::Color32::from_rgb(60, 64, 74)
+                    })
                     .min_size(Vec2::new(54.0, 24.0));
-                if ui.add(b).clicked() {
-                    *key_minor = minor;
+                    if ui.add(b).clicked() {
+                        *key_minor = minor;
+                    }
                 }
-            }
+            });
+            ui.end_row();
+            ui.label("Note:");
+            let minor = *key_minor;
+            egui::ComboBox::from_id_salt("pop_key")
+                .width(150.0)
+                .selected_text(key_label(*key, minor))
+                .show_ui(ui, |ui| {
+                    for k in -7i8..=7 {
+                        ui.selectable_value(key, k, key_label(k, minor));
+                    }
+                });
+            ui.end_row();
         });
-        ui.end_row();
-        ui.label("Note:");
-        let minor = *key_minor;
-        egui::ComboBox::from_id_salt("pop_key").width(150.0).selected_text(key_label(*key, minor)).show_ui(ui, |ui| {
-            for k in -7i8..=7 {
-                ui.selectable_value(key, k, key_label(k, minor));
-            }
-        });
-        ui.end_row();
-    });
     ui.label(RichText::new(key_name(*key)).weak());
 }
 
 /// A key's name without its sharps or flats: "E", "C#m".
 pub fn key_short(k: i8, minor: bool) -> String {
-    key_label(k, minor).split(' ').next().unwrap_or("").to_string()
+    key_label(k, minor)
+        .split(' ')
+        .next()
+        .unwrap_or("")
+        .to_string()
 }
 
 pub fn key_label(k: i8, minor: bool) -> String {
@@ -863,45 +1021,87 @@ const ARP_MAX: f32 = 960.0;
 fn arpeggio_editor(ui: &mut egui::Ui, up: bool, fx: &mut crate::model::BeatFx) {
     use egui::{Color32, FontFamily, FontId, Pos2, Sense, Stroke};
     ui.set_width(300.0);
-    ui.label(RichText::new(if up { "ARPEGGIO UP" } else { "ARPEGGIO DOWN" }).size(16.0).family(FontFamily::Name("bold".into())).color(Color32::WHITE));
+    ui.label(
+        RichText::new(if up { "ARPEGGIO UP" } else { "ARPEGGIO DOWN" })
+            .size(16.0)
+            .family(FontFamily::Name("bold".into()))
+            .color(Color32::WHITE),
+    );
     ui.add_space(6.0);
-    ui.label(RichText::new("Duration").size(14.0).color(Color32::from_gray(230)));
+    ui.label(
+        RichText::new("Duration")
+            .size(14.0)
+            .color(Color32::from_gray(230)),
+    );
     // Note values above the slider, each over its length.
     let (r, _) = ui.allocate_exact_size(Vec2::new(300.0, 26.0), Sense::hover());
     // Lined up with the slider below (270 wide, its handle 8 from each end).
     let track_x = |v: f32| r.left() + 8.0 + (v - ARP_MIN) / (ARP_MAX - ARP_MIN) * (270.0 - 16.0);
     let p = ui.painter();
     let ink = Color32::from_gray(235);
-    for (ticks, flags, filled) in [(60.0, 3usize, true), (240.0, 1, true), (480.0, 0, true), (960.0, 0, false)] {
+    for (ticks, flags, filled) in [
+        (60.0, 3usize, true),
+        (240.0, 1, true),
+        (480.0, 0, true),
+        (960.0, 0, false),
+    ] {
         let c = Pos2::new(track_x(ticks) - 1.0, r.bottom() - 5.0);
         if filled {
             p.add(egui::Shape::ellipse_filled(c, Vec2::new(3.6, 2.6), ink));
         } else {
-            p.add(egui::Shape::ellipse_stroke(c, Vec2::new(3.6, 2.6), Stroke::new(1.2, ink)));
+            p.add(egui::Shape::ellipse_stroke(
+                c,
+                Vec2::new(3.6, 2.6),
+                Stroke::new(1.2, ink),
+            ));
         }
         let top = c + Vec2::new(3.2, -17.0);
         p.line_segment([c + Vec2::new(3.2, 0.0), top], Stroke::new(1.2, ink));
         for f in 0..flags {
             let y = f as f32 * 3.0;
-            p.line_segment([top + Vec2::new(0.0, y), top + Vec2::new(4.5, y + 5.0)], Stroke::new(1.3, ink));
+            p.line_segment(
+                [top + Vec2::new(0.0, y), top + Vec2::new(4.5, y + 5.0)],
+                Stroke::new(1.3, ink),
+            );
         }
     }
-    let mut len = if fx.arp_len == 0 { 480.0 } else { fx.arp_len as f32 };
+    let mut len = if fx.arp_len == 0 {
+        480.0
+    } else {
+        fx.arp_len as f32
+    };
     ui.spacing_mut().slider_width = 270.0;
     if ui
-        .add(egui::Slider::new(&mut len, ARP_MIN..=ARP_MAX).show_value(false).trailing_fill(true).handle_shape(egui::style::HandleShape::Circle))
+        .add(
+            egui::Slider::new(&mut len, ARP_MIN..=ARP_MAX)
+                .show_value(false)
+                .trailing_fill(true)
+                .handle_shape(egui::style::HandleShape::Circle),
+        )
         .on_hover_text(format!("{:.2} beats", len / 480.0))
         .changed()
     {
         fx.arp_len = num::whole::<u16>(len.round());
     }
     ui.add_space(4.0);
-    ui.label(RichText::new("Start time").size(14.0).color(Color32::from_gray(230)));
+    ui.label(
+        RichText::new("Start time")
+            .size(14.0)
+            .color(Color32::from_gray(230)),
+    );
     ui.horizontal(|ui| {
         ui.label("Falls on time");
         let mut start = 1.0 - fx.arp_falls;
         ui.spacing_mut().slider_width = 140.0;
-        if ui.add(egui::Slider::new(&mut start, 0.0..=1.0).show_value(false).trailing_fill(true).handle_shape(egui::style::HandleShape::Circle)).changed() {
+        if ui
+            .add(
+                egui::Slider::new(&mut start, 0.0..=1.0)
+                    .show_value(false)
+                    .trailing_fill(true)
+                    .handle_shape(egui::style::HandleShape::Circle),
+            )
+            .changed()
+        {
             fx.arp_falls = (1.0 - start).clamp(0.0, 1.0);
         }
         ui.label("Starts on time");

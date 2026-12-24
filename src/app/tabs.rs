@@ -8,11 +8,11 @@
 //! The open tab's data lives in the App's own fields, as before; the other
 //! tabs' data is parked in `App::tabs` and swapped in when a tab is chosen.
 
-use crate::num;
 use super::chartui::ChartState;
 use super::panels::STRIP_BG;
 use super::{App, Pending};
 use crate::model::Song;
+use crate::num;
 use egui::{Align2, Color32, FontFamily, FontId, Pos2, Rect, Sense, Ui, Vec2};
 use std::path::PathBuf;
 
@@ -39,7 +39,13 @@ pub struct Doc {
 impl Doc {
     /// A tab's name: the file's name without its ending, otherwise the title.
     fn label(&self) -> String {
-        label_of(self.path.as_deref(), self.chart.as_ref().map(|c| c.doc.title.as_str()).unwrap_or(&self.song.title))
+        label_of(
+            self.path.as_deref(),
+            self.chart
+                .as_ref()
+                .map(|c| c.doc.title.as_str())
+                .unwrap_or(&self.song.title),
+        )
     }
 }
 
@@ -47,17 +53,27 @@ fn label_of(path: Option<&std::path::Path>, title: &str) -> String {
     if let Some(stem) = path.and_then(|p| p.file_stem()) {
         return stem.to_string_lossy().to_string();
     }
-    if title.trim().is_empty() { "Untitled".into() } else { title.trim().to_string() }
+    if title.trim().is_empty() {
+        "Untitled".into()
+    } else {
+        title.trim().to_string()
+    }
 }
 
 /// The first parked tab with unsaved changes (the showing tab's entry is None).
 fn first_dirty(tabs: &[Option<Doc>]) -> Option<usize> {
-    tabs.iter().position(|d| d.as_ref().map(|d| d.dirty).unwrap_or(false))
+    tabs.iter()
+        .position(|d| d.as_ref().map(|d| d.dirty).unwrap_or(false))
 }
 
 /// A tab's name, cut short with "..." to fit `room` points.
 fn fit_text(ui: &Ui, name: &str, font: &FontId, room: f32) -> String {
-    let width = |t: &str| ui.painter().layout_no_wrap(t.to_string(), font.clone(), Color32::WHITE).size().x;
+    let width = |t: &str| {
+        ui.painter()
+            .layout_no_wrap(t.to_string(), font.clone(), Color32::WHITE)
+            .size()
+            .x
+    };
     if width(name) <= room {
         return name.to_string();
     }
@@ -207,7 +223,11 @@ impl App {
         if n < 2 {
             return;
         }
-        let at = if self.browse.show { if dir > 0 { -1 } else { 0 } } else { num::fit::<i32>(self.open.active) };
+        let at = if self.browse.show {
+            if dir > 0 { -1 } else { 0 }
+        } else {
+            num::fit::<i32>(self.open.active)
+        };
         self.switch_to((at + dir).rem_euclid(n) as usize);
     }
 
@@ -256,10 +276,15 @@ impl App {
 
     /// The tab that already holds this file, if it is open.
     pub(super) fn find_open(&self, p: &std::path::Path) -> Option<usize> {
-        if let Some(i) = self.open.tabs.iter().position(|d| d.as_ref().map(|d| d.path.as_deref() == Some(p)).unwrap_or(false)) {
+        if let Some(i) = self.open.tabs.iter().position(|d| {
+            d.as_ref()
+                .map(|d| d.path.as_deref() == Some(p))
+                .unwrap_or(false)
+        }) {
             return Some(i);
         }
-        (self.file.path.as_deref() == Some(p) && !self.open.tabs.is_empty()).then_some(self.open.active)
+        (self.file.path.as_deref() == Some(p) && !self.open.tabs.is_empty())
+            .then_some(self.open.active)
     }
 
     /// Whether any open file has changes that haven't been saved.
@@ -279,8 +304,15 @@ impl App {
 
     /// The names of the tabs, with whether each has unsaved changes.
     pub(super) fn tab_labels(&self) -> Vec<(String, bool)> {
-        let own = label_of(self.file.path.as_deref(), self.chart.as_ref().map(|c| c.doc.title.as_str()).unwrap_or(&self.file.song.title));
-        self.open.tabs
+        let own = label_of(
+            self.file.path.as_deref(),
+            self.chart
+                .as_ref()
+                .map(|c| c.doc.title.as_str())
+                .unwrap_or(&self.file.song.title),
+        );
+        self.open
+            .tabs
             .iter()
             .map(|d| match d {
                 Some(d) => (d.label(), d.dirty),
@@ -291,7 +323,13 @@ impl App {
 
     /// The showing file's name, for questions about it.
     pub(super) fn doc_label(&self) -> String {
-        label_of(self.file.path.as_deref(), self.chart.as_ref().map(|c| c.doc.title.as_str()).unwrap_or(&self.file.song.title))
+        label_of(
+            self.file.path.as_deref(),
+            self.chart
+                .as_ref()
+                .map(|c| c.doc.title.as_str())
+                .unwrap_or(&self.file.song.title),
+        )
     }
 
     /// Asks to close tab `i`: it is shown first, so the question about unsaved
@@ -311,74 +349,139 @@ impl App {
     /// lit, and clicking one goes back to that file.
     pub(super) fn tab_panel(&mut self, ui: &mut Ui) {
         let labels = self.tab_labels();
-        let lit = if self.browse.show { usize::MAX } else { self.open.active };
+        let lit = if self.browse.show {
+            usize::MAX
+        } else {
+            self.open.active
+        };
         let mut act: Option<TabAct> = None;
-        egui::Panel::top("tabs").exact_size(TAB_H).frame(egui::Frame::new().fill(STRIP_BG)).show(ui, |ui| {
-            let full = ui.max_rect();
-            let n = labels.len().max(1);
-            let tabs_w = full.width() - PLUS_W;
-            let w = (tabs_w / n as f32).max(60.0);
-            let bold = FontFamily::Name("bold".into());
-            for (i, (name, dirty)) in labels.iter().enumerate() {
-                let r = Rect::from_min_size(Pos2::new(full.left() + i as f32 * w, full.top()), Vec2::new(w, full.height()));
-                let resp = ui.interact(r, ui.id().with(("tab", i)), Sense::click());
-                let on = i == lit;
-                let bg = if on {
-                    Color32::from_rgb(152, 164, 194)
-                } else if resp.hovered() {
-                    Color32::from_rgb(118, 130, 160)
-                } else {
-                    Color32::from_rgb(98, 108, 136)
-                };
-                ui.painter().rect_filled(r.shrink2(Vec2::new(0.0, 0.0)), 0.0, bg);
-                if i > 0 {
-                    ui.painter().line_segment([r.left_top(), r.left_bottom()], egui::Stroke::new(1.0, Color32::from_black_alpha(40)));
-                }
-                let font = FontId::new(12.5, if on { bold.clone() } else { FontFamily::Proportional });
-                let room = w - 44.0 - if *dirty { 14.0 } else { 0.0 };
-                let shown = fit_text(ui, name, &font, room);
-                let text = if *dirty { format!("{shown} *") } else { shown };
-                ui.painter().text(r.center(), Align2::CENTER_CENTER, text, font, Color32::WHITE);
-                // A close mark when the pointer is over the tab.
-                if resp.hovered() || on {
-                    let cr = Rect::from_center_size(Pos2::new(r.right() - 12.0, r.center().y), Vec2::splat(16.0));
-                    let cresp = ui.interact(cr, ui.id().with(("tab-close", i)), Sense::click());
-                    if resp.hovered() || cresp.hovered() {
-                        if cresp.hovered() {
-                            ui.painter().rect_filled(cr, 3.0, Color32::from_white_alpha(50));
+        egui::Panel::top("tabs")
+            .exact_size(TAB_H)
+            .frame(egui::Frame::new().fill(STRIP_BG))
+            .show(ui, |ui| {
+                let full = ui.max_rect();
+                let n = labels.len().max(1);
+                let tabs_w = full.width() - PLUS_W;
+                let w = (tabs_w / n as f32).max(60.0);
+                let bold = FontFamily::Name("bold".into());
+                for (i, (name, dirty)) in labels.iter().enumerate() {
+                    let r = Rect::from_min_size(
+                        Pos2::new(full.left() + i as f32 * w, full.top()),
+                        Vec2::new(w, full.height()),
+                    );
+                    let resp = ui.interact(r, ui.id().with(("tab", i)), Sense::click());
+                    let on = i == lit;
+                    let bg = if on {
+                        Color32::from_rgb(152, 164, 194)
+                    } else if resp.hovered() {
+                        Color32::from_rgb(118, 130, 160)
+                    } else {
+                        Color32::from_rgb(98, 108, 136)
+                    };
+                    ui.painter()
+                        .rect_filled(r.shrink2(Vec2::new(0.0, 0.0)), 0.0, bg);
+                    if i > 0 {
+                        ui.painter().line_segment(
+                            [r.left_top(), r.left_bottom()],
+                            egui::Stroke::new(1.0, Color32::from_black_alpha(40)),
+                        );
+                    }
+                    let font = FontId::new(
+                        12.5,
+                        if on {
+                            bold.clone()
+                        } else {
+                            FontFamily::Proportional
+                        },
+                    );
+                    let room = w - 44.0 - if *dirty { 14.0 } else { 0.0 };
+                    let shown = fit_text(ui, name, &font, room);
+                    let text = if *dirty { format!("{shown} *") } else { shown };
+                    ui.painter().text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        text,
+                        font,
+                        Color32::WHITE,
+                    );
+                    // A close mark when the pointer is over the tab.
+                    if resp.hovered() || on {
+                        let cr = Rect::from_center_size(
+                            Pos2::new(r.right() - 12.0, r.center().y),
+                            Vec2::splat(16.0),
+                        );
+                        let cresp = ui.interact(cr, ui.id().with(("tab-close", i)), Sense::click());
+                        if resp.hovered() || cresp.hovered() {
+                            if cresp.hovered() {
+                                ui.painter()
+                                    .rect_filled(cr, 3.0, Color32::from_white_alpha(50));
+                            }
+                            ui.painter().text(
+                                cr.center(),
+                                Align2::CENTER_CENTER,
+                                "\u{2715}",
+                                FontId::proportional(10.5),
+                                Color32::WHITE,
+                            );
                         }
-                        ui.painter().text(cr.center(), Align2::CENTER_CENTER, "\u{2715}", FontId::proportional(10.5), Color32::WHITE);
+                        if cresp.on_hover_text("Close this tab").clicked() {
+                            act = Some(TabAct::Close(i));
+                            continue;
+                        }
                     }
-                    if cresp.on_hover_text("Close this tab").clicked() {
+                    if resp.clicked() {
+                        act = Some(TabAct::Switch(i));
+                    }
+                    if resp.middle_clicked() {
                         act = Some(TabAct::Close(i));
-                        continue;
                     }
+                    resp.context_menu(|ui| {
+                        if ui.button("Close").clicked() {
+                            act = Some(TabAct::Close(i));
+                            ui.close();
+                        }
+                    });
                 }
-                if resp.clicked() {
-                    act = Some(TabAct::Switch(i));
+                // New song.
+                let pr = Rect::from_min_max(
+                    Pos2::new(full.right() - PLUS_W, full.top()),
+                    full.right_bottom(),
+                );
+                let presp = ui
+                    .interact(pr, ui.id().with("tab-plus"), Sense::click())
+                    .on_hover_text(super::shortcuts::tip(
+                        "New song",
+                        super::shortcuts::Act::New,
+                    ));
+                ui.painter().rect_filled(
+                    pr,
+                    0.0,
+                    if presp.hovered() {
+                        Color32::from_rgb(118, 130, 160)
+                    } else {
+                        Color32::from_rgb(98, 108, 136)
+                    },
+                );
+                ui.painter().text(
+                    pr.center(),
+                    Align2::CENTER_CENTER,
+                    "+",
+                    FontId::proportional(18.0),
+                    Color32::WHITE,
+                );
+                if presp.clicked() {
+                    act = Some(TabAct::New);
                 }
-                if resp.middle_clicked() {
-                    act = Some(TabAct::Close(i));
+                if labels.is_empty() {
+                    ui.painter().text(
+                        full.center(),
+                        Align2::CENTER_CENTER,
+                        "Adua",
+                        FontId::new(12.5, bold),
+                        Color32::WHITE,
+                    );
                 }
-                resp.context_menu(|ui| {
-                    if ui.button("Close").clicked() {
-                        act = Some(TabAct::Close(i));
-                        ui.close();
-                    }
-                });
-            }
-            // New song.
-            let pr = Rect::from_min_max(Pos2::new(full.right() - PLUS_W, full.top()), full.right_bottom());
-            let presp = ui.interact(pr, ui.id().with("tab-plus"), Sense::click()).on_hover_text(super::shortcuts::tip("New song", super::shortcuts::Act::New));
-            ui.painter().rect_filled(pr, 0.0, if presp.hovered() { Color32::from_rgb(118, 130, 160) } else { Color32::from_rgb(98, 108, 136) });
-            ui.painter().text(pr.center(), Align2::CENTER_CENTER, "+", FontId::proportional(18.0), Color32::WHITE);
-            if presp.clicked() {
-                act = Some(TabAct::New);
-            }
-            if labels.is_empty() {
-                ui.painter().text(full.center(), Align2::CENTER_CENTER, "Adua", FontId::new(12.5, bold), Color32::WHITE);
-            }
-        });
+            });
         match act {
             Some(TabAct::Switch(i)) => self.switch_to(i),
             Some(TabAct::Close(i)) => self.close_tab_at(i),
@@ -421,12 +524,22 @@ mod tests {
         tabs[2].as_mut().unwrap().dirty = false;
         assert_eq!(first_dirty(&tabs), Some(4));
         tabs[4].as_mut().unwrap().dirty = false;
-        assert_eq!(first_dirty(&tabs), None, "nothing left to ask: the app may close");
+        assert_eq!(
+            first_dirty(&tabs),
+            None,
+            "nothing left to ask: the app may close"
+        );
     }
 
     #[test]
     fn tab_names_come_from_the_file_or_the_title() {
-        assert_eq!(label_of(Some(std::path::Path::new("C:/songs/Morning Walk - golpe.gp")), "Morning Walk"), "Morning Walk - golpe");
+        assert_eq!(
+            label_of(
+                Some(std::path::Path::new("C:/songs/Morning Walk - golpe.gp")),
+                "Morning Walk"
+            ),
+            "Morning Walk - golpe"
+        );
         assert_eq!(label_of(None, "My Song"), "My Song");
         assert_eq!(label_of(None, "  "), "Untitled");
     }

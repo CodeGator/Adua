@@ -4,16 +4,23 @@
 //! saving and loading styles, and a style for new charts. Changes are made on
 //! a copy and reach the chart with Apply or OK.
 
-use crate::num;
 use super::App;
 use super::home::{app_dir, files_with_ext};
 use super::stylesheet::{BLUE, BODY_BG, choice, heading, row, subheading, switch, tab_row};
 use crate::chart::{self, ChartLook, TextLook};
+use crate::num;
 use crate::style::{FONTS, STYLE_NAMES};
-use egui::{Align, Align2, Color32, FontFamily, FontId, Layout, Pos2, Rect, RichText, Stroke, Ui, Vec2};
+use egui::{
+    Align, Align2, Color32, FontFamily, FontId, Layout, Pos2, Rect, RichText, Stroke, Ui, Vec2,
+};
 use std::path::PathBuf;
 
-pub const TABS: [&str; 4] = ["Page & Columns", "Header & Footer", "Sections", "Chords & Lyrics"];
+pub const TABS: [&str; 4] = [
+    "Page & Columns",
+    "Header & Footer",
+    "Sections",
+    "Chords & Lyrics",
+];
 
 /// The window's state: the copy being edited and what is showing.
 pub struct ChartStyleDlg {
@@ -34,7 +41,8 @@ fn default_file() -> Option<PathBuf> {
 
 fn read_style(p: &std::path::Path) -> Result<ChartLook, String> {
     let d = std::fs::read(p).map_err(|e| e.to_string())?;
-    let mut s = serde_json::from_slice::<ChartLook>(&d).map_err(|e| format!("Not a chart stylesheet: {e}"))?;
+    let mut s = serde_json::from_slice::<ChartLook>(&d)
+        .map_err(|e| format!("Not a chart stylesheet: {e}"))?;
     s.fix_kind_colors();
     Ok(s)
 }
@@ -49,7 +57,9 @@ fn write_style(p: &std::path::Path, s: &ChartLook) -> Result<(), String> {
 
 /// The stylesheet new charts start with (the standard one unless the person chose another).
 pub fn default_chart_style() -> ChartLook {
-    default_file().and_then(|f| read_style(&f).ok()).unwrap_or_else(ChartLook::standard)
+    default_file()
+        .and_then(|f| read_style(&f).ok())
+        .unwrap_or_else(ChartLook::standard)
 }
 
 fn saved_styles() -> Vec<PathBuf> {
@@ -60,24 +70,49 @@ fn saved_styles() -> Vec<PathBuf> {
 fn text_row(ui: &mut Ui, label: &str, t: &mut TextLook) {
     row(ui, label, |ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let fam = if FONTS.iter().any(|x| x.0 == t.family) { t.family.clone() } else { "Arial".to_string() };
+        let fam = if FONTS.iter().any(|x| x.0 == t.family) {
+            t.family.clone()
+        } else {
+            "Arial".to_string()
+        };
         let style = t.bold as usize + 2 * t.italic as usize;
         // A preview of the font in its colour, on paper white.
-        ui.label(RichText::new(" Aa ").font(FontId::new(14.0, FontFamily::Name(format!("{fam}|{style}").into()))).color(t.ink()).background_color(Color32::WHITE));
-        egui::ComboBox::from_id_salt((label, "fam")).selected_text(t.family.clone()).width(135.0).show_ui(ui, |ui| {
-            for (name, _) in FONTS {
-                let fid = FontId::new(14.0, FontFamily::Name(format!("{name}|0").into()));
-                if ui.selectable_label(t.family == name, RichText::new(name).font(fid)).clicked() {
-                    t.family = name.to_string();
+        ui.label(
+            RichText::new(" Aa ")
+                .font(FontId::new(
+                    14.0,
+                    FontFamily::Name(format!("{fam}|{style}").into()),
+                ))
+                .color(t.ink())
+                .background_color(Color32::WHITE),
+        );
+        egui::ComboBox::from_id_salt((label, "fam"))
+            .selected_text(t.family.clone())
+            .width(135.0)
+            .show_ui(ui, |ui| {
+                for (name, _) in FONTS {
+                    let fid = FontId::new(14.0, FontFamily::Name(format!("{name}|0").into()));
+                    if ui
+                        .selectable_label(t.family == name, RichText::new(name).font(fid))
+                        .clicked()
+                    {
+                        t.family = name.to_string();
+                    }
                 }
-            }
-        });
-        ui.add(egui::DragValue::new(&mut t.size).range(4.0..=72.0).speed(0.1).fixed_decimals(1).suffix(" pt"));
+            });
+        ui.add(
+            egui::DragValue::new(&mut t.size)
+                .range(4.0..=72.0)
+                .speed(0.1)
+                .fixed_decimals(1)
+                .suffix(" pt"),
+        );
         let mut k = num::fit::<u8>(style);
         choice(ui, &format!("{label}-style"), &mut k, &STYLE_NAMES, 90.0);
         t.bold = k & 1 != 0;
         t.italic = k & 2 != 0;
-        ui.color_edit_button_srgb(&mut t.color).on_hover_text("Colour");
+        ui.color_edit_button_srgb(&mut t.color)
+            .on_hover_text("Colour");
     });
 }
 
@@ -90,7 +125,10 @@ fn page_tab(ui: &mut Ui, s: &mut ChartLook) {
     row(ui, "Columns of text", |ui| {
         ui.add(egui::DragValue::new(&mut s.columns).range(1..=chart::MAX_COLUMNS));
     });
-    note(ui, "Lines run down a column, then on to the next column and the next page. Long lines wrap to the column's width.");
+    note(
+        ui,
+        "Lines run down a column, then on to the next column and the next page. Long lines wrap to the column's width.",
+    );
     heading(ui, "PRINTED PARTS");
     row(ui, "Map under the title", |ui| {
         switch(ui, &mut s.show_map);
@@ -122,13 +160,20 @@ fn sections_tab(ui: &mut Ui, dlg: &mut ChartStyleDlg) {
         switch(ui, &mut s.shade);
     });
     subheading(ui, "Colour of a new section, by kind");
-    note(ui, "Any section's own colour can still be changed in the SECTION tab.");
+    note(
+        ui,
+        "Any section's own colour can still be changed in the SECTION tab.",
+    );
     s.fix_kind_colors();
     for (kind, c) in s.kind_colors.iter_mut() {
         row(ui, kind.label(), |ui| {
             let mut on = c.is_some();
             if ui.checkbox(&mut on, "").changed() {
-                *c = if on { Some(kind.tint().map(chart::rgb).unwrap_or([255, 242, 204])) } else { None };
+                *c = if on {
+                    Some(kind.tint().map(chart::rgb).unwrap_or([255, 242, 204]))
+                } else {
+                    None
+                };
             }
             match c {
                 Some(v) => {
@@ -142,7 +187,10 @@ fn sections_tab(ui: &mut Ui, dlg: &mut ChartStyleDlg) {
     }
     ui.add_space(6.0);
     row(ui, "", |ui| {
-        ui.checkbox(&mut dlg.recolor, "Also give every section of the chart these colours");
+        ui.checkbox(
+            &mut dlg.recolor,
+            "Also give every section of the chart these colours",
+        );
     });
 }
 
@@ -151,7 +199,10 @@ fn chords_tab(ui: &mut Ui, s: &mut ChartLook) {
     text_row(ui, "Chord names", &mut s.chords);
     text_row(ui, "Lyrics", &mut s.lyrics);
     text_row(ui, "Bar lines", &mut s.bars);
-    note(ui, "On a dimly lit stage, chord names larger, bolder or in their own colour stand apart from the words.");
+    note(
+        ui,
+        "On a dimly lit stage, chord names larger, bolder or in their own colour stand apart from the words.",
+    );
 }
 
 /// The tabs with their pictures.
@@ -166,29 +217,88 @@ fn tab_strip(ui: &mut Ui, tab: &mut usize) {
                 p.rect_stroke(pr, 1.0, st, egui::StrokeKind::Middle);
                 for k in 0..4 {
                     let y = pr.top() + 5.0 + k as f32 * 3.8;
-                    p.line_segment([Pos2::new(pr.left() + 3.0, y), Pos2::new(pr.center().x - 1.5, y)], thin);
-                    p.line_segment([Pos2::new(pr.center().x + 1.5, y), Pos2::new(pr.right() - 3.0, y)], thin);
+                    p.line_segment(
+                        [
+                            Pos2::new(pr.left() + 3.0, y),
+                            Pos2::new(pr.center().x - 1.5, y),
+                        ],
+                        thin,
+                    );
+                    p.line_segment(
+                        [
+                            Pos2::new(pr.center().x + 1.5, y),
+                            Pos2::new(pr.right() - 3.0, y),
+                        ],
+                        thin,
+                    );
                 }
             }
             1 => {
                 // A page with a header and a footer bar.
                 p.rect_stroke(pr, 2.0, st, egui::StrokeKind::Middle);
-                p.line_segment([Pos2::new(pr.left() + 3.0, pr.top() + 4.0), Pos2::new(pr.right() - 3.0, pr.top() + 4.0)], Stroke::new(1.8, c));
-                p.line_segment([Pos2::new(pr.left() + 3.0, pr.bottom() - 4.0), Pos2::new(pr.right() - 3.0, pr.bottom() - 4.0)], Stroke::new(1.0, c));
+                p.line_segment(
+                    [
+                        Pos2::new(pr.left() + 3.0, pr.top() + 4.0),
+                        Pos2::new(pr.right() - 3.0, pr.top() + 4.0),
+                    ],
+                    Stroke::new(1.8, c),
+                );
+                p.line_segment(
+                    [
+                        Pos2::new(pr.left() + 3.0, pr.bottom() - 4.0),
+                        Pos2::new(pr.right() - 3.0, pr.bottom() - 4.0),
+                    ],
+                    Stroke::new(1.0, c),
+                );
             }
             2 => {
                 // Coloured bands under a heading.
-                p.line_segment([Pos2::new(pr.left(), pr.top() + 2.0), Pos2::new(pr.left() + 9.0, pr.top() + 2.0)], Stroke::new(2.0, Color32::from_rgb(200, 150, 255)));
-                for (k, col) in [Color32::from_rgb(244, 204, 204), Color32::from_rgb(255, 242, 204), Color32::from_rgb(208, 224, 227)].iter().enumerate() {
+                p.line_segment(
+                    [
+                        Pos2::new(pr.left(), pr.top() + 2.0),
+                        Pos2::new(pr.left() + 9.0, pr.top() + 2.0),
+                    ],
+                    Stroke::new(2.0, Color32::from_rgb(200, 150, 255)),
+                );
+                for (k, col) in [
+                    Color32::from_rgb(244, 204, 204),
+                    Color32::from_rgb(255, 242, 204),
+                    Color32::from_rgb(208, 224, 227),
+                ]
+                .iter()
+                .enumerate()
+                {
                     let y = pr.top() + 7.0 + k as f32 * 5.0;
-                    p.rect_filled(Rect::from_min_size(Pos2::new(pr.left(), y), Vec2::new(18.0, 3.5)), 0.0, *col);
+                    p.rect_filled(
+                        Rect::from_min_size(Pos2::new(pr.left(), y), Vec2::new(18.0, 3.5)),
+                        0.0,
+                        *col,
+                    );
                 }
             }
             _ => {
                 // A chord name over a word.
-                p.text(Pos2::new(ic.x, ic.y - 6.0), Align2::CENTER_CENTER, "Am", FontId::new(13.0, FontFamily::Name("Arial|1".into())), c);
-                p.line_segment([Pos2::new(pr.left(), ic.y + 6.0), Pos2::new(pr.right(), ic.y + 6.0)], thin);
-                p.line_segment([Pos2::new(pr.left(), ic.y + 10.0), Pos2::new(pr.right() - 5.0, ic.y + 10.0)], thin);
+                p.text(
+                    Pos2::new(ic.x, ic.y - 6.0),
+                    Align2::CENTER_CENTER,
+                    "Am",
+                    FontId::new(13.0, FontFamily::Name("Arial|1".into())),
+                    c,
+                );
+                p.line_segment(
+                    [
+                        Pos2::new(pr.left(), ic.y + 6.0),
+                        Pos2::new(pr.right(), ic.y + 6.0),
+                    ],
+                    thin,
+                );
+                p.line_segment(
+                    [
+                        Pos2::new(pr.left(), ic.y + 10.0),
+                        Pos2::new(pr.right() - 5.0, ic.y + 10.0),
+                    ],
+                    thin,
+                );
             }
         }
     });
@@ -199,7 +309,12 @@ impl App {
         if let Some(st) = &mut self.chart {
             let mut draft = st.doc.look.clone();
             draft.fix_kind_colors();
-            st.style_dlg = Some(ChartStyleDlg { tab, draft, recolor: false, note: String::new() });
+            st.style_dlg = Some(ChartStyleDlg {
+                tab,
+                draft,
+                recolor: false,
+                note: String::new(),
+            });
         }
     }
 
@@ -207,7 +322,9 @@ impl App {
     pub(super) fn chart_style_window(&mut self, ctx: &egui::Context) {
         let shot = self.demo.screenshot.is_some();
         let Some(st) = &mut self.chart else { return };
-        let Some(mut dlg) = st.style_dlg.take() else { return };
+        let Some(mut dlg) = st.style_dlg.take() else {
+            return;
+        };
         let mut open = true;
         let mut action: Option<u8> = None; // 0 apply, 1 cancel, 2 ok
         let screen = ctx.content_rect();

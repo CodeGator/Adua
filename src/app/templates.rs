@@ -68,10 +68,16 @@ impl App {
     pub(super) fn user_templates() -> Vec<PathBuf> {
         let mut v = super::home::files_with_ext(my_templates_dir(), fileio::GPT_EXT);
         let mut old = super::home::files_with_ext(my_templates_dir(), fileio::GP_EXT);
-        old.extend(super::home::files_with_ext(old_templates_dir(), fileio::GP_EXT));
+        old.extend(super::home::files_with_ext(
+            old_templates_dir(),
+            fileio::GP_EXT,
+        ));
         for p in old {
             let stem = p.file_stem().map(|n| n.to_ascii_lowercase());
-            if !v.iter().any(|q| q.file_stem().map(|n| n.to_ascii_lowercase()) == stem) {
+            if !v
+                .iter()
+                .any(|q| q.file_stem().map(|n| n.to_ascii_lowercase()) == stem)
+            {
                 v.push(p);
             }
         }
@@ -88,11 +94,19 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        let name = if self.file.song.title.trim().is_empty() || self.file.song.title == "Untitled" { "My template".to_string() } else { self.file.song.title.trim().to_string() };
+        let name = if self.file.song.title.trim().is_empty() || self.file.song.title == "Untitled" {
+            "My template".to_string()
+        } else {
+            self.file.song.title.trim().to_string()
+        };
         let mut d = rfd::FileDialog::new()
             .set_title("Save As Template")
             .add_filter("Adua template", &[fileio::GPT_EXT])
-            .set_file_name(format!("{}.{}", super::widgets::sanitize(&name), fileio::GPT_EXT));
+            .set_file_name(format!(
+                "{}.{}",
+                super::widgets::sanitize(&name),
+                fileio::GPT_EXT
+            ));
         if let Some(dir) = my_templates_dir() {
             let _ = std::fs::create_dir_all(&dir);
             d = d.set_directory(dir);
@@ -100,8 +114,13 @@ impl App {
         let Some(p) = d.save_file() else { return };
         self.status = match write_template(&self.file.song, &p) {
             Ok(saved) => {
-                let name = saved.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                format!("Saved the template \u{201C}{name}\u{201D}. Find it in File \u{25B8} New from Template.")
+                let name = saved
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().to_string())
+                    .unwrap_or_default();
+                format!(
+                    "Saved the template \u{201C}{name}\u{201D}. Find it in File \u{25B8} New from Template."
+                )
             }
             Err(e) => super::notice::failed(format!("Couldn't save the template: {e}")),
         };
@@ -112,7 +131,9 @@ impl App {
         let Some(d) = my_templates_dir() else { return };
         let _ = std::fs::create_dir_all(&d);
         #[cfg(target_os = "windows")]
-        let r = std::process::Command::new(crate::programs::opener()).arg(&d).spawn();
+        let r = std::process::Command::new(crate::programs::opener())
+            .arg(&d)
+            .spawn();
         #[cfg(target_os = "macos")]
         let r = std::process::Command::new("open").arg(&d).spawn();
         #[cfg(all(not(target_os = "windows"), not(target_os = "macos")))]
@@ -132,7 +153,9 @@ impl App {
                 self.reset_after_load();
                 self.browse.show = false;
             }
-            Err(e) => self.status = super::notice::failed(format!("Couldn't open the template: {e}")),
+            Err(e) => {
+                self.status = super::notice::failed(format!("Couldn't open the template: {e}"))
+            }
         }
     }
 }
@@ -151,14 +174,29 @@ mod tests {
         for (k, name) in TEMPLATES.iter().enumerate() {
             let s = template(k);
             assert!(!s.tracks.is_empty(), "{name}");
-            assert!(s.tracks.iter().all(|t| t.bars.iter().all(|b| b.is_empty())), "{name} has empty bars");
-            assert!(s.tracks.iter().all(|t| !t.name.is_empty() && !t.tuning.is_empty()), "{name}");
+            assert!(
+                s.tracks.iter().all(|t| t.bars.iter().all(|b| b.is_empty())),
+                "{name} has empty bars"
+            );
+            assert!(
+                s.tracks
+                    .iter()
+                    .all(|t| !t.name.is_empty() && !t.tuning.is_empty()),
+                "{name}"
+            );
         }
         assert_eq!(template(3).tracks.len(), 3, "Blues Power Trio");
         assert_eq!(template(15).tracks.len(), 3, "Jazz Trio");
         assert_eq!(template(14).tracks.len(), 5, "Jazz Quintet");
-        assert!(template(6).tracks[0].instrument == Instrument::Drums, "Drumkit");
-        assert_eq!(template(1).tracks[0].tuning.len(), 4, "Acoustic Bass has four strings");
+        assert!(
+            template(6).tracks[0].instrument == Instrument::Drums,
+            "Drumkit"
+        );
+        assert_eq!(
+            template(1).tracks[0].tuning.len(),
+            4,
+            "Acoustic Bass has four strings"
+        );
     }
 
     #[test]
@@ -174,7 +212,11 @@ mod tests {
         assert_eq!(back.tracks.len(), song.tracks.len());
         assert_eq!(back.tracks[0].name, song.tracks[0].name);
         assert_eq!(back.tracks[0].tuning, song.tracks[0].tuning);
-        assert!(back.tracks.iter().all(|t| t.bars.iter().all(|b| b.is_empty())));
+        assert!(
+            back.tracks
+                .iter()
+                .all(|t| t.bars.iter().all(|b| b.is_empty()))
+        );
         assert!(back.master.iter().all(|m| m.marker.is_none()));
         // It is the same zip file as a .gp song, which Guitar Pro 8 opens.
         assert!(std::fs::read(&p).unwrap().starts_with(b"PK"));

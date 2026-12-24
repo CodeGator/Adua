@@ -38,7 +38,10 @@ impl fmt::Display for FormatError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             FormatError::Io(e) => e.fmt(f),
-            FormatError::Unsupported(m) | FormatError::Damaged(m) | FormatError::TooLarge(m) | FormatError::Empty(m) => f.write_str(m),
+            FormatError::Unsupported(m)
+            | FormatError::Damaged(m)
+            | FormatError::TooLarge(m)
+            | FormatError::Empty(m) => f.write_str(m),
         }
     }
 }
@@ -57,7 +60,9 @@ impl From<io::Error> for FormatError {
         match e.kind() {
             io::ErrorKind::FileTooLarge => FormatError::TooLarge(e.to_string()),
             // What a reader says of bytes that can't be what they should be.
-            io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => FormatError::Damaged(e.to_string()),
+            io::ErrorKind::InvalidData | io::ErrorKind::UnexpectedEof => {
+                FormatError::Damaged(e.to_string())
+            }
             _ => FormatError::Io(e),
         }
     }
@@ -106,12 +111,33 @@ mod tests {
     fn errors_say_what_kind_of_trouble_it_is() {
         let missing = FormatError::from(io::Error::from(io::ErrorKind::NotFound));
         assert!(missing.is_missing() && !missing.is_the_files_fault());
-        assert!(std::error::Error::source(&missing).is_some(), "the cause is kept");
-        let big = FormatError::from(io::Error::new(io::ErrorKind::FileTooLarge, TooLarge::UNPACKED));
-        assert!(matches!(&big, FormatError::TooLarge(m) if m.contains("too large")), "{big}");
-        assert!(matches!(FormatError::from(io::Error::from(io::ErrorKind::InvalidData)), FormatError::Damaged(_)));
-        assert!(matches!(FormatError::from("it ended early"), FormatError::Damaged(_)));
-        assert_eq!(FormatError::Empty("No notes.".into()).to_string(), "No notes.");
-        assert_eq!(String::from(FormatError::Unsupported("Not here.".into())), "Not here.");
+        assert!(
+            std::error::Error::source(&missing).is_some(),
+            "the cause is kept"
+        );
+        let big = FormatError::from(io::Error::new(
+            io::ErrorKind::FileTooLarge,
+            TooLarge::UNPACKED,
+        ));
+        assert!(
+            matches!(&big, FormatError::TooLarge(m) if m.contains("too large")),
+            "{big}"
+        );
+        assert!(matches!(
+            FormatError::from(io::Error::from(io::ErrorKind::InvalidData)),
+            FormatError::Damaged(_)
+        ));
+        assert!(matches!(
+            FormatError::from("it ended early"),
+            FormatError::Damaged(_)
+        ));
+        assert_eq!(
+            FormatError::Empty("No notes.".into()).to_string(),
+            "No notes."
+        );
+        assert_eq!(
+            String::from(FormatError::Unsupported("Not here.".into())),
+            "Not here."
+        );
     }
 }

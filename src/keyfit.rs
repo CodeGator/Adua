@@ -16,14 +16,20 @@ pub fn capo_fret(field: &str) -> Option<u8> {
     if f.is_empty() || f.eq_ignore_ascii_case("none") || f.eq_ignore_ascii_case("no") {
         return Some(0);
     }
-    let digits: String = f.chars().skip_while(|c| !c.is_ascii_digit()).take_while(|c| c.is_ascii_digit()).collect();
+    let digits: String = f
+        .chars()
+        .skip_while(|c| !c.is_ascii_digit())
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
     digits.parse().ok().filter(|&n| n <= 11)
 }
 
 /// Whether a chord has a common open shape on a guitar in standard tuning. A
 /// chord over another bass note counts as the chord itself.
 pub fn is_open(name: &str) -> bool {
-    let Some((root, rest, _)) = split_chord(name) else { return false };
+    let Some((root, rest, _)) = split_chord(name) else {
+        return false;
+    };
     let rest = match rest.as_str() {
         "min" => "m",
         "M7" | "\u{0394}" | "\u{0394}7" => "maj7",
@@ -79,7 +85,14 @@ pub struct Choice {
 fn choice(chords: &[String], now: u8, shift: i32, capo: u8) -> Choice {
     let delta = nearest(now as i32 + shift - capo as i32);
     let (open, all) = open_count(chords, delta);
-    Choice { shift, capo, delta, open, chords: all, room: None }
+    Choice {
+        shift,
+        capo,
+        delta,
+        open,
+        chords: all,
+        room: None,
+    }
 }
 
 /// Every capo fret for the song as it sounds now, the easiest first. `now` is
@@ -125,22 +138,38 @@ pub fn key_choices(chords: &[String], now: u8, voice: (u8, u8), melody: (u8, u8)
     let mut out: Vec<Choice> = (-5..=6)
         .filter_map(|shift| {
             let room = room(voice, melody, shift)?;
-            Some(Choice { room: Some(room), ..best_capo(chords, now, shift) })
+            Some(Choice {
+                room: Some(room),
+                ..best_capo(chords, now, shift)
+            })
         })
         .collect();
     out.sort_by_key(|c| {
         let spare = c.room.map(|r| r.0.min(r.1)).unwrap_or(0);
-        (std::cmp::Reverse(c.open), std::cmp::Reverse(spare), c.shift.abs(), c.shift)
+        (
+            std::cmp::Reverse(c.open),
+            std::cmp::Reverse(spare),
+            c.shift.abs(),
+            c.shift,
+        )
     });
     out
 }
 
 /// A key's usual name, as a chart writes it: "F#", "Ebm".
 pub fn key_name(root: i32, minor: bool) -> String {
-    const MAJOR: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
-    const MINOR: [&str; 12] = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B"];
+    const MAJOR: [&str; 12] = [
+        "C", "Db", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B",
+    ];
+    const MINOR: [&str; 12] = [
+        "C", "C#", "D", "Eb", "E", "F", "F#", "G", "G#", "A", "Bb", "B",
+    ];
     let i = root.rem_euclid(12) as usize;
-    if minor { format!("{}m", MINOR[i]) } else { MAJOR[i].to_string() }
+    if minor {
+        format!("{}m", MINOR[i])
+    } else {
+        MAJOR[i].to_string()
+    }
 }
 
 #[cfg(test)]
@@ -153,7 +182,14 @@ mod tests {
 
     #[test]
     fn a_capo_field_is_read() {
-        for (field, fret) in [("None", 0), ("", 0), ("none", 0), ("2", 2), (" 4th fret", 4), ("Capo 3", 3)] {
+        for (field, fret) in [
+            ("None", 0),
+            ("", 0),
+            ("none", 0),
+            ("2", 2),
+            (" 4th fret", 4),
+            ("Capo 3", 3),
+        ] {
             assert_eq!(capo_fret(field), Some(fret), "{field}");
         }
         assert_eq!(capo_fret("III"), None);
@@ -162,7 +198,10 @@ mod tests {
 
     #[test]
     fn open_shapes_are_told_from_barred_ones() {
-        for c in ["C", "A", "G", "E", "D", "Am", "Em", "Dm", "B7", "Fmaj7", "Dsus4", "Cadd9", "D/F#", "Emin"] {
+        for c in [
+            "C", "A", "G", "E", "D", "Am", "Em", "Dm", "B7", "Fmaj7", "Dsus4", "Cadd9", "D/F#",
+            "Emin",
+        ] {
             assert!(is_open(c), "{c}");
         }
         for c in ["F", "B", "Bm", "F#m", "C#m7", "Bb", "Eb7", "N.C."] {
@@ -176,7 +215,10 @@ mod tests {
         // B flat, E flat, F and G minor: with a capo on 3 they are G, C, D and Em.
         let chords = ["Bb", "Eb", "F", "Gm"].map(String::from).to_vec();
         let all = capo_choices(&chords, 0);
-        assert_eq!((all[0].capo, all[0].delta, all[0].open, all[0].shift), (3, -3, 4, 0));
+        assert_eq!(
+            (all[0].capo, all[0].delta, all[0].open, all[0].shift),
+            (3, -3, 4, 0)
+        );
         assert_eq!(all.len(), MAX_CAPO as usize + 1);
         // Written for that capo already, no capo means writing them as they sound.
         let from_three = capo_choices(&song(), 3);
@@ -189,9 +231,15 @@ mod tests {
         // The melody runs from B3 to E5; the voice from A2 to E4.
         let (melody, voice) = ((59, 76), (45, 64));
         let keys = key_choices(&song(), 0, voice, melody);
-        let got: Vec<_> = keys.iter().map(|c| (c.shift, c.capo, c.open, c.room.unwrap())).collect();
+        let got: Vec<_> = keys
+            .iter()
+            .map(|c| (c.shift, c.capo, c.open, c.room.unwrap()))
+            .collect();
         // G as it is, an octave down; then F sharp with room at both ends; then F.
-        assert_eq!(got, [(0, 0, 4, (2, 0)), (-1, 4, 3, (1, 1)), (-2, 3, 3, (0, 2))]);
+        assert_eq!(
+            got,
+            [(0, 0, 4, (2, 0)), (-1, 4, 3, (1, 1)), (-2, 3, 3, (0, 2))]
+        );
         assert!(too_wide(voice, melody) <= 0);
         // A narrower voice can't sing it in any key.
         assert_eq!(too_wide((45, 57), melody), 5);

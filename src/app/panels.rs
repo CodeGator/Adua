@@ -1,13 +1,13 @@
 //! Window layout: menus, toolbar, title strip, dialogs and panel arrangement.
 
-use crate::num;
 use super::dock::Pane;
 use super::widgets::*;
 use super::{App, Pending};
 use crate::model::{Dur, fmt_time};
+use crate::num;
 use crate::score::Notation;
-use egui_phosphor::regular as ph;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Ui, Vec2};
+use egui_phosphor::regular as ph;
 
 pub const TOOLBAR_BG: Color32 = Color32::from_rgb(58, 63, 76);
 pub const PANEL_BG: Color32 = Color32::from_rgb(42, 45, 53);
@@ -36,12 +36,26 @@ impl App {
                     self.browse.show = !self.browse.show;
                 }
                 ui.add_space(6.0);
-                if glyph_toggle(ui, self.panel_shown(Pane::Palette), "Edition palette", ph::SIDEBAR_SIMPLE).clicked() {
+                if glyph_toggle(
+                    ui,
+                    self.panel_shown(Pane::Palette),
+                    "Edition palette",
+                    ph::SIDEBAR_SIMPLE,
+                )
+                .clicked()
+                {
                     self.toggle_panel(Pane::Palette);
                 }
             });
             // The tracks and mixer stay in reach in markup mode, for playing.
-            if glyph_toggle(ui, self.panel_shown(Pane::Tracks), "Tracks and mixer", ph::ROWS).clicked() {
+            if glyph_toggle(
+                ui,
+                self.panel_shown(Pane::Tracks),
+                "Tracks and mixer",
+                ph::ROWS,
+            )
+            .clicked()
+            {
                 self.toggle_panel(Pane::Tracks);
             }
             ui.add_enabled_ui(!marking, |ui| {
@@ -61,29 +75,54 @@ impl App {
             // The page layout, as in View (the order of `view_mode`): icons only, with the name
             // as a tip, so the list stays small.
             let mode = usize::from(self.view.mode).min(super::prefs::LAYOUTS.len() - 1);
-            let combo = egui::ComboBox::from_id_salt("view-mode").width(48.0).selected_text("").show_ui(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 2.0;
-                // Each layout's icon with its name beside it.
-                for (v, label) in super::prefs::LAYOUTS.iter().enumerate() {
-                    let (r, resp) = ui.allocate_exact_size(Vec2::new(178.0, 28.0), Sense::click());
-                    let p = ui.painter();
-                    if v == mode {
-                        p.rect_filled(r.shrink(1.0), 4.0, BLUE);
-                    } else if resp.hovered() {
-                        p.rect_filled(r.shrink(1.0), 4.0, Color32::from_gray(80));
+            let combo = egui::ComboBox::from_id_salt("view-mode")
+                .width(48.0)
+                .selected_text("")
+                .show_ui(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 2.0;
+                    // Each layout's icon with its name beside it.
+                    for (v, label) in super::prefs::LAYOUTS.iter().enumerate() {
+                        let (r, resp) =
+                            ui.allocate_exact_size(Vec2::new(178.0, 28.0), Sense::click());
+                        let p = ui.painter();
+                        if v == mode {
+                            p.rect_filled(r.shrink(1.0), 4.0, BLUE);
+                        } else if resp.hovered() {
+                            p.rect_filled(r.shrink(1.0), 4.0, Color32::from_gray(80));
+                        }
+                        super::icons::LAYOUT_ICONS[v](
+                            p,
+                            Rect::from_center_size(
+                                Pos2::new(r.left() + 18.0, r.center().y),
+                                Vec2::splat(16.0),
+                            ),
+                            Color32::from_gray(235),
+                        );
+                        p.text(
+                            Pos2::new(r.left() + 38.0, r.center().y),
+                            Align2::LEFT_CENTER,
+                            *label,
+                            FontId::proportional(13.5),
+                            Color32::from_gray(235),
+                        );
+                        if resp.clicked() {
+                            self.view.mode = num::fit::<u8>(v);
+                            ui.close();
+                        }
                     }
-                    super::icons::LAYOUT_ICONS[v](p, Rect::from_center_size(Pos2::new(r.left() + 18.0, r.center().y), Vec2::splat(16.0)), Color32::from_gray(235));
-                    p.text(Pos2::new(r.left() + 38.0, r.center().y), Align2::LEFT_CENTER, *label, FontId::proportional(13.5), Color32::from_gray(235));
-                    if resp.clicked() {
-                        self.view.mode = num::fit::<u8>(v);
-                        ui.close();
-                    }
-                }
-            });
+                });
             // The chosen layout's icon in the closed box.
             let at = combo.response.rect;
-            ui.painter().text(Pos2::new(at.left() + 14.0, at.center().y), Align2::CENTER_CENTER, ph::BROWSERS, FontId::proportional(20.0), Color32::from_gray(228));
-            combo.response.on_hover_text(format!("Layout: {}", super::prefs::LAYOUTS[mode]));
+            ui.painter().text(
+                Pos2::new(at.left() + 14.0, at.center().y),
+                Align2::CENTER_CENTER,
+                ph::BROWSERS,
+                FontId::proportional(20.0),
+                Color32::from_gray(228),
+            );
+            combo
+                .response
+                .on_hover_text(format!("Layout: {}", super::prefs::LAYOUTS[mode]));
             // Centre the transport and display.
             let block_w = 5.0 * 33.0 + 392.0 + 140.0;
             let target = left_x + full_w * 0.5 - block_w * 0.5;
@@ -154,7 +193,10 @@ impl App {
                 ui.label(egui::RichText::new("Relative speed").strong());
                 for v in [25.0f32, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0] {
                     if ui
-                        .selectable_label((self.play.speed - v).abs() < 0.5, format!("{}%", num::whole::<i32>(v)))
+                        .selectable_label(
+                            (self.play.speed - v).abs() < 0.5,
+                            format!("{}%", num::whole::<i32>(v)),
+                        )
                         .clicked()
                     {
                         self.play.speed = v;
@@ -204,7 +246,10 @@ impl App {
         let r = Rect::from_min_size(all.min, Vec2::new(330.0, 40.0));
         let txt = Color32::from_gray(235);
         let dim = Color32::from_gray(150);
-        let (bar, _) = self.play.beat.unwrap_or((self.cursor.bar, self.cursor.beat));
+        let (bar, _) = self
+            .play
+            .beat
+            .unwrap_or((self.cursor.bar, self.cursor.beat));
         let mb = &self.file.song.master[bar];
         let tr = &self.file.song.tracks[self.cursor.track];
         super::trackicons::draw(
@@ -317,7 +362,9 @@ impl App {
             FontId::proportional(11.5),
             txt,
         );
-        let tempo = num::whole::<u32>((self.file.song.tempo_at(bar) as f32 * self.play.speed / 100.0).round());
+        let tempo = num::whole::<u32>(
+            (self.file.song.tempo_at(bar) as f32 * self.play.speed / 100.0).round(),
+        );
         let tr_rect = p.text(
             Pos2::new(r.left() + 228.0, y2),
             Align2::LEFT_TOP,
@@ -331,7 +378,10 @@ impl App {
                 ui.id().with("lcd_tempo"),
                 Sense::click(),
             )
-            .on_hover_text(super::shortcuts::tip("Edit the tempo", super::shortcuts::Act::Automations));
+            .on_hover_text(super::shortcuts::tip(
+                "Edit the tempo",
+                super::shortcuts::Act::Automations,
+            ));
         if tempo_resp.hovered() {
             ui.painter().rect_stroke(
                 tr_rect.expand(3.0),
@@ -364,7 +414,12 @@ impl App {
         {
             // A long name (a drum sound) goes on two lines, as small as it needs to fit.
             let mut size = 19.0f32;
-            let text = if p.layout_no_wrap(name.clone(), FontId::proportional(size), Color32::WHITE).size().x > nr.width() - 8.0 {
+            let text = if p
+                .layout_no_wrap(name.clone(), FontId::proportional(size), Color32::WHITE)
+                .size()
+                .x
+                > nr.width() - 8.0
+            {
                 size = 13.0;
                 name.replacen(" (", "\n(", 1)
             } else {
@@ -372,7 +427,12 @@ impl App {
             };
             let grey = Color32::from_gray(170);
             let lay = |size: f32| {
-                let mut job = egui::text::LayoutJob::simple(text.clone(), FontId::proportional(size), grey, f32::INFINITY);
+                let mut job = egui::text::LayoutJob::simple(
+                    text.clone(),
+                    FontId::proportional(size),
+                    grey,
+                    f32::INFINITY,
+                );
                 job.halign = egui::Align::Center;
                 p.layout_job(job)
             };
@@ -381,7 +441,11 @@ impl App {
                 size -= 0.5;
                 galley = lay(size);
             }
-            p.galley(Pos2::new(nr.center().x, nr.center().y - galley.size().y * 0.5), galley, grey);
+            p.galley(
+                Pos2::new(nr.center().x, nr.center().y - galley.size().y * 0.5),
+                galley,
+                grey,
+            );
         }
     }
 
@@ -449,9 +513,13 @@ impl App {
                 .resizable(false)
                 .default_width(520.0)
                 .show(ctx, |ui| {
-                    egui::ScrollArea::vertical().min_scrolled_height((ctx.content_rect().height() - 140.0).clamp(240.0, 640.0)).show(ui, |ui| {
-                        super::actions::shortcut_rows(ui);
-                    });
+                    egui::ScrollArea::vertical()
+                        .min_scrolled_height(
+                            (ctx.content_rect().height() - 140.0).clamp(240.0, 640.0),
+                        )
+                        .show(ui, |ui| {
+                            super::actions::shortcut_rows(ui);
+                        });
                 });
         }
         self.about_window(ctx);
@@ -488,7 +556,11 @@ impl App {
         if self.toast.0.is_empty() || age > 5.0 {
             return;
         }
-        let alpha = if age > 4.0 { num::single(5.0 - age) } else { 1.0 };
+        let alpha = if age > 4.0 {
+            num::single(5.0 - age)
+        } else {
+            1.0
+        };
         let p = ctx.layer_painter(egui::LayerId::new(
             egui::Order::Foreground,
             egui::Id::new("toast"),
@@ -544,13 +616,24 @@ impl App {
             0
         } else {
             use super::shortcuts::{Act, Trigger, keys_of};
-            let mut tab_keys: Vec<(super::shortcuts::Binding, i32)> =
-                keys_of(Act::PrevTab).into_iter().map(|b| (b, -1)).chain(keys_of(Act::NextTab).into_iter().map(|b| (b, 1))).collect();
-            tab_keys.sort_by_key(|(b, _)| std::cmp::Reverse(b.ctrl as u8 + b.alt as u8 + b.shift as u8));
+            let mut tab_keys: Vec<(super::shortcuts::Binding, i32)> = keys_of(Act::PrevTab)
+                .into_iter()
+                .map(|b| (b, -1))
+                .chain(keys_of(Act::NextTab).into_iter().map(|b| (b, 1)))
+                .collect();
+            tab_keys.sort_by_key(|(b, _)| {
+                std::cmp::Reverse(b.ctrl as u8 + b.alt as u8 + b.shift as u8)
+            });
             ctx.input_mut(|i| {
                 for (b, dir) in tab_keys {
                     if let Trigger::Key(k) = b.trigger {
-                        let m = egui::Modifiers { alt: b.alt, ctrl: b.ctrl, shift: b.shift, mac_cmd: false, command: b.ctrl };
+                        let m = egui::Modifiers {
+                            alt: b.alt,
+                            ctrl: b.ctrl,
+                            shift: b.shift,
+                            mac_cmd: false,
+                            command: b.ctrl,
+                        };
                         if i.consume_key(m, k) {
                             return dir;
                         }
@@ -572,8 +655,7 @@ impl App {
         if closing && self.demo.screenshot.is_none() && crate::surroundings::is_the_persons_app() {
             super::prefs::save_session(&self.open_paths());
         }
-        if closing && !self.win.quitting && self.any_dirty() && self.demo.screenshot.is_none()
-        {
+        if closing && !self.win.quitting && self.any_dirty() && self.demo.screenshot.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             // The question is asked about a file that has changes.
             if !self.file.dirty
@@ -629,10 +711,9 @@ impl App {
                     .fill(Color32::from_rgb(32, 34, 40))
                     .inner_margin(egui::Margin::symmetric(6, 2)),
             )
-            .show(ui, |ui| {
-                self.ribbon_ui(ui)
-            });
-        self.tour.anchor(super::tour::Target::Ribbon, menu.response.rect);
+            .show(ui, |ui| self.ribbon_ui(ui));
+        self.tour
+            .anchor(super::tour::Target::Ribbon, menu.response.rect);
         self.backstage_ui(&ctx, menu.response.rect.bottom());
         if self.browse.show {
             // The open files stay in their tabs while the start screen shows.

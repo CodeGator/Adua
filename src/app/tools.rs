@@ -1,9 +1,9 @@
 //! Tool windows: directions, add track, chords, scales, lyrics, command palette,
 //! speed trainer and the built-in user guide.
 
-use crate::num;
 use super::App;
 use crate::model::*;
+use crate::num;
 use egui::{Align2, RichText, Vec2};
 use std::collections::HashMap;
 
@@ -79,11 +79,15 @@ pub type Cmd = fn(&mut App);
 pub fn commands() -> Vec<(&'static str, Cmd)> {
     vec![
         ("tour: Take the tour of the window", |a| a.start_tour()),
-        ("ai: Show or hide the AI assistant", |a| a.toggle_panel(super::dock::Pane::Ai)),
+        ("ai: Show or hide the AI assistant", |a| {
+            a.toggle_panel(super::dock::Pane::Ai)
+        }),
         ("add-bar: Insert a bar after this one", |a| {
             a.insert_bar(a.cursor.bar + 1)
         }),
-        ("delete-bar: Delete this bar", |a| a.delete_bar(a.cursor.bar)),
+        ("delete-bar: Delete this bar", |a| {
+            a.delete_bar(a.cursor.bar)
+        }),
         ("palm-mute: Palm mute", |a| {
             a.toggle_note_flag("Palm mute", |n| &mut n.palm_mute)
         }),
@@ -116,10 +120,22 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.beat_edit(|b| b.fermata = !b.fermata)
         }),
         ("crescendo: Crescendo", |a| {
-            a.beat_edit(|b| b.hairpin = if b.hairpin == Hairpin::Crescendo { Hairpin::None } else { Hairpin::Crescendo })
+            a.beat_edit(|b| {
+                b.hairpin = if b.hairpin == Hairpin::Crescendo {
+                    Hairpin::None
+                } else {
+                    Hairpin::Crescendo
+                }
+            })
         }),
         ("decrescendo: Decrescendo", |a| {
-            a.beat_edit(|b| b.hairpin = if b.hairpin == Hairpin::Diminuendo { Hairpin::None } else { Hairpin::Diminuendo })
+            a.beat_edit(|b| {
+                b.hairpin = if b.hairpin == Hairpin::Diminuendo {
+                    Hairpin::None
+                } else {
+                    Hairpin::Diminuendo
+                }
+            })
         }),
         ("fade-in: Fade in", |a| {
             a.beat_edit(|b| b.fade_in = !b.fade_in)
@@ -149,7 +165,9 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         ("lyrics: Lyrics editor", |a| a.lyrics.open = true),
         ("transpose: Transpose", |a| a.xpose.open = true),
         ("harmony: Add harmony", |a| a.open_harmony()),
-        ("scales: Chords & Scales", |a| a.open_chord_scales(super::chordscales::Mode::Scales)),
+        ("scales: Chords & Scales", |a| {
+            a.open_chord_scales(super::chordscales::Mode::Scales)
+        }),
         ("caged: CAGED shapes", |a| a.open_caged()),
         ("circle: Circle of Fifths", |a| a.open_circle()),
         ("section: Name this section", |a| a.edit_section()),
@@ -216,7 +234,9 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             }
         }),
         ("loop: Loop playback", |a| a.play.looping = !a.play.looping),
-        ("metronome: Metronome", |a| a.play.metronome = !a.play.metronome),
+        ("metronome: Metronome", |a| {
+            a.play.metronome = !a.play.metronome
+        }),
         ("count-in: Count-in", |a| a.play.count_in = !a.play.count_in),
         ("play: Play / pause", |a| a.toggle_play()),
         ("play-from-start: Play from the beginning", |a| {
@@ -233,7 +253,9 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         ("save: Save", |a| a.save(false)),
         ("undo: Undo", |a| a.do_undo()),
         ("redo: Redo", |a| a.do_redo()),
-        ("user-guide: Open the user guide", |a| a.help.guide_open = true),
+        ("user-guide: Open the user guide", |a| {
+            a.help.guide_open = true
+        }),
     ]
 }
 
@@ -244,7 +266,10 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
 /// The user guide as (title, text) with the shortcuts filled in from the keymap, for the AI
 /// assistant to answer questions about Adua from.
 pub(super) fn guide_sections() -> Vec<(String, String)> {
-    GUIDE.iter().map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b))).collect()
+    GUIDE
+        .iter()
+        .map(|(t, b)| (t.to_string(), super::shortcuts::fill_keys(b)))
+        .collect()
 }
 
 const GUIDE: [(&str, &str); 41] = [
@@ -479,7 +504,11 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        if let Some(p) = self.file_dialog().add_filter("MusicXML", &["musicxml", "xml", "mxl"]).pick_file() {
+        if let Some(p) = self
+            .file_dialog()
+            .add_filter("MusicXML", &["musicxml", "xml", "mxl"])
+            .pick_file()
+        {
             self.open_path(p);
         }
     }
@@ -489,7 +518,11 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        if let Some(p) = self.file_dialog().add_filter("Power Tab", &["ptb"]).pick_file() {
+        if let Some(p) = self
+            .file_dialog()
+            .add_filter("Power Tab", &["ptb"])
+            .pick_file()
+        {
             self.open_path(p);
         }
     }
@@ -499,7 +532,11 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        if let Some(p) = self.file_dialog().add_filter("TablEdit", &["tef"]).pick_file() {
+        if let Some(p) = self
+            .file_dialog()
+            .add_filter("TablEdit", &["tef"])
+            .pick_file()
+        {
             self.open_path(p);
         }
     }
@@ -624,25 +661,58 @@ impl App {
             Act(super::shortcuts::Act),
             Expr(super::expression::Entry),
         }
-        let mode = self.cmdbar.text.chars().next().filter(|c| matches!(c, '@' | '>'));
-        let q = self.cmdbar.text.trim_start_matches(['@', '>']).to_lowercase();
-        let words_match = |name: &str| q.trim().is_empty() || q.trim() == "?" || q.split_whitespace().all(|w| name.to_lowercase().contains(w));
+        let mode = self
+            .cmdbar
+            .text
+            .chars()
+            .next()
+            .filter(|c| matches!(c, '@' | '>'));
+        let q = self
+            .cmdbar
+            .text
+            .trim_start_matches(['@', '>'])
+            .to_lowercase();
+        let words_match = |name: &str| {
+            q.trim().is_empty()
+                || q.trim() == "?"
+                || q.split_whitespace()
+                    .all(|w| name.to_lowercase().contains(w))
+        };
         let rows: Vec<(String, Run)> = match mode {
             Some('@') => {
                 use super::shortcuts::{ACTIONS, Act, Ctx, sc};
                 ACTIONS
                     .iter()
                     .filter(|x| x.ctx != Ctx::Chart)
-                    .filter(|x| !matches!(x.act, Act::Digits | Act::Quit | Act::CommandPalette | Act::ActionList | Act::ExpressionText))
+                    .filter(|x| {
+                        !matches!(
+                            x.act,
+                            Act::Digits
+                                | Act::Quit
+                                | Act::CommandPalette
+                                | Act::ActionList
+                                | Act::ExpressionText
+                        )
+                    })
                     .filter(|x| words_match(&format!("{} {}", x.name, x.group.title())))
                     .map(|x| {
                         let keys = sc(x.act);
-                        let keys = if keys.is_empty() { String::new() } else { format!("   [{keys}]") };
-                        (format!("{}   \u{2014} {}{keys}", x.name, x.group.title()), Run::Act(x.act))
+                        let keys = if keys.is_empty() {
+                            String::new()
+                        } else {
+                            format!("   [{keys}]")
+                        };
+                        (
+                            format!("{}   \u{2014} {}{keys}", x.name, x.group.title()),
+                            Run::Act(x.act),
+                        )
                     })
                     .collect()
             }
-            Some(_) => super::expression::entries(&q).into_iter().map(|e| (e.name(), Run::Expr(e))).collect(),
+            Some(_) => super::expression::entries(&q)
+                .into_iter()
+                .map(|e| (e.name(), Run::Expr(e)))
+                .collect(),
             None => commands()
                 .into_iter()
                 .filter(|(n, _)| words_match(n))
@@ -667,7 +737,11 @@ impl App {
             .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 90.0))
             .fixed_size(Vec2::new(460.0, 0.0))
             .show(ctx, |ui| {
-                let r = ui.add(egui::TextEdit::singleline(&mut self.cmdbar.text).hint_text(hint).desired_width(f32::INFINITY));
+                let r = ui.add(
+                    egui::TextEdit::singleline(&mut self.cmdbar.text)
+                        .hint_text(hint)
+                        .desired_width(f32::INFINITY),
+                );
                 r.request_focus();
                 if ui.input(|i| i.key_pressed(egui::Key::ArrowDown)) {
                     self.cmdbar.sel = (self.cmdbar.sel + 1).min(rows.len().saturating_sub(1));
@@ -678,17 +752,21 @@ impl App {
                 if r.changed() {
                     self.cmdbar.sel = 0;
                 }
-                egui::ScrollArea::vertical().min_scrolled_height(list_h).max_height(list_h).show(ui, |ui| {
-                    for (k, (label, _)) in rows.iter().enumerate() {
-                        let resp = ui.selectable_label(k == self.cmdbar.sel, RichText::new(label));
-                        if k == self.cmdbar.sel {
-                            resp.scroll_to_me(None);
+                egui::ScrollArea::vertical()
+                    .min_scrolled_height(list_h)
+                    .max_height(list_h)
+                    .show(ui, |ui| {
+                        for (k, (label, _)) in rows.iter().enumerate() {
+                            let resp =
+                                ui.selectable_label(k == self.cmdbar.sel, RichText::new(label));
+                            if k == self.cmdbar.sel {
+                                resp.scroll_to_me(None);
+                            }
+                            if resp.clicked() {
+                                run = Some(k);
+                            }
                         }
-                        if resp.clicked() {
-                            run = Some(k);
-                        }
-                    }
-                });
+                    });
                 // The highlighted expression says what it does, as in Guitar Pro 8.
                 if let Some((_, Run::Expr(e))) = rows.get(self.cmdbar.sel) {
                     ui.separator();
@@ -751,7 +829,10 @@ impl App {
         let mut open = true;
         // Wide and tall, in the middle: it is for reading. It can be resized and moved.
         let screen = ctx.content_rect();
-        let size = Vec2::new((screen.width() - 80.0).clamp(320.0, 1120.0), (screen.height() - 140.0).max(240.0));
+        let size = Vec2::new(
+            (screen.width() - 80.0).clamp(320.0, 1120.0),
+            (screen.height() - 140.0).max(240.0),
+        );
         egui::Window::new("Adua user guide")
             .open(&mut open)
             .default_size(size)
@@ -761,46 +842,64 @@ impl App {
                 let height = ui.available_height();
                 ui.horizontal_top(|ui| {
                     // The table of contents: a click goes to the section.
-                    ui.allocate_ui_with_layout(Vec2::new(CONTENTS_WIDTH, height), egui::Layout::top_down(egui::Align::Min), |ui| {
-                        ui.set_width(CONTENTS_WIDTH);
-                        ui.label(RichText::new("Contents").strong().size(16.0));
-                        ui.add_space(4.0);
-                        egui::ScrollArea::vertical().id_salt("guide-contents").auto_shrink([false, false]).show(ui, |ui| {
-                            for title in GUIDE.iter().map(|s| s.0).chain([ALL_SHORTCUTS]) {
-                                if ui.selectable_label(*at == title, RichText::new(title).size(14.0)).clicked() {
-                                    *goto = Some(title);
-                                }
-                            }
-                        });
-                    });
+                    ui.allocate_ui_with_layout(
+                        Vec2::new(CONTENTS_WIDTH, height),
+                        egui::Layout::top_down(egui::Align::Min),
+                        |ui| {
+                            ui.set_width(CONTENTS_WIDTH);
+                            ui.label(RichText::new("Contents").strong().size(16.0));
+                            ui.add_space(4.0);
+                            egui::ScrollArea::vertical()
+                                .id_salt("guide-contents")
+                                .auto_shrink([false, false])
+                                .show(ui, |ui| {
+                                    for title in GUIDE.iter().map(|s| s.0).chain([ALL_SHORTCUTS]) {
+                                        if ui
+                                            .selectable_label(
+                                                *at == title,
+                                                RichText::new(title).size(14.0),
+                                            )
+                                            .clicked()
+                                        {
+                                            *goto = Some(title);
+                                        }
+                                    }
+                                });
+                        },
+                    );
                     ui.separator();
                     ui.vertical(|ui| {
-                        egui::ScrollArea::vertical().id_salt("guide-text").auto_shrink([false, false]).show(ui, |ui| {
-                            // The section being read: the last one whose title is at or above the top.
-                            let top = ui.clip_rect().top() + 40.0;
-                            let mut reading = GUIDE[0].0;
-                            let mut heading = |ui: &mut egui::Ui, title: &'static str| {
-                                let r = ui.label(RichText::new(title).strong().size(15.0));
-                                if r.rect.top() <= top {
-                                    reading = title;
+                        egui::ScrollArea::vertical()
+                            .id_salt("guide-text")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| {
+                                // The section being read: the last one whose title is at or above the top.
+                                let top = ui.clip_rect().top() + 40.0;
+                                let mut reading = GUIDE[0].0;
+                                let mut heading = |ui: &mut egui::Ui, title: &'static str| {
+                                    let r = ui.label(RichText::new(title).strong().size(15.0));
+                                    if r.rect.top() <= top {
+                                        reading = title;
+                                    }
+                                    if *goto == Some(title) {
+                                        r.scroll_to_me(Some(egui::Align::TOP));
+                                        *goto = None;
+                                    }
+                                };
+                                for (title, body) in GUIDE {
+                                    heading(ui, title);
+                                    ui.label(super::shortcuts::fill_keys(body));
+                                    for &(_, name, png) in
+                                        GUIDE_PICTURES.iter().filter(|p| p.0 == title)
+                                    {
+                                        guide_picture(ui, pictures, name, png);
+                                    }
+                                    ui.add_space(12.0);
                                 }
-                                if *goto == Some(title) {
-                                    r.scroll_to_me(Some(egui::Align::TOP));
-                                    *goto = None;
-                                }
-                            };
-                            for (title, body) in GUIDE {
-                                heading(ui, title);
-                                ui.label(super::shortcuts::fill_keys(body));
-                                for &(_, name, png) in GUIDE_PICTURES.iter().filter(|p| p.0 == title) {
-                                    guide_picture(ui, pictures, name, png);
-                                }
-                                ui.add_space(12.0);
-                            }
-                            heading(ui, ALL_SHORTCUTS);
-                            super::actions::shortcut_rows(ui);
-                            *at = reading;
-                        });
+                                heading(ui, ALL_SHORTCUTS);
+                                super::actions::shortcut_rows(ui);
+                                *at = reading;
+                            });
                     });
                 });
             });
@@ -816,7 +915,11 @@ const ALL_SHORTCUTS: &str = "All keyboard shortcuts";
 /// A picture under a section of the guide: the section's title, the file's name and the file.
 macro_rules! picture {
     ($section:literal, $file:literal) => {
-        ($section, $file, include_bytes!(concat!("../../docs/", $file)) as &[u8])
+        (
+            $section,
+            $file,
+            include_bytes!(concat!("../../docs/", $file)) as &[u8],
+        )
     };
 }
 
@@ -838,7 +941,10 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Tracks and the mixer", "guide/mixer.png"),
     picture!("Tracks and the mixer", "guide/add-track.png"),
     picture!("Changing instruments during a song", "guide/sounds.png"),
-    picture!("Changing instruments during a song", "guide/sound-changes.png"),
+    picture!(
+        "Changing instruments during a song",
+        "guide/sound-changes.png"
+    ),
     picture!("Tuning and the tuner", "guide/tuner.png"),
     picture!("Harmony", "guide/harmony.png"),
     picture!("Voices", "guide/voices.png"),
@@ -864,7 +970,10 @@ const GUIDE_PICTURES: &[(&str, &str, &[u8])] = &[
     picture!("Number charts", "readme/numbers.png"),
     picture!("Stage mode", "readme/stage.png"),
     picture!("Set lists", "readme/setlist.png"),
-    picture!("Suggest chords for a chord chart", "guide/suggest-chords.png"),
+    picture!(
+        "Suggest chords for a chord chart",
+        "guide/suggest-chords.png"
+    ),
     picture!("The AI assistant", "guide/assistant.png"),
 ];
 
@@ -877,7 +986,12 @@ fn png_size(png: &[u8]) -> Option<Vec2> {
 /// A picture of the guide, no wider than its text or than itself. Its room is kept from
 /// the start, so that the contents lead to the right place, and it is read when it first
 /// comes into view.
-fn guide_picture(ui: &mut egui::Ui, loaded: &mut HashMap<&'static str, egui::TextureHandle>, name: &'static str, png: &'static [u8]) {
+fn guide_picture(
+    ui: &mut egui::Ui,
+    loaded: &mut HashMap<&'static str, egui::TextureHandle>,
+    name: &'static str,
+    png: &'static [u8],
+) {
     let Some(full) = png_size(png) else { return };
     ui.add_space(6.0);
     let width = full.x.min(ui.available_width());
@@ -886,11 +1000,14 @@ fn guide_picture(ui: &mut egui::Ui, loaded: &mut HashMap<&'static str, egui::Tex
         return;
     }
     let texture = loaded.entry(name).or_insert_with(|| {
-        let image = image::load_from_memory(png).map(|i| i.to_rgba8()).unwrap_or_default();
+        let image = image::load_from_memory(png)
+            .map(|i| i.to_rgba8())
+            .unwrap_or_default();
         let size = [image.width() as usize, image.height() as usize];
         let pixels = egui::ColorImage::from_rgba_unmultiplied(size, image.as_raw());
         // Smoothed, as the pictures are shown smaller than they are.
-        let smooth = egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
+        let smooth =
+            egui::TextureOptions::LINEAR.with_mipmap_mode(Some(egui::TextureFilter::Linear));
         ui.ctx().load_texture(name, pixels, smooth)
     });
     egui::Image::new((texture.id(), rect.size())).paint_at(ui, rect);
@@ -900,10 +1017,22 @@ fn guide_picture(ui: &mut egui::Ui, loaded: &mut HashMap<&'static str, egui::Tex
 #[test]
 fn every_guide_picture_has_its_section_and_can_be_read() {
     for &(title, name, png) in GUIDE_PICTURES {
-        assert_eq!(GUIDE.iter().filter(|s| s.0 == title).count(), 1, "{name}: {title}");
+        assert_eq!(
+            GUIDE.iter().filter(|s| s.0 == title).count(),
+            1,
+            "{name}: {title}"
+        );
         let image = image::load_from_memory(png).unwrap_or_else(|e| panic!("{name}: {e}"));
-        assert_eq!(png_size(png), Some(Vec2::new(image.width() as f32, image.height() as f32)), "{name}");
-        assert_eq!(GUIDE_PICTURES.iter().filter(|p| p.1 == name).count(), 1, "{name} is there once");
+        assert_eq!(
+            png_size(png),
+            Some(Vec2::new(image.width() as f32, image.height() as f32)),
+            "{name}"
+        );
+        assert_eq!(
+            GUIDE_PICTURES.iter().filter(|p| p.1 == name).count(),
+            1,
+            "{name} is there once"
+        );
     }
 }
 
@@ -912,7 +1041,10 @@ fn every_guide_picture_has_its_section_and_can_be_read() {
 fn every_guide_shortcut_names_an_action() {
     for (title, body) in GUIDE {
         let filled = super::shortcuts::fill_keys(body);
-        assert!(!filled.contains('{') && !filled.contains('}'), "{title}: an unknown action in {{...}}");
+        assert!(
+            !filled.contains('{') && !filled.contains('}'),
+            "{title}: an unknown action in {{...}}"
+        );
     }
 }
 

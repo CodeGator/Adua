@@ -102,15 +102,24 @@ pub(super) fn big(ui: &mut Ui, icon: &str, label: &str, on: bool) -> Response {
 
 /// A big button that stays lit while what it switches is on.
 pub(super) fn big_lit(ui: &mut Ui, icon: &str, label: &str, on: bool, lit: bool) -> Response {
-    let color = if on { Color32::from_gray(228) } else { Color32::from_gray(110) };
+    let color = if on {
+        Color32::from_gray(228)
+    } else {
+        Color32::from_gray(110)
+    };
     let small = FontId::proportional(11.5);
     let name = ui.painter().layout_no_wrap(label.to_owned(), small, color);
     let size = Vec2::new((name.size().x + 12.0).max(54.0), 58.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     if lit {
-        ui.painter().rect_filled(rect, 4.0, Color32::from_rgb(52, 108, 190));
+        ui.painter()
+            .rect_filled(rect, 4.0, Color32::from_rgb(52, 108, 190));
     } else if on && resp.hovered() {
-        let fill = if resp.is_pointer_button_down_on() { Color32::from_rgb(40, 44, 54) } else { Color32::from_rgb(74, 80, 96) };
+        let fill = if resp.is_pointer_button_down_on() {
+            Color32::from_rgb(40, 44, 54)
+        } else {
+            Color32::from_rgb(74, 80, 96)
+        };
         ui.painter().rect_filled(rect, 4.0, fill);
     }
     ui.painter().text(
@@ -120,7 +129,14 @@ pub(super) fn big_lit(ui: &mut Ui, icon: &str, label: &str, on: bool, lit: bool)
         FontId::proportional(26.0),
         color,
     );
-    ui.painter().galley(egui::pos2(rect.center().x - name.size().x * 0.5, rect.bottom() - 6.0 - name.size().y), name, color);
+    ui.painter().galley(
+        egui::pos2(
+            rect.center().x - name.size().x * 0.5,
+            rect.bottom() - 6.0 - name.size().y,
+        ),
+        name,
+        color,
+    );
     resp
 }
 
@@ -183,7 +199,9 @@ impl Groups {
         let from = ui.cursor().min.x;
         ui.vertical(|ui| {
             let font = FontId::proportional(11.0);
-            let galley = ui.painter().layout_no_wrap(name.to_owned(), font.clone(), Color32::from_gray(165));
+            let galley =
+                ui.painter()
+                    .layout_no_wrap(name.to_owned(), font.clone(), Color32::from_gray(165));
             ui.set_min_width(galley.size().x + 8.0);
             let used = ui
                 .horizontal(|ui| {
@@ -192,9 +210,18 @@ impl Groups {
                 })
                 .response
                 .rect;
-            let (r, _) = ui.allocate_exact_size(Vec2::new(used.width().max(galley.size().x), 14.0), Sense::hover());
+            let (r, _) = ui.allocate_exact_size(
+                Vec2::new(used.width().max(galley.size().x), 14.0),
+                Sense::hover(),
+            );
             let at = egui::pos2(used.center().x, r.center().y);
-            ui.painter().text(at, egui::Align2::CENTER_CENTER, name, font, Color32::from_gray(165));
+            ui.painter().text(
+                at,
+                egui::Align2::CENTER_CENTER,
+                name,
+                font,
+                Color32::from_gray(165),
+            );
         });
         ui.separator();
         self.widths[i] = ui.cursor().min.x - from;
@@ -213,7 +240,9 @@ impl BackstageList {
     pub(super) fn run(&mut self, ui: &mut Ui, label: &str, on: bool) -> bool {
         ui.add_enabled(
             on,
-            egui::Button::new(RichText::new(label).size(14.5)).frame(false).min_size(Vec2::new(ui.available_width(), 30.0)),
+            egui::Button::new(RichText::new(label).size(14.5))
+                .frame(false)
+                .min_size(Vec2::new(ui.available_width(), 30.0)),
         )
         .clicked()
     }
@@ -298,7 +327,11 @@ impl App {
             }
             for &tab in tabs {
                 let lit = shown == Some(tab) && !self.ribbon.backstage;
-                let resp = ui.add_enabled_ui(!marking || tab == Tab::Markup, |ui| tab_label(ui, tab.name(), lit)).inner;
+                let resp = ui
+                    .add_enabled_ui(!marking || tab == Tab::Markup, |ui| {
+                        tab_label(ui, tab.name(), lit)
+                    })
+                    .inner;
                 if resp.clicked() {
                     self.ribbon.backstage = false;
                     if shown == Some(tab) {
@@ -315,44 +348,53 @@ impl App {
         if self.ribbon.minimized || self.ribbon.backstage {
             return;
         }
-        egui::Frame::new().fill(BODY_BG).inner_margin(egui::Margin::symmetric(6, 3)).show(ui, |ui| {
-            ui.set_min_height(BODY_H);
-            ui.set_width(ui.available_width());
-            let room = ui.available_width();
-            // The groups that fit in full show in full; the rest fold, last first.
-            let key = (tab, chart);
-            let widths = self.ribbon.widths.remove(&key).unwrap_or_default();
-            let mut g = Groups { folded: Groups::plan(&widths, room), widths, next: 0 };
-            // A window too narrow even for that scrolls the groups sideways.
-            egui::ScrollArea::horizontal().auto_shrink([false, true]).show(ui, |ui| {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    match (chart, tab) {
-                        (true, Tab::Edit) => self.chart_edit_groups(ui, &mut g),
-                        (true, Tab::Section) => self.chart_section_groups(ui, &mut g),
-                        (true, Tab::View) => self.chart_view_groups(ui, &mut g),
-                        (true, Tab::Tools) => self.chart_tools_groups(ui, &mut g),
-                        (_, Tab::Help) => self.help_groups(ui, &mut g, chart),
-                        (_, Tab::Edit) => self.edit_groups(ui, &mut g),
-                        (_, Tab::Track) => self.track_groups(ui, &mut g),
-                        (_, Tab::Bar) => self.bar_groups(ui, &mut g),
-                        (_, Tab::Note) => self.note_groups(ui, &mut g),
-                        (_, Tab::Effects) => self.effects_groups(ui, &mut g),
-                        (_, Tab::Section) => self.section_groups(ui, &mut g),
-                        (_, Tab::View) => self.view_groups(ui, &mut g),
-                        (_, Tab::Markup) => self.markup_group(ui, &mut g),
-                        (_, Tab::Sound) => self.sound_groups(ui, &mut g),
-                        (_, Tab::Tools) => self.tools_groups(ui, &mut g),
-                        (_, Tab::Window) => self.window_groups(ui, &mut g),
-                    }
-                });
+        egui::Frame::new()
+            .fill(BODY_BG)
+            .inner_margin(egui::Margin::symmetric(6, 3))
+            .show(ui, |ui| {
+                ui.set_min_height(BODY_H);
+                ui.set_width(ui.available_width());
+                let room = ui.available_width();
+                // The groups that fit in full show in full; the rest fold, last first.
+                let key = (tab, chart);
+                let widths = self.ribbon.widths.remove(&key).unwrap_or_default();
+                let mut g = Groups {
+                    folded: Groups::plan(&widths, room),
+                    widths,
+                    next: 0,
+                };
+                // A window too narrow even for that scrolls the groups sideways.
+                egui::ScrollArea::horizontal()
+                    .auto_shrink([false, true])
+                    .show(ui, |ui| {
+                        ui.horizontal(|ui| {
+                            ui.spacing_mut().item_spacing.x = 4.0;
+                            match (chart, tab) {
+                                (true, Tab::Edit) => self.chart_edit_groups(ui, &mut g),
+                                (true, Tab::Section) => self.chart_section_groups(ui, &mut g),
+                                (true, Tab::View) => self.chart_view_groups(ui, &mut g),
+                                (true, Tab::Tools) => self.chart_tools_groups(ui, &mut g),
+                                (_, Tab::Help) => self.help_groups(ui, &mut g, chart),
+                                (_, Tab::Edit) => self.edit_groups(ui, &mut g),
+                                (_, Tab::Track) => self.track_groups(ui, &mut g),
+                                (_, Tab::Bar) => self.bar_groups(ui, &mut g),
+                                (_, Tab::Note) => self.note_groups(ui, &mut g),
+                                (_, Tab::Effects) => self.effects_groups(ui, &mut g),
+                                (_, Tab::Section) => self.section_groups(ui, &mut g),
+                                (_, Tab::View) => self.view_groups(ui, &mut g),
+                                (_, Tab::Markup) => self.markup_group(ui, &mut g),
+                                (_, Tab::Sound) => self.sound_groups(ui, &mut g),
+                                (_, Tab::Tools) => self.tools_groups(ui, &mut g),
+                                (_, Tab::Window) => self.window_groups(ui, &mut g),
+                            }
+                        });
+                    });
+                // If measuring changed what fits, draw again at once with the new plan.
+                if Groups::plan(&g.widths, room) != g.folded {
+                    ui.ctx().request_repaint();
+                }
+                self.ribbon.widths.insert(key, g.widths);
             });
-            // If measuring changed what fits, draw again at once with the new plan.
-            if Groups::plan(&g.widths, room) != g.folded {
-                ui.ctx().request_repaint();
-            }
-            self.ribbon.widths.insert(key, g.widths);
-        });
     }
 
     /// The File backstage: the whole window below the ribbon, with File's commands in a list
@@ -369,13 +411,21 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_clip_rect(area);
                 let (rect, _) = ui.allocate_exact_size(area.size(), Sense::click_and_drag());
-                ui.painter().rect_filled(rect, 0.0, Color32::from_rgb(40, 43, 52));
+                ui.painter()
+                    .rect_filled(rect, 0.0, Color32::from_rgb(40, 43, 52));
                 let list = Rect::from_min_size(rect.min, Vec2::new(230.0, rect.height()));
-                ui.painter().rect_filled(list, 0.0, Color32::from_rgb(28, 30, 36));
-                let pane = Rect::from_min_max(egui::pos2(list.right() + 24.0, rect.top() + 16.0), rect.right_bottom());
-                ui.scope_builder(egui::UiBuilder::new().max_rect(list.shrink2(Vec2::new(8.0, 10.0))), |ui| {
-                    self.backstage_list(ui);
-                });
+                ui.painter()
+                    .rect_filled(list, 0.0, Color32::from_rgb(28, 30, 36));
+                let pane = Rect::from_min_max(
+                    egui::pos2(list.right() + 24.0, rect.top() + 16.0),
+                    rect.right_bottom(),
+                );
+                ui.scope_builder(
+                    egui::UiBuilder::new().max_rect(list.shrink2(Vec2::new(8.0, 10.0))),
+                    |ui| {
+                        self.backstage_list(ui);
+                    },
+                );
                 ui.scope_builder(egui::UiBuilder::new().max_rect(pane), |ui| {
                     ui.set_width(pane.width().min(360.0));
                     self.backstage_pane(ui);
@@ -390,7 +440,10 @@ impl App {
     fn backstage_list(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 2.0;
         ui.style_mut().spacing.button_padding = Vec2::new(10.0, 6.0);
-        let mut list = BackstageList { page: self.ribbon.page, done: false };
+        let mut list = BackstageList {
+            page: self.ribbon.page,
+            done: false,
+        };
         if self.chart.is_some() && !self.browse.show {
             self.chart_backstage_list(ui, &mut list);
         } else {
@@ -436,7 +489,11 @@ impl App {
             self.save_as_template();
             list.done = true;
         }
-        if list.run(ui, "Open Containing Folder", song && self.file.path.is_some()) {
+        if list.run(
+            ui,
+            "Open Containing Folder",
+            song && self.file.path.is_some(),
+        ) {
             self.open_containing_folder();
             list.done = true;
         }
@@ -493,7 +550,10 @@ impl App {
                 }
                 ui.separator();
                 for p in Self::user_templates() {
-                    let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    let name = p
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_default();
                     if ui.button(name).clicked() {
                         self.open_template_file(p);
                     }
@@ -507,13 +567,22 @@ impl App {
                     ui.label(RichText::new("No recent files").weak());
                 }
                 for p in self.recent.clone() {
-                    let name = p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                    if ui.button(name).on_hover_text(p.display().to_string()).clicked() {
+                    let name = p
+                        .file_name()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_default();
+                    if ui
+                        .button(name)
+                        .on_hover_text(p.display().to_string())
+                        .clicked()
+                    {
                         self.open_path(p);
                     }
                 }
             }
-            Page::Import | Page::Export if self.chart.is_some() && !self.browse.show => self.chart_backstage_page(ui, page),
+            Page::Import | Page::Export if self.chart.is_some() && !self.browse.show => {
+                self.chart_backstage_page(ui, page)
+            }
             Page::Import => self.import_menu(ui),
             Page::Export => self.export_menu(ui),
         });
@@ -530,15 +599,40 @@ impl App {
 /// A tab name in the strip: lit while its tab is shown, joined to the body below it.
 fn tab_label(ui: &mut Ui, name: &str, lit: bool) -> Response {
     let font = FontId::proportional(14.0);
-    let galley = ui.painter().layout_no_wrap(name.to_owned(), font.clone(), Color32::WHITE);
+    let galley = ui
+        .painter()
+        .layout_no_wrap(name.to_owned(), font.clone(), Color32::WHITE);
     let size = Vec2::new(galley.size().x + 22.0, 26.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     if lit {
-        ui.painter().rect_filled(rect, egui::CornerRadius { nw: 5, ne: 5, sw: 0, se: 0 }, BODY_BG);
+        ui.painter().rect_filled(
+            rect,
+            egui::CornerRadius {
+                nw: 5,
+                ne: 5,
+                sw: 0,
+                se: 0,
+            },
+            BODY_BG,
+        );
     } else if resp.hovered() {
-        ui.painter().rect_filled(rect.shrink2(Vec2::new(0.0, 2.0)), 4.0, Color32::from_rgb(50, 54, 64));
+        ui.painter().rect_filled(
+            rect.shrink2(Vec2::new(0.0, 2.0)),
+            4.0,
+            Color32::from_rgb(50, 54, 64),
+        );
     }
-    let color = if lit { Color32::WHITE } else { Color32::from_gray(200) };
-    ui.painter().text(rect.center(), egui::Align2::CENTER_CENTER, name, font, color);
+    let color = if lit {
+        Color32::WHITE
+    } else {
+        Color32::from_gray(200)
+    };
+    ui.painter().text(
+        rect.center(),
+        egui::Align2::CENTER_CENTER,
+        name,
+        font,
+        color,
+    );
     resp
 }

@@ -3,15 +3,21 @@
 //! compressed container. Built from the community-documented file layout.
 //! Tracks without string tunings (drums, vocals, keyboards) keep their notes by pitch.
 
-use crate::num;
 use crate::error::FormatError;
 use crate::model::*;
+use crate::num;
 use roxmltree::{Document, Node};
 use std::collections::HashMap;
 
 /// A further file of a .gp archive; nothing when it is missing or too large.
-fn small_entry<R: std::io::Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, name: &str) -> Vec<u8> {
-    zip.by_name(name).ok().and_then(|f| crate::limits::read_capped(f, crate::limits::MAX_UNPACKED).ok()).unwrap_or_default()
+fn small_entry<R: std::io::Read + std::io::Seek>(
+    zip: &mut zip::ZipArchive<R>,
+    name: &str,
+) -> Vec<u8> {
+    zip.by_name(name)
+        .ok()
+        .and_then(|f| crate::limits::read_capped(f, crate::limits::MAX_UNPACKED).ok())
+        .unwrap_or_default()
 }
 
 /// Reads the song of a .gp file.
@@ -23,16 +29,26 @@ pub fn import_gp(data: &[u8]) -> Result<Song, FormatError> {
     let mut zip = zip::ZipArchive::new(std::io::Cursor::new(data))
         .map_err(|_| FormatError::Damaged("This .gp file isn't a readable archive.".into()))?;
     let name = (0..zip.len())
-        .filter_map(|i| zip.by_index(i).ok().and_then(|f| f.name().ok().map(|n| n.into_owned())))
+        .filter_map(|i| {
+            zip.by_index(i)
+                .ok()
+                .and_then(|f| f.name().ok().map(|n| n.into_owned()))
+        })
         .find(|n| n.ends_with("score.gpif"))
         .ok_or_else(|| FormatError::Damaged("No score was found inside this .gp file.".into()))?;
     let xml = crate::limits::read_text(zip.by_name(&name)?)?;
     let mut song = parse_gpif(&xml)?;
     // The full score's view says which tracks it shows (the others are hidden with the eye icon)
     // and how its bars are spaced (Design mode).
-    let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.into_owned())).collect();
+    let names: Vec<String> = zip
+        .file_names()
+        .filter_map(|n| n.ok().map(|n| n.into_owned()))
+        .collect();
     let views = crate::gpsv::view_names(names.iter().map(String::as_str));
-    let view = views.first().map(|name| small_entry(&mut zip, name)).unwrap_or_default();
+    let view = views
+        .first()
+        .map(|name| small_entry(&mut zip, name))
+        .unwrap_or_default();
     if let Some(shown) = full_score_tracks(&view)
         && !shown.is_empty()
         && shown.iter().all(|&k| k < song.tracks.len())
@@ -115,7 +131,9 @@ pub fn import_gpx(data: &[u8]) -> Result<Song, FormatError> {
     } else if data.starts_with(b"BCFS") {
         data[4..].to_vec()
     } else {
-        return Err(FormatError::Unsupported("This .gpx file has an unknown layout.".into()));
+        return Err(FormatError::Unsupported(
+            "This .gpx file has an unknown layout.".into(),
+        ));
     };
     let file = read_bcfs(&fs, "score.gpif")
         .ok_or_else(|| FormatError::Damaged("No score was found inside this .gpx file.".into()))?;
@@ -298,7 +316,9 @@ fn entry_data(fs: &[u8], at: usize) -> Option<Vec<u8>> {
     let mut data = vec![];
     let mut k = 0;
     while data.len() < size {
-        let Some(sector) = le32(fs, at + 0x94 + 4 * k) else { break };
+        let Some(sector) = le32(fs, at + 0x94 + 4 * k) else {
+            break;
+        };
         k += 1;
         if sector == 0 {
             break;
@@ -323,7 +343,9 @@ pub fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, FormatError> {
     } else if data.starts_with(b"BCFS") {
         data[4..].to_vec()
     } else {
-        return Err(FormatError::Unsupported("This .gpx file has an unknown layout.".into()));
+        return Err(FormatError::Unsupported(
+            "This .gpx file has an unknown layout.".into(),
+        ));
     };
     let read_entry = |at: usize| -> Option<(u32, String, Vec<u8>)> {
         let kind = num::fit::<u32>(le32(&fs, at)?);
@@ -337,7 +359,10 @@ pub fn gpx_files(data: &[u8]) -> Result<Vec<(String, Vec<u8>)>, FormatError> {
     };
     // Entries may name the same sectors, so their total is limited too.
     let mut total = 0;
-    let mut keep = |out: &mut Vec<(String, Vec<u8>)>, name: String, body: Vec<u8>| -> Result<(), FormatError> {
+    let mut keep = |out: &mut Vec<(String, Vec<u8>)>,
+                    name: String,
+                    body: Vec<u8>|
+     -> Result<(), FormatError> {
         total += body.len();
         if total > crate::limits::MAX_UNPACKED {
             return Err(crate::limits::TooLarge::UNPACKED.into());
@@ -447,41 +472,80 @@ struct ChordItem {
 fn read_chord_item(item: Node, name: &str, xml: &str) -> ChordItem {
     let diagram = child(item, "Diagram");
     let shown = |property: &str, otherwise: bool| {
-        let value = diagram.and_then(|d| d.children().find(|p| p.attribute("name") == Some(property))).and_then(|p| p.attribute("value"));
+        let value = diagram
+            .and_then(|d| d.children().find(|p| p.attribute("name") == Some(property)))
+            .and_then(|p| p.attribute("value"));
         value.map_or(otherwise, |v| v == "true")
     };
     let number = |n: Node, a: &str| n.attribute(a).and_then(|v| v.parse::<i32>().ok());
-    let frets = diagram.filter(|d| number(*d, "stringCount") == Some(6)).and_then(|d| {
-        let base = number(d, "baseFret").unwrap_or(0).clamp(0, 96);
-        let mut out = [-1i8; 6];
-        for f in d.children().filter(|c| c.has_tag_name("Fret")) {
-            if let (Some(s), Some(fret)) = (number(f, "string"), number(f, "fret"))
-                && let Some(slot) = usize::try_from(s).ok().and_then(|s| out.get_mut(s))
-            {
-                // Open strings stay open; the rest count from the diagram's first fret.
-                *slot = num::fit::<i8>(if fret == 0 { 0 } else { (base + fret.clamp(0, 96)).min(127) });
+    let frets = diagram
+        .filter(|d| number(*d, "stringCount") == Some(6))
+        .and_then(|d| {
+            let base = number(d, "baseFret").unwrap_or(0).clamp(0, 96);
+            let mut out = [-1i8; 6];
+            for f in d.children().filter(|c| c.has_tag_name("Fret")) {
+                if let (Some(s), Some(fret)) = (number(f, "string"), number(f, "fret"))
+                    && let Some(slot) = usize::try_from(s).ok().and_then(|s| out.get_mut(s))
+                {
+                    // Open strings stay open; the rest count from the diagram's first fret.
+                    *slot = num::fit::<i8>(if fret == 0 {
+                        0
+                    } else {
+                        (base + fret.clamp(0, 96)).min(127)
+                    });
+                }
             }
-        }
-        out.iter().any(|&f| f >= 0).then_some(out)
-    });
+            out.iter().any(|&f| f >= 0).then_some(out)
+        });
     let mut placed: Vec<(usize, u8)> = diagram.map_or_else(Vec::new, |d| {
         let base = number(d, "baseFret").unwrap_or(0).clamp(0, 96);
         let at = |f: Node| {
-            let (s, fret) = (usize::try_from(number(f, "string")?).ok()?, number(f, "fret")?.clamp(0, 96));
-            Some((s, u8::try_from(if fret == 0 { 0 } else { base + fret }).ok()?))
+            let (s, fret) = (
+                usize::try_from(number(f, "string")?).ok()?,
+                number(f, "fret")?.clamp(0, 96),
+            );
+            Some((
+                s,
+                u8::try_from(if fret == 0 { 0 } else { base + fret }).ok()?,
+            ))
         };
-        d.children().filter(|c| c.has_tag_name("Fret")).filter_map(at).collect()
+        d.children()
+            .filter(|c| c.has_tag_name("Fret"))
+            .filter_map(at)
+            .collect()
     });
     placed.sort_unstable();
     let elements: Vec<Node> = item.children().filter(Node::is_element).collect();
-    let inner = elements.first().zip(elements.last()).map_or("", |(a, b)| &xml[a.range().start..b.range().end]);
-    let look = diagram.map_or_else(ChordLook::default, |d| chord_look(d, &number, shown("ShowFingering", false)));
-    ChordItem { name: name.to_string(), look, show_diagram: shown("ShowDiagram", false), show_name: shown("ShowName", true), frets, placed, first_fret: diagram.and_then(|d| number(d, "baseFret")).filter(|&b| b > 0).map_or(0, |b| num::fit::<u8>(b.min(95) + 1)), shared: false, inner: inner.to_string() }
+    let inner = elements
+        .first()
+        .zip(elements.last())
+        .map_or("", |(a, b)| &xml[a.range().start..b.range().end]);
+    let look = diagram.map_or_else(ChordLook::default, |d| {
+        chord_look(d, &number, shown("ShowFingering", false))
+    });
+    ChordItem {
+        name: name.to_string(),
+        look,
+        show_diagram: shown("ShowDiagram", false),
+        show_name: shown("ShowName", true),
+        frets,
+        placed,
+        first_fret: diagram
+            .and_then(|d| number(d, "baseFret"))
+            .filter(|&b| b > 0)
+            .map_or(0, |b| num::fit::<u8>(b.min(95) + 1)),
+        shared: false,
+        inner: inner.to_string(),
+    }
 }
 
 /// A six-string diagram's fingers and barres. Each `<Position>` names a finger, a fret counted from the
 /// diagram's first fret, and a string (0 the lowest); a finger on two strings at one fret is a barre.
-fn chord_look(d: Node, number: &dyn Fn(Node, &str) -> Option<i32>, show_fingers: bool) -> ChordLook {
+fn chord_look(
+    d: Node,
+    number: &dyn Fn(Node, &str) -> Option<i32>,
+    show_fingers: bool,
+) -> ChordLook {
     let mut look = ChordLook::default();
     if number(d, "stringCount") != Some(6) {
         return look;
@@ -497,12 +561,23 @@ fn chord_look(d: Node, number: &dyn Fn(Node, &str) -> Option<i32>, show_fingers:
             Some("Pinky") => 4,
             _ => continue,
         };
-        let (Some(string), Some(fret)) = (number(p, "string").and_then(|s| usize::try_from(s).ok()).filter(|&s| s < 6), number(p, "fret").filter(|&f| (1..=96).contains(&f))) else {
+        let (Some(string), Some(fret)) = (
+            number(p, "string")
+                .and_then(|s| usize::try_from(s).ok())
+                .filter(|&s| s < 6),
+            number(p, "fret").filter(|&f| (1..=96).contains(&f)),
+        ) else {
             continue;
         };
-        let (string, fret) = (num::fit::<u8>(string), num::fit::<u8>((base + fret).min(127)));
+        let (string, fret) = (
+            num::fit::<u8>(string),
+            num::fit::<u8>((base + fret).min(127)),
+        );
         fingers[usize::from(string)] = code;
-        match by_finger.iter_mut().find(|(c, f, _)| *c == code && *f == fret) {
+        match by_finger
+            .iter_mut()
+            .find(|(c, f, _)| *c == code && *f == fret)
+        {
             Some(group) => group.2.push(string),
             None => by_finger.push((code, fret, vec![string])),
         }
@@ -523,9 +598,14 @@ fn chord_look(d: Node, number: &dyn Fn(Node, &str) -> Option<i32>, show_fingers:
 
 /// Gives a beat the frets of its chord's diagram, where they aren't simply its notes.
 fn diagram_of(beat: &mut Beat, item: Option<&ChordItem>) {
-    let Some(frets) = item.and_then(|c| c.frets).filter(|_| beat.chord.is_some()) else { return };
+    let Some(frets) = item.and_then(|c| c.frets).filter(|_| beat.chord.is_some()) else {
+        return;
+    };
     if let Some(c) = item {
-        beat.chord_look = ChordLook { first_fret: c.first_fret, ..c.look.clone() };
+        beat.chord_look = ChordLook {
+            first_fret: c.first_fret,
+            ..c.look.clone()
+        };
     }
     let from_notes = beat.diagram_frets(6);
     // With two diagrams under the name, each beat holds its own, so they stay apart.
@@ -560,7 +640,12 @@ pub(crate) fn staff_strings(track: Node) -> Vec<Vec<u8>> {
             staff
                 .descendants()
                 .find(|d| d.has_tag_name("Property") && d.attribute("name") == Some("Tuning"))
-                .map(|t| text(child(t, "Pitches")).split_whitespace().filter_map(|x| x.parse::<u8>().ok()).collect())
+                .map(|t| {
+                    text(child(t, "Pitches"))
+                        .split_whitespace()
+                        .filter_map(|x| x.parse::<u8>().ok())
+                        .collect()
+                })
                 .unwrap_or_default()
         })
         .collect()
@@ -568,7 +653,12 @@ pub(crate) fn staff_strings(track: Node) -> Vec<Vec<u8>> {
 
 /// The sound number of every articulation of a track's instrument set, in order.
 pub(crate) fn kit_sounds(track: Node) -> Vec<Option<u8>> {
-    let first = |a: Node, tag: &str| text(child(a, tag)).split_whitespace().next().and_then(|x| x.parse::<u8>().ok());
+    let first = |a: Node, tag: &str| {
+        text(child(a, tag))
+            .split_whitespace()
+            .next()
+            .and_then(|x| x.parse::<u8>().ok())
+    };
     child(track, "InstrumentSet")
         .into_iter()
         .flat_map(|s| s.descendants())
@@ -590,8 +680,9 @@ pub(crate) fn kit_sounds(track: Node) -> Vec<Option<u8>> {
 ///
 /// The XML can't be read, has no track Adua can show or asks for more than Adua will hold.
 pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
-    let doc = Document::parse(xml)
-        .map_err(|e| FormatError::Damaged(format!("The score inside the file couldn't be read ({e}).")))?;
+    let doc = Document::parse(xml).map_err(|e| {
+        FormatError::Damaged(format!("The score inside the file couldn't be read ({e})."))
+    })?;
     let root = doc.root_element();
     let mut song = Song::new_blank();
     if let Some(sc) = child(root, "Score") {
@@ -612,7 +703,9 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
     let (tempos, ramps) = read_tempos(root);
     let (mut infos, mut tracks) = read_tracks(root, xml);
     if !infos.iter().any(|i| i.keep) {
-        return Err(FormatError::Empty("This file has no tracks that this app can show.".into()));
+        return Err(FormatError::Empty(
+            "This file has no tracks that this app can show.".into(),
+        ));
     }
     let bars_idx = index(root, "Bars", "Bar");
     let voices_idx = index(root, "Voices", "Voice");
@@ -620,7 +713,9 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
     let notes_idx = index(root, "Notes", "Note");
     let rhythms_idx = index(root, "Rhythms", "Rhythm");
 
-    let bar_count = child(root, "MasterBars").map_or(0, |m| m.children().filter(|c| c.has_tag_name("MasterBar")).count());
+    let bar_count = child(root, "MasterBars").map_or(0, |m| {
+        m.children().filter(|c| c.has_tag_name("MasterBar")).count()
+    });
     crate::limits::check_size(infos.len(), bar_count)?;
     // Beats read so far: many bars can name the same ones.
     let built = std::cell::Cell::new(0usize);
@@ -689,7 +784,11 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                             a.trim().parse::<u64>().ok()?,
                             b.trim().parse::<u64>().ok()?.max(1),
                         );
-                        let len = text(child(c, "Length")).trim().parse::<f32>().ok().filter(|l| l.is_finite());
+                        let len = text(child(c, "Length"))
+                            .trim()
+                            .parse::<f32>()
+                            .ok()
+                            .filter(|l| l.is_finite());
                         // Guitar Pro 8 gives every fermata the type Medium and tells them apart by length;
                         // a file with no length falls back on the type.
                         let by_type = match text(child(c, "Type")).trim() {
@@ -697,7 +796,10 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                             "Long" => 1.0,
                             _ => Beat::FERMATA_MEDIUM,
                         };
-                        Some((num::fit::<u32>(a * QUARTER as u64 / b), len.unwrap_or(by_type).clamp(0.0, 1.0)))
+                        Some((
+                            num::fit::<u32>(a * QUARTER as u64 / b),
+                            len.unwrap_or(by_type).clamp(0.0, 1.0),
+                        ))
                     })
                     .collect()
             })
@@ -741,10 +843,22 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                         if built.get() > crate::limits::MAX_BEATS {
                             break;
                         }
-                        let Some(bt) = beats_idx.get(bid) else { continue };
-                        let mut b = read_beat(*bt, &rhythms_idx, &notes_idx, nstr, &info.chords, virt, &info.kit, strings);
+                        let Some(bt) = beats_idx.get(bid) else {
+                            continue;
+                        };
+                        let mut b = read_beat(
+                            *bt,
+                            &rhythms_idx,
+                            &notes_idx,
+                            nstr,
+                            &info.chords,
+                            virt,
+                            &info.kit,
+                            strings,
+                        );
                         if child(*bt, "GraceNotes").is_some() {
-                            grace_play = (text(child(*bt, "GraceNotes")) == "OnBeat", b.dur, b.dynamic);
+                            grace_play =
+                                (text(child(*bt, "GraceNotes")) == "OnBeat", b.dur, b.dynamic);
                             grace = b.notes;
                             continue;
                         }
@@ -754,7 +868,11 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                         let beat_dynamic = b.dynamic;
                         let mut on_beat = false;
                         for g in grace.drain(..) {
-                            let target = if virt { b.notes.first_mut() } else { b.note_on_mut(g.string) };
+                            let target = if virt {
+                                b.notes.first_mut()
+                            } else {
+                                b.note_on_mut(g.string)
+                            };
                             if let Some(n) = target {
                                 n.grace = Some(g.fret);
                                 n.fx.grace_dead = g.dead;
@@ -770,7 +888,8 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                                 n.fx.grace_len = if grace_play.1 == Dur::Sixteenth { 3 } else { 0 };
                                 // Only a dynamic of its own is kept; the beat's is the usual.
                                 if grace_play.2 != beat_dynamic
-                                    && let Some(k) = Dynamic::ALL.iter().position(|&d| d == grace_play.2)
+                                    && let Some(k) =
+                                        Dynamic::ALL.iter().position(|&d| d == grace_play.2)
                                 {
                                     n.fx.grace_dyn = num::fit::<u8>(k + 1);
                                 }
@@ -792,7 +911,9 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                     }
                     // A clef other than the instrument's usual one.
                     let track = &tracks[ti];
-                    let sign = ClefSign::ALL.into_iter().find(|s| s.name() == text(child(*bn, "Clef")));
+                    let sign = ClefSign::ALL
+                        .into_iter()
+                        .find(|s| s.name() == text(child(*bn, "Clef")));
                     let ottava = match text(child(*bn, "Ottavia")).as_str() {
                         "8va" => 1,
                         "15ma" => 2,
@@ -800,9 +921,11 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                         "15mb" => -2,
                         _ => 0,
                     };
-                    bar.clef = sign
-                        .map(|sign| BarClef { sign, ottava })
-                        .filter(|c| track.clef() != Clef::Percussion && !track.grand() && *c != track.usual_bar_clef());
+                    bar.clef = sign.map(|sign| BarClef { sign, ottava }).filter(|c| {
+                        track.clef() != Clef::Percussion
+                            && !track.grand()
+                            && *c != track.usual_bar_clef()
+                    });
                     // The sign for "repeat the previous bar" (or the previous two).
                     bar.simile = match text(child(*bn, "SimileMark")).as_str() {
                         "Simple" => Simile::One,
@@ -810,7 +933,12 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                         _ => Simile::None,
                     };
                     let voice_list = text(child(*bn, "Voices"));
-                    if bar.simile == Simile::None && !tracks[ti].grand() && voice_list.split_whitespace().all(|v| v.parse::<i32>().is_ok_and(|n| n < 0)) {
+                    if bar.simile == Simile::None
+                        && !tracks[ti].grand()
+                        && voice_list
+                            .split_whitespace()
+                            .all(|v| v.parse::<i32>().is_ok_and(|n| n < 0))
+                    {
                         crate::gpkeep::keep_blank(&mut bar);
                     }
                     for (vk, vid) in voice_list.split_whitespace().take(VOICES).enumerate() {
@@ -850,9 +978,11 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
                 let mut tick = 0;
                 for b in bar.beats.iter_mut() {
                     let end = tick + b.ticks();
-                    if let Some((_, len)) = fermata_ticks.iter().find(|(t, _)| *t == tick).or_else(|| {
-                        fermata_ticks.iter().find(|(t, _)| *t > tick && *t < end)
-                    }) {
+                    if let Some((_, len)) = fermata_ticks
+                        .iter()
+                        .find(|(t, _)| *t == tick)
+                        .or_else(|| fermata_ticks.iter().find(|(t, _)| *t > tick && *t < end))
+                    {
                         b.fermata = true;
                         b.fermata_len = *len;
                     }
@@ -872,7 +1002,12 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
         // In the order of the collection.
         let mut items: Vec<(&String, &ChordItem)> = info.chords.iter().collect();
         items.sort_by_key(|(id, _)| (id.len(), id.as_str()));
-        let chords = items.into_iter().map(|(_, c)| crate::gpkeep::KeptChord { name: c.name.clone(), inner: c.inner.clone(), frets: c.placed.clone(), shape: None });
+        let chords = items.into_iter().map(|(_, c)| crate::gpkeep::KeptChord {
+            name: c.name.clone(),
+            inner: c.inner.clone(),
+            frets: c.placed.clone(),
+            shape: None,
+        });
         crate::gpkeep::keep_chords(track, chords.collect());
         crate::sounds::place(track, &info.switches);
         crate::sounds::place_inside(track, &info.inside);
@@ -947,12 +1082,15 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                     Some("PartialCapoStringFlags") => partial_bits = text(child(p, "Bitset")),
                     Some("DiagramCollection") | Some("DiagramWorkingSet") => {
                         for it in p.descendants().filter(|d| d.has_tag_name("Item")) {
-                            let Some(name) = it.attribute("name") else { continue };
+                            let Some(name) = it.attribute("name") else {
+                                continue;
+                            };
                             if let Some(id) = it.attribute("id") {
                                 chords.insert(id.to_string(), read_chord_item(it, name, xml));
                             } else {
                                 // The working set: the chords the file's author keeps at hand.
-                                palette.push((name.to_string(), read_chord_item(it, name, xml).inner));
+                                palette
+                                    .push((name.to_string(), read_chord_item(it, name, xml).inner));
                             }
                         }
                     }
@@ -961,7 +1099,11 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
             }
             let twice: Vec<String> = chords
                 .values()
-                .filter(|c| chords.values().any(|o| o.name == c.name && o.placed != c.placed))
+                .filter(|c| {
+                    chords
+                        .values()
+                        .any(|o| o.name == c.name && o.placed != c.placed)
+                })
                 .map(|c| c.name.clone())
                 .collect();
             for c in chords.values_mut() {
@@ -986,8 +1128,16 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 .unwrap_or(25);
             let drum = inst_type.contains("drum") || inst_type.contains("percussion");
             // Keyboards, voices and orchestra have a tuning in the file, and none here.
-            let sound = t.descendants().find(|d| d.has_tag_name("Path")).map(|n| text(Some(n))).unwrap_or_default();
-            let pitched = if drum { None } else { crate::gpinstr::from_file(&inst_type, program.clamp(0, 127) as u8, &sound) };
+            let sound = t
+                .descendants()
+                .find(|d| d.has_tag_name("Path"))
+                .map(|n| text(Some(n)))
+                .unwrap_or_default();
+            let pitched = if drum {
+                None
+            } else {
+                crate::gpinstr::from_file(&inst_type, program.clamp(0, 127) as u8, &sound)
+            };
             let keep = pitched.is_some() || tuning.len() <= 8;
             let mut tr = Track {
                 name: if name.is_empty() {
@@ -1054,19 +1204,46 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
             // An empty element when on.
             tr.stringed = child(t, "UseOneChannelPerString").is_some();
             // The sound the track starts with.
-            if let Some(el) = t.descendants().find(|d| d.has_tag_name("Sound") && child(*d, "MIDI").is_some()) {
+            if let Some(el) = t
+                .descendants()
+                .find(|d| d.has_tag_name("Sound") && child(*d, "MIDI").is_some())
+            {
                 let midi = child(el, "MIDI");
-                let number = |tag: &str| midi.map(|m| text(child(m, tag))).and_then(|x| x.trim().parse::<u8>().ok()).unwrap_or(0).min(127);
-                let patch = Patch { program: number("Program"), msb: number("MSB"), lsb: number("LSB"), label: text(child(el, "Label")) };
+                let number = |tag: &str| {
+                    midi.map(|m| text(child(m, tag)))
+                        .and_then(|x| x.trim().parse::<u8>().ok())
+                        .unwrap_or(0)
+                        .min(127)
+                };
+                let patch = Patch {
+                    program: number("Program"),
+                    msb: number("MSB"),
+                    lsb: number("LSB"),
+                    label: text(child(el, "Label")),
+                };
                 // Our own files name the sound where no label was chosen.
-                let ours = text(child(el, "Path")).starts_with("Midi/") && patch.label == text(child(el, "Name"));
-                tr.set_patch(if ours { Patch { label: String::new(), ..patch } } else { patch });
+                let ours = text(child(el, "Path")).starts_with("Midi/")
+                    && patch.label == text(child(el, "Name"));
+                tr.set_patch(if ours {
+                    Patch {
+                        label: String::new(),
+                        ..patch
+                    }
+                } else {
+                    patch
+                });
             }
             // Further sounds and the changes between them (a drum track's are its kits).
             let (further, switches, inside) = crate::gpsounds::read(t);
             tr.sounds = further;
             if let Some(el) = child(t, "MidiConnection") {
-                let number = |tag: &str, most: u8| text(child(el, tag)).trim().parse::<u8>().unwrap_or(0).min(most);
+                let number = |tag: &str, most: u8| {
+                    text(child(el, tag))
+                        .trim()
+                        .parse::<u8>()
+                        .unwrap_or(0)
+                        .min(most)
+                };
                 tr.midi = Some(MidiSetup {
                     port: number("Port", num::fit::<u8>(crate::midi::PORTS) - 1),
                     channel: number("PrimaryChannel", 15),
@@ -1074,10 +1251,12 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                     per_string: text(child(el, "ForeOneChannelPerString")).trim() == "true",
                 });
             }
-            tr.playing_style = num::fit::<u8>(PLAYING_STYLES
-                .iter()
-                .position(|p| p.1 == style)
-                .unwrap_or(0));
+            tr.playing_style = num::fit::<u8>(
+                PLAYING_STYLES
+                    .iter()
+                    .position(|p| p.1 == style)
+                    .unwrap_or(0),
+            );
             // Mixer: the channel strip holds the equalizer (0-9), pan (11) and volume (12), from 0 to 1.
             if let Some(ps) = t.descendants().find(|d| {
                 d.has_tag_name("Parameters")
@@ -1135,7 +1314,10 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 tr.instrument = i;
             }
             // A mandolin: four courses, with the mandolin icon or the sound we name it by.
-            if tuning.len() == 4 && (inst_type == "mandolin" || inst_type == "steelguitar" && (tr.icon == 11 || sound == "Midi/Mandolin")) {
+            if tuning.len() == 4
+                && (inst_type == "mandolin"
+                    || inst_type == "steelguitar" && (tr.icon == 11 || sound == "Midi/Mandolin"))
+            {
                 tr.instrument = Instrument::Mandolin;
             }
             if drum {
@@ -1166,11 +1348,23 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 tr.capo = 0;
                 tr.grand_staff = staves > 1 && tr.kind() == InstrumentType::Keyboard;
             }
-            let bars = child(root, "MasterBars").map_or(0, |m| m.children().filter(|c| c.has_tag_name("MasterBar")).count());
+            let bars = child(root, "MasterBars").map_or(0, |m| {
+                m.children().filter(|c| c.has_tag_name("MasterBar")).count()
+            });
             let (mut kept, changes) = crate::gpkeep::read_track(t, xml, &tr, bars);
             // Only the working set's chords the collection doesn't have: it writes the others.
-            let shape = |inner: &str| inner.split("<Property").next().unwrap_or_default().to_string();
-            palette.retain(|(n, i)| !chords.values().any(|c| &c.name == n && shape(&c.inner) == shape(i)));
+            let shape = |inner: &str| {
+                inner
+                    .split("<Property")
+                    .next()
+                    .unwrap_or_default()
+                    .to_string()
+            };
+            palette.retain(|(n, i)| {
+                !chords
+                    .values()
+                    .any(|c| &c.name == n && shape(&c.inner) == shape(i))
+            });
             kept.keep_palette(palette);
             tr.kept = Some(crate::kept::Kept::new(kept));
             infos.push(TrackInfo {
@@ -1178,7 +1372,11 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 staff_offset,
                 chords,
                 kit: if drum { kit_sounds(t) } else { vec![] },
-                tunings: if pitched.is_some() { staff_strings(t) } else { vec![] },
+                tunings: if pitched.is_some() {
+                    staff_strings(t)
+                } else {
+                    vec![]
+                },
                 changes,
                 switches,
                 inside,
@@ -1223,7 +1421,11 @@ fn add_lower_voice(bar: &mut Bar, beats: Vec<Beat>, most_notes: usize) {
     }
     bar.pad_voices();
     let fits = |other: &[Beat]| {
-        other.len() == beats.len() && other.iter().zip(&beats).all(|(a, b)| a.ticks() == b.ticks() && a.notes.len() + b.notes.len() <= most_notes)
+        other.len() == beats.len()
+            && other
+                .iter()
+                .zip(&beats)
+                .all(|(a, b)| a.ticks() == b.ticks() && a.notes.len() + b.notes.len() <= most_notes)
     };
     if let Some(v) = (0..STORED_VOICES).find(|&v| fits(bar.voice(v))) {
         for (low, up) in beats.into_iter().zip(bar.voice_mut(v).iter_mut()) {
@@ -1232,7 +1434,11 @@ fn add_lower_voice(bar: &mut Bar, beats: Vec<Beat>, most_notes: usize) {
                 up.notes.push(n);
             }
         }
-    } else if let Some(slot) = bar.voices.iter().position(|v| v.iter().all(|b| b.is_rest())) {
+    } else if let Some(slot) = bar
+        .voices
+        .iter()
+        .position(|v| v.iter().all(|b| b.is_rest()))
+    {
         bar.voices[slot] = beats;
     } else if bar.voices.len() < STORED_VOICES - 1 {
         bar.voices.push(beats);
@@ -1304,7 +1510,9 @@ fn read_beat(
     if !ft.is_empty() {
         beat.text = Some(ft);
     }
-    let chord = chords.get(&text(child(bt, "Chord"))).filter(|c| !c.name.trim().is_empty());
+    let chord = chords
+        .get(&text(child(bt, "Chord")))
+        .filter(|c| !c.name.trim().is_empty());
     if let Some(c) = chord {
         beat.chord = Some(c.name.clone());
         beat.chord_diagram = c.show_diagram;
@@ -1339,8 +1547,17 @@ fn read_beat(
     beat.fx.timer = child(bt, "Timer").is_some();
     // The whammy bar: three values with where along the beat each is reached, in percent.
     if let Some(w) = child(bt, "Whammy") {
-        let at = |k: &str| w.attribute(k).and_then(|x| x.parse::<f32>().ok()).unwrap_or(0.0);
-        let point = |offset: &str, value: &str| (num::whole::<u8>((at(offset).clamp(0.0, 100.0) * 0.6).round()), num::whole::<i16>(at(value).round()));
+        let at = |k: &str| {
+            w.attribute(k)
+                .and_then(|x| x.parse::<f32>().ok())
+                .unwrap_or(0.0)
+        };
+        let point = |offset: &str, value: &str| {
+            (
+                num::whole::<u8>((at(offset).clamp(0.0, 100.0) * 0.6).round()),
+                num::whole::<i16>(at(value).round()),
+            )
+        };
         let mut pts = vec![
             point("originOffset", "originValue"),
             point("middleOffset1", "middleValue"),
@@ -1394,7 +1611,8 @@ fn read_beat(
             .filter(|v| v.is_finite() && (v - 0.5).abs() > 0.0005)
             .map(|v| v.clamp(0.0, 1.0))
     };
-    (beat.fx.pickup_volume, beat.fx.pickup_tone) = (pickup("PrimaryPickupVolume"), pickup("PrimaryPickupTone"));
+    (beat.fx.pickup_volume, beat.fx.pickup_tone) =
+        (pickup("PrimaryPickupVolume"), pickup("PrimaryPickupTone"));
     if bp.contains_key("Tapped") {
         beat.technique = Technique::Tap;
     } else if bp.contains_key("Slapped") {
@@ -1414,14 +1632,22 @@ fn read_beat(
         let p = props(*nn);
         let mut n = if virt {
             // Instruments without strings: the note's pitch, on the next free virtual string.
-            let articulation = text(child(*nn, "InstrumentArticulation")).parse::<usize>().ok();
+            let articulation = text(child(*nn, "InstrumentArticulation"))
+                .parse::<usize>()
+                .ok();
             let pitch = articulation
                 .and_then(|i| kit.get(i).copied().flatten())
                 .map(i32::from)
-                .or_else(|| p.get("Midi").map(|x| text(child(*x, "Number"))).and_then(|x| x.parse::<i32>().ok()))
+                .or_else(|| {
+                    p.get("Midi")
+                        .map(|x| text(child(*x, "Number")))
+                        .and_then(|x| x.parse::<i32>().ok())
+                })
                 .or_else(|| {
                     // On a tuned staff: the string's pitch and the fret.
-                    let s = text(child(*p.get("String")?, "String")).parse::<usize>().ok()?;
+                    let s = text(child(*p.get("String")?, "String"))
+                        .parse::<usize>()
+                        .ok()?;
                     let f = text(child(*p.get("Fret")?, "Fret")).parse::<i32>().ok()?;
                     Some(*strings.get(s)? as i32 + f)
                 })
@@ -1475,8 +1701,13 @@ fn read_beat(
         n.dead = p.contains_key("Muted");
         // A drum note's own line of the drum tab, where it isn't the one its sound usually has.
         if virt && !kit.is_empty() {
-            let line = p.get("String").and_then(|x| text(child(*x, "String")).parse::<u8>().ok()).filter(|&l| l < 16);
-            n.fx.drum_line = line.filter(|&l| l != crate::drums::tab_line(crate::drums::file_number(n.fret))).map_or(0, |l| l + 1);
+            let line = p
+                .get("String")
+                .and_then(|x| text(child(*x, "String")).parse::<u8>().ok())
+                .filter(|&l| l < 16);
+            n.fx.drum_line = line
+                .filter(|&l| l != crate::drums::tab_line(crate::drums::file_number(n.fret)))
+                .map_or(0, |l| l + 1);
         }
         // The spelling the file chose: a flat or a sharp on the staff.
         if let Some(pt) = p
@@ -1527,7 +1758,9 @@ fn read_beat(
         // Where an artificial, tapped or semi harmonic is touched, in frets above the note (12, an
         // octave, is the usual one and is left unset); a natural one goes by the note's own fret.
         if n.fx.art_harmonic != 0
-            && let Some(hf) = p.get("HarmonicFret").and_then(|x| text(child(*x, "HFret")).trim().parse::<f32>().ok())
+            && let Some(hf) = p
+                .get("HarmonicFret")
+                .and_then(|x| text(child(*x, "HFret")).trim().parse::<f32>().ok())
             && hf.is_finite()
         {
             let rounded = num::whole::<u8>(hf.round().clamp(0.0, 127.0));
@@ -1553,15 +1786,35 @@ fn read_beat(
                     .and_then(|x| text(child(*x, "Float")).parse::<f32>().ok())
                     .unwrap_or(0.0)
             };
-            let (origin, middle, dest) = (value("BendOriginValue"), value("BendMiddleValue"), value("BendDestinationValue"));
+            let (origin, middle, dest) = (
+                value("BendOriginValue"),
+                value("BendMiddleValue"),
+                value("BendDestinationValue"),
+            );
             // Where along the note each value is reached, in percent. Guitar Pro leaves them out
             // of a plain bend.
-            let at = |k: &str, default: f32| num::whole::<u8>((p.get(k).map_or(default, |_| value(k)).clamp(0.0, 100.0) * 0.6).round());
+            let at = |k: &str, default: f32| {
+                num::whole::<u8>(
+                    (p.get(k).map_or(default, |_| value(k)).clamp(0.0, 100.0) * 0.6).round(),
+                )
+            };
             let mut pts = vec![
-                (at("BendOriginOffset", 0.0), num::whole::<i16>(origin.round())),
-                (at("BendMiddleOffset1", 12.0), num::whole::<i16>(middle.round())),
-                (at("BendMiddleOffset2", 12.0), num::whole::<i16>(middle.round())),
-                (at("BendDestinationOffset", 100.0), num::whole::<i16>(dest.round())),
+                (
+                    at("BendOriginOffset", 0.0),
+                    num::whole::<i16>(origin.round()),
+                ),
+                (
+                    at("BendMiddleOffset1", 12.0),
+                    num::whole::<i16>(middle.round()),
+                ),
+                (
+                    at("BendMiddleOffset2", 12.0),
+                    num::whole::<i16>(middle.round()),
+                ),
+                (
+                    at("BendDestinationOffset", 100.0),
+                    num::whole::<i16>(dest.round()),
+                ),
             ];
             // Two values at one place are one point.
             pts.dedup();
@@ -1575,7 +1828,9 @@ fn read_beat(
         // A trill: its other pitch (as a fret on the same string) and its speed, which Guitar Pro 8
         // keeps in the note's extra property 688062467.
         if let Some(other) = text(child(*nn, "Trill")).trim().parse::<i32>().ok()
-            && let Some(sounding) = p.get("Midi").and_then(|x| text(child(*x, "Number")).trim().parse::<i32>().ok())
+            && let Some(sounding) = p
+                .get("Midi")
+                .and_then(|x| text(child(*x, "Number")).trim().parse::<i32>().ok())
         {
             let fret = i32::from(n.fret) + other - sounding;
             if (1..=30).contains(&fret) {
@@ -1583,7 +1838,10 @@ fn read_beat(
                 n.trill_period = child(*nn, "XProperties")
                     .into_iter()
                     .flat_map(|xp| xp.children())
-                    .find(|c| c.has_tag_name("XProperty") && c.attribute("id") == Some(TRILL_SPEED_PROPERTY))
+                    .find(|c| {
+                        c.has_tag_name("XProperty")
+                            && c.attribute("id") == Some(TRILL_SPEED_PROPERTY)
+                    })
                     .and_then(|c| text(child(c, "Int")).trim().parse::<i32>().ok())
                     .map_or(0, trill_period_of);
             }
@@ -1686,13 +1944,19 @@ mod tests {
         // As Guitar Pro 8 saved Tremolo Bar > Dive left at its default (`shots/whammy-dive-1tone.gp`):
         // one whole tone is -100, reached 75% of the way along the beat, then held.
         let whammy = r#"<Whammy originValue="0.000000" middleValue="-50.000000" destinationValue="-100.000000" originOffset="0.000000" middleOffset1="35.000000" middleOffset2="35.000000" destinationOffset="75.000000" />"#;
-        let xml = SAMPLE.replace("<Beat id=\"1\"><Rhythm ref=\"0\"/>", &format!("<Beat id=\"1\"><Rhythm ref=\"0\"/>{whammy}"));
+        let xml = SAMPLE.replace(
+            "<Beat id=\"1\"><Rhythm ref=\"0\"/>",
+            &format!("<Beat id=\"1\"><Rhythm ref=\"0\"/>{whammy}"),
+        );
         let s = parse_gpif(&xml).unwrap();
         let fx = &s.tracks[0].bars[0].beats[1].fx;
         assert!(fx.whammy);
         assert_eq!(fx.whammy_shape(), [(0, 0), (21, -50), (45, -100)]);
         let curve = fx.whammy_curve().unwrap();
-        assert!((curve.at(1.0) + 2.0).abs() < 1e-4, "two semitones down, held to the end");
+        assert!(
+            (curve.at(1.0) + 2.0).abs() < 1e-4,
+            "two semitones down, held to the end"
+        );
     }
 
     #[test]

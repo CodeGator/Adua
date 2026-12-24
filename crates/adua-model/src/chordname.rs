@@ -14,8 +14,14 @@ pub fn note_at(s: &str) -> Option<(i32, usize)> {
         _ => return None,
     };
     match it.next() {
-        Some('#') | Some('\u{266F}') => Some(((base + 1) % 12, 1 + s.chars().nth(1).map(|c| c.len_utf8()).unwrap_or(1))),
-        Some('b') | Some('\u{266D}') => Some(((base + 11) % 12, 1 + s.chars().nth(1).map(|c| c.len_utf8()).unwrap_or(1))),
+        Some('#') | Some('\u{266F}') => Some((
+            (base + 1) % 12,
+            1 + s.chars().nth(1).map(|c| c.len_utf8()).unwrap_or(1),
+        )),
+        Some('b') | Some('\u{266D}') => Some((
+            (base + 11) % 12,
+            1 + s.chars().nth(1).map(|c| c.len_utf8()).unwrap_or(1),
+        )),
         _ => Some((base, 1)),
     }
 }
@@ -33,7 +39,9 @@ pub fn split_chord(name: &str) -> Option<(i32, String, Option<i32>)> {
         return Some((root, rest[..k].to_string(), Some(bass)));
     }
     // Only letters, digits and the usual signs may follow a root.
-    if !rest.chars().all(|c| c.is_ascii_alphanumeric() || "#b+-()/\u{00B0}\u{00F8}\u{0394}\u{266F}\u{266D}".contains(c)) {
+    if !rest.chars().all(|c| {
+        c.is_ascii_alphanumeric() || "#b+-()/\u{00B0}\u{00F8}\u{0394}\u{266F}\u{266D}".contains(c)
+    }) {
         return None;
     }
     Some((root, rest.to_string(), None))
@@ -47,7 +55,10 @@ mod tests {
     fn chord_names_are_split_into_root_quality_and_bass() {
         assert_eq!(split_chord("C#m7"), Some((1, "m7".into(), None)));
         assert_eq!(split_chord("D/F#"), Some((2, "".into(), Some(6))));
-        assert_eq!(split_chord("B\u{266D}maj7"), Some((10, "maj7".into(), None)));
+        assert_eq!(
+            split_chord("B\u{266D}maj7"),
+            Some((10, "maj7".into(), None))
+        );
         assert_eq!(split_chord("N.C."), None);
         assert_eq!(note_at("Gb"), Some((6, 2)));
     }

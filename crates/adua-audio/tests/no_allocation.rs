@@ -53,12 +53,21 @@ fn playing_a_song_asks_the_allocator_for_nothing() {
         for t in &mut song.tracks {
             t.instrument = instrument;
         }
-        let options = ScheduleOptions { from_bar: 0, metronome: true, count_in: true, speed: 1.0, only_bars: None };
+        let options = ScheduleOptions {
+            from_bar: 0,
+            metronome: true,
+            count_in: true,
+            speed: 1.0,
+            only_bars: None,
+        };
         let sch = build_schedule(&song, sr, &options);
         let mut player = PlayerState::new(sr);
         // A MIDI output too, with room for everything it is sent.
         let (tx, sent) = std::sync::mpsc::sync_channel(100_000);
-        player.midi = MidiLink { tx: Some(tx), mute_builtin: false };
+        player.midi = MidiLink {
+            tx: Some(tx),
+            mute_builtin: false,
+        };
         player.load(Program::new(sch.events, sr), 0);
         player.end = sch.end;
         player.playing = true;

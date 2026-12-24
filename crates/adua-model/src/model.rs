@@ -186,7 +186,10 @@ macro_rules! code_enum {
 
 code_enum!(
     /// A crescendo or diminuendo sign under a beat.
-    Hairpin { Crescendo, Diminuendo }
+    Hairpin {
+        Crescendo,
+        Diminuendo
+    }
 );
 code_enum!(
     /// The direction of a pick stroke.
@@ -202,13 +205,27 @@ code_enum!(
 );
 code_enum!(
     /// A place a direction jump can go to.
-    DirTarget { Segno, SegnoSegno, Coda, DoubleCoda, Fine }
+    DirTarget {
+        Segno,
+        SegnoSegno,
+        Coda,
+        DoubleCoda,
+        Fine
+    }
 );
 code_enum!(
     /// A jump to another place in the song, such as D.C. al Fine.
     DirJump {
-        DaCapo, DaCapoAlFine, DaCapoAlCoda, DaCapoAlDoubleCoda, DalSegno, DalSegnoAlFine,
-        DalSegnoAlCoda, DalSegnoSegno, DaCoda, DaDoubleCoda
+        DaCapo,
+        DaCapoAlFine,
+        DaCapoAlCoda,
+        DaCapoAlDoubleCoda,
+        DalSegno,
+        DalSegnoAlFine,
+        DalSegnoAlCoda,
+        DalSegnoSegno,
+        DaCoda,
+        DaDoubleCoda
     }
 );
 
@@ -304,7 +321,11 @@ pub struct NotePlayback {
 
 impl Default for NotePlayback {
     fn default() -> Self {
-        NotePlayback { percent: 100, offset: 0, db: 0 }
+        NotePlayback {
+            percent: 100,
+            offset: 0,
+            db: 0,
+        }
     }
 }
 
@@ -395,7 +416,8 @@ impl MixChange {
 
     /// The track's pan (-1 to 1) after the change, if it sets one.
     pub fn pan_level(&self) -> Option<f32> {
-        self.pan.map(|p| ((f32::from(p) - 8.0) / 8.0).clamp(-1.0, 1.0))
+        self.pan
+            .map(|p| ((f32::from(p) - 8.0) / 8.0).clamp(-1.0, 1.0))
     }
 }
 
@@ -415,16 +437,30 @@ impl Track {
         if beat > 0 {
             return Some((bar, beat - 1));
         }
-        (0..bar).rev().find_map(|k| self.bars[k].beats.len().checked_sub(1).map(|j| (k, j)))
+        (0..bar)
+            .rev()
+            .find_map(|k| self.bars[k].beats.len().checked_sub(1).map(|j| (k, j)))
     }
 
     /// One of the two levels (`pick` says which) at a beat; `own` is the track's when no change
     /// sets it.
-    fn mix_level(&self, bar: usize, beat: usize, pick: fn(&MixChange) -> Option<f32>, own: f32) -> f32 {
-        let Some(last) = self.bars.len().checked_sub(1) else { return own };
+    fn mix_level(
+        &self,
+        bar: usize,
+        beat: usize,
+        pick: fn(&MixChange) -> Option<f32>,
+        own: f32,
+    ) -> f32 {
+        let Some(last) = self.bars.len().checked_sub(1) else {
+            return own;
+        };
         let bar = bar.min(last);
         let len = self.bars[bar].beats.len();
-        let mut at = if len > 0 { Some((bar, beat.min(len - 1))) } else { self.beat_before(bar, 0) };
+        let mut at = if len > 0 {
+            Some((bar, beat.min(len - 1)))
+        } else {
+            self.beat_before(bar, 0)
+        };
         let mut away = 0usize;
         while let Some((bi, j)) = at {
             if let Some(m) = self.bars[bi].beats[j].fx.mix.as_ref()
@@ -434,7 +470,9 @@ impl Track {
                 if over == 0 || away >= over {
                     return target;
                 }
-                let Some((pb, pj)) = self.beat_before(bi, j) else { return target };
+                let Some((pb, pj)) = self.beat_before(bi, j) else {
+                    return target;
+                };
                 let before = self.mix_level(pb, pj, pick, own);
                 return before + (target - before) * away as f32 / over as f32;
             }
@@ -568,10 +606,17 @@ impl BendCurve {
         if pts.len() < 2 {
             return None;
         }
-        let mut out = BendCurve { n: 0, pts: [(0.0, 0.0); BEND_PLAYED] };
+        let mut out = BendCurve {
+            n: 0,
+            pts: [(0.0, 0.0); BEND_PLAYED],
+        };
         let n = pts.len().min(BEND_PLAYED);
         for (i, slot) in out.pts.iter_mut().enumerate().take(n) {
-            let src = if pts.len() <= BEND_PLAYED { i } else { i * (pts.len() - 1) / (BEND_PLAYED - 1) };
+            let src = if pts.len() <= BEND_PLAYED {
+                i
+            } else {
+                i * (pts.len() - 1) / (BEND_PLAYED - 1)
+            };
             let (at, v) = pts[src];
             *slot = (f32::from(at) / f32::from(BEND_LENGTH), f32::from(v) / 50.0);
         }
@@ -619,20 +664,33 @@ impl BeatFx {
     /// Sets the whammy bar from Guitar Pro's points. A bar that never leaves rest is no whammy
     /// bar effect; the usual dip keeps no points.
     pub fn set_whammy_points(&mut self, points: &[(u8, i16)]) {
-        let mut pts: Vec<(u8, i16)> = points.iter().map(|&(at, v)| (at.min(BEND_LENGTH), v.clamp(-1200, 1200))).collect();
+        let mut pts: Vec<(u8, i16)> = points
+            .iter()
+            .map(|&(at, v)| (at.min(BEND_LENGTH), v.clamp(-1200, 1200)))
+            .collect();
         pts.sort_by_key(|p| p.0);
         self.whammy = pts.iter().any(|p| p.1 != 0);
-        self.whammy_points = if self.whammy && pts != WHAMMY_DIP { pts } else { vec![] };
+        self.whammy_points = if self.whammy && pts != WHAMMY_DIP {
+            pts
+        } else {
+            vec![]
+        };
     }
 
     /// The points the whammy bar is written with: its own, or the usual dip.
     pub fn whammy_shape(&self) -> Vec<(u8, i16)> {
-        if self.whammy_points.is_empty() { WHAMMY_DIP.to_vec() } else { self.whammy_points.clone() }
+        if self.whammy_points.is_empty() {
+            WHAMMY_DIP.to_vec()
+        } else {
+            self.whammy_points.clone()
+        }
     }
 
     /// The whammy bar as the player follows it; None without one.
     pub fn whammy_curve(&self) -> Option<BendCurve> {
-        self.whammy.then(|| BendCurve::of(&self.whammy_shape())).flatten()
+        self.whammy
+            .then(|| BendCurve::of(&self.whammy_shape()))
+            .flatten()
     }
 }
 
@@ -677,7 +735,10 @@ impl Note {
     /// Sets a bend from Guitar Pro's points (see `bend_points`). `bend` and `bend_kind` follow
     /// from them. The points are dropped when they are just a plain bend as the player makes it.
     pub fn set_bend_points(&mut self, points: &[(u8, i16)]) {
-        let mut pts: Vec<(u8, i16)> = points.iter().map(|&(at, v)| (at.min(BEND_LENGTH), v.clamp(-600, 600))).collect();
+        let mut pts: Vec<(u8, i16)> = points
+            .iter()
+            .map(|&(at, v)| (at.min(BEND_LENGTH), v.clamp(-600, 600)))
+            .collect();
         pts.sort_by_key(|p| p.0);
         let peak = pts.iter().map(|p| p.1).max().unwrap_or(0).max(0);
         self.bend = u8::try_from((peak + 12) / 25).unwrap_or(0).min(12);
@@ -702,13 +763,19 @@ impl Note {
 
     /// Whether the bend is none of the four plain ones, which are drawn as a curved arrow.
     pub fn has_own_shape(&self) -> bool {
-        self.bend > 0 && !self.bend_points.is_empty() && plain_bend_kind(&self.bend_points).is_none()
+        self.bend > 0
+            && !self.bend_points.is_empty()
+            && plain_bend_kind(&self.bend_points).is_none()
     }
 
     /// The points a bend is written with: its own when it has them, otherwise those of its
     /// `bend` and `bend_kind`.
     pub fn bend_shape(&self) -> Vec<(u8, i16)> {
-        if self.bend_points.is_empty() { plain_bend_points(self.bend, self.bend_kind) } else { self.bend_points.clone() }
+        if self.bend_points.is_empty() {
+            plain_bend_points(self.bend, self.bend_kind)
+        } else {
+            self.bend_points.clone()
+        }
     }
 
     /// A custom bend as the player follows it; None for a plain one.
@@ -1038,7 +1105,9 @@ impl Bar {
                 // The flag sits on the note the slur starts from, so the next beat (when it is in
                 // this bar) must have a note on the same string to slur to.
                 if let Some(next) = beats.get(i + 1)
-                    && b.notes.iter().any(|n| n.hammer && !next.notes.iter().any(|p| p.string == n.string))
+                    && b.notes
+                        .iter()
+                        .any(|n| n.hammer && !next.notes.iter().any(|p| p.string == n.string))
                 {
                     e |= ERR_HOPO;
                 }
@@ -1300,7 +1369,10 @@ impl Default for MasterBar {
 impl MasterBar {
     /// How far the beat starting at `tick` was moved in Design mode (0 when it wasn't).
     pub fn shift_at(&self, tick: u32) -> f32 {
-        self.beat_shift.iter().find(|s| s.0 == tick).map_or(0.0, |s| s.1)
+        self.beat_shift
+            .iter()
+            .find(|s| s.0 == tick)
+            .map_or(0.0, |s| s.1)
     }
 
     /// Sets how far the beat at `tick` is moved; a move of next to nothing puts it back.
@@ -1467,7 +1539,11 @@ pub fn written_key(key: i8, shift: i32) -> i8 {
     }
     let k = (key as i32 + 7 * shift).rem_euclid(12);
     // Whichever of the two spellings has fewer signs; six goes the way the song's key does.
-    num::fit::<i8>(if k > 6 || (k == 6 && key < 0) { k - 12 } else { k })
+    num::fit::<i8>(if k > 6 || (k == 6 && key < 0) {
+        k - 12
+    } else {
+        k
+    })
 }
 
 impl Clef {
@@ -1753,7 +1829,10 @@ pub const PLAYING_STYLES: [(&str, &str); 5] = [
 /// How many lines the drum tab strip has.
 pub const DRUM_TAB_LINES: usize = 6;
 
-pub use crate::drums::{drum_at_pos, drum_name, drum_sign, drum_sign_below, drum_sound, drum_staff_pos, DrumHead, DrumSign};
+pub use crate::drums::{
+    DrumHead, DrumSign, drum_at_pos, drum_name, drum_sign, drum_sign_below, drum_sound,
+    drum_staff_pos,
+};
 
 /// Standard guitar tuning, highest string first: E4 B3 G3 D3 A2 E2 (MIDI note numbers).
 pub const STANDARD_GUITAR: [u8; 6] = [64, 59, 55, 50, 45, 40];
@@ -1805,13 +1884,21 @@ pub fn tuning_name(t: &[u8]) -> String {
 
 /// Seconds as m:ss (rounded down).
 pub fn fmt_time(s: f32) -> String {
-    format!("{}:{:02}", num::whole::<u32>(s / 60.0), num::whole::<u32>(s % 60.0))
+    format!(
+        "{}:{:02}",
+        num::whole::<u32>(s / 60.0),
+        num::whole::<u32>(s % 60.0)
+    )
 }
 
 /// The twelve note names, spelled with sharps.
-pub const SHARPS: [&str; 12] = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"];
+pub const SHARPS: [&str; 12] = [
+    "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B",
+];
 /// The twelve note names, spelled with flats.
-pub const FLATS: [&str; 12] = ["C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B"];
+pub const FLATS: [&str; 12] = [
+    "C", "Db", "D", "Eb", "E", "F", "Gb", "G", "Ab", "A", "Bb", "B",
+];
 
 /// A note's name without its octave, using flats or sharps.
 pub fn pitch_name(midi: u8, flat: bool) -> &'static str {
@@ -1845,7 +1932,10 @@ pub struct Equalizer {
 
 impl Default for Equalizer {
     fn default() -> Self {
-        Equalizer { on: false, knobs: [0.5; 9] }
+        Equalizer {
+            on: false,
+            knobs: [0.5; 9],
+        }
     }
 }
 
@@ -2168,7 +2258,11 @@ pub fn natural_harmonic_semitones(fret: u8) -> u8 {
 impl Note {
     /// The frets above the fretted note where an artificial, tapped or semi harmonic is touched.
     pub fn harmonic_frets(&self) -> u8 {
-        if self.fx.harmonic_fret == 0 { 12 } else { self.fx.harmonic_fret }
+        if self.fx.harmonic_fret == 0 {
+            12
+        } else {
+            self.fx.harmonic_fret
+        }
     }
 }
 
@@ -2182,7 +2276,11 @@ impl Track {
     /// instrument plays as its General MIDI sound.
     pub fn sound(&self, n: &Note) -> u8 {
         let p = self.pitch(n);
-        if self.instrument == Instrument::Drums { drum_sound(p) } else { p }
+        if self.instrument == Instrument::Drums {
+            drum_sound(p)
+        } else {
+            p
+        }
     }
     /// The MIDI note a natural harmonic sounds: the open string (with any capo) and the interval
     /// of its fret (`natural_harmonic_semitones`), or the fretted note where the fret has none.
@@ -2238,7 +2336,10 @@ impl Track {
     /// The line of the drum tab (0 to 5, 0 the bottom one) a drum note sits on: its own where the
     /// file gave it one, else the one its sound usually has.
     pub fn drum_line(&self, n: &Note) -> u8 {
-        n.fx.drum_line.checked_sub(1).unwrap_or_else(|| crate::drums::tab_line(crate::drums::file_number(self.pitch(n)))).min(num::fit::<u8>(DRUM_TAB_LINES - 1))
+        n.fx.drum_line
+            .checked_sub(1)
+            .unwrap_or_else(|| crate::drums::tab_line(crate::drums::file_number(self.pitch(n))))
+            .min(num::fit::<u8>(DRUM_TAB_LINES - 1))
     }
     /// A grand staff: keyboards only, never vocals or drums.
     pub fn grand(&self) -> bool {
@@ -2255,19 +2356,30 @@ impl Track {
         if usual == Clef::Percussion || self.grand() {
             return usual;
         }
-        let own = self.bars.get(bar).and_then(|b| b.clef).filter(|&c| c != self.usual_bar_clef());
+        let own = self
+            .bars
+            .get(bar)
+            .and_then(|b| b.clef)
+            .filter(|&c| c != self.usual_bar_clef());
         if own.is_none() && self.transpose.is_none() {
             return usual;
         }
         let c = own.unwrap_or_else(|| self.usual_bar_clef());
-        Clef::Set { sign: c.sign, shift: num::fit::<i8>(self.written_shift()), ottava: c.ottava }
+        Clef::Set {
+            sign: c.sign,
+            shift: num::fit::<i8>(self.written_shift()),
+            ottava: c.ottava,
+        }
     }
     /// Notes ring past others on their string: a stringed instrument with "Stringed" off.
     pub fn rings_over(&self) -> bool {
         self.kind() == InstrumentType::Stringed && !self.stringed
     }
     fn usual_patch(&self) -> Patch {
-        Patch { program: self.instrument.midi_program(), ..Patch::default() }
+        Patch {
+            program: self.instrument.midi_program(),
+            ..Patch::default()
+        }
     }
     /// The sound the track plays with.
     pub fn patch(&self) -> Patch {
@@ -2279,7 +2391,9 @@ impl Track {
     }
     /// Its MIDI program.
     pub fn program(&self) -> u8 {
-        self.patch.as_ref().map_or_else(|| self.instrument.midi_program(), |p| p.program)
+        self.patch
+            .as_ref()
+            .map_or_else(|| self.instrument.midi_program(), |p| p.program)
     }
     /// The instrument's usual transposition: a guitar or bass sounds an octave under what is
     /// written.
@@ -2301,12 +2415,17 @@ impl Track {
     }
     /// The instrument's usual clef, as a bar's.
     pub fn usual_bar_clef(&self) -> BarClef {
-        BarClef { sign: self.clef().sign(), ottava: 0 }
+        BarClef {
+            sign: self.clef().sign(),
+            ottava: 0,
+        }
     }
     /// Sets the clef from a bar on, up to the next change.
     pub fn set_clef(&mut self, from: usize, clef: BarClef) {
         let usual = self.usual_bar_clef();
-        let Some(old) = self.bars.get(from).map(|b| b.clef) else { return };
+        let Some(old) = self.bars.get(from).map(|b| b.clef) else {
+            return;
+        };
         let new = (clef != usual).then_some(clef);
         for bar in self.bars[from..].iter_mut().take_while(|b| b.clef == old) {
             bar.clef = new;
@@ -2521,7 +2640,11 @@ impl Song {
     /// How many bars are on each line when every line has been pinned (see `set_lines`), or `None`
     /// while the lines are still being filled as the page allows.
     pub fn explicit_lines(&self) -> Option<Vec<usize>> {
-        let marks: Vec<(bool, bool)> = self.master.iter().map(|m| (m.line_break, m.line_join)).collect();
+        let marks: Vec<(bool, bool)> = self
+            .master
+            .iter()
+            .map(|m| (m.line_break, m.line_join))
+            .collect();
         Self::lines_of(&marks)
     }
 
@@ -2552,17 +2675,33 @@ impl Song {
     /// The track whose own layout the view being shown uses, if it has one.
     fn own_view(&self) -> Option<usize> {
         match self.view.0 {
-            View::Track(t) if self.tracks.get(t).is_some_and(|t| t.bars.iter().any(|b| b.layout.is_some())) => Some(t),
+            View::Track(t)
+                if self
+                    .tracks
+                    .get(t)
+                    .is_some_and(|t| t.bars.iter().any(|b| b.layout.is_some())) =>
+            {
+                Some(t)
+            }
             _ => None,
         }
     }
 
     /// Bar `bar`'s layout in the view being shown: the shown track's own, or else the full score's.
     pub fn layout_at(&self, bar: usize) -> std::borrow::Cow<'_, BarLayout> {
-        if let Some(own) = self.own_view().and_then(|t| self.tracks[t].bars.get(bar)).and_then(|b| b.layout.as_ref()) {
+        if let Some(own) = self
+            .own_view()
+            .and_then(|t| self.tracks[t].bars.get(bar))
+            .and_then(|b| b.layout.as_ref())
+        {
             return std::borrow::Cow::Borrowed(own);
         }
-        std::borrow::Cow::Owned(self.master.get(bar).map(MasterBar::layout).unwrap_or_default())
+        std::borrow::Cow::Owned(
+            self.master
+                .get(bar)
+                .map(MasterBar::layout)
+                .unwrap_or_default(),
+        )
     }
 
     /// Runs an edit of bar layouts (Design mode) on the view being shown. A track shown alone gets
@@ -2592,26 +2731,45 @@ impl Song {
 
     /// Whether track `t` has a layout of its own (see `edit_layout`).
     pub fn has_own_layout(&self, t: usize) -> bool {
-        self.tracks.get(t).is_some_and(|t| t.bars.iter().any(|b| b.layout.is_some()))
+        self.tracks
+            .get(t)
+            .is_some_and(|t| t.bars.iter().any(|b| b.layout.is_some()))
     }
 
     /// Track `t`'s layout of each bar when shown alone: its own, else the full score's.
     pub fn layouts_of(&self, t: usize) -> Vec<BarLayout> {
-        let own = self.tracks.get(t).map(|t| t.bars.as_slice()).unwrap_or_default();
+        let own = self
+            .tracks
+            .get(t)
+            .map(|t| t.bars.as_slice())
+            .unwrap_or_default();
         (0..self.master.len())
-            .map(|i| own.get(i).and_then(|b| b.layout.clone()).unwrap_or_else(|| self.master[i].layout()))
+            .map(|i| {
+                own.get(i)
+                    .and_then(|b| b.layout.clone())
+                    .unwrap_or_else(|| self.master[i].layout())
+            })
             .collect()
     }
 
     /// How many bars are on each line of track `t` shown alone (see `explicit_lines`).
     pub fn track_lines(&self, t: usize) -> Option<Vec<usize>> {
-        let marks: Vec<(bool, bool)> = self.layouts_of(t).iter().map(|l| (l.line_break, l.line_join)).collect();
+        let marks: Vec<(bool, bool)> = self
+            .layouts_of(t)
+            .iter()
+            .map(|l| (l.line_break, l.line_join))
+            .collect();
         Self::lines_of(&marks)
     }
 
     /// Drops track `t`'s own layout when it is the same as the full score's.
     pub fn drop_same_layout(&mut self, t: usize) {
-        if self.layouts_of(t).iter().zip(&self.master).all(|(l, m)| *l == m.layout()) {
+        if self
+            .layouts_of(t)
+            .iter()
+            .zip(&self.master)
+            .all(|(l, m)| *l == m.layout())
+        {
             for b in &mut self.tracks[t].bars {
                 b.layout = None;
             }
@@ -2623,8 +2781,19 @@ impl Song {
         for (m, b) in self.master.iter_mut().zip(&mut self.tracks[t].bars) {
             let own = b.layout.take().unwrap_or_default();
             b.layout = Some(m.layout());
-            (m.line_break, m.line_join, m.width_mm, m.width_by_hand, m.beat_pos) =
-                (own.line_break, own.line_join, own.width_mm, own.width_by_hand, own.beat_pos);
+            (
+                m.line_break,
+                m.line_join,
+                m.width_mm,
+                m.width_by_hand,
+                m.beat_pos,
+            ) = (
+                own.line_break,
+                own.line_join,
+                own.width_mm,
+                own.width_by_hand,
+                own.beat_pos,
+            );
         }
     }
 
@@ -2650,11 +2819,18 @@ impl Song {
     /// Nothing at all in bar `i` of track `ti`: no notes, no repeat sign for a previous bar, and
     /// no chord name, text or lyric on its rests.
     pub fn bar_blank(&self, ti: usize, i: usize) -> bool {
-        self.tracks.get(ti).and_then(|t| t.bars.get(i)).is_some_and(|b| {
-            b.simile == Simile::None
-                && b.is_empty()
-                && (0..STORED_VOICES).all(|v| b.voice(v).iter().all(|x| x.chord.is_none() && x.text.is_none() && x.lyric.is_none()))
-        })
+        self.tracks
+            .get(ti)
+            .and_then(|t| t.bars.get(i))
+            .is_some_and(|b| {
+                b.simile == Simile::None
+                    && b.is_empty()
+                    && (0..STORED_VOICES).all(|v| {
+                        b.voice(v)
+                            .iter()
+                            .all(|x| x.chord.is_none() && x.text.is_none() && x.lyric.is_none())
+                    })
+            })
     }
 
     /// Bar `b` can sit in the same multirest as the bar `a` just before it, in track `ti`: both
@@ -2709,7 +2885,10 @@ impl Song {
             t.tuning.truncate(crate::limits::MAX_STRINGS);
             // New bars carry on in the last one's clef.
             let clef = t.bars.last().and_then(|b| b.clef);
-            t.bars.resize_with(n, || Bar { clef, ..Bar::empty() });
+            t.bars.resize_with(n, || Bar {
+                clef,
+                ..Bar::empty()
+            });
             for b in &mut t.bars {
                 if b.beats.is_empty() {
                     b.beats.push(Beat::rest(Dur::Whole));
@@ -2804,10 +2983,12 @@ impl Song {
         let mut al_fine = false;
         let mut al_coda = DirTarget::None;
         let mut done_jumps: std::collections::HashSet<usize> = Default::default();
-        let has_al_coda = self
-            .master
-            .iter()
-            .any(|m| matches!(m.direction_jump, DirJump::DaCapoAlCoda | DirJump::DaCapoAlDoubleCoda | DirJump::DalSegnoAlCoda));
+        let has_al_coda = self.master.iter().any(|m| {
+            matches!(
+                m.direction_jump,
+                DirJump::DaCapoAlCoda | DirJump::DaCapoAlDoubleCoda | DirJump::DalSegnoAlCoda
+            )
+        });
         let find_target = |t: DirTarget| self.master.iter().position(|m| m.direction_target == t);
         while i < n && guard < 20000 {
             guard += 1;
@@ -2855,10 +3036,12 @@ impl Song {
             if m.direction_target == DirTarget::Fine
                 && jumped
                 && (al_fine
-                    || !self
-                        .master
-                        .iter()
-                        .any(|x| matches!(x.direction_jump, DirJump::DaCapoAlFine | DirJump::DalSegnoAlFine)))
+                    || !self.master.iter().any(|x| {
+                        matches!(
+                            x.direction_jump,
+                            DirJump::DaCapoAlFine | DirJump::DalSegnoAlFine
+                        )
+                    }))
             {
                 break;
             }
@@ -2878,7 +3061,11 @@ impl Song {
                 }
             }
             // D.C. / D.S. jumps, each taken once.
-            if !matches!(m.direction_jump, DirJump::None | DirJump::DaCoda | DirJump::DaDoubleCoda) && !done_jumps.contains(&i) {
+            if !matches!(
+                m.direction_jump,
+                DirJump::None | DirJump::DaCoda | DirJump::DaDoubleCoda
+            ) && !done_jumps.contains(&i)
+            {
                 done_jumps.insert(i);
                 let dest = match m.direction_jump {
                     DirJump::DaCapo
@@ -2890,7 +3077,10 @@ impl Song {
                 };
                 if let Some(d) = dest {
                     jumped = true;
-                    al_fine = matches!(m.direction_jump, DirJump::DaCapoAlFine | DirJump::DalSegnoAlFine);
+                    al_fine = matches!(
+                        m.direction_jump,
+                        DirJump::DaCapoAlFine | DirJump::DalSegnoAlFine
+                    );
                     al_coda = match m.direction_jump {
                         DirJump::DaCapoAlCoda | DirJump::DalSegnoAlCoda => DirTarget::Coda,
                         DirJump::DaCapoAlDoubleCoda => DirTarget::DoubleCoda,
@@ -2966,7 +3156,10 @@ impl Song {
             }
             // Bar 6: two half notes in a second voice.
             if let Some(bar) = t.bars.get_mut(5) {
-                let half = |fret: u8| Beat { notes: vec![Note::new(5, fret)], ..Beat::rest(Dur::Half) };
+                let half = |fret: u8| Beat {
+                    notes: vec![Note::new(5, fret)],
+                    ..Beat::rest(Dur::Half)
+                };
                 *bar.voice_mut(1) = vec![half(3), half(0)];
             }
             // Bar 11: the repeat sign for bar 10.
@@ -2974,7 +3167,9 @@ impl Song {
                 bar.simile = Simile::One;
             }
         }
-        let Some(t) = self.tracks.first_mut() else { return };
+        let Some(t) = self.tracks.first_mut() else {
+            return;
+        };
         let strings = num::fit::<u8>(t.strings().max(1));
         let Some(bar) = t.bars.get_mut(1) else { return };
         let bs = &mut bar.beats;
@@ -3254,7 +3449,11 @@ mod tests {
     fn lines_are_pinned_and_read_back() {
         let mut s = Song::new_blank();
         s.master = (0..12).map(|_| MasterBar::default()).collect();
-        assert_eq!(s.explicit_lines(), None, "lines still fill as the page allows");
+        assert_eq!(
+            s.explicit_lines(),
+            None,
+            "lines still fill as the page allows"
+        );
         assert!(s.set_lines(&[4, 2, 5, 1]));
         assert_eq!(s.explicit_lines(), Some(vec![4, 2, 5, 1]));
         // A line of one bar each is pinned too, and so is one line of all the bars.
@@ -3702,7 +3901,12 @@ mod note_error_tests {
     use super::*;
 
     fn note(string: u8, fret: u8, hammer: bool) -> Note {
-        Note { string, fret, hammer, ..Default::default() }
+        Note {
+            string,
+            fret,
+            hammer,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -3713,14 +3917,20 @@ mod note_error_tests {
 
         let mut t = Beat::rest(Dur::Eighth);
         t.tuplet = 3;
-        assert_eq!(Bar::new(vec![t.clone(), t.clone()]).note_errors(24), ERR_TUPLET);
+        assert_eq!(
+            Bar::new(vec![t.clone(), t.clone()]).note_errors(24),
+            ERR_TUPLET
+        );
         assert_eq!(Bar::new(vec![t.clone(), t.clone(), t]).note_errors(24), 0);
 
         let mut first = Beat::rest(Dur::Eighth);
         first.notes = vec![note(1, 5, true)];
         let mut second = first.clone();
         second.notes = vec![note(2, 7, false)];
-        assert_eq!(Bar::new(vec![first.clone(), second]).note_errors(24), ERR_HOPO);
+        assert_eq!(
+            Bar::new(vec![first.clone(), second]).note_errors(24),
+            ERR_HOPO
+        );
         let mut same = first.clone();
         same.notes = vec![note(1, 7, false)];
         assert_eq!(Bar::new(vec![first, same]).note_errors(24), 0);
@@ -3799,7 +4009,10 @@ mod view_layout_tests {
         s.view.0 = View::Track(0);
         s.edit_layout(|s| s.master[2].width_mm = 55.0);
         let back: Song = serde_json::from_str(&serde_json::to_string(&s).unwrap()).unwrap();
-        assert_eq!(back.tracks[0].bars[2].layout.as_ref().unwrap().width_mm, 55.0);
+        assert_eq!(
+            back.tracks[0].bars[2].layout.as_ref().unwrap().width_mm,
+            55.0
+        );
         // The layout is on the bar, so taking a bar out takes its layout with it.
         let mut t = s.tracks[0].clone();
         let gone = t.bars.remove(1);
@@ -3815,23 +4028,41 @@ mod mix_change_tests {
     fn four_beats() -> Track {
         let mut t = Song::new_blank().tracks[0].clone();
         t.volume = 0.5;
-        t.bars = vec![Bar::new(vec![Beat::rest(Dur::Quarter); 4]), Bar::new(vec![Beat::rest(Dur::Quarter); 4])];
+        t.bars = vec![
+            Bar::new(vec![Beat::rest(Dur::Quarter); 4]),
+            Bar::new(vec![Beat::rest(Dur::Quarter); 4]),
+        ];
         t
     }
 
     #[test]
     fn a_change_over_several_beats_moves_a_step_a_beat() {
         let mut t = four_beats();
-        t.bars[0].beats[1].fx.mix = Some(MixChange { volume: Some(16), over: 2, ..MixChange::default() });
+        t.bars[0].beats[1].fx.mix = Some(MixChange {
+            volume: Some(16),
+            over: 2,
+            ..MixChange::default()
+        });
         let vol = |bar, beat| t.mix_at(bar, beat).0;
-        assert_eq!([vol(0, 0), vol(0, 1), vol(0, 2), vol(0, 3), vol(1, 0)], [0.5, 0.5, 0.75, 1.0, 1.0]);
+        assert_eq!(
+            [vol(0, 0), vol(0, 1), vol(0, 2), vol(0, 3), vol(1, 0)],
+            [0.5, 0.5, 0.75, 1.0, 1.0]
+        );
     }
 
     #[test]
     fn a_change_at_once_and_one_starting_from_another_change() {
         let mut t = four_beats();
-        t.bars[0].beats[0].fx.mix = Some(MixChange { volume: Some(8), pan: Some(16), ..MixChange::default() });
-        t.bars[1].beats[0].fx.mix = Some(MixChange { volume: Some(16), over: 4, ..MixChange::default() });
+        t.bars[0].beats[0].fx.mix = Some(MixChange {
+            volume: Some(8),
+            pan: Some(16),
+            ..MixChange::default()
+        });
+        t.bars[1].beats[0].fx.mix = Some(MixChange {
+            volume: Some(16),
+            over: 4,
+            ..MixChange::default()
+        });
         assert_eq!(t.mix_at(0, 0), (0.5, 1.0));
         // Half way from 8/16 to 16/16 after two of four beats; the pan stays where it was set.
         assert_eq!(t.mix_at(1, 2), (0.75, 1.0));

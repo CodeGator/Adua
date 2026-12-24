@@ -33,13 +33,17 @@ impl Pen<'_> {
         self.poly(&[(x0, y0), (x1, y0), (x1, y1), (x0, y1)], col);
     }
     fn line(&self, a: (f32, f32), b: (f32, f32), w: f32, col: Color32) {
-        self.p.line_segment([self.pt(a.0, a.1), self.pt(b.0, b.1)], Stroke::new(w * self.s, col));
+        self.p.line_segment(
+            [self.pt(a.0, a.1), self.pt(b.0, b.1)],
+            Stroke::new(w * self.s, col),
+        );
     }
     fn dot(&self, x: f32, y: f32, r: f32, col: Color32) {
         self.p.circle_filled(self.pt(x, y), r * self.s, col);
     }
     fn ring(&self, x: f32, y: f32, r: f32, w: f32, col: Color32) {
-        self.p.circle_stroke(self.pt(x, y), r * self.s, Stroke::new(w * self.s, col));
+        self.p
+            .circle_stroke(self.pt(x, y), r * self.s, Stroke::new(w * self.s, col));
     }
 }
 
@@ -66,15 +70,45 @@ fn headstock(pen: &Pen, left: usize, right: usize, hw: f32, top: Top, slots: boo
             })
             .collect(),
         Top::Flat => vec![(-hw, -7.2), (-hw + 0.8, -8.0), (hw - 0.8, -8.0), (hw, -7.2)],
-        Top::OpenBook => vec![(-hw, -6.8), (-hw * 0.5, -8.2), (0.0, -7.3), (hw * 0.5, -8.2), (hw, -6.8)],
+        Top::OpenBook => vec![
+            (-hw, -6.8),
+            (-hw * 0.5, -8.2),
+            (0.0, -7.3),
+            (hw * 0.5, -8.2),
+            (hw, -6.8),
+        ],
         Top::Flare => vec![(-hw - 0.6, -8.0), (hw + 0.6, -8.0)],
     };
     if top == Top::OpenBook {
         // Not convex: draw it as two halves.
-        pen.poly(&[(-hw, -6.8), (-hw * 0.5, -8.2), (0.0, -7.3), (0.0, 3.2), (-1.4, 4.4), (-hw, 2.4)], ink);
-        pen.poly(&[(0.0, -7.3), (hw * 0.5, -8.2), (hw, -6.8), (hw, 2.4), (1.4, 4.4), (0.0, 3.2)], ink);
+        pen.poly(
+            &[
+                (-hw, -6.8),
+                (-hw * 0.5, -8.2),
+                (0.0, -7.3),
+                (0.0, 3.2),
+                (-1.4, 4.4),
+                (-hw, 2.4),
+            ],
+            ink,
+        );
+        pen.poly(
+            &[
+                (0.0, -7.3),
+                (hw * 0.5, -8.2),
+                (hw, -6.8),
+                (hw, 2.4),
+                (1.4, 4.4),
+                (0.0, 3.2),
+            ],
+            ink,
+        );
     } else {
-        let (bx, by) = if top == Top::Flare { (hw * 0.55, 2.0) } else { (hw, 2.4) };
+        let (bx, by) = if top == Top::Flare {
+            (hw * 0.55, 2.0)
+        } else {
+            (hw, 2.4)
+        };
         body.extend([(bx, by), (1.4, 4.4), (-1.4, 4.4), (-bx, by)]);
         pen.poly(&body, ink);
     }
@@ -89,8 +123,16 @@ fn headstock(pen: &Pen, left: usize, right: usize, hw: f32, top: Top, slots: boo
         for i in 0..n {
             let y = y0 + step * (i as f32 + 0.5);
             // A flared head is narrower lower down.
-            let edge = if top == Top::Flare { hw + 0.6 - (y + 8.0) * 0.18 } else { hw };
-            let (a, b) = if side < 0.0 { (-edge - 2.2, -edge + 0.2) } else { (edge - 0.2, edge + 2.2) };
+            let edge = if top == Top::Flare {
+                hw + 0.6 - (y + 8.0) * 0.18
+            } else {
+                hw
+            };
+            let (a, b) = if side < 0.0 {
+                (-edge - 2.2, -edge + 0.2)
+            } else {
+                (edge - 0.2, edge + 2.2)
+            };
             pen.rect(a, y - thick, b, y + thick, ink);
         }
     }
@@ -111,8 +153,19 @@ fn inline_head(pen: &Pen, pegs: usize, wide: bool, shape: u8) {
     let w = if wide { 3.3 } else { 2.8 };
     let top: Vec<(f32, f32)> = match shape {
         1 => vec![(-w, -6.8), (0.2, -8.6), (w + 0.6, -6.6)],
-        2 => vec![(-w, -6.6), (-w + 0.4, -8.2), (w * 0.3, -8.4), (w + 0.9, -7.2), (w + 0.4, -6.0)],
-        _ => vec![(-w, -6.8), (-w * 0.5, -8.2), (w * 0.6, -8.2), (w + 0.6, -6.6)],
+        2 => vec![
+            (-w, -6.6),
+            (-w + 0.4, -8.2),
+            (w * 0.3, -8.4),
+            (w + 0.9, -7.2),
+            (w + 0.4, -6.0),
+        ],
+        _ => vec![
+            (-w, -6.8),
+            (-w * 0.5, -8.2),
+            (w * 0.6, -8.2),
+            (w + 0.6, -6.6),
+        ],
     };
     let mut body = top;
     body.extend([(w * 0.95, -1.0), (1.3, 3.2), (-1.3, 3.2), (-w, -1.0)]);
@@ -131,7 +184,13 @@ fn inline_head(pen: &Pen, pegs: usize, wide: bool, shape: u8) {
 /// instrument (its headstock for the guitar family), with dark cut-out detail.
 pub fn draw(p: &Painter, r: Rect, c: Color32, id: u8) {
     let s = r.height() / 16.0;
-    let pen = Pen { p, c: r.center(), s, rot: 0.0, ink: c };
+    let pen = Pen {
+        p,
+        c: r.center(),
+        s,
+        rot: 0.0,
+        ink: c,
+    };
     match id {
         // Acoustic guitars: three pegs a side.
         22 => headstock(&pen, 3, 3, 3.5, Top::Round, false),
@@ -157,7 +216,11 @@ pub fn draw(p: &Painter, r: Rect, c: Color32, id: u8) {
         }
         7 => {
             // Ukulele: a small rounded head, two pegs a side.
-            let pen = Pen { s: s * 0.8, c: pen.pt(0.0, 1.4), ..pen };
+            let pen = Pen {
+                s: s * 0.8,
+                c: pen.pt(0.0, 1.4),
+                ..pen
+            };
             headstock(&pen, 2, 2, 3.2, Top::Round, false);
         }
         8 => {
@@ -211,7 +274,17 @@ pub fn draw(p: &Painter, r: Rect, c: Color32, id: u8) {
                 pen.rect(-3.4, y - 0.55, 3.4, y + 0.55, c);
             }
             pen.rect(-0.8, 0.6, 0.8, 3.0, c);
-            pen.poly(&[(-3.6, 3.0), (3.6, 3.0), (4.2, 5.6), (3.4, 8.0), (-3.4, 8.0), (-4.2, 5.6)], c);
+            pen.poly(
+                &[
+                    (-3.6, 3.0),
+                    (3.6, 3.0),
+                    (4.2, 5.6),
+                    (3.4, 8.0),
+                    (-3.4, 8.0),
+                    (-4.2, 5.6),
+                ],
+                c,
+            );
             pen.line((-1.6, 4.0), (-1.6, 7.2), 0.45, CUT);
             pen.line((1.6, 4.0), (1.6, 7.2), 0.45, CUT);
         }
@@ -248,7 +321,19 @@ pub fn draw(p: &Painter, r: Rect, c: Color32, id: u8) {
         }
         12 => {
             // Microphone: a capsule with its grille, in a U-shaped holder on a stand.
-            pen.poly(&[(-2.4, -6.0), (-1.4, -7.8), (1.4, -7.8), (2.4, -6.0), (2.4, -0.4), (1.4, 1.2), (-1.4, 1.2), (-2.4, -0.4)], c);
+            pen.poly(
+                &[
+                    (-2.4, -6.0),
+                    (-1.4, -7.8),
+                    (1.4, -7.8),
+                    (2.4, -6.0),
+                    (2.4, -0.4),
+                    (1.4, 1.2),
+                    (-1.4, 1.2),
+                    (-2.4, -0.4),
+                ],
+                c,
+            );
             for y in [-5.4f32, -3.8, -2.2] {
                 pen.line((-1.6, y), (1.6, y), 0.45, CUT);
             }
@@ -278,8 +363,16 @@ pub fn draw(p: &Painter, r: Rect, c: Color32, id: u8) {
         24 => {
             // Drum: shell, head and two crossed sticks.
             pen.rect(-5.5, -1.0, 5.5, 6.0, c);
-            p.add(Shape::ellipse_filled(pen.pt(0.0, -1.0), Vec2::new(5.5 * s, 1.8 * s), c));
-            p.add(Shape::ellipse_stroke(pen.pt(0.0, -1.0), Vec2::new(5.5 * s, 1.8 * s), Stroke::new(0.5 * s, CUT)));
+            p.add(Shape::ellipse_filled(
+                pen.pt(0.0, -1.0),
+                Vec2::new(5.5 * s, 1.8 * s),
+                c,
+            ));
+            p.add(Shape::ellipse_stroke(
+                pen.pt(0.0, -1.0),
+                Vec2::new(5.5 * s, 1.8 * s),
+                Stroke::new(0.5 * s, CUT),
+            ));
             for x in [-2.75f32, 0.0, 2.75] {
                 pen.line((x, 1.0), (x, 6.0), 0.35, CUT);
             }
@@ -289,14 +382,30 @@ pub fn draw(p: &Painter, r: Rect, c: Color32, id: u8) {
         25 => {
             // Maracas.
             for (dx, ang) in [(-2.5f32, -0.3f32), (2.5, 0.3)] {
-                let pen = Pen { rot: ang, ..Pen { c: pen.pt(dx, 0.0), ..pen } };
+                let pen = Pen {
+                    rot: ang,
+                    ..Pen {
+                        c: pen.pt(dx, 0.0),
+                        ..pen
+                    }
+                };
                 pen.dot(0.0, -3.0, 2.8, c);
                 pen.rect(-0.5, -0.5, 0.5, 7.0, c);
             }
         }
         26 => {
             // Conga: a tall barrel with its head on top.
-            pen.poly(&[(-4.0, -6.0), (4.0, -6.0), (4.6, 0.0), (3.0, 7.0), (-3.0, 7.0), (-4.6, 0.0)], c);
+            pen.poly(
+                &[
+                    (-4.0, -6.0),
+                    (4.0, -6.0),
+                    (4.6, 0.0),
+                    (3.0, 7.0),
+                    (-3.0, 7.0),
+                    (-4.6, 0.0),
+                ],
+                c,
+            );
             pen.line((-4.0, -6.0), (4.0, -6.0), 0.6, CUT);
             pen.line((-4.5, -4.8), (4.5, -4.8), 0.4, CUT);
         }

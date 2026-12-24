@@ -3,10 +3,10 @@
 //! (in an egui context of their own), turned into triangles by egui, and
 //! filled in here with a small software rasterizer.
 
-use adua_formats::FormatError;
-use crate::num;
 use crate::model::Song;
+use crate::num;
 use crate::score::{self, Notation};
+use adua_formats::FormatError;
 use egui::epaint::{ClippedPrimitive, Primitive};
 use egui::{Color32, ColorImage, Pos2, Rect, TextureId, Vec2};
 use std::collections::HashMap;
@@ -23,7 +23,15 @@ pub struct PrintSpec<'a> {
 
 impl PrintSpec<'_> {
     fn layout(&self) -> score::Layout {
-        score::layout_ex(self.song, &self.shown, self.track, 1.0, self.notation, None, false)
+        score::layout_ex(
+            self.song,
+            &self.shown,
+            self.track,
+            1.0,
+            self.notation,
+            None,
+            false,
+        )
     }
     /// How many pages the score has.
     pub fn pages(&self) -> usize {
@@ -36,7 +44,13 @@ impl PrintSpec<'_> {
     /// The pages that hold bars `a..=b`.
     pub fn pages_of_bars(&self, a: usize, b: usize) -> (usize, usize) {
         let lay = self.layout();
-        let page = |bar: usize| lay.bar_pos.get(bar).and_then(|(s, _)| lay.systems.get(*s)).map(|s| s.page).unwrap_or(0);
+        let page = |bar: usize| {
+            lay.bar_pos
+                .get(bar)
+                .and_then(|(s, _)| lay.systems.get(*s))
+                .map(|s| s.page)
+                .unwrap_or(0)
+        };
         (page(a.min(b)), page(a.max(b)))
     }
 }
@@ -45,7 +59,12 @@ impl PrintSpec<'_> {
 pub type PageImage = image::RgbaImage;
 
 /// Renders the given pages (0-based) at `dpi` dots per inch.
-pub fn render_pages(spec: &PrintSpec, pages: &[usize], dpi: f32, transparent: bool) -> Vec<PageImage> {
+pub fn render_pages(
+    spec: &PrintSpec,
+    pages: &[usize],
+    dpi: f32,
+    transparent: bool,
+) -> Vec<PageImage> {
     let lay = spec.layout();
     let (w_mm, _) = spec.page_mm();
     let size = Vec2::new(lay.page_w(), lay.page_h());
@@ -68,7 +87,7 @@ pub fn render_pages(spec: &PrintSpec, pages: &[usize], dpi: f32, transparent: bo
             play_note: Default::default(),
             play_color: crate::score::PLAY,
             bar_errors: 0,
- unreached: &[],
+            unreached: &[],
         };
         score::draw_page(painter, &lay, &dc, page, Pos2::ZERO);
         crate::markup::Markup::paint_page(painter, spec.ink, page, Pos2::ZERO, lay.z);
@@ -79,19 +98,33 @@ pub fn render_pages(spec: &PrintSpec, pages: &[usize], dpi: f32, transparent: bo
 pub fn render_chart(doc: &crate::chart::ChordChart, pages: &[usize], dpi: f32) -> Vec<PageImage> {
     use crate::chart;
     let size = Vec2::new(chart::PAGE_W, chart::PAGE_H);
-    render_with(size, chart::PAGE_MM.0, pages, dpi, &mut |painter, page, _| {
-        let lay = chart::layout(doc, &chart::painter_measure(painter));
-        chart::draw_page(painter, doc, &lay, page, Pos2::ZERO, 1.0, None, true);
-    })
+    render_with(
+        size,
+        chart::PAGE_MM.0,
+        pages,
+        dpi,
+        &mut |painter, page, _| {
+            let lay = chart::layout(doc, &chart::painter_measure(painter));
+            chart::draw_page(painter, doc, &lay, page, Pos2::ZERO, 1.0, None, true);
+        },
+    )
 }
 
 /// The number of pages of a chord chart (measured with the real fonts).
 pub fn chart_page_count(doc: &crate::chart::ChordChart) -> usize {
     use crate::chart;
     let mut n = 1;
-    render_with(Vec2::new(chart::PAGE_W, chart::PAGE_H), chart::PAGE_MM.0, &[0], 24.0, &mut |painter, _, _| {
-        n = chart::layout(doc, &chart::painter_measure(painter)).len().max(1);
-    });
+    render_with(
+        Vec2::new(chart::PAGE_W, chart::PAGE_H),
+        chart::PAGE_MM.0,
+        &[0],
+        24.0,
+        &mut |painter, _, _| {
+            n = chart::layout(doc, &chart::painter_measure(painter))
+                .len()
+                .max(1);
+        },
+    );
     n
 }
 
@@ -103,10 +136,18 @@ const MAX_STACK_PIXELS: u64 = 250_000_000;
 
 /// Renders pages of any kind: `size` is a page in points at zoom 1, `w_mm`
 /// its real width, and `draw` paints page `n` at the origin.
-pub fn render_with(size: Vec2, w_mm: f32, pages: &[usize], dpi: f32, draw: &mut dyn FnMut(&egui::Painter, usize, bool)) -> Vec<PageImage> {
+pub fn render_with(
+    size: Vec2,
+    w_mm: f32,
+    pages: &[usize],
+    dpi: f32,
+    draw: &mut dyn FnMut(&egui::Painter, usize, bool),
+) -> Vec<PageImage> {
     let px_w = (w_mm / 25.4 * dpi).round().max(16.0);
     // A page too large to hold as a picture is drawn smaller.
-    let ppp = (px_w / size.x).min((MAX_PAGE_PIXELS / (size.x * size.y).max(1.0)).sqrt()).min(MAX_SIDE / size.x.max(size.y).max(1.0));
+    let ppp = (px_w / size.x)
+        .min((MAX_PAGE_PIXELS / (size.x * size.y).max(1.0)).sqrt())
+        .min(MAX_SIDE / size.x.max(size.y).max(1.0));
     let ctx = egui::Context::default();
     let music_font = crate::setup_fonts(&ctx);
     let mut textures: HashMap<TextureId, ColorImage> = HashMap::new();
@@ -118,7 +159,10 @@ pub fn render_with(size: Vec2, w_mm: f32, pages: &[usize], dpi: f32, draw: &mut 
         };
         raw.viewports.insert(
             egui::ViewportId::ROOT,
-            egui::ViewportInfo { native_pixels_per_point: Some(ppp), ..Default::default() },
+            egui::ViewportInfo {
+                native_pixels_per_point: Some(ppp),
+                ..Default::default()
+            },
         );
         raw
     };
@@ -145,24 +189,24 @@ pub fn render_with(size: Vec2, w_mm: f32, pages: &[usize], dpi: f32, draw: &mut 
 fn apply_textures(store: &mut HashMap<TextureId, ColorImage>, mut delta: egui::TexturesDelta) {
     for (id, ds) in std::mem::take(&mut delta.set) {
         for d in ds {
-        let egui::ImageData::Color(img) = &d.image;
-        match d.pos {
-            None => {
-                store.insert(id, (**img).clone());
-            }
-            Some([x0, y0]) => {
-                if let Some(t) = store.get_mut(&id) {
-                    for y in 0..img.size[1] {
-                        for x in 0..img.size[0] {
-                            let (tx, ty) = (x0 + x, y0 + y);
-                            if tx < t.size[0] && ty < t.size[1] {
-                                t.pixels[ty * t.size[0] + tx] = img.pixels[y * img.size[0] + x];
+            let egui::ImageData::Color(img) = &d.image;
+            match d.pos {
+                None => {
+                    store.insert(id, (**img).clone());
+                }
+                Some([x0, y0]) => {
+                    if let Some(t) = store.get_mut(&id) {
+                        for y in 0..img.size[1] {
+                            for x in 0..img.size[0] {
+                                let (tx, ty) = (x0 + x, y0 + y);
+                                if tx < t.size[0] && ty < t.size[1] {
+                                    t.pixels[ty * t.size[0] + tx] = img.pixels[y * img.size[0] + x];
+                                }
                             }
                         }
                     }
                 }
             }
-        }
         }
     }
     for id in std::mem::take(&mut delta.free) {
@@ -175,7 +219,10 @@ fn sample(t: &ColorImage, u: f32, v: f32) -> [f32; 4] {
     let (w, h) = (t.size[0] as f32, t.size[1] as f32);
     let x = (u * w - 0.5).clamp(0.0, w - 1.0);
     let y = (v * h - 0.5).clamp(0.0, h - 1.0);
-    let (x0, y0) = (num::whole::<usize>(x.floor()), num::whole::<usize>(y.floor()));
+    let (x0, y0) = (
+        num::whole::<usize>(x.floor()),
+        num::whole::<usize>(y.floor()),
+    );
     let (x1, y1) = ((x0 + 1).min(t.size[0] - 1), (y0 + 1).min(t.size[1] - 1));
     let (fx, fy) = (x - x0 as f32, y - y0 as f32);
     let px = |x: usize, y: usize| {
@@ -193,19 +240,33 @@ fn sample(t: &ColorImage, u: f32, v: f32) -> [f32; 4] {
 }
 
 /// Fills egui's triangles into an image (premultiplied blending, as egui does).
-fn rasterize(prims: &[ClippedPrimitive], ppp: f32, w: usize, h: usize, textures: &HashMap<TextureId, ColorImage>) -> PageImage {
+fn rasterize(
+    prims: &[ClippedPrimitive],
+    ppp: f32,
+    w: usize,
+    h: usize,
+    textures: &HashMap<TextureId, ColorImage>,
+) -> PageImage {
     let mut buf = vec![[0.0f32; 4]; w * h];
     for cp in prims {
-        let Primitive::Mesh(mesh) = &cp.primitive else { continue };
+        let Primitive::Mesh(mesh) = &cp.primitive else {
+            continue;
+        };
         let tex = textures.get(&mesh.texture_id);
         let cx0 = num::whole::<i64>((cp.clip_rect.min.x * ppp).floor().max(0.0));
         let cy0 = num::whole::<i64>((cp.clip_rect.min.y * ppp).floor().max(0.0));
         let cx1 = num::whole::<i64>((cp.clip_rect.max.x * ppp).ceil()).min(w as i64);
         let cy1 = num::whole::<i64>((cp.clip_rect.max.y * ppp).ceil()).min(h as i64);
         for tri in mesh.indices.as_chunks::<3>().0 {
-            let v = [&mesh.vertices[tri[0] as usize], &mesh.vertices[tri[1] as usize], &mesh.vertices[tri[2] as usize]];
+            let v = [
+                &mesh.vertices[tri[0] as usize],
+                &mesh.vertices[tri[1] as usize],
+                &mesh.vertices[tri[2] as usize],
+            ];
             let p = [v[0].pos * ppp, v[1].pos * ppp, v[2].pos * ppp];
-            let edge = |a: Pos2, b: Pos2, x: f32, y: f32| (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x);
+            let edge = |a: Pos2, b: Pos2, x: f32, y: f32| {
+                (b.x - a.x) * (y - a.y) - (b.y - a.y) * (x - a.x)
+            };
             let area = edge(p[0], p[1], p[2].x, p[2].y);
             if area.abs() < 1e-9 {
                 continue;
@@ -217,7 +278,14 @@ fn rasterize(prims: &[ClippedPrimitive], ppp: f32, w: usize, h: usize, textures:
             if minx >= maxx || miny >= maxy {
                 continue;
             }
-            let col = |c: Color32| [c.r() as f32 / 255.0, c.g() as f32 / 255.0, c.b() as f32 / 255.0, c.a() as f32 / 255.0];
+            let col = |c: Color32| {
+                [
+                    c.r() as f32 / 255.0,
+                    c.g() as f32 / 255.0,
+                    c.b() as f32 / 255.0,
+                    c.a() as f32 / 255.0,
+                ]
+            };
             let c = [col(v[0].color), col(v[1].color), col(v[2].color)];
             for y in miny..maxy {
                 let py = y as f32 + 0.5;
@@ -256,8 +324,19 @@ fn rasterize(prims: &[ClippedPrimitive], ppp: f32, w: usize, h: usize, textures:
     let mut img = image::RgbaImage::new(num::fit::<u32>(w), num::fit::<u32>(h));
     for (i, px) in img.pixels_mut().enumerate() {
         let [r, g, b, a] = buf[i];
-        let un = |c: f32| if a > 0.0 { (c / a).clamp(0.0, 1.0) } else { 0.0 };
-        *px = image::Rgba([num::whole::<u8>((un(r) * 255.0).round()), num::whole::<u8>((un(g) * 255.0).round()), num::whole::<u8>((un(b) * 255.0).round()), num::whole::<u8>((a * 255.0).round())]);
+        let un = |c: f32| {
+            if a > 0.0 {
+                (c / a).clamp(0.0, 1.0)
+            } else {
+                0.0
+            }
+        };
+        *px = image::Rgba([
+            num::whole::<u8>((un(r) * 255.0).round()),
+            num::whole::<u8>((un(g) * 255.0).round()),
+            num::whole::<u8>((un(b) * 255.0).round()),
+            num::whole::<u8>((a * 255.0).round()),
+        ]);
     }
     img
 }
@@ -282,9 +361,20 @@ pub fn pdf(pages: &[PageImage], w_mm: f32, h_mm: f32, title: &str) -> Vec<u8> {
     };
     obj(&mut out, &mut offsets, b"<< /Type /Catalog /Pages 2 0 R >>");
     let kids: Vec<String> = (0..n).map(|k| format!("{} 0 R", page_obj(k))).collect();
-    obj(&mut out, &mut offsets, format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).as_bytes());
-    let safe: String = title.chars().filter(|c| c.is_ascii() && !matches!(c, '(' | ')' | '\\')).collect();
-    obj(&mut out, &mut offsets, format!("<< /Title ({safe}) /Producer (Adua) >>").as_bytes());
+    obj(
+        &mut out,
+        &mut offsets,
+        format!("<< /Type /Pages /Kids [{}] /Count {n} >>", kids.join(" ")).as_bytes(),
+    );
+    let safe: String = title
+        .chars()
+        .filter(|c| c.is_ascii() && !matches!(c, '(' | ')' | '\\'))
+        .collect();
+    obj(
+        &mut out,
+        &mut offsets,
+        format!("<< /Title ({safe}) /Producer (Adua) >>").as_bytes(),
+    );
     for (k, img) in pages.iter().enumerate() {
         let (iw, ih) = img.dimensions();
         obj(
@@ -298,7 +388,15 @@ pub fn pdf(pages: &[PageImage], w_mm: f32, h_mm: f32, title: &str) -> Vec<u8> {
             .as_bytes(),
         );
         let content = format!("q {wp:.2} 0 0 {hp:.2} 0 0 cm /Im0 Do Q");
-        obj(&mut out, &mut offsets, format!("<< /Length {} >>\nstream\n{content}\nendstream", content.len()).as_bytes());
+        obj(
+            &mut out,
+            &mut offsets,
+            format!(
+                "<< /Length {} >>\nstream\n{content}\nendstream",
+                content.len()
+            )
+            .as_bytes(),
+        );
         // RGB on white paper, compressed.
         let mut rgb = Vec::with_capacity((iw * ih * 3) as usize);
         for p in img.pixels() {
@@ -324,7 +422,11 @@ pub fn pdf(pages: &[PageImage], w_mm: f32, h_mm: f32, title: &str) -> Vec<u8> {
     for o in &offsets {
         let _ = writeln!(out, "{o:010} 00000 n ");
     }
-    let _ = write!(out, "trailer\n<< /Size {} /Root 1 0 R /Info 3 0 R >>\nstartxref\n{xref}\n%%EOF\n", offsets.len() + 1);
+    let _ = write!(
+        out,
+        "trailer\n<< /Size {} /Root 1 0 R /Info 3 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+        offsets.len() + 1
+    );
     out
 }
 
@@ -333,7 +435,10 @@ pub fn stack(pages: &[PageImage]) -> Result<PageImage, FormatError> {
     let w = pages.iter().map(|p| p.width()).max().unwrap_or(1);
     let h: u64 = pages.iter().map(|p| p.height() as u64).sum::<u64>().max(1);
     if w as u64 * h > MAX_STACK_PIXELS {
-        return Err(FormatError::TooLarge("The pages are too large for one picture: export fewer pages or a lower resolution.".into()));
+        return Err(FormatError::TooLarge(
+            "The pages are too large for one picture: export fewer pages or a lower resolution."
+                .into(),
+        ));
     }
     let h = num::fit::<u32>(h);
     let mut out = image::RgbaImage::new(w, h);
@@ -348,7 +453,9 @@ pub fn stack(pages: &[PageImage]) -> Result<PageImage, FormatError> {
 /// Writes a picture as a PNG file, whole or not at all.
 pub fn save_png(image: &PageImage, path: &std::path::Path) -> Result<(), FormatError> {
     let mut data = std::io::Cursor::new(vec![]);
-    image.write_to(&mut data, image::ImageFormat::Png).map_err(|e| FormatError::Unsupported(e.to_string()))?;
+    image
+        .write_to(&mut data, image::ImageFormat::Png)
+        .map_err(|e| FormatError::Unsupported(e.to_string()))?;
     Ok(crate::safefile::write(path, data.into_inner())?)
 }
 
@@ -358,7 +465,13 @@ mod tests {
 
     #[test]
     fn a_huge_page_is_drawn_smaller_not_at_an_impossible_size() {
-        let images = render_with(egui::Vec2::new(8000.0, 8000.0), 2000.0, &[0], 600.0, &mut |_, _, _| {});
+        let images = render_with(
+            egui::Vec2::new(8000.0, 8000.0),
+            2000.0,
+            &[0],
+            600.0,
+            &mut |_, _, _| {},
+        );
         let (w, h) = images[0].dimensions();
         assert!(w as u64 * h as u64 <= 80_100_000, "{w} x {h}");
     }
@@ -374,12 +487,25 @@ mod tests {
             m.extend([20.0 + k as f32 * 6.0, 20.0 + k as f32 * 2.0]);
         }
         let page = |ink: &[crate::markup::Stroke]| {
-            let spec = PrintSpec { song: &song, shown: vec![0, 1], track: 0, notation: Notation::Both, ink };
+            let spec = PrintSpec {
+                song: &song,
+                shown: vec![0, 1],
+                track: 0,
+                notation: Notation::Both,
+                ink,
+            };
             render_pages(&spec, &[0], 60.0, false).remove(0)
         };
         let red = |img: &PageImage| {
             let [r, g, b] = PENS[0].1;
-            img.pixels().filter(|p| p[0].abs_diff(r) < 30 && p[1].abs_diff(g) < 30 && p[2].abs_diff(b) < 30 && p[3] > 200).count()
+            img.pixels()
+                .filter(|p| {
+                    p[0].abs_diff(r) < 30
+                        && p[1].abs_diff(g) < 30
+                        && p[2].abs_diff(b) < 30
+                        && p[3] > 200
+                })
+                .count()
         };
         let (without, with) = (page(&[]), page(&m.strokes));
         assert_eq!(red(&without), 0);
@@ -389,7 +515,13 @@ mod tests {
     #[test]
     fn renders_and_writes_pdf() {
         let song = Song::demo();
-        let spec = PrintSpec { song: &song, shown: vec![0, 1], track: 0, notation: Notation::Both, ink: &[] };
+        let spec = PrintSpec {
+            song: &song,
+            shown: vec![0, 1],
+            track: 0,
+            notation: Notation::Both,
+            ink: &[],
+        };
         assert!(spec.pages() >= 1);
         let imgs = render_pages(&spec, &[0], 40.0, false);
         let img = &imgs[0];
@@ -416,37 +548,50 @@ pub fn svg_pages(spec: &PrintSpec, pages: &[usize]) -> Vec<String> {
     let lay = spec.layout();
     let (w_mm, h_mm) = spec.page_mm();
     let size = Vec2::new(lay.page_w(), lay.page_h());
-    svg_with(size, (w_mm, h_mm), pages, &mut |painter, page, music_font| {
-        let dc = score::DrawCtx {
-            song: spec.song,
-            ti: spec.track,
-            cursor: (usize::MAX, 0, 0),
-            selection: None,
-            play_tick: None,
-            music_font,
-            show_cursor: false,
-            voice: 0,
-            cursor_std: None,
-            ring_playback: false,
-            printing: true,
-            transparent: false,
-            play_cursor: crate::score::PlayCursor::Smooth,
-            play_bar: true,
-            play_note: Default::default(),
-            play_color: crate::score::PLAY,
-            bar_errors: 0,
- unreached: &[],
-        };
-        score::draw_page(painter, &lay, &dc, page, Pos2::ZERO);
-        crate::markup::Markup::paint_page(painter, spec.ink, page, Pos2::ZERO, lay.z);
-    })
+    svg_with(
+        size,
+        (w_mm, h_mm),
+        pages,
+        &mut |painter, page, music_font| {
+            let dc = score::DrawCtx {
+                song: spec.song,
+                ti: spec.track,
+                cursor: (usize::MAX, 0, 0),
+                selection: None,
+                play_tick: None,
+                music_font,
+                show_cursor: false,
+                voice: 0,
+                cursor_std: None,
+                ring_playback: false,
+                printing: true,
+                transparent: false,
+                play_cursor: crate::score::PlayCursor::Smooth,
+                play_bar: true,
+                play_note: Default::default(),
+                play_color: crate::score::PLAY,
+                bar_errors: 0,
+                unreached: &[],
+            };
+            score::draw_page(painter, &lay, &dc, page, Pos2::ZERO);
+            crate::markup::Markup::paint_page(painter, spec.ink, page, Pos2::ZERO, lay.z);
+        },
+    )
 }
 
 /// Draws pages with `draw` and writes what was painted as SVG.
-pub fn svg_with(size: Vec2, mm: (f32, f32), pages: &[usize], draw: &mut dyn FnMut(&egui::Painter, usize, bool)) -> Vec<String> {
+pub fn svg_with(
+    size: Vec2,
+    mm: (f32, f32),
+    pages: &[usize],
+    draw: &mut dyn FnMut(&egui::Painter, usize, bool),
+) -> Vec<String> {
     let ctx = egui::Context::default();
     let music_font = crate::setup_fonts(&ctx);
-    let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)), ..Default::default() };
+    let input = || egui::RawInput {
+        screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)),
+        ..Default::default()
+    };
     ctx.begin_pass(input());
     // No pixels are made here, so the font textures aren't needed.
     ctx.end_pass().textures_delta.clear();
@@ -472,16 +617,27 @@ pub fn svg_with(size: Vec2, mm: (f32, f32), pages: &[usize], draw: &mut dyn FnMu
 
 fn svg_color(c: Color32) -> String {
     let [r, g, b, a] = c.to_srgba_unmultiplied();
-    if a == 255 { format!("#{r:02x}{g:02x}{b:02x}") } else { format!("rgba({r},{g},{b},{:.3})", a as f32 / 255.0) }
+    if a == 255 {
+        format!("#{r:02x}{g:02x}{b:02x}")
+    } else {
+        format!("rgba({r},{g},{b},{:.3})", a as f32 / 255.0)
+    }
 }
 
 fn svg_paint(fill: Color32, stroke: Option<(f32, Color32)>) -> String {
-    let mut s = if fill.a() == 0 { "fill=\"none\"".to_string() } else { format!("fill=\"{}\"", svg_color(fill)) };
+    let mut s = if fill.a() == 0 {
+        "fill=\"none\"".to_string()
+    } else {
+        format!("fill=\"{}\"", svg_color(fill))
+    };
     if let Some((w, c)) = stroke
         && w > 0.0
         && c.a() > 0
     {
-        s.push_str(&format!(" stroke=\"{}\" stroke-width=\"{w:.2}\"", svg_color(c)));
+        s.push_str(&format!(
+            " stroke=\"{}\" stroke-width=\"{w:.2}\"",
+            svg_color(c)
+        ));
     }
     s
 }
@@ -494,7 +650,9 @@ fn path_stroke(p: &egui::epaint::PathStroke) -> Option<(f32, Color32)> {
 }
 
 fn xml_text(s: &str) -> String {
-    s.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
 }
 
 /// A font as SVG font-family, weight and style.
@@ -504,7 +662,11 @@ fn svg_font(f: &egui::FontFamily) -> (String, &'static str, &'static str) {
             let n: &str = n.as_ref();
             if let Some((fam, k)) = n.split_once('|') {
                 let k: u8 = k.parse().unwrap_or(0);
-                return (fam.to_string(), if k & 1 != 0 { "bold" } else { "normal" }, if k & 2 != 0 { "italic" } else { "normal" });
+                return (
+                    fam.to_string(),
+                    if k & 1 != 0 { "bold" } else { "normal" },
+                    if k & 2 != 0 { "italic" } else { "normal" },
+                );
             }
             match n {
                 "music" => ("Segoe UI Symbol".into(), "normal", "normal"),
@@ -534,7 +696,11 @@ fn svg_shape(s: &mut String, shape: &egui::Shape) {
             }
         }
         Shape::Rect(r) => {
-            let rad = (r.corner_radius.nw as f32 + r.corner_radius.ne as f32 + r.corner_radius.sw as f32 + r.corner_radius.se as f32) / 4.0;
+            let rad = (r.corner_radius.nw as f32
+                + r.corner_radius.ne as f32
+                + r.corner_radius.sw as f32
+                + r.corner_radius.se as f32)
+                / 4.0;
             s.push_str(&format!(
                 "<rect x=\"{:.2}\" y=\"{:.2}\" width=\"{:.2}\" height=\"{:.2}\" rx=\"{rad:.2}\" {}/>\n",
                 r.rect.min.x,
@@ -563,14 +729,30 @@ fn svg_shape(s: &mut String, shape: &egui::Shape) {
             if p.points.len() < 2 {
                 return;
             }
-            let pts: Vec<String> = p.points.iter().map(|q| format!("{:.2},{:.2}", q.x, q.y)).collect();
+            let pts: Vec<String> = p
+                .points
+                .iter()
+                .map(|q| format!("{:.2},{:.2}", q.x, q.y))
+                .collect();
             let tag = if p.closed { "polygon" } else { "polyline" };
-            let fill = if p.closed { p.fill } else { Color32::TRANSPARENT };
-            s.push_str(&format!("<{tag} points=\"{}\" {}/>\n", pts.join(" "), svg_paint(fill, path_stroke(&p.stroke))));
+            let fill = if p.closed {
+                p.fill
+            } else {
+                Color32::TRANSPARENT
+            };
+            s.push_str(&format!(
+                "<{tag} points=\"{}\" {}/>\n",
+                pts.join(" "),
+                svg_paint(fill, path_stroke(&p.stroke))
+            ));
         }
         Shape::QuadraticBezier(b) => {
             let [a, c, d] = b.points;
-            let fill = if b.closed { b.fill } else { Color32::TRANSPARENT };
+            let fill = if b.closed {
+                b.fill
+            } else {
+                Color32::TRANSPARENT
+            };
             s.push_str(&format!(
                 "<path d=\"M{:.2},{:.2} Q{:.2},{:.2} {:.2},{:.2}{}\" {}/>\n",
                 a.x,
@@ -585,7 +767,11 @@ fn svg_shape(s: &mut String, shape: &egui::Shape) {
         }
         Shape::CubicBezier(b) => {
             let [a, c1, c2, d] = b.points;
-            let fill = if b.closed { b.fill } else { Color32::TRANSPARENT };
+            let fill = if b.closed {
+                b.fill
+            } else {
+                Color32::TRANSPARENT
+            };
             s.push_str(&format!(
                 "<path d=\"M{:.2},{:.2} C{:.2},{:.2} {:.2},{:.2} {:.2},{:.2}{}\" {}/>\n",
                 a.x,
@@ -602,17 +788,33 @@ fn svg_shape(s: &mut String, shape: &egui::Shape) {
         }
         Shape::Text(t) => {
             let job = &t.galley.job;
-            let Some(sec) = job.sections.first() else { return };
+            let Some(sec) = job.sections.first() else {
+                return;
+            };
             let fmt = &sec.format;
-            let color = t.override_text_color.unwrap_or(if fmt.color == Color32::PLACEHOLDER { t.fallback_color } else { fmt.color });
+            let color = t
+                .override_text_color
+                .unwrap_or(if fmt.color == Color32::PLACEHOLDER {
+                    t.fallback_color
+                } else {
+                    fmt.color
+                });
             let (family, weight, style) = svg_font(&fmt.font_id.family);
             for row in &t.galley.rows {
-                let glyphs: Vec<_> = row.row.glyphs.iter().filter(|g| !g.chr.is_control()).collect();
+                let glyphs: Vec<_> = row
+                    .row
+                    .glyphs
+                    .iter()
+                    .filter(|g| !g.chr.is_control())
+                    .collect();
                 if glyphs.is_empty() || glyphs.iter().all(|g| g.chr.is_whitespace()) {
                     continue;
                 }
                 // Each character at its own place, as laid out.
-                let xs: Vec<String> = glyphs.iter().map(|g| format!("{:.2}", t.pos.x + row.pos.x + g.pos.x)).collect();
+                let xs: Vec<String> = glyphs
+                    .iter()
+                    .map(|g| format!("{:.2}", t.pos.x + row.pos.x + g.pos.x))
+                    .collect();
                 let y = t.pos.y + row.pos.y + glyphs[0].pos.y;
                 let text: String = glyphs.iter().map(|g| g.chr).collect();
                 s.push_str(&format!(
@@ -634,7 +836,13 @@ mod svg_tests {
     #[test]
     fn score_pages_become_svg() {
         let song = crate::model::Song::demo();
-        let spec = super::PrintSpec { song: &song, shown: vec![0, 1], track: 0, notation: crate::score::Notation::Both, ink: &[] };
+        let spec = super::PrintSpec {
+            song: &song,
+            shown: vec![0, 1],
+            track: 0,
+            notation: crate::score::Notation::Both,
+            ink: &[],
+        };
         let pages = super::svg_pages(&spec, &[0]);
         let svg = &pages[0];
         assert!(svg.starts_with("<?xml") && svg.trim_end().ends_with("</svg>"));

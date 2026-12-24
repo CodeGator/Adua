@@ -3,10 +3,10 @@
 //! tuning is labelled on the score. "Adjust the Fingering" keeps every note's
 //! pitch (frets move); "Keep the Fingering" keeps the frets (pitches move).
 
-use crate::num;
 use super::App;
 use crate::audio;
 use crate::model::*;
+use crate::num;
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 
 use super::panels::BLUE;
@@ -101,7 +101,8 @@ impl App {
             None => (0..tr.strings()).rev().collect(),
         };
         let notes = strings.into_iter().enumerate().map(|(k, s)| {
-            let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(num::fit::<u8>(s), 0), sr);
+            let mut ev =
+                audio::note_preview(&tr, self.cursor.track, &Note::new(num::fit::<u8>(s), 0), sr);
             ev.start = num::whole::<u64>(k as f32 * sr * 0.35);
             ev.len = num::whole::<u64>(sr * 0.9);
             ev
@@ -118,7 +119,11 @@ impl App {
             return;
         }
         let mut open = true;
-        let mut ev = TuningEvents { apply: None, cancel: false, play: None };
+        let mut ev = TuningEvents {
+            apply: None,
+            cancel: false,
+            play: None,
+        };
         egui::Window::new("Tuning")
             .open(&mut open)
             .resizable(false)
@@ -203,22 +208,17 @@ impl App {
                 }
                 if ui
                     .button("Keep the Fingering")
-                    .on_hover_text(
-                        "Keep the frets; the notes' pitch follows the new tuning",
-                    )
+                    .on_hover_text("Keep the frets; the notes' pitch follows the new tuning")
                     .clicked()
                 {
                     ev.apply = Some(false);
                 }
-                let adj = egui::Button::new(
-                    RichText::new("Adjust the Fingering").color(Color32::WHITE),
-                )
-                .fill(BLUE);
+                let adj =
+                    egui::Button::new(RichText::new("Adjust the Fingering").color(Color32::WHITE))
+                        .fill(BLUE);
                 if ui
                     .add(adj)
-                    .on_hover_text(
-                        "Keep the notes' pitch; frets move to suit the new tuning",
-                    )
+                    .on_hover_text("Keep the notes' pitch; frets move to suit the new tuning")
                     .clicked()
                 {
                     ev.apply = Some(true);
@@ -258,21 +258,16 @@ impl App {
                 _ => format!("Strings {} capoed", on.join(", ")),
             };
             let b = ui.add(
-                egui::Button::new(format!("{label}   \u{2195}"))
-                    .min_size(Vec2::new(240.0, 0.0)),
+                egui::Button::new(format!("{label}   \u{2195}")).min_size(Vec2::new(240.0, 0.0)),
             );
             egui::Popup::menu(&b)
                 .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
                 .show(|ui| {
                     for k in 0..d.tuning.len().min(8) {
                         ui.horizontal(|ui| {
-                            let (r, _) =
-                                ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
-                            ui.painter().circle_filled(
-                                r.center(),
-                                9.0,
-                                Color32::from_gray(80),
-                            );
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                            ui.painter()
+                                .circle_filled(r.center(), 9.0, Color32::from_gray(80));
                             ui.painter().text(
                                 r.center(),
                                 Align2::CENTER_CENTER,
@@ -291,8 +286,7 @@ impl App {
         // The neck, with the capo across it.
         let (r, _) = ui.allocate_exact_size(Vec2::new(350.0, 40.0), Sense::hover());
         let p = ui.painter();
-        let neck =
-            Rect::from_min_max(r.min + Vec2::new(4.0, 4.0), r.max - Vec2::new(4.0, 4.0));
+        let neck = Rect::from_min_max(r.min + Vec2::new(4.0, 4.0), r.max - Vec2::new(4.0, 4.0));
         p.rect_filled(neck, 1.0, Color32::from_gray(52));
         let frets = 15;
         let fx = |f: usize| neck.left() + neck.width() * f as f32 / frets as f32;
@@ -364,7 +358,6 @@ impl App {
                 }
             }
         }
-
     }
 
     /// The detailed tuning: the note of each string, and moving it.
@@ -400,13 +393,9 @@ impl App {
                     });
                     for s in 0..d.tuning.len() {
                         ui.horizontal(|ui| {
-                            let (r, _) =
-                                ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
-                            ui.painter().circle_filled(
-                                r.center(),
-                                9.0,
-                                Color32::from_gray(80),
-                            );
+                            let (r, _) = ui.allocate_exact_size(Vec2::splat(18.0), Sense::hover());
+                            ui.painter()
+                                .circle_filled(r.center(), 9.0, Color32::from_gray(80));
                             ui.painter().text(
                                 r.center(),
                                 Align2::CENTER_CENTER,
@@ -417,10 +406,8 @@ impl App {
                             let text = named(d.tuning[s], flat);
                             spin(ui, &mut d.tuning[s], 16, 96, 34.0, &text);
                             let w = ui.available_width() - 30.0;
-                            let (lr, _) = ui.allocate_exact_size(
-                                Vec2::new(w.max(40.0), 22.0),
-                                Sense::hover(),
-                            );
+                            let (lr, _) = ui
+                                .allocate_exact_size(Vec2::new(w.max(40.0), 22.0), Sense::hover());
                             let thick = 1.0 + s as f32 * 0.7;
                             ui.painter().line_segment(
                                 [
@@ -446,20 +433,18 @@ impl App {
             ui.spacing_mut().item_spacing.x = 0.0;
             for (f, lab) in [(true, "\u{266D}"), (false, "\u{266F}")] {
                 let on = d.flat == f;
-                let b =
-                    egui::Button::new(RichText::new(lab).size(15.0).color(Color32::WHITE))
-                        .fill(if on {
-                            BLUE
-                        } else {
-                            Color32::from_rgb(60, 64, 74)
-                        })
-                        .min_size(Vec2::new(38.0, 24.0));
+                let b = egui::Button::new(RichText::new(lab).size(15.0).color(Color32::WHITE))
+                    .fill(if on {
+                        BLUE
+                    } else {
+                        Color32::from_rgb(60, 64, 74)
+                    })
+                    .min_size(Vec2::new(38.0, 24.0));
                 if ui.add(b).clicked() {
                     d.flat = f;
                 }
             }
         });
-
     }
 
     /// The number of strings, the instrument, the named tuning and each string.
@@ -468,8 +453,7 @@ impl App {
         let n = d.tuning.len();
         let current = tuning_name(&d.tuning);
         let mut family = family_of(&current);
-        if !current.contains('(') && !tuning_presets(n).iter().any(|(nm, _)| *nm == current)
-        {
+        if !current.contains('(') && !tuning_presets(n).iter().any(|(nm, _)| *nm == current) {
             family = if n <= 5 && d.tuning.iter().all(|&x| x < 50) {
                 1
             } else {
@@ -550,8 +534,7 @@ impl App {
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.add_sized([62.0, 20.0], egui::Label::new("Strings:"));
-            let names: Vec<String> =
-                d.tuning.iter().rev().map(|&p| named(p, flat)).collect();
+            let names: Vec<String> = d.tuning.iter().rev().map(|&p| named(p, flat)).collect();
             ui.label(
                 RichText::new(names.join(" "))
                     .strong()
@@ -640,12 +623,17 @@ fn spin(ui: &mut egui::Ui, v: &mut u8, min: u8, max: u8, width: f32, text: &str)
     let down = Rect::from_min_max(Pos2::new(field.right(), r.center().y), r.max);
     let ru = ui.interact(
         up,
-        ui.id().with((num::whole::<i32>(r.min.x), num::whole::<i32>(r.min.y), "up")),
+        ui.id()
+            .with((num::whole::<i32>(r.min.x), num::whole::<i32>(r.min.y), "up")),
         Sense::click(),
     );
     let rd = ui.interact(
         down,
-        ui.id().with((num::whole::<i32>(r.min.x), num::whole::<i32>(r.min.y), "down")),
+        ui.id().with((
+            num::whole::<i32>(r.min.x),
+            num::whole::<i32>(r.min.y),
+            "down",
+        )),
         Sense::click(),
     );
     let p = ui.painter();

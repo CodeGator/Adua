@@ -1,10 +1,10 @@
 //! What each ribbon tab holds: its groups of buttons. They call what the old menus called.
 
-use super::popups::Popup;
-use super::ribbon::{Groups, big, big_lit};
+use super::App;
 use super::InspectorTab;
 use super::dock::Pane;
-use super::App;
+use super::popups::Popup;
+use super::ribbon::{Groups, big, big_lit};
 use crate::model::*;
 use crate::num;
 use crate::score::Notation;
@@ -15,10 +15,24 @@ impl App {
     /// The Edit tab's groups.
     pub(super) fn edit_groups(&mut self, ui: &mut Ui, g: &mut Groups) {
         g.group(ui, "Undo", ph::ARROW_U_UP_LEFT, |ui| {
-            if big(ui, ph::ARROW_U_UP_LEFT, "Undo", !self.history.undo.is_empty()).clicked() {
+            if big(
+                ui,
+                ph::ARROW_U_UP_LEFT,
+                "Undo",
+                !self.history.undo.is_empty(),
+            )
+            .clicked()
+            {
                 self.do_undo();
             }
-            if big(ui, ph::ARROW_U_UP_RIGHT, "Redo", !self.history.redo.is_empty()).clicked() {
+            if big(
+                ui,
+                ph::ARROW_U_UP_RIGHT,
+                "Redo",
+                !self.history.redo.is_empty(),
+            )
+            .clicked()
+            {
                 self.do_redo();
             }
         });
@@ -53,13 +67,27 @@ impl App {
         });
         g.group(ui, "Voices", ph::USERS, |ui| {
             for v in 0..VOICES {
-                if big_lit(ui, ph::NUMBER_SQUARE_ONE, &format!("Voice {}", v + 1), true, self.cursor.voice == v).clicked() {
+                if big_lit(
+                    ui,
+                    ph::NUMBER_SQUARE_ONE,
+                    &format!("Voice {}", v + 1),
+                    true,
+                    self.cursor.voice == v,
+                )
+                .clicked()
+                {
                     self.set_voice(v);
                 }
             }
             super::ribbon::big_menu(ui, ph::ARROW_SQUARE_RIGHT, "Move Note to", true, |ui| {
                 for v in 0..VOICES {
-                    if ui.add_enabled(v != self.cursor.voice, egui::Button::new(format!("Voice {}", v + 1))).clicked() {
+                    if ui
+                        .add_enabled(
+                            v != self.cursor.voice,
+                            egui::Button::new(format!("Voice {}", v + 1)),
+                        )
+                        .clicked()
+                    {
                         self.move_to_voice(v);
                         ui.close();
                     }
@@ -159,7 +187,15 @@ impl App {
             if big_lit(ui, ph::REPEAT, "Repeat Open", true, mb.repeat_open).clicked() {
                 self.bar_edit(|m| m.repeat_open = !m.repeat_open);
             }
-            if big_lit(ui, ph::REPEAT_ONCE, "Repeat Close", true, mb.repeat_close > 0).clicked() {
+            if big_lit(
+                ui,
+                ph::REPEAT_ONCE,
+                "Repeat Close",
+                true,
+                mb.repeat_close > 0,
+            )
+            .clicked()
+            {
                 self.open_popup(Popup::Repeat);
             }
             if big_lit(ui, ph::GIT_FORK, "Endings", true, mb.endings != 0).clicked() {
@@ -198,8 +234,15 @@ impl App {
                 self.beat_edit(|b| b.fermata = !b.fermata);
             }
             super::ribbon::big_menu(ui, ph::TIMER, "Fermata Length", cur.fermata, |ui| {
-                for (label, kind, len) in [("Short", 1u8, 0.0f32), ("Medium", 0, Beat::FERMATA_MEDIUM), ("Long", 2, 1.0)] {
-                    if ui.selectable_label(cur.fermata_kind() == kind, label).clicked() {
+                for (label, kind, len) in [
+                    ("Short", 1u8, 0.0f32),
+                    ("Medium", 0, Beat::FERMATA_MEDIUM),
+                    ("Long", 2, 1.0),
+                ] {
+                    if ui
+                        .selectable_label(cur.fermata_kind() == kind, label)
+                        .clicked()
+                    {
                         self.beat_edit(|b| b.fermata_len = len);
                         ui.close();
                     }
@@ -229,7 +272,10 @@ impl App {
             });
             super::ribbon::big_menu(ui, ph::NUMBER_CIRCLE_THREE, "Tuplet", true, |ui| {
                 for k in [3u8, 5, 6, 7, 9] {
-                    if ui.selectable_label(cur.tuplet == k, format!("Tuplet {k}")).clicked() {
+                    if ui
+                        .selectable_label(cur.tuplet == k, format!("Tuplet {k}"))
+                        .clicked()
+                    {
                         self.beat_edit(|b| b.tuplet = if b.tuplet == k { 0 } else { k });
                         ui.close();
                     }
@@ -251,7 +297,15 @@ impl App {
             if big_lit(ui, ph::CARET_RIGHT, "Accent", has, n.accent).clicked() {
                 self.toggle_note_flag("Accent", |n| &mut n.accent);
             }
-            if big_lit(ui, ph::CARET_DOUBLE_RIGHT, "Heavy Accent", has, n.heavy_accent).clicked() {
+            if big_lit(
+                ui,
+                ph::CARET_DOUBLE_RIGHT,
+                "Heavy Accent",
+                has,
+                n.heavy_accent,
+            )
+            .clicked()
+            {
                 self.toggle_note_flag("Heavy accent", |n| &mut n.heavy_accent);
             }
             if big_lit(ui, ph::DOT, "Staccato", has, n.staccato).clicked() {
@@ -275,27 +329,49 @@ impl App {
                 self.shift_octave(1);
             }
             super::ribbon::big_menu(ui, ph::MUSIC_NOTES_SIMPLE, "Accidentals", has, |ui| {
-                for (v, l) in [(0u8, "Automatic"), (1, "Sharps (\u{266F})"), (2, "Flats (\u{266D})")] {
+                for (v, l) in [
+                    (0u8, "Automatic"),
+                    (1, "Sharps (\u{266F})"),
+                    (2, "Flats (\u{266D})"),
+                ] {
                     if ui.selectable_label(n.spell == v, l).clicked() {
                         self.note_edit(|x| x.spell = v);
                         ui.close();
                     }
                 }
             });
-            super::ribbon::big_menu(ui, ph::ARROWS_OUT_LINE_VERTICAL, "Octave Sign", true, |ui| {
-                for (v, l) in [(0i8, "None"), (1, "8va"), (2, "15ma"), (-1, "8vb"), (-2, "15mb")] {
-                    if ui.selectable_label(cur.ottava == v, l).clicked() {
-                        self.beat_edit(|b| b.ottava = v);
-                        ui.close();
+            super::ribbon::big_menu(
+                ui,
+                ph::ARROWS_OUT_LINE_VERTICAL,
+                "Octave Sign",
+                true,
+                |ui| {
+                    for (v, l) in [
+                        (0i8, "None"),
+                        (1, "8va"),
+                        (2, "15ma"),
+                        (-1, "8vb"),
+                        (-2, "15mb"),
+                    ] {
+                        if ui.selectable_label(cur.ottava == v, l).clicked() {
+                            self.beat_edit(|b| b.ottava = v);
+                            ui.close();
+                        }
                     }
-                }
-            });
+                },
+            );
         });
         g.group(ui, "Pick", ph::ARROW_FAT_DOWN, |ui| {
             let down = cur.pick == PickStroke::Down;
             let up = cur.pick == PickStroke::Up;
             if big_lit(ui, ph::ARROW_FAT_DOWN, "Down", true, down).clicked() {
-                self.beat_edit(|b| b.pick = if down { PickStroke::None } else { PickStroke::Down });
+                self.beat_edit(|b| {
+                    b.pick = if down {
+                        PickStroke::None
+                    } else {
+                        PickStroke::Down
+                    }
+                });
             }
             if big_lit(ui, ph::ARROW_FAT_UP, "Up", true, up).clicked() {
                 self.beat_edit(|b| b.pick = if up { PickStroke::None } else { PickStroke::Up });
@@ -325,7 +401,13 @@ impl App {
             .unwrap_or_default();
         g.group(ui, "Ornaments", ph::SPARKLE, |ui| {
             if big_lit(ui, ph::SPARKLE, "Grace Note", has, n.grace.is_some()).clicked() {
-                self.note_edit(|x| x.grace = if x.grace.is_some() { None } else { Some(x.fret.saturating_sub(2)) });
+                self.note_edit(|x| {
+                    x.grace = if x.grace.is_some() {
+                        None
+                    } else {
+                        Some(x.fret.saturating_sub(2))
+                    }
+                });
             }
             if big(ui, ph::HASH, "Grace Fret...", has).clicked() {
                 self.open_popup(Popup::Grace);
@@ -400,9 +482,21 @@ impl App {
                 self.toggle_note_flag("Natural harmonic", |n| &mut n.harmonic);
             }
             super::ribbon::big_menu(ui, ph::BELL_RINGING, "Other", has, |ui| {
-                for (kind, name) in [(1u8, "Artificial"), (2, "Tapped"), (9, "Pinch"), (3, "Semi")] {
-                    let on = if kind == 9 { n.pinch_harmonic } else { n.fx.art_harmonic == kind };
-                    if ui.selectable_label(on, format!("{name} Harmonic")).clicked() {
+                for (kind, name) in [
+                    (1u8, "Artificial"),
+                    (2, "Tapped"),
+                    (9, "Pinch"),
+                    (3, "Semi"),
+                ] {
+                    let on = if kind == 9 {
+                        n.pinch_harmonic
+                    } else {
+                        n.fx.art_harmonic == kind
+                    };
+                    if ui
+                        .selectable_label(on, format!("{name} Harmonic"))
+                        .clicked()
+                    {
                         self.toggle_art_harmonic(kind);
                         ui.close();
                     }
@@ -436,7 +530,15 @@ impl App {
             .filter_map(|(i, m)| m.marker.clone().map(|n| (i, n)))
             .collect();
         g.group(ui, "Section", ph::BOOKMARK_SIMPLE, |ui| {
-            if big_lit(ui, ph::BOOKMARK_SIMPLE, if has { "Edit..." } else { "Add..." }, true, has).clicked() {
+            if big_lit(
+                ui,
+                ph::BOOKMARK_SIMPLE,
+                if has { "Edit..." } else { "Add..." },
+                true,
+                has,
+            )
+            .clicked()
+            {
                 self.edit_section();
             }
             if big(ui, ph::BOOKMARK_SIMPLE, "Remove", has).clicked() {
@@ -488,14 +590,23 @@ impl App {
                 ] {
                     let unusable = self.view_unusable(pane);
                     let shown = self.panel_shown(pane);
-                    let r = ui.add_enabled(unusable.is_none(), egui::Button::selectable(shown, label));
-                    if r.on_disabled_hover_text(unusable.unwrap_or_default()).clicked() {
+                    let r =
+                        ui.add_enabled(unusable.is_none(), egui::Button::selectable(shown, label));
+                    if r.on_disabled_hover_text(unusable.unwrap_or_default())
+                        .clicked()
+                    {
                         self.toggle_panel(pane);
                     }
                 }
             });
             super::ribbon::big_menu(ui, ph::LAYOUT, "Layout", true, |ui| {
-                if ui.add_enabled(!self.layout.popped.is_empty(), egui::Button::new("Dock All Panels")).clicked() {
+                if ui
+                    .add_enabled(
+                        !self.layout.popped.is_empty(),
+                        egui::Button::new("Dock All Panels"),
+                    )
+                    .clicked()
+                {
                     for pane in std::mem::take(&mut self.layout.popped) {
                         self.show_panel(pane);
                     }
@@ -538,7 +649,12 @@ impl App {
                     matches!(self.view.mode, 0 | 3),
                     egui::Button::selectable(self.prefs.split_score, "Split Score View"),
                 );
-                if split.on_disabled_hover_text("Available in the Page - Vertical and Screen - Vertical layouts").clicked() {
+                if split
+                    .on_disabled_hover_text(
+                        "Available in the Page - Vertical and Screen - Vertical layouts",
+                    )
+                    .clicked()
+                {
                     self.prefs.split_score = !self.prefs.split_score;
                     self.prefs.save();
                     ui.close();
@@ -549,10 +665,27 @@ impl App {
                 self.single_track = !self.single_track;
             }
             let falling = self.falling_unusable();
-            if big_lit(ui, ph::ARROW_FAT_LINES_DOWN, "Falling Notes", falling.is_none(), self.falling_on()).clicked() && falling.is_none() {
+            if big_lit(
+                ui,
+                ph::ARROW_FAT_LINES_DOWN,
+                "Falling Notes",
+                falling.is_none(),
+                self.falling_on(),
+            )
+            .clicked()
+                && falling.is_none()
+            {
                 self.set_falling(!self.falling_on());
             }
-            if big_lit(ui, ph::PLAY_CIRCLE, "Follow Playback", true, self.view.follow).clicked() {
+            if big_lit(
+                ui,
+                ph::PLAY_CIRCLE,
+                "Follow Playback",
+                true,
+                self.view.follow,
+            )
+            .clicked()
+            {
                 self.view.follow = !self.view.follow;
             }
             if big_lit(ui, ph::RULER, "Design Mode", true, self.view.design).clicked() {
@@ -580,7 +713,11 @@ impl App {
     pub(super) fn sound_groups(&mut self, ui: &mut Ui, g: &mut Groups) {
         g.group(ui, "Play", ph::PLAY, |ui| {
             let playing = self.play.playing;
-            let (icon, label) = if playing { (ph::PAUSE, "Pause") } else { (ph::PLAY, "Play") };
+            let (icon, label) = if playing {
+                (ph::PAUSE, "Pause")
+            } else {
+                (ph::PLAY, "Play")
+            };
             if big_lit(ui, icon, label, true, playing).clicked() {
                 self.toggle_play();
             }
@@ -623,7 +760,15 @@ impl App {
             if big_lit(ui, ph::METRONOME, "Metronome", true, self.play.metronome).clicked() {
                 self.play.metronome = !self.play.metronome;
             }
-            if big_lit(ui, ph::PENCIL_LINE, "Play While Editing", true, self.play.while_editing).clicked() {
+            if big_lit(
+                ui,
+                ph::PENCIL_LINE,
+                "Play While Editing",
+                true,
+                self.play.while_editing,
+            )
+            .clicked()
+            {
                 self.play.while_editing = !self.play.while_editing;
             }
         });
@@ -631,13 +776,20 @@ impl App {
             super::ribbon::big_menu(ui, ph::GAUGE, "Relative Speed", true, |ui| {
                 for v in [25.0f32, 50.0, 60.0, 70.0, 80.0, 90.0, 100.0] {
                     let on = (self.play.speed - v).abs() < 0.5;
-                    if ui.selectable_label(on, format!("{}%", num::whole::<i32>(v))).clicked() {
+                    if ui
+                        .selectable_label(on, format!("{}%", num::whole::<i32>(v)))
+                        .clicked()
+                    {
                         self.play.speed = v;
                         ui.close();
                     }
                 }
                 ui.separator();
-                ui.add(egui::Slider::new(&mut self.play.speed, 10.0..=300.0).suffix("%").text("Speed"));
+                ui.add(
+                    egui::Slider::new(&mut self.play.speed, 10.0..=300.0)
+                        .suffix("%")
+                        .text("Speed"),
+                );
                 ui.add(egui::Slider::new(&mut self.play.master_volume, 0.0..=1.5).text("Volume"));
             });
             if big(ui, ph::GRADUATION_CAP, "Speed Trainer", true).clicked() {
@@ -712,7 +864,10 @@ impl App {
             super::ribbon::big_menu(ui, ph::FILES, "Open Files", files, |ui| {
                 for (i, (name, _)) in labels.iter().enumerate() {
                     let on = !self.browse.show && i == self.open.active;
-                    if ui.selectable_label(on, format!("{} {name}", i + 1)).clicked() {
+                    if ui
+                        .selectable_label(on, format!("{} {name}", i + 1))
+                        .clicked()
+                    {
                         self.switch_to(i);
                         ui.close();
                     }

@@ -1,11 +1,11 @@
 //! The track list with mixer and bar overview, the fretboard, and the score view.
 
-use crate::num;
 use super::panels::BLUE;
 use super::widgets::*;
 use super::{App, InspectorTab};
-use crate::model::{Instrument, Simile};
 use crate::fretboard::{self, FretAction};
+use crate::model::{Instrument, Simile};
+use crate::num;
 use crate::score;
 use egui::{
     Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Stroke as PStroke, Ui,
@@ -37,7 +37,15 @@ impl App {
             return;
         }
         let tr = self.tr();
-        let found = self.notes_on_tab_row(st, self.cur_beat().notes.clone()).first().map(|n| (n.string as usize, crate::model::drum_staff_pos(tr.pitch(n)).0));
+        let found = self
+            .notes_on_tab_row(st, self.cur_beat().notes.clone())
+            .first()
+            .map(|n| {
+                (
+                    n.string as usize,
+                    crate::model::drum_staff_pos(tr.pitch(n)).0,
+                )
+            });
         if let Some((string, pos)) = found {
             self.cursor.string = string;
             self.cursor.std = Some(pos);
@@ -45,13 +53,23 @@ impl App {
     }
 
     /// The notes of a beat that a click on line `st` of the tablature means.
-    fn notes_on_tab_row(&self, st: usize, notes: Vec<crate::model::Note>) -> Vec<crate::model::Note> {
+    fn notes_on_tab_row(
+        &self,
+        st: usize,
+        notes: Vec<crate::model::Note>,
+    ) -> Vec<crate::model::Note> {
         let tr = self.tr();
         if tr.drum_tab() {
             let line = crate::model::DRUM_TAB_LINES - 1 - st.min(crate::model::DRUM_TAB_LINES - 1);
-            notes.into_iter().filter(|n| usize::from(tr.drum_line(n)) == line).collect()
+            notes
+                .into_iter()
+                .filter(|n| usize::from(tr.drum_line(n)) == line)
+                .collect()
         } else {
-            notes.into_iter().filter(|n| n.string as usize == st).collect()
+            notes
+                .into_iter()
+                .filter(|n| n.string as usize == st)
+                .collect()
         }
     }
 
@@ -72,7 +90,11 @@ impl App {
         };
         self.tracks_left(ui, &p, full, n, &mut ev);
         if let Some(ti) = ev.open_eq {
-            self.mixer.eq_track = if self.mixer.eq_track == Some(ti) { None } else { Some(ti) };
+            self.mixer.eq_track = if self.mixer.eq_track == Some(ti) {
+                None
+            } else {
+                Some(ti)
+            };
         }
         self.eq_window(ui.ctx());
         if (ev.master - self.play.master_volume).abs() > 1e-6 {
@@ -105,7 +127,10 @@ impl App {
         if let Some((a, b)) = ev.section_sel {
             self.cursor.sel_anchor = Some((a, 0));
             self.cursor.bar = b;
-            self.cursor.beat = self.file.song.tracks[self.cursor.track].bars[b].voice(self.cursor.voice).len() - 1;
+            self.cursor.beat = self.file.song.tracks[self.cursor.track].bars[b]
+                .voice(self.cursor.voice)
+                .len()
+                - 1;
             self.status = format!("Selected bars {}\u{2013}{}.", a + 1, b + 1);
         }
         if let Some((ti, b)) = ev.select {
@@ -123,7 +148,14 @@ impl App {
     }
 
     /// The bars of every track, with the section names under them.
-    fn tracks_grid(&mut self, ui: &mut Ui, full: Rect, n: usize, bars: usize, ev: &mut TrackEvents) {
+    fn tracks_grid(
+        &mut self,
+        ui: &mut Ui,
+        full: Rect,
+        n: usize,
+        bars: usize,
+        ev: &mut TrackEvents,
+    ) {
         // Bar grid with section names underneath (scrolls sideways).
         let grid_r = Rect::from_min_max(Pos2::new(full.left() + LEFT_W, full.top()), full.max);
         let mut child = ui.new_child(UiBuilder::new().max_rect(grid_r));
@@ -140,11 +172,20 @@ impl App {
                 // column lights up in every track, as in Guitar Pro.
                 let hover_bar = resp
                     .hover_pos()
-                    .or(self.demo.bar_hover.map(|b| Pos2::new(r.left() + (b as f32 + 0.5) * CELL, r.top() + 4.0)))
+                    .or(self
+                        .demo
+                        .bar_hover
+                        .map(|b| Pos2::new(r.left() + (b as f32 + 0.5) * CELL, r.top() + 4.0)))
                     .filter(|pp| head.contains(*pp))
-                    .map(|pp| num::whole::<usize>(((pp.x - r.left()) / CELL).max(0.0)).min(bars.saturating_sub(1)));
+                    .map(|pp| {
+                        num::whole::<usize>(((pp.x - r.left()) / CELL).max(0.0))
+                            .min(bars.saturating_sub(1))
+                    });
                 if let Some(b) = hover_bar {
-                    let hr = Rect::from_min_size(Pos2::new(r.left() + b as f32 * CELL, r.top()), Vec2::new(CELL, HEAD_H));
+                    let hr = Rect::from_min_size(
+                        Pos2::new(r.left() + b as f32 * CELL, r.top()),
+                        Vec2::new(CELL, HEAD_H),
+                    );
                     p.rect_filled(hr, 0.0, Color32::from_rgb(98, 106, 132));
                 }
                 for b in 0..bars {
@@ -158,7 +199,9 @@ impl App {
                             Color32::from_gray(200),
                         );
                     }
-                    if self.play.beat.map(|x| x.0) == Some(b) || (!self.play.playing && b == self.cursor.bar) {
+                    if self.play.beat.map(|x| x.0) == Some(b)
+                        || (!self.play.playing && b == self.cursor.bar)
+                    {
                         p.add(egui::Shape::convex_polygon(
                             vec![
                                 Pos2::new(x + 6.0, r.top() + HEAD_H - 6.0),
@@ -236,9 +279,11 @@ impl App {
                     && pp.y >= my
                     && pp.y <= my + 22.0
                 {
-                    let b = num::whole::<usize>((pp.x - r.left()) / CELL).min(bars.saturating_sub(1));
+                    let b =
+                        num::whole::<usize>((pp.x - r.left()) / CELL).min(bars.saturating_sub(1));
                     let marks: Vec<usize> = self
-                        .file.song
+                        .file
+                        .song
                         .master
                         .iter()
                         .enumerate()
@@ -276,7 +321,14 @@ impl App {
     }
 
     /// One row for each track: eye, name, buttons, volume and pan.
-    fn tracks_left(&mut self, ui: &mut Ui, p: &egui::Painter, full: Rect, n: usize, ev: &mut TrackEvents) {
+    fn tracks_left(
+        &mut self,
+        ui: &mut Ui,
+        p: &egui::Painter,
+        full: Rect,
+        n: usize,
+        ev: &mut TrackEvents,
+    ) {
         let multi = !self.single_track;
         // Left columns.
         for ti in 0..=n {
@@ -464,7 +516,11 @@ impl App {
                     Align2::CENTER_CENTER,
                     "EQ",
                     FontId::proportional(10.5),
-                    if eq_on { Color32::WHITE } else { Color32::from_gray(150) },
+                    if eq_on {
+                        Color32::WHITE
+                    } else {
+                        Color32::from_gray(150)
+                    },
                 );
                 (&mut t.volume, Some(&mut t.pan))
             };
@@ -530,7 +586,13 @@ impl App {
                 // Focus / Unfocus: the selected track against the others (not saved).
                 let fc = row.min + Vec2::new(446.0, ROW_H * 0.5);
                 let fr = Rect::from_center_size(fc, Vec2::splat(18.0));
-                let name = self.file.song.tracks.get(self.cursor.track).map(|t| t.name.as_str()).unwrap_or("");
+                let name = self
+                    .file
+                    .song
+                    .tracks
+                    .get(self.cursor.track)
+                    .map(|t| t.name.as_str())
+                    .unwrap_or("");
                 let fresp = ui
                     .interact(fr, ui.id().with("focus"), Sense::click_and_drag())
                     .on_hover_text(format!(
@@ -540,7 +602,8 @@ Right brings the selected track ({name}) forward by                          tur
                     ));
                 if fresp.dragged() {
                     let d = fresp.drag_delta();
-                    self.mixer.focus = (self.mixer.focus + d.x / 60.0 - d.y / 60.0).clamp(-1.0, 1.0);
+                    self.mixer.focus =
+                        (self.mixer.focus + d.x / 60.0 - d.y / 60.0).clamp(-1.0, 1.0);
                 }
                 if fresp.double_clicked() {
                     self.mixer.focus = 0.0;
@@ -611,9 +674,15 @@ Right brings the selected track ({name}) forward by                          tur
         let mt_resp = ui
             .interact(mt, ui.id().with("multitrack"), Sense::click())
             .on_hover_text(if self.single_track {
-                super::shortcuts::tip("Multitrack is off: only the selected track is shown", super::shortcuts::Act::Multitrack)
+                super::shortcuts::tip(
+                    "Multitrack is off: only the selected track is shown",
+                    super::shortcuts::Act::Multitrack,
+                )
             } else {
-                super::shortcuts::tip("Multitrack is on: all tracks with an open eye are shown", super::shortcuts::Act::Multitrack)
+                super::shortcuts::tip(
+                    "Multitrack is on: all tracks with an open eye are shown",
+                    super::shortcuts::Act::Multitrack,
+                )
             });
         let multi = !self.single_track;
         if multi {
@@ -641,13 +710,21 @@ Right brings the selected track ({name}) forward by                          tur
         let hm = Rect::from_center_size(head.min + Vec2::new(220.0, 12.0), Vec2::splat(20.0));
         let hm_resp = ui
             .interact(hm, ui.id().with("mute-all"), Sense::click())
-            .on_hover_text(if any_mute { "Unmute all tracks" } else { "No track is muted" });
+            .on_hover_text(if any_mute {
+                "Unmute all tracks"
+            } else {
+                "No track is muted"
+            });
         if any_mute {
             p.rect_filled(hm, 3.0, Color32::from_rgb(200, 70, 70));
         } else if hm_resp.hovered() {
             p.rect_filled(hm, 3.0, Color32::from_gray(80));
         }
-        speaker_icon(p, hm.shrink(3.0), if any_mute { Color32::WHITE } else { grey });
+        speaker_icon(
+            p,
+            hm.shrink(3.0),
+            if any_mute { Color32::WHITE } else { grey },
+        );
         if hm_resp.clicked() && any_mute {
             for t in &mut self.file.song.tracks {
                 t.mute = false;
@@ -658,13 +735,21 @@ Right brings the selected track ({name}) forward by                          tur
         let hs = Rect::from_center_size(head.min + Vec2::new(244.0, 12.0), Vec2::splat(20.0));
         let hs_resp = ui
             .interact(hs, ui.id().with("solo-all"), Sense::click())
-            .on_hover_text(if any_solo { "Turn solo off for all tracks" } else { "No track is soloed" });
+            .on_hover_text(if any_solo {
+                "Turn solo off for all tracks"
+            } else {
+                "No track is soloed"
+            });
         if any_solo {
             p.rect_filled(hs, 3.0, Color32::from_rgb(220, 180, 50));
         } else if hs_resp.hovered() {
             p.rect_filled(hs, 3.0, Color32::from_gray(80));
         }
-        headphones_icon(p, hs.shrink(3.0), if any_solo { Color32::BLACK } else { grey });
+        headphones_icon(
+            p,
+            hs.shrink(3.0),
+            if any_solo { Color32::BLACK } else { grey },
+        );
         if hs_resp.clicked() && any_solo {
             for t in &mut self.file.song.tracks {
                 t.solo = false;
@@ -696,11 +781,20 @@ Right brings the selected track ({name}) forward by                          tur
     }
 
     pub(super) fn has_track_of(&self, instrument: Instrument) -> bool {
-        self.file.song.tracks.iter().any(|t| t.instrument == instrument)
+        self.file
+            .song
+            .tracks
+            .iter()
+            .any(|t| t.instrument == instrument)
     }
 
     /// The bass, mandolin and banjo views: the neck of the `instrument` track being edited.
-    pub(super) fn instrument_neck_panel(&mut self, ui: &mut Ui, instrument: Instrument, sounding: &[(usize, u8, u8)]) {
+    pub(super) fn instrument_neck_panel(
+        &mut self,
+        ui: &mut Ui,
+        instrument: Instrument,
+        sounding: &[(usize, u8, u8)],
+    ) {
         if self.tr().instrument == instrument {
             self.fretboard_panel(ui, sounding);
             return;
@@ -709,10 +803,17 @@ Right brings the selected track ({name}) forward by                          tur
             Instrument::Bass => "bass".to_string(),
             _ => instrument.name().to_lowercase(),
         };
-        let first = self.file.song.tracks.iter().position(|t| t.instrument == instrument);
+        let first = self
+            .file
+            .song
+            .tracks
+            .iter()
+            .position(|t| t.instrument == instrument);
         let text = match first {
             Some(_) => format!("{} is not a {kind} track.", self.tr().name),
-            None => format!("This song has no {kind} track. Add one with Track \u{25B8} Add Track."),
+            None => {
+                format!("This song has no {kind} track. Add one with Track \u{25B8} Add Track.")
+            }
         };
         ui.add_space(30.0);
         ui.vertical_centered(|ui| {
@@ -730,7 +831,11 @@ Right brings the selected track ({name}) forward by                          tur
     pub(super) fn fretboard_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {
         let tr = self.file.song.tracks[self.cursor.track].clone();
         if !tr.has_strings() {
-            let view = if self.on_drum_track() { "Drum Staff" } else { "Keyboard" };
+            let view = if self.on_drum_track() {
+                "Drum Staff"
+            } else {
+                "Keyboard"
+            };
             ui.add_space(30.0);
             ui.vertical_centered(|ui| {
                 ui.label(
@@ -778,7 +883,8 @@ Right brings the selected track ({name}) forward by                          tur
                 marks.push((n.string, n.fret, col));
             }
         }
-        if let FretAction::Toggle(s, f) = fretboard::fretboard(ui, &tr, &marks, self.cursor.string) {
+        if let FretAction::Toggle(s, f) = fretboard::fretboard(ui, &tr, &marks, self.cursor.string)
+        {
             self.cursor.string = s as usize;
             let exists = self
                 .cur_beat()
@@ -810,7 +916,14 @@ Right brings the selected track ({name}) forward by                          tur
         let split = self.prefs.split_score && matches!(self.view.mode, 0 | 3);
         // A fitted zoom follows the view's size (with the split view, the upper view's).
         if let Some(fit) = self.view.zoom_fit {
-            let view = Vec2::new(avail.x, if split { avail.y * self.view.split_frac } else { avail.y });
+            let view = Vec2::new(
+                avail.x,
+                if split {
+                    avail.y * self.view.split_frac
+                } else {
+                    avail.y
+                },
+            );
             self.view.zoom = super::zoom::fit_zoom(fit, &self.file.song.style, view);
         }
         let screen_w = match self.view.mode {
@@ -829,9 +942,11 @@ Right brings the selected track ({name}) forward by                          tur
         );
         lay.cols = match self.view.mode {
             1 => lay.pages,
-            2 => num::whole::<usize>(((avail.x - score::PAGE_GAP) / (lay.page_w() + score::PAGE_GAP)).floor())
-                .max(1)
-                .min(lay.pages),
+            2 => num::whole::<usize>(
+                ((avail.x - score::PAGE_GAP) / (lay.page_w() + score::PAGE_GAP)).floor(),
+            )
+            .max(1)
+            .min(lay.pages),
             _ => 1,
         };
         // Split view: two views of the same score, one above the other, with a bar between them
@@ -847,7 +962,10 @@ Right brings the selected track ({name}) forward by                          tur
         let usable = (full.height() - BAR_H).max(2.0 * MIN_PANE);
         let top_h = (usable * self.view.split_frac).clamp(MIN_PANE, usable - MIN_PANE);
         let top = Rect::from_min_size(full.min, Vec2::new(full.width(), top_h));
-        let bar = Rect::from_min_size(Pos2::new(full.left(), top.bottom()), Vec2::new(full.width(), BAR_H));
+        let bar = Rect::from_min_size(
+            Pos2::new(full.left(), top.bottom()),
+            Vec2::new(full.width(), BAR_H),
+        );
         let bottom = Rect::from_min_max(Pos2::new(full.left(), bar.bottom()), full.max);
         let grab = ui.interact(bar, egui::Id::new("score-split"), Sense::drag());
         if grab.dragged() {
@@ -857,9 +975,13 @@ Right brings the selected track ({name}) forward by                          tur
         if hot {
             ui.ctx().set_cursor_icon(egui::CursorIcon::ResizeVertical);
         }
-        ui.painter().rect_filled(bar, 0.0, Color32::from_gray(if hot { 120 } else { 70 }));
+        ui.painter()
+            .rect_filled(bar, 0.0, Color32::from_gray(if hot { 120 } else { 70 }));
         ui.painter().line_segment(
-            [Pos2::new(bar.center().x - 16.0, bar.center().y), Pos2::new(bar.center().x + 16.0, bar.center().y)],
+            [
+                Pos2::new(bar.center().x - 16.0, bar.center().y),
+                Pos2::new(bar.center().x + 16.0, bar.center().y),
+            ],
             egui::Stroke::new(2.0, Color32::from_gray(if hot { 220 } else { 150 })),
         );
         let active = self.view.score_active.min(1);
@@ -889,13 +1011,21 @@ Right brings the selected track ({name}) forward by                          tur
                     rect.left() + ((rect.width() - lay.total_w()) * 0.5).max(0.0) + score::PAGE_GAP;
                 let painter = ui.painter().clone();
                 let clip = ui.clip_rect();
-                let unreached = if self.prefs.err_unreachable { self.file.song.unreached_bars() } else { vec![] };
+                let unreached = if self.prefs.err_unreachable {
+                    self.file.song.unreached_bars()
+                } else {
+                    vec![]
+                };
                 let dc = score::DrawCtx {
                     song: &self.file.song,
                     ti: self.cursor.track,
                     cursor: (self.cursor.bar, self.cursor.beat, self.cursor.string),
                     selection: self.selection(),
-                    play_tick: if self.play.playing { self.play.tick } else { None },
+                    play_tick: if self.play.playing {
+                        self.play.tick
+                    } else {
+                        None
+                    },
                     music_font: self.music_font,
                     show_cursor: !self.play.playing,
                     voice: self.cursor.voice,
@@ -918,7 +1048,13 @@ Right brings the selected track ({name}) forward by                          tur
                     let pr = Rect::from_min_size(o, Vec2::new(lay.page_w(), lay.page_h()));
                     if pr.intersects(clip) {
                         score::draw_page(&painter, lay, &dc, page, o);
-                        crate::markup::Markup::paint_page(&painter, self.markup.visible(), page, o, lay.z);
+                        crate::markup::Markup::paint_page(
+                            &painter,
+                            self.markup.visible(),
+                            page,
+                            o,
+                            lay.z,
+                        );
                     }
                 }
                 if self.view.design {
@@ -936,7 +1072,10 @@ Right brings the selected track ({name}) forward by                          tur
                 let inking = self.markup.drawing();
                 if inking {
                     let z = lay.z;
-                    let on_page = |pp: Option<Pos2>| pp.and_then(&locate).map(|(page, rel)| (page, [rel.x / z, rel.y / z]));
+                    let on_page = |pp: Option<Pos2>| {
+                        pp.and_then(&locate)
+                            .map(|(page, rel)| (page, [rel.x / z, rel.y / z]))
+                    };
                     if resp.hovered()
                         && let Some(at) = ui.input(|i| i.pointer.hover_pos())
                     {
@@ -1041,7 +1180,9 @@ Right brings the selected track ({name}) forward by                          tur
                             }
                             Some(score::Hit::Above(zone)) => {
                                 let beat = self.cur_beat().clone();
-                                if zone == 0 && self.file.song.master[self.cursor.bar].marker.is_some() {
+                                if zone == 0
+                                    && self.file.song.master[self.cursor.bar].marker.is_some()
+                                {
                                     self.open_popup(super::popups::Popup::Section);
                                 } else if beat.chord.is_some() {
                                     self.open_chord_tool();
@@ -1070,9 +1211,14 @@ Right brings the selected track ({name}) forward by                          tur
                     && resp.secondary_clicked()
                     && let Some(pp) = resp.interact_pointer_pos()
                     && let Some((page, rel)) = locate(pp)
-                    && let Some((ti, b, j, s)) = score::hit_test(lay, &self.file.song, self.cursor.voice, page, rel)
+                    && let Some((ti, b, j, s)) =
+                        score::hit_test(lay, &self.file.song, self.cursor.voice, page, rel)
                 {
-                    let inside = ti == self.cursor.track && self.selection().map(|(a, z)| (b, j) >= a && (b, j) <= z).unwrap_or(false);
+                    let inside = ti == self.cursor.track
+                        && self
+                            .selection()
+                            .map(|(a, z)| (b, j) >= a && (b, j) <= z)
+                            .unwrap_or(false);
                     if !inside {
                         self.cursor.sel_anchor = None;
                         self.cursor.track = ti;
@@ -1089,18 +1235,26 @@ Right brings the selected track ({name}) forward by                          tur
                 }
                 if self.demo.ctx_menu
                     && active
-                    && let Some((page, r)) = lay.beat_rect(&self.file.song, self.cursor.bar, self.cursor.beat, self.cursor.voice)
+                    && let Some((page, r)) = lay.beat_rect(
+                        &self.file.song,
+                        self.cursor.bar,
+                        self.cursor.beat,
+                        self.cursor.voice,
+                    )
                 {
                     let o = lay.page_origin(page, left, rect.top());
                     let at = r.translate(o.to_vec2()).right_bottom();
                     let style = ui.style().clone();
-                    egui::Area::new(egui::Id::new("ctx-menu-demo")).order(egui::Order::Foreground).fixed_pos(at).show(ui.ctx(), |ui| {
-                        egui::Frame::menu(&style).show(ui, |ui| {
-                            ui.style_mut().visuals.button_frame = false;
-                            ui.set_max_width(230.0);
-                            self.score_context_menu(ui)
+                    egui::Area::new(egui::Id::new("ctx-menu-demo"))
+                        .order(egui::Order::Foreground)
+                        .fixed_pos(at)
+                        .show(ui.ctx(), |ui| {
+                            egui::Frame::menu(&style).show(ui, |ui| {
+                                ui.style_mut().visuals.button_frame = false;
+                                ui.set_max_width(230.0);
+                                self.score_context_menu(ui)
+                            });
                         });
-                    });
                 }
                 let following = self.play.playing && self.view.follow;
                 if following && active {
@@ -1211,7 +1365,9 @@ impl App {
     /// presets, and Low, Low Medium, Medium, High Medium and High knobs.
     fn eq_window(&mut self, ctx: &egui::Context) {
         use crate::model::{EQ_PRESETS, Equalizer};
-        let Some(ti) = self.mixer.eq_track else { return };
+        let Some(ti) = self.mixer.eq_track else {
+            return;
+        };
         let Some(track) = self.file.song.tracks.get(ti) else {
             self.mixer.eq_track = None;
             return;
@@ -1219,7 +1375,10 @@ impl App {
         let mut e = track.equalizer;
         let suggested = suggested_eq(track.instrument);
         let preset = |g: [f32; 5]| {
-            let mut p = Equalizer { on: true, ..Equalizer::default() };
+            let mut p = Equalizer {
+                on: true,
+                ..Equalizer::default()
+            };
             p.set_gains_db(g);
             p
         };

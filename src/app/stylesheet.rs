@@ -4,9 +4,9 @@
 //! saving and loading styles. Changes are made on a copy and reach the song
 //! with Apply or OK.
 
-use crate::num;
 use super::App;
 use super::home::{app_dir, files_with_ext};
+use crate::num;
 use crate::style::{FONTS, FontSpec, HeaderItem, PAGE_FORMATS, STYLE_NAMES, Stylesheet, TOKENS};
 use egui::{
     Align, Align2, Color32, FontFamily, FontId, Layout, Pos2, Rect, RichText, Sense, Stroke, Ui,
@@ -457,7 +457,13 @@ impl App {
 /// The five big tabs with their pictures.
 /// A row of tabs, each a picture over its name. `icon` draws tab `i`'s
 /// picture centred on the given point, in the given colour.
-pub(super) fn tab_row(ui: &mut Ui, names: &[&str], salt: &str, tab: &mut usize, icon: impl Fn(&egui::Painter, usize, Pos2, Color32)) {
+pub(super) fn tab_row(
+    ui: &mut Ui,
+    names: &[&str],
+    salt: &str,
+    tab: &mut usize,
+    icon: impl Fn(&egui::Painter, usize, Pos2, Color32),
+) {
     let full = ui.available_rect_before_wrap();
     let w = full.width() / names.len() as f32;
     let (strip, _) = ui.allocate_exact_size(Vec2::new(full.width(), 64.0), Sense::hover());

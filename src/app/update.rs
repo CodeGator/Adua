@@ -24,7 +24,12 @@ pub enum Outcome {
     /// This copy is the newest (or newer: a build made before the release).
     UpToDate { latest: String },
     /// A newer release exists.
-    Newer { latest: String, url: String, notes: String, package: Option<Package> },
+    Newer {
+        latest: String,
+        url: String,
+        notes: String,
+        package: Option<Package>,
+    },
     /// Nothing has been published yet.
     NoReleases,
     /// The check couldn't be done (offline, blocked, no curl...).
@@ -64,26 +69,48 @@ enum Progress {
 /// The installer of release `latest` among the answer's files, if it and the checksums are there.
 fn package_of(release: &serde_json::Value, latest: &str) -> Option<Package> {
     // The version goes into a file name.
-    if !latest.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-') {
+    if !latest
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+    {
         return None;
     }
     let assets = release.get("assets")?.as_array()?;
     let find = |name: &str| {
-        let asset = assets.iter().find(|a| a.get("name").and_then(|n| n.as_str()) == Some(name))?;
-        let url = asset.get("browser_download_url")?.as_str().filter(|u| u.starts_with(updater::DOWNLOADS))?;
-        Some((url.to_string(), asset.get("size").and_then(serde_json::Value::as_u64).unwrap_or(0)))
+        let asset = assets
+            .iter()
+            .find(|a| a.get("name").and_then(|n| n.as_str()) == Some(name))?;
+        let url = asset
+            .get("browser_download_url")?
+            .as_str()
+            .filter(|u| u.starts_with(updater::DOWNLOADS))?;
+        Some((
+            url.to_string(),
+            asset
+                .get("size")
+                .and_then(serde_json::Value::as_u64)
+                .unwrap_or(0),
+        ))
     };
     let name = format!("adua-{latest}-windows-x64.msi");
     let (url, size) = find(&name)?;
     let (sums_url, _) = find(updater::SUMS)?;
-    Some(Package { name, url, sums_url, size })
+    Some(Package {
+        name,
+        url,
+        sums_url,
+        size,
+    })
 }
 
 /// "v1.2.3" / "1.2.3-beta" -> [1, 2, 3]; missing or odd parts count as 0.
 fn version_parts(v: &str) -> Vec<u64> {
     let v = v.trim().trim_start_matches(['v', 'V']);
     let v = v.split(['-', '+']).next().unwrap_or("");
-    let mut parts: Vec<u64> = v.split('.').map(|p| p.trim().parse().unwrap_or(0)).collect();
+    let mut parts: Vec<u64> = v
+        .split('.')
+        .map(|p| p.trim().parse().unwrap_or(0))
+        .collect();
     while parts.len() < 3 {
         parts.push(0);
     }
@@ -124,7 +151,12 @@ pub fn read_release(json: &str, current: &str) -> Outcome {
         let notes = v.get("body").and_then(|b| b.as_str()).unwrap_or("").trim();
         let notes: String = notes.chars().take(600).collect();
         let package = package_of(&v, &latest);
-        Outcome::Newer { latest, url, notes, package }
+        Outcome::Newer {
+            latest,
+            url,
+            notes,
+            package,
+        }
     } else {
         Outcome::UpToDate { latest }
     }
@@ -135,11 +167,19 @@ fn fetch(url: &str) -> Result<String, String> {
     let mut cmd = std::process::Command::new(crate::programs::curl());
     // "--disable" comes first: the person's .curlrc is left out. Only https, also
     // after a redirect, and no more than a release's description can be.
-    cmd.args(["--disable", "--proto", "=https", "--proto-redir", "=https", "--max-filesize", "10485760"])
-        .args(["--silent", "--location", "--max-time", "15"])
-        .args(["--header", "Accept: application/vnd.github+json"])
-        .args(["--header", "User-Agent: Adua"])
-        .arg(url);
+    cmd.args([
+        "--disable",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--max-filesize",
+        "10485760",
+    ])
+    .args(["--silent", "--location", "--max-time", "15"])
+    .args(["--header", "Accept: application/vnd.github+json"])
+    .args(["--header", "User-Agent: Adua"])
+    .arg(url);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -157,7 +197,9 @@ fn fetch(url: &str) -> Result<String, String> {
 /// Opens a web page in the person's browser.
 fn open_page(url: &str) {
     #[cfg(windows)]
-    let r = std::process::Command::new(crate::programs::opener()).arg(url).spawn();
+    let r = std::process::Command::new(crate::programs::opener())
+        .arg(url)
+        .spawn();
     #[cfg(target_os = "macos")]
     let r = std::process::Command::new("open").arg(url).spawn();
     #[cfg(not(any(windows, target_os = "macos")))]
@@ -205,7 +247,12 @@ impl App {
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
         self.help.update.problem = None;
-        self.help.update.download = Some(Download { size: package.size, got: 0, cancel: cancel.clone(), rx });
+        self.help.update.download = Some(Download {
+            size: package.size,
+            got: 0,
+            cancel: cancel.clone(),
+            rx,
+        });
         let ctx = ctx.clone();
         std::thread::spawn(move || {
             let progress = |got| {
@@ -226,7 +273,9 @@ impl App {
             self.help.update.ready = None;
             self.status = "The update was cancelled; nothing was changed.".into();
         }
-        let Some(download) = &mut self.help.update.download else { return };
+        let Some(download) = &mut self.help.update.download else {
+            return;
+        };
         let mut done = None;
         while let Ok(p) = download.rx.try_recv() {
             match p {
@@ -241,10 +290,13 @@ impl App {
             _ if cancelled => {}
             Err(why) => self.help.update.problem = Some(why),
             Ok(_) if updater::others_running() => {
-                self.help.update.problem = Some("Another Adua window is open. Close it, then click Update now again.".into());
+                self.help.update.problem = Some(
+                    "Another Adua window is open. Close it, then click Update now again.".into(),
+                );
             }
             Ok(_) if self.job.is_some() => {
-                self.help.update.problem = Some("Adua is busy. When it has finished, click Update now again.".into());
+                self.help.update.problem =
+                    Some("Adua is busy. When it has finished, click Update now again.".into());
             }
             Ok(ready) => {
                 self.help.update.open = false;
@@ -260,7 +312,9 @@ impl App {
     /// Called as the window closes for good. False when a waiting update couldn't be started,
     /// so Adua should stay open and say so.
     pub(super) fn install_waiting_update(&mut self) -> bool {
-        let Some(ready) = self.help.update.ready.take() else { return true };
+        let Some(ready) = self.help.update.ready.take() else {
+            return true;
+        };
         match updater::start_helper(&ready) {
             Ok(()) => true,
             Err(e) => {
@@ -277,7 +331,9 @@ impl App {
         let version = env!("CARGO_PKG_VERSION");
         self.status = match updater::failure(code) {
             None => format!("Adua was updated. This is version {version}."),
-            Some(why) => super::notice::failed(format!("The update wasn't installed: {why}. This is still Adua {version}.")),
+            Some(why) => super::notice::failed(format!(
+                "The update wasn't installed: {why}. This is still Adua {version}."
+            )),
         };
     }
 
@@ -286,13 +342,21 @@ impl App {
     pub(super) fn finish_a_download(&mut self) {
         let (tx, rx) = channel();
         let _ = tx.send(Progress::Done(Ok(Ready::sample())));
-        self.help.update.download = Some(Download { size: 1, got: 1, cancel: Arc::default(), rx });
+        self.help.update.download = Some(Download {
+            size: 1,
+            got: 1,
+            cancel: Arc::default(),
+            rx,
+        });
     }
 
     /// For tests: whether an update waits for Adua to close, and why one didn't go ahead.
     #[cfg(test)]
     pub(super) fn update_state(&self) -> (bool, Option<&str>) {
-        (self.help.update.ready.is_some(), self.help.update.problem.as_deref())
+        (
+            self.help.update.ready.is_some(),
+            self.help.update.problem.as_deref(),
+        )
     }
 
     pub(super) fn update_window(&mut self, ctx: &egui::Context) {
@@ -301,7 +365,9 @@ impl App {
             self.help.update.outcome = Some(o);
             self.help.update.checking = false;
             self.help.update.rx = None;
-            if self.help.update.quiet && matches!(self.help.update.outcome, Some(Outcome::Newer { .. })) {
+            if self.help.update.quiet
+                && matches!(self.help.update.outcome, Some(Outcome::Newer { .. }))
+            {
                 self.help.update.open = true;
             }
         }
@@ -323,7 +389,10 @@ impl App {
             .constrain(true)
             .show(ctx, |ui| {
                 let current = env!("CARGO_PKG_VERSION");
-                ui.label(RichText::new(format!("You have Adua {current}.")).color(Color32::from_gray(200)));
+                ui.label(
+                    RichText::new(format!("You have Adua {current}."))
+                        .color(Color32::from_gray(200)),
+                );
                 ui.add_space(8.0);
                 match &self.help.update.outcome {
                     None => {
@@ -334,11 +403,18 @@ impl App {
                     }
                     Some(Outcome::UpToDate { latest }) => {
                         ui.label(
-                            RichText::new(format!("Adua is up to date (the newest version is {latest})."))
-                                .color(Color32::from_rgb(110, 200, 130)),
+                            RichText::new(format!(
+                                "Adua is up to date (the newest version is {latest})."
+                            ))
+                            .color(Color32::from_rgb(110, 200, 130)),
                         );
                     }
-                    Some(Outcome::Newer { latest, url, notes, package }) => {
+                    Some(Outcome::Newer {
+                        latest,
+                        url,
+                        notes,
+                        package,
+                    }) => {
                         ui.label(
                             RichText::new(format!("A new version is available: Adua {latest}."))
                                 .strong()
@@ -346,19 +422,39 @@ impl App {
                         );
                         if !notes.is_empty() {
                             ui.add_space(6.0);
-                            egui::ScrollArea::vertical().max_height(140.0).show(ui, |ui| {
-                                ui.label(RichText::new(notes.as_str()).size(12.5).color(Color32::from_gray(170)));
-                            });
+                            egui::ScrollArea::vertical()
+                                .max_height(140.0)
+                                .show(ui, |ui| {
+                                    ui.label(
+                                        RichText::new(notes.as_str())
+                                            .size(12.5)
+                                            .color(Color32::from_gray(170)),
+                                    );
+                                });
                         }
                         ui.add_space(8.0);
                         if let Some(d) = &self.help.update.download {
-                            let part = if d.size > 0 { crate::num::single(d.got as f64 / d.size as f64) } else { 0.0 };
-                            ui.add(egui::ProgressBar::new(part.min(1.0)).show_percentage().text("Downloading..."));
+                            let part = if d.size > 0 {
+                                crate::num::single(d.got as f64 / d.size as f64)
+                            } else {
+                                0.0
+                            };
+                            ui.add(
+                                egui::ProgressBar::new(part.min(1.0))
+                                    .show_percentage()
+                                    .text("Downloading..."),
+                            );
                             stop = ui.button("Cancel").clicked();
                         } else {
                             ui.horizontal(|ui| {
-                                if let (Some(package), Some(scope)) = (package, self.help.update.scope)
-                                    && ui.button("Update now").on_hover_text("Downloads and installs it, then starts Adua again").clicked()
+                                if let (Some(package), Some(scope)) =
+                                    (package, self.help.update.scope)
+                                    && ui
+                                        .button("Update now")
+                                        .on_hover_text(
+                                            "Downloads and installs it, then starts Adua again",
+                                        )
+                                        .clicked()
                                 {
                                     install = Some((package.clone(), scope));
                                 }
@@ -369,20 +465,29 @@ impl App {
                         }
                         if let Some(why) = &self.help.update.problem {
                             ui.add_space(6.0);
-                            ui.label(RichText::new(why.as_str()).color(Color32::from_rgb(230, 120, 110)));
+                            ui.label(
+                                RichText::new(why.as_str()).color(Color32::from_rgb(230, 120, 110)),
+                            );
                         }
                     }
                     Some(Outcome::NoReleases) => {
-                        ui.label("No version has been published yet, so there is nothing newer to get.");
+                        ui.label(
+                            "No version has been published yet, so there is nothing newer to get.",
+                        );
                     }
                     Some(Outcome::Failed(why)) => {
-                        ui.label(RichText::new(why.as_str()).color(Color32::from_rgb(230, 120, 110)));
+                        ui.label(
+                            RichText::new(why.as_str()).color(Color32::from_rgb(230, 120, 110)),
+                        );
                     }
                 }
                 ui.add_space(10.0);
                 ui.horizontal(|ui| {
                     let idle = !self.help.update.checking && self.help.update.download.is_none();
-                    if ui.add_enabled(idle, egui::Button::new("Check again")).clicked() {
+                    if ui
+                        .add_enabled(idle, egui::Button::new("Check again"))
+                        .clicked()
+                    {
                         again = true;
                     }
                     if ui.button("Close").clicked() {
@@ -436,7 +541,12 @@ mod tests {
     fn a_release_answer_says_newer_or_up_to_date() {
         let newer = r#"{"tag_name":"v0.5.0","html_url":"https://github.com/CodeGator/Adua/releases/tag/v0.5.0","body":"New things"}"#;
         match read_release(newer, "0.4.0") {
-            Outcome::Newer { latest, url, notes, package } => {
+            Outcome::Newer {
+                latest,
+                url,
+                notes,
+                package,
+            } => {
                 assert_eq!(package, None, "no files are listed");
                 assert_eq!(latest, "0.5.0");
                 assert!(url.ends_with("v0.5.0"));
@@ -446,7 +556,9 @@ mod tests {
         }
         assert_eq!(
             read_release(newer, "0.5.0"),
-            Outcome::UpToDate { latest: "0.5.0".into() }
+            Outcome::UpToDate {
+                latest: "0.5.0".into()
+            }
         );
     }
 
@@ -455,7 +567,11 @@ mod tests {
         let answer = |base: &str, files: &[&str]| {
             let assets: Vec<String> = files
                 .iter()
-                .map(|f| format!(r#"{{"name":"{f}","size":7,"browser_download_url":"{base}v0.5.0/{f}"}}"#))
+                .map(|f| {
+                    format!(
+                        r#"{{"name":"{f}","size":7,"browser_download_url":"{base}v0.5.0/{f}"}}"#
+                    )
+                })
                 .collect();
             let json = format!(r#"{{"tag_name":"v0.5.0","assets":[{}]}}"#, assets.join(","));
             match read_release(&json, "0.4.0") {
@@ -473,11 +589,21 @@ mod tests {
 
     #[test]
     fn odd_answers_are_explained_not_crashed_on() {
-        assert_eq!(read_release(r#"{"message":"Not Found"}"#, "0.4.0"), Outcome::NoReleases);
-        assert!(matches!(read_release("<html>", "0.4.0"), Outcome::Failed(_)));
-        assert!(matches!(read_release(r#"{"message":"API rate limit exceeded"}"#, "0.4.0"), Outcome::Failed(m) if m.contains("rate limit")));
+        assert_eq!(
+            read_release(r#"{"message":"Not Found"}"#, "0.4.0"),
+            Outcome::NoReleases
+        );
+        assert!(matches!(
+            read_release("<html>", "0.4.0"),
+            Outcome::Failed(_)
+        ));
+        assert!(
+            matches!(read_release(r#"{"message":"API rate limit exceeded"}"#, "0.4.0"), Outcome::Failed(m) if m.contains("rate limit"))
+        );
         // A link that isn't on GitHub is never opened.
         let odd = r#"{"tag_name":"v9.0.0","html_url":"https://example.com/x"}"#;
-        assert!(matches!(read_release(odd, "0.4.0"), Outcome::Newer { url, .. } if url.starts_with("https://github.com/")));
+        assert!(
+            matches!(read_release(odd, "0.4.0"), Outcome::Newer { url, .. } if url.starts_with("https://github.com/"))
+        );
     }
 }

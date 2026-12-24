@@ -2,10 +2,10 @@
 //! every string of the current track from one strum, and a single-string (monophonic)
 //! section. It listens only while the window is open.
 
-use crate::num;
 use super::App;
 use super::panels::BLUE;
 use crate::model::pitch_name;
+use crate::num;
 use crate::tuner::{self, Tuner, cents, note_hz};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Vec2};
 
@@ -33,9 +33,16 @@ fn cents_bar(ui: &mut egui::Ui, c: Option<f32>, width: f32, height: f32) {
     // Tick marks every 10 cents, the centre stronger.
     for k in -5..=5 {
         let x = r.center().x + r.width() * 0.5 * k as f32 / 5.0;
-        let (h, col) = if k == 0 { (r.height(), 140) } else { (r.height() * 0.35, 70) };
+        let (h, col) = if k == 0 {
+            (r.height(), 140)
+        } else {
+            (r.height() * 0.35, 70)
+        };
         p.line_segment(
-            [Pos2::new(x, r.center().y - h * 0.5), Pos2::new(x, r.center().y + h * 0.5)],
+            [
+                Pos2::new(x, r.center().y - h * 0.5),
+                Pos2::new(x, r.center().y + h * 0.5),
+            ],
             Stroke::new(1.0, Color32::from_gray(col)),
         );
     }
@@ -86,7 +93,10 @@ impl App {
             self.tools.tuner.engine = None;
             return;
         }
-        if self.tools.tuner.engine.is_none() && self.tools.tuner.error.is_none() && self.tools.tuner.sample.is_none() {
+        if self.tools.tuner.engine.is_none()
+            && self.tools.tuner.error.is_none()
+            && self.tools.tuner.sample.is_none()
+        {
             match Tuner::start(self.tools.tuner.device.as_deref()) {
                 Ok(t) => self.tools.tuner.engine = Some(t),
                 Err(e) => self.tools.tuner.error = Some(e),
@@ -135,7 +145,13 @@ impl App {
                         .selected_text(current)
                         .width(240.0)
                         .show_ui(ui, |ui| {
-                            if ui.selectable_label(self.tools.tuner.device.is_none(), "Default input").clicked() {
+                            if ui
+                                .selectable_label(
+                                    self.tools.tuner.device.is_none(),
+                                    "Default input",
+                                )
+                                .clicked()
+                            {
                                 self.tools.tuner.device = None;
                                 restart = true;
                             }
@@ -150,15 +166,26 @@ impl App {
                     let level = readout.as_ref().map(|r| r.level).unwrap_or(0.0);
                     let (lr, _) = ui.allocate_exact_size(Vec2::new(60.0, 8.0), Sense::hover());
                     let db = (20.0 * level.max(1e-5).log10()).clamp(-60.0, 0.0);
-                    ui.painter().rect_filled(lr, 2.0, Color32::from_rgb(24, 26, 30));
+                    ui.painter()
+                        .rect_filled(lr, 2.0, Color32::from_rgb(24, 26, 30));
                     ui.painter().rect_filled(
-                        Rect::from_min_size(lr.min, Vec2::new(lr.width() * (db + 60.0) / 60.0, lr.height())),
+                        Rect::from_min_size(
+                            lr.min,
+                            Vec2::new(lr.width() * (db + 60.0) / 60.0, lr.height()),
+                        ),
                         2.0,
-                        if level > 0.5 { Color32::from_rgb(220, 80, 70) } else { BLUE },
+                        if level > 0.5 {
+                            Color32::from_rgb(220, 80, 70)
+                        } else {
+                            BLUE
+                        },
                     );
                 });
                 if let Some(e) = &self.tools.tuner.error {
-                    ui.colored_label(Color32::from_rgb(230, 120, 100), format!("Can't listen: {e}"));
+                    ui.colored_label(
+                        Color32::from_rgb(230, 120, 100),
+                        format!("Can't listen: {e}"),
+                    );
                     if ui.button("Try again").clicked() {
                         restart = true;
                     }
@@ -169,30 +196,41 @@ impl App {
                 // Polyphonic: one bar per string.
                 ui.label(RichText::new("All strings").strong());
                 if strings.is_empty() {
-                    ui.label(RichText::new("This track has no strings: use the single-string tuner below.").weak());
+                    ui.label(
+                        RichText::new(
+                            "This track has no strings: use the single-string tuner below.",
+                        )
+                        .weak(),
+                    );
                 } else {
                     ui.label(
-                        RichText::new(format!("Strum every open string of {track_name} once and let them ring."))
-                            .weak(),
+                        RichText::new(format!(
+                            "Strum every open string of {track_name} once and let them ring."
+                        ))
+                        .weak(),
                     );
-                    egui::Grid::new("tuner-strings").spacing(Vec2::new(10.0, 4.0)).show(ui, |ui| {
-                        for (s, &m) in strings.iter().enumerate() {
-                            let c = readout.as_ref().and_then(|r| r.strings.get(s).copied().flatten());
-                            ui.label(RichText::new(format!("{}", s + 1)).weak());
-                            ui.label(
-                                RichText::new(super::tuning::named(m, flat))
-                                    .monospace()
-                                    .color(if c.is_some_and(|c| c.abs() <= IN_TUNE) {
-                                        GREEN
-                                    } else {
-                                        Color32::from_gray(220)
-                                    }),
-                            );
-                            cents_bar(ui, c, 240.0, 16.0);
-                            ui.label(cents_text(c));
-                            ui.end_row();
-                        }
-                    });
+                    egui::Grid::new("tuner-strings")
+                        .spacing(Vec2::new(10.0, 4.0))
+                        .show(ui, |ui| {
+                            for (s, &m) in strings.iter().enumerate() {
+                                let c = readout
+                                    .as_ref()
+                                    .and_then(|r| r.strings.get(s).copied().flatten());
+                                ui.label(RichText::new(format!("{}", s + 1)).weak());
+                                ui.label(
+                                    RichText::new(super::tuning::named(m, flat))
+                                        .monospace()
+                                        .color(if c.is_some_and(|c| c.abs() <= IN_TUNE) {
+                                            GREEN
+                                        } else {
+                                            Color32::from_gray(220)
+                                        }),
+                                );
+                                cents_bar(ui, c, 240.0, 16.0);
+                                ui.label(cents_text(c));
+                                ui.end_row();
+                            }
+                        });
                 }
                 ui.separator();
 

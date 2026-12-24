@@ -39,10 +39,18 @@ impl DrumKit {
     pub fn of_name(name: &str) -> DrumKit {
         let name = name.trim();
         let base = match name.rsplit_once('(') {
-            Some((b, n)) if n.strip_suffix(')').is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit())) => b.trim_end(),
+            Some((b, n))
+                if n.strip_suffix(')')
+                    .is_some_and(|d| !d.is_empty() && d.bytes().all(|c| c.is_ascii_digit())) =>
+            {
+                b.trim_end()
+            }
             _ => name,
         };
-        DrumKit::ALL.into_iter().find(|k| k.name().eq_ignore_ascii_case(base)).unwrap_or_default()
+        DrumKit::ALL
+            .into_iter()
+            .find(|k| k.name().eq_ignore_ascii_case(base))
+            .unwrap_or_default()
     }
 }
 
@@ -105,10 +113,18 @@ pub struct DrumSound {
 }
 
 const fn s(midi: u8, name: &'static str, pos: i8, head: DrumHead, gm: u8) -> DrumSound {
-    DrumSound { midi, name, pos, head, gm }
+    DrumSound {
+        midi,
+        name,
+        pos,
+        head,
+        gm,
+    }
 }
 
-use DrumHead::{China, CircleCross, CircleSlash, Cross, Diamond, HeavyCross, Normal, Null, Slashed, Triangle};
+use DrumHead::{
+    China, CircleCross, CircleSlash, Cross, Diamond, HeavyCross, Normal, Null, Slashed, Triangle,
+};
 
 /// The Tinkle Bell, which Guitar Pro 8 numbers 83 like the Jingle Bell and tells apart by its
 /// place in the kit. Here it has a number of its own that Guitar Pro leaves free.
@@ -236,14 +252,19 @@ pub const SOUNDS: [DrumSound; 96] = [
 ];
 
 /// The sounds of the drumkit view's staff, from left to right.
-pub const STAFF_KIT: [u8; 24] = [38, 37, 91, 42, 92, 46, 44, 35, 36, 50, 48, 47, 45, 43, 93, 51, 53, 55, 52, 49, 57, 99, 56, 102];
+pub const STAFF_KIT: [u8; 24] = [
+    38, 37, 91, 42, 92, 46, 44, 35, 36, 50, 48, 47, 45, 43, 93, 51, 53, 55, 52, 49, 57, 99, 56, 102,
+];
 
 /// The numbers General MIDI itself gives to drum sounds.
 pub const GENERAL_MIDI: std::ops::RangeInclusive<u8> = 35..=81;
 
 /// The drum sound with this MIDI number, if there is one.
 pub fn drum(p: u8) -> Option<&'static DrumSound> {
-    SOUNDS.binary_search_by_key(&p, |d| d.midi).ok().map(|i| &SOUNDS[i])
+    SOUNDS
+        .binary_search_by_key(&p, |d| d.midi)
+        .ok()
+        .map(|i| &SOUNDS[i])
 }
 
 /// Name of a drum sound.
@@ -254,7 +275,9 @@ pub fn drum_name(p: u8) -> &'static str {
 /// Where a drum sound is written on the percussion staff (0 = bottom line) and its notehead.
 /// Much of the hand percussion is far off the staff, as Guitar Pro writes it.
 pub fn drum_staff_pos(p: u8) -> (i32, DrumHead) {
-    drum(p).map(|d| (d.pos as i32, d.head)).unwrap_or((4, Cross))
+    drum(p)
+        .map(|d| (d.pos as i32, d.head))
+        .unwrap_or((4, Cross))
 }
 
 /// The sign drawn with a drum note, if any.
@@ -283,7 +306,11 @@ pub fn drum_sound(p: u8) -> u8 {
 
 /// The staff sounds written on a line or space, in the order of their number keys (1, 2, ...).
 pub fn drums_on_line(pos: i32) -> Vec<u8> {
-    STAFF_KIT.iter().copied().filter(|&p| drum_staff_pos(p).0 == pos).collect()
+    STAFF_KIT
+        .iter()
+        .copied()
+        .filter(|&p| drum_staff_pos(p).0 == pos)
+        .collect()
 }
 
 /// The drum sound a line or space of the percussion staff stands for: the first one on it.
@@ -292,7 +319,10 @@ pub fn drum_at_pos(pos: i32) -> u8 {
         let at = drum_staff_pos(p).0;
         (l.min(at), h.max(at))
     });
-    drums_on_line(pos.clamp(low, high)).first().copied().unwrap_or(38)
+    drums_on_line(pos.clamp(low, high))
+        .first()
+        .copied()
+        .unwrap_or(38)
 }
 
 #[cfg(test)]
@@ -322,15 +352,35 @@ mod tests {
     fn sounds_far_off_the_staff_are_written_where_guitar_pro_writes_them() {
         assert_eq!(drum_staff_pos(73), (-30, Normal), "the guiro");
         assert_eq!(drum_staff_pos(82), (31, Normal), "the shaker");
-        assert_eq!(drum_staff_pos(124), (29, Null), "the thumb's golpe has a sign and no head");
-        assert_eq!((drum_sign(124), drum_sign_below(124)), (Some(DrumSign::Golpe), true));
-        assert_eq!((drum_sign(117), drum_sign_below(117)), (Some(DrumSign::UpBow), true));
-        assert_eq!((drum_sign(112), drum_sign_below(112)), (Some(DrumSign::DownBow), false));
+        assert_eq!(
+            drum_staff_pos(124),
+            (29, Null),
+            "the thumb's golpe has a sign and no head"
+        );
+        assert_eq!(
+            (drum_sign(124), drum_sign_below(124)),
+            (Some(DrumSign::Golpe), true)
+        );
+        assert_eq!(
+            (drum_sign(117), drum_sign_below(117)),
+            (Some(DrumSign::UpBow), true)
+        );
+        assert_eq!(
+            (drum_sign(112), drum_sign_below(112)),
+            (Some(DrumSign::DownBow), false)
+        );
     }
 
     #[test]
     fn the_tinkle_bell_shows_the_jingle_bells_number() {
-        assert_eq!((drum_name(TINKLE_BELL), file_number(TINKLE_BELL), drum_sound(TINKLE_BELL)), ("Tinkle Bell (hit)", 83, 53));
+        assert_eq!(
+            (
+                drum_name(TINKLE_BELL),
+                file_number(TINKLE_BELL),
+                drum_sound(TINKLE_BELL)
+            ),
+            ("Tinkle Bell (hit)", 83, 53)
+        );
         assert_eq!((drum_name(83), file_number(83)), ("Jingle Bell (hit)", 83));
     }
 

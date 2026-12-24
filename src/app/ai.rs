@@ -35,7 +35,11 @@ pub mod key {
             keyring::Entry::new(app, "claude-api-key").map_err(|e| e.to_string())
         }
         fn read(app: &str) -> Option<String> {
-            entry(app).ok()?.get_password().ok().filter(|k| !k.is_empty())
+            entry(app)
+                .ok()?
+                .get_password()
+                .ok()
+                .filter(|k| !k.is_empty())
         }
         fn delete(app: &str) -> Result<(), String> {
             match entry(app)?.delete_credential() {
@@ -151,9 +155,13 @@ impl Probe {
                 return Test::Failed("Enter your API key first.".into());
             }
             if key.chars().any(|c| c.is_control() || c == '"' || c == '\\') {
-                return Test::Failed("The API key has characters a key never has. Paste it again.".into());
+                return Test::Failed(
+                    "The API key has characters a key never has. Paste it again.".into(),
+                );
             }
-            let config = format!("header = \"x-api-key: {key}\"\nheader = \"anthropic-version: 2023-06-01\"\n");
+            let config = format!(
+                "header = \"x-api-key: {key}\"\nheader = \"anthropic-version: 2023-06-01\"\n"
+            );
             match curl(CLAUDE_MODELS_URL, &config) {
                 Ok(body) => read_claude(&body),
                 Err(e) => Test::Failed(e.to_string()),
@@ -182,7 +190,11 @@ fn ollama_base(server: &str) -> String {
     let server = without_password(server).unwrap_or_else(|| server.to_string());
     let s = server.trim().trim_end_matches('/');
     let s = if s.is_empty() { OLLAMA_URL } else { s };
-    if s.contains("://") { s.to_string() } else { format!("http://{s}") }
+    if s.contains("://") {
+        s.to_string()
+    } else {
+        format!("http://{s}")
+    }
 }
 
 /// Ollama's answer to "which models do you have".
@@ -191,7 +203,12 @@ pub fn read_ollama(json: &str) -> Test {
         return Test::Failed("That address answered, but not like Ollama.".into());
     };
     match v.get("models").and_then(|m| m.as_array()) {
-        Some(list) => Test::Ok(list.iter().filter_map(|m| m.get("name").and_then(|n| n.as_str())).map(String::from).collect()),
+        Some(list) => Test::Ok(
+            list.iter()
+                .filter_map(|m| m.get("name").and_then(|n| n.as_str()))
+                .map(String::from)
+                .collect(),
+        ),
         None => Test::Failed("That address answered, but not like Ollama.".into()),
     }
 }
@@ -205,7 +222,12 @@ pub fn read_claude(json: &str) -> Test {
         return Test::Failed(msg.to_string());
     }
     match v.get("data").and_then(|m| m.as_array()) {
-        Some(list) => Test::Ok(list.iter().filter_map(|m| m.get("id").and_then(|n| n.as_str())).map(String::from).collect()),
+        Some(list) => Test::Ok(
+            list.iter()
+                .filter_map(|m| m.get("id").and_then(|n| n.as_str()))
+                .map(String::from)
+                .collect(),
+        ),
         None => Test::Failed("Anthropic's answer wasn't something Adua understands.".into()),
     }
 }
@@ -294,7 +316,10 @@ impl std::fmt::Display for AskError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             AskError::Stopped => f.write_str("Stopped."),
-            AskError::Setup(m) | AskError::Unreachable(m) | AskError::Refused(m) | AskError::Unusable(m) => f.write_str(m),
+            AskError::Setup(m)
+            | AskError::Unreachable(m)
+            | AskError::Refused(m)
+            | AskError::Unusable(m) => f.write_str(m),
         }
     }
 }
@@ -346,15 +371,32 @@ fn ask_until(a: &Ask, stop: &aicode::Stop) -> Answer {
     match a.provider {
         Provider::Ollama => {
             let url = format!("{}/api/chat", ollama_base(&a.ollama_url));
-            let body = ollama_body(&a.model, a.ollama_context, &a.system, &a.turns, a.ollama_keep);
-            let config = format!("header = \"content-type: application/json\"\ndata = \"{}\"\n", conf_quote(&body));
+            let body = ollama_body(
+                &a.model,
+                a.ollama_context,
+                &a.system,
+                &a.turns,
+                a.ollama_keep,
+            );
+            let config = format!(
+                "header = \"content-type: application/json\"\ndata = \"{}\"\n",
+                conf_quote(&body)
+            );
             read_ollama_chat(&curl_until(&url, &config, ASK_SECONDS, WEB, stop)?)
         }
-        Provider::ClaudeCode => aicode::ask(&a.system, &a.model, &a.turns, Duration::from_secs(ASK_SECONDS.into()), stop),
+        Provider::ClaudeCode => aicode::ask(
+            &a.system,
+            &a.model,
+            &a.turns,
+            Duration::from_secs(ASK_SECONDS.into()),
+            stop,
+        ),
         Provider::Claude => {
             let key = a.key.trim();
             if key.is_empty() {
-                return Err(AskError::Setup("There is no Claude API key. Add one in Preferences > AI.".into()));
+                return Err(AskError::Setup(
+                    "There is no Claude API key. Add one in Preferences > AI.".into(),
+                ));
             }
             if key.chars().any(|c| c.is_control() || c == '"' || c == '\\') {
                 return Err(AskError::Setup("The API key has characters a key never has. Paste it again in Preferences > AI.".into()));
@@ -364,7 +406,13 @@ fn ask_until(a: &Ask, stop: &aicode::Stop) -> Answer {
                 "header = \"x-api-key: {key}\"\nheader = \"anthropic-version: 2023-06-01\"\nheader = \"content-type: application/json\"\ndata = \"{}\"\n",
                 conf_quote(&body)
             );
-            read_claude_message(&curl_until(CLAUDE_MESSAGES_URL, &config, ASK_SECONDS, WEB, stop)?)
+            read_claude_message(&curl_until(
+                CLAUDE_MESSAGES_URL,
+                &config,
+                ASK_SECONDS,
+                WEB,
+                stop,
+            )?)
         }
     }
 }
@@ -419,7 +467,10 @@ pub fn warm_ollama(ctx: &egui::Context, url: &str, model: &str, context: u32) {
     let body = ollama_warm_body(model, context);
     let ctx = ctx.clone();
     std::thread::spawn(move || {
-        let config = format!("header = \"content-type: application/json\"\ndata = \"{}\"\n", conf_quote(&body));
+        let config = format!(
+            "header = \"content-type: application/json\"\ndata = \"{}\"\n",
+            conf_quote(&body)
+        );
         let _ = curl_for(&url, &config, WARM_SECONDS);
         ctx.request_repaint();
     });
@@ -436,7 +487,9 @@ pub fn claude_body(model: &str, system: &str, turns: &[Turn]) -> String {
 /// Ollama's answer to a chat, or its complaint.
 pub fn read_ollama_chat(json: &str) -> Answer {
     let Ok(v) = serde_json::from_str::<Value>(json) else {
-        return Err(AskError::Unusable("That address answered, but not like Ollama.".into()));
+        return Err(AskError::Unusable(
+            "That address answered, but not like Ollama.".into(),
+        ));
     };
     if let Some(e) = v.get("error").and_then(|e| e.as_str()) {
         return Err(AskError::Refused(e.to_string()));
@@ -444,23 +497,37 @@ pub fn read_ollama_chat(json: &str) -> Answer {
     match v.pointer("/message/content").and_then(|c| c.as_str()) {
         Some(t) if !t.trim().is_empty() => Ok(t.trim().to_string()),
         Some(_) => Err(AskError::Unusable("The model sent an empty answer.".into())),
-        None => Err(AskError::Unusable("That address answered, but not like Ollama.".into())),
+        None => Err(AskError::Unusable(
+            "That address answered, but not like Ollama.".into(),
+        )),
     }
 }
 
 /// Claude's answer to a message, or its complaint.
 pub fn read_claude_message(json: &str) -> Answer {
     let Ok(v) = serde_json::from_str::<Value>(json) else {
-        return Err(AskError::Unusable("Anthropic's answer wasn't something Adua understands.".into()));
+        return Err(AskError::Unusable(
+            "Anthropic's answer wasn't something Adua understands.".into(),
+        ));
     };
     if let Some(msg) = v.pointer("/error/message").and_then(|m| m.as_str()) {
         return Err(AskError::Refused(msg.to_string()));
     }
     let Some(parts) = v.get("content").and_then(|c| c.as_array()) else {
-        return Err(AskError::Unusable("Anthropic's answer wasn't something Adua understands.".into()));
+        return Err(AskError::Unusable(
+            "Anthropic's answer wasn't something Adua understands.".into(),
+        ));
     };
-    let text: String = parts.iter().filter_map(|p| p.get("text").and_then(|t| t.as_str())).collect::<Vec<_>>().join("");
-    if text.trim().is_empty() { Err(AskError::Unusable("Claude sent an empty answer.".into())) } else { Ok(text.trim().to_string()) }
+    let text: String = parts
+        .iter()
+        .filter_map(|p| p.get("text").and_then(|t| t.as_str()))
+        .collect::<Vec<_>>()
+        .join("");
+    if text.trim().is_empty() {
+        Err(AskError::Unusable("Claude sent an empty answer.".into()))
+    } else {
+        Ok(text.trim().to_string())
+    }
 }
 
 /// A value for a curl config file: the characters curl treats specially escaped (the caller
@@ -498,12 +565,32 @@ const WEB: &str = "=http,https";
 const MOST_ANSWER: &str = "10485760";
 
 /// [`curl_for`] that also ends when `stop` is used.
-fn curl_until(url: &str, config: &str, secs: u32, protocols: &str, stop: &aicode::Stop) -> Result<String, AskError> {
+fn curl_until(
+    url: &str,
+    config: &str,
+    secs: u32,
+    protocols: &str,
+    stop: &aicode::Stop,
+) -> Result<String, AskError> {
     let config = format!("url = \"{}\"\n{config}", conf_quote(url));
     let mut cmd = Command::new(crate::programs::curl());
     // "--disable" comes first: the person's .curlrc is left out.
-    cmd.args(["--disable", "--proto", protocols, "--max-filesize", MOST_ANSWER]);
-    cmd.args(["--silent", "--max-time", &secs.to_string(), "--user-agent", "Adua", "--config", "-"]);
+    cmd.args([
+        "--disable",
+        "--proto",
+        protocols,
+        "--max-filesize",
+        MOST_ANSWER,
+    ]);
+    cmd.args([
+        "--silent",
+        "--max-time",
+        &secs.to_string(),
+        "--user-agent",
+        "Adua",
+        "--config",
+        "-",
+    ]);
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
@@ -511,9 +598,17 @@ fn curl_until(url: &str, config: &str, secs: u32, protocols: &str, stop: &aicode
     }
     // curl's own limit comes first; ours is for a curl that doesn't keep it.
     let limit = Duration::from_secs(u64::from(secs) + 5);
-    let out = aicode::run(cmd, "the program Adua goes online with (curl)", config, limit, stop)?;
+    let out = aicode::run(
+        cmd,
+        "the program Adua goes online with (curl)",
+        config,
+        limit,
+        stop,
+    )?;
     if !out.success {
-        return Err(AskError::Unreachable("Couldn't connect. Check the address and the internet connection.".into()));
+        return Err(AskError::Unreachable(
+            "Couldn't connect. Check the address and the internet connection.".into(),
+        ));
     }
     Ok(out.stdout)
 }
@@ -524,18 +619,30 @@ mod tests {
 
     #[test]
     fn requests_are_built_for_each_provider() {
-        let turns = vec![Turn { from_user: true, text: "What key?".into() }];
-        let o: Value = serde_json::from_str(&ollama_body("qwen3:4b", 8192, "sys", &turns, false)).unwrap();
+        let turns = vec![Turn {
+            from_user: true,
+            text: "What key?".into(),
+        }];
+        let o: Value =
+            serde_json::from_str(&ollama_body("qwen3:4b", 8192, "sys", &turns, false)).unwrap();
         assert_eq!(o["model"], "qwen3:4b");
-        assert!(o.get("keep_alive").is_none(), "Ollama's own timeout applies unless asked");
-        assert!((o["options"]["temperature"].as_f64().unwrap() - 0.3).abs() < 1e-6, "answers keep to what was given");
-        let kept: Value = serde_json::from_str(&ollama_body("qwen3:4b", 8192, "sys", &turns, true)).unwrap();
+        assert!(
+            o.get("keep_alive").is_none(),
+            "Ollama's own timeout applies unless asked"
+        );
+        assert!(
+            (o["options"]["temperature"].as_f64().unwrap() - 0.3).abs() < 1e-6,
+            "answers keep to what was given"
+        );
+        let kept: Value =
+            serde_json::from_str(&ollama_body("qwen3:4b", 8192, "sys", &turns, true)).unwrap();
         assert_eq!(kept["keep_alive"], OLLAMA_KEEP_ALIVE);
         assert_eq!(o["stream"], false);
         assert_eq!(o["options"]["num_ctx"], 8192);
         assert_eq!(o["messages"][0]["role"], "system");
         assert_eq!(o["messages"][1]["content"], "What key?");
-        let c: Value = serde_json::from_str(&claude_body("claude-sonnet-5-5", "sys", &turns)).unwrap();
+        let c: Value =
+            serde_json::from_str(&claude_body("claude-sonnet-5-5", "sys", &turns)).unwrap();
         assert_eq!(c["system"], "sys");
         assert_eq!(c["messages"][0]["role"], "user");
         assert!(c["max_tokens"].as_u64().unwrap() > 0);
@@ -550,19 +657,37 @@ mod tests {
         // No prompt or messages: Ollama loads the model and says nothing.
         assert!(w.get("prompt").is_none() && w.get("messages").is_none());
         // Same context as a question, or Ollama would load the model a second time.
-        let turns = vec![Turn { from_user: true, text: "x".into() }];
-        let q: Value = serde_json::from_str(&ollama_body("qwen3:8b", 16_384, "s", &turns, true)).unwrap();
+        let turns = vec![Turn {
+            from_user: true,
+            text: "x".into(),
+        }];
+        let q: Value =
+            serde_json::from_str(&ollama_body("qwen3:8b", 16_384, "s", &turns, true)).unwrap();
         assert_eq!(w["options"]["num_ctx"], q["options"]["num_ctx"]);
         assert!(OLLAMA_REWARM < std::time::Duration::from_secs(30 * 60));
     }
 
     #[test]
     fn answers_are_read_and_complaints_passed_on() {
-        assert_eq!(read_ollama_chat(r#"{"message":{"role":"assistant","content":" E minor. "}}"#), Ok("E minor.".into()));
-        assert_eq!(read_ollama_chat(r#"{"error":"model 'x' not found"}"#), Err(AskError::Refused("model 'x' not found".into())));
+        assert_eq!(
+            read_ollama_chat(r#"{"message":{"role":"assistant","content":" E minor. "}}"#),
+            Ok("E minor.".into())
+        );
+        assert_eq!(
+            read_ollama_chat(r#"{"error":"model 'x' not found"}"#),
+            Err(AskError::Refused("model 'x' not found".into()))
+        );
         assert!(read_ollama_chat("<html>").is_err());
-        assert_eq!(read_claude_message(r#"{"content":[{"type":"text","text":"A"},{"type":"text","text":"B"}]}"#), Ok("AB".into()));
-        assert_eq!(read_claude_message(r#"{"type":"error","error":{"message":"invalid x-api-key"}}"#), Err(AskError::Refused("invalid x-api-key".into())));
+        assert_eq!(
+            read_claude_message(
+                r#"{"content":[{"type":"text","text":"A"},{"type":"text","text":"B"}]}"#
+            ),
+            Ok("AB".into())
+        );
+        assert_eq!(
+            read_claude_message(r#"{"type":"error","error":{"message":"invalid x-api-key"}}"#),
+            Err(AskError::Refused("invalid x-api-key".into()))
+        );
         assert!(read_claude_message(r#"{"content":[]}"#).is_err());
     }
 
@@ -571,7 +696,10 @@ mod tests {
         assert_eq!(conf_quote("a\"b\\c"), "a\\\"b\\\\c");
         assert_eq!(conf_quote("one\ntwo"), "one\\ntwo");
         // The body of a request survives: JSON never holds a raw newline.
-        let turns = vec![Turn { from_user: true, text: "line1\nline2 \"quoted\"".into() }];
+        let turns = vec![Turn {
+            from_user: true,
+            text: "line1\nline2 \"quoted\"".into(),
+        }];
         assert!(!claude_body("m", "s", &turns).contains('\n'));
     }
 
@@ -589,7 +717,12 @@ mod tests {
             model,
             key: String::new(),
             system: "Answer in one short sentence.".into(),
-            turns: vec![Turn { from_user: true, text: "Which note is the open high E string on a guitar? Quote \"E\" in your answer.".into() }],
+            turns: vec![Turn {
+                from_user: true,
+                text:
+                    "Which note is the open high E string on a guitar? Quote \"E\" in your answer."
+                        .into(),
+            }],
         };
         let answer = ask_now(&a).expect("Ollama should answer");
         println!("ANSWER: {answer}");
@@ -612,7 +745,12 @@ mod tests {
             model,
             key,
             system: "Answer in one short sentence.".into(),
-            turns: vec![Turn { from_user: true, text: "Which note is the open high E string on a guitar? Quote \"E\" in your answer.".into() }],
+            turns: vec![Turn {
+                from_user: true,
+                text:
+                    "Which note is the open high E string on a guitar? Quote \"E\" in your answer."
+                        .into(),
+            }],
         };
         let answer = ask_now(&a).expect("Claude should answer");
         println!("ANSWER: {answer}");
@@ -622,11 +760,20 @@ mod tests {
     #[test]
     fn a_password_in_the_ollama_address_is_dropped() {
         assert_eq!(without_password("http://localhost:11434"), None);
-        assert_eq!(without_password("http://me:secret@server:11434"), Some("http://server:11434".into()));
+        assert_eq!(
+            without_password("http://me:secret@server:11434"),
+            Some("http://server:11434".into())
+        );
         assert_eq!(without_password("me:secret@server"), Some("server".into()));
         // Characters a password may hold, even unescaped.
-        assert_eq!(without_password("https://me:p@ss/w://d@server/ai"), Some("https://server/ai".into()));
-        assert_eq!(ollama_tags_url("http://me:secret@server:11434/"), "http://server:11434/api/tags");
+        assert_eq!(
+            without_password("https://me:p@ss/w://d@server/ai"),
+            Some("https://server/ai".into())
+        );
+        assert_eq!(
+            ollama_tags_url("http://me:secret@server:11434/"),
+            "http://server:11434/api/tags"
+        );
     }
 
     /// Through the real `curl`, reading a file so no network is needed.
@@ -634,22 +781,37 @@ mod tests {
     fn curl_takes_the_address_from_its_settings() {
         let file = std::env::temp_dir().join(format!("adua curl {}.txt", std::process::id()));
         std::fs::write(&file, "fetched").unwrap();
-        let path = file.to_string_lossy().replace('\\', "/").replace(' ', "%20");
+        let path = file
+            .to_string_lossy()
+            .replace('\\', "/")
+            .replace(' ', "%20");
         let url = format!("file:///{}", path.trim_start_matches('/'));
         let stop = aicode::Stop::default();
-        assert_eq!(curl_until(&url, "", 15, "=file", &stop), Ok("fetched".into()));
+        assert_eq!(
+            curl_until(&url, "", 15, "=file", &stop),
+            Ok("fetched".into())
+        );
         // The app's own requests go to the web only, and a stopped one never starts.
         assert!(curl(&url, "").is_err());
         stop.stop();
-        assert_eq!(curl_until(&url, "", 15, "=file", &stop), Err(AskError::Stopped));
+        assert_eq!(
+            curl_until(&url, "", 15, "=file", &stop),
+            Err(AskError::Stopped)
+        );
         let _ = std::fs::remove_file(&file);
     }
 
     #[test]
     fn the_ollama_address_is_completed() {
         assert_eq!(ollama_tags_url(""), "http://localhost:11434/api/tags");
-        assert_eq!(ollama_tags_url("  192.168.1.5:11434/ "), "http://192.168.1.5:11434/api/tags");
-        assert_eq!(ollama_tags_url("https://ai.example.com"), "https://ai.example.com/api/tags");
+        assert_eq!(
+            ollama_tags_url("  192.168.1.5:11434/ "),
+            "http://192.168.1.5:11434/api/tags"
+        );
+        assert_eq!(
+            ollama_tags_url("https://ai.example.com"),
+            "https://ai.example.com/api/tags"
+        );
     }
 
     #[test]
@@ -664,7 +826,9 @@ mod tests {
     fn claude_models_and_complaints_are_read() {
         let t = read_claude(r#"{"data":[{"id":"claude-sonnet-5-5"}],"has_more":false}"#);
         assert_eq!(t, Test::Ok(vec!["claude-sonnet-5-5".into()]));
-        let bad = read_claude(r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#);
+        let bad = read_claude(
+            r#"{"type":"error","error":{"type":"authentication_error","message":"invalid x-api-key"}}"#,
+        );
         assert_eq!(bad, Test::Failed("invalid x-api-key".into()));
     }
 }

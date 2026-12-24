@@ -20,7 +20,9 @@ impl Awake {
             use windows_sys::Win32::System::Power::{ES_DISPLAY_REQUIRED, ES_SYSTEM_REQUIRED};
             ask(ES_DISPLAY_REQUIRED | ES_SYSTEM_REQUIRED);
         }
-        Awake { _this_thread: std::marker::PhantomData }
+        Awake {
+            _this_thread: std::marker::PhantomData,
+        }
     }
 }
 

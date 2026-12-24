@@ -1,8 +1,8 @@
 //! Moving, copying and swapping notes between voices.
 
-use crate::num;
 use super::App;
 use crate::model::*;
+use crate::num;
 use egui::{Align2, RichText, Vec2};
 
 /// What the Move/Swap Voices assistant does.
@@ -39,8 +39,8 @@ impl App {
                 let from = if bi == a.0 { a.1 } else { 0 };
                 let to = if bi == b.0 { b.1 } else { n.saturating_sub(1) };
                 for j in from..=to.min(n.saturating_sub(1)) {
-                    let strings: Vec<u8> = self.file.song.tracks[self.cursor.track].bars[bi].voice(self.cursor.voice)
-                        [j]
+                    let strings: Vec<u8> = self.file.song.tracks[self.cursor.track].bars[bi]
+                        .voice(self.cursor.voice)[j]
                         .notes
                         .iter()
                         .map(|x| x.string)
@@ -71,7 +71,8 @@ impl App {
         self.report(moved, blocked, target, "Moved");
         if self.selection().is_none() && moved > 0 && self.cur_beat().is_rest() {
             // Follow the note into its new voice.
-            let t = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].beat_start(self.cursor.voice, self.cursor.beat);
+            let t = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
+                .beat_start(self.cursor.voice, self.cursor.beat);
             self.cursor.voice = target;
             self.cursor.beat = self.beat_at_tick(self.cursor.bar, t);
             self.clamp_cursor();
@@ -236,7 +237,9 @@ impl App {
             VoiceRange::Selection => match self.selection() {
                 Some((a, b)) => (a.0..=b.0)
                     .map(|bi| {
-                        let n = self.file.song.tracks[self.cursor.track].bars[bi].voice(from).len();
+                        let n = self.file.song.tracks[self.cursor.track].bars[bi]
+                            .voice(from)
+                            .len();
                         let s = if bi == a.0 && from == self.cursor.voice {
                             a.1
                         } else {

@@ -24,7 +24,12 @@ pub struct Binding {
 }
 
 const fn b(k: Key, ctrl: bool, alt: bool, shift: bool) -> Binding {
-    Binding { trigger: Trigger::Key(k), ctrl, alt, shift }
+    Binding {
+        trigger: Trigger::Key(k),
+        ctrl,
+        alt,
+        shift,
+    }
 }
 const fn key(k: Key) -> Binding {
     b(k, false, false, false)
@@ -48,7 +53,12 @@ const fn alt_shift(k: Key) -> Binding {
     b(k, false, true, true)
 }
 const fn text(t: char) -> Binding {
-    Binding { trigger: Trigger::Text(t), ctrl: false, alt: false, shift: false }
+    Binding {
+        trigger: Trigger::Text(t),
+        ctrl: false,
+        alt: false,
+        shift: false,
+    }
 }
 
 /// Where an action's keys work.
@@ -181,8 +191,23 @@ pub struct Action {
     pub shown: Option<&'static str>,
 }
 
-const fn a(act: Act, name: &'static str, group: Group, ctx: Ctx, keys: &'static [Binding]) -> Action {
-    Action { act, name, group, ctx, keys, aliases: &[], fixed: false, shown: None }
+const fn a(
+    act: Act,
+    name: &'static str,
+    group: Group,
+    ctx: Ctx,
+    keys: &'static [Binding],
+) -> Action {
+    Action {
+        act,
+        name,
+        group,
+        ctx,
+        keys,
+        aliases: &[],
+        fixed: false,
+        shown: None,
+    }
 }
 
 impl Action {
@@ -207,11 +232,29 @@ use Group as G;
 pub const ACTIONS: &[Action] = &[
     // ----- Files -----
     a(New, "New song", G::File, Global, &[ctrl(Key::N)]),
-    a(NewChart, "New chord chart", G::File, Global, &[ctrl_shift(Key::N)]),
+    a(
+        NewChart,
+        "New chord chart",
+        G::File,
+        Global,
+        &[ctrl_shift(Key::N)],
+    ),
     a(Open, "Open a file", G::File, Global, &[ctrl(Key::O)]),
-    a(Browse, "Start screen (Browse), and back", G::File, Global, &[ctrl(Key::B)]),
+    a(
+        Browse,
+        "Start screen (Browse), and back",
+        G::File,
+        Global,
+        &[ctrl(Key::B)],
+    ),
     a(Close, "Close the file", G::File, Global, &[ctrl(Key::W)]),
-    a(CloseAll, "Close all files", G::File, Score, &[ctrl_shift(Key::W)]),
+    a(
+        CloseAll,
+        "Close all files",
+        G::File,
+        Score,
+        &[ctrl_shift(Key::W)],
+    ),
     a(Save, "Save", G::File, Global, &[ctrl(Key::S)]),
     a(SaveAs, "Save as", G::File, Global, &[ctrl_shift(Key::S)]),
     a(Print, "Print", G::File, Global, &[ctrl(Key::P)]),
@@ -223,177 +266,799 @@ pub const ACTIONS: &[Action] = &[
     a(Cut, "Cut", G::Edit, Score, &[ctrl(Key::X)]),
     a(Copy, "Copy", G::Edit, Score, &[ctrl(Key::C)]),
     a(Paste, "Paste", G::Edit, Score, &[ctrl(Key::V)]),
-    a(AllTrackCut, "Cut in all tracks", G::Edit, Score, &[ctrl_shift(Key::X)]),
-    a(AllTrackCopy, "Copy in all tracks", G::Edit, Score, &[ctrl_shift(Key::C)]),
-    a(SpecialPaste, "Special paste", G::Edit, Score, &[ctrl_shift(Key::V)]),
+    a(
+        AllTrackCut,
+        "Cut in all tracks",
+        G::Edit,
+        Score,
+        &[ctrl_shift(Key::X)],
+    ),
+    a(
+        AllTrackCopy,
+        "Copy in all tracks",
+        G::Edit,
+        Score,
+        &[ctrl_shift(Key::C)],
+    ),
+    a(
+        SpecialPaste,
+        "Special paste",
+        G::Edit,
+        Score,
+        &[ctrl_shift(Key::V)],
+    ),
     a(SelectAll, "Select all", G::Edit, Score, &[ctrl(Key::A)]),
-    a(CommandPalette, "Command palette", G::Edit, Score, &[ctrl(Key::E)]),
-    a(ActionList, "Action list", G::Edit, Score, &[ctrl_alt(Key::E)]),
-    a(ExpressionText, "Expression text", G::Edit, Score, &[ctrl_shift(Key::E)]),
+    a(
+        CommandPalette,
+        "Command palette",
+        G::Edit,
+        Score,
+        &[ctrl(Key::E)],
+    ),
+    a(
+        ActionList,
+        "Action list",
+        G::Edit,
+        Score,
+        &[ctrl_alt(Key::E)],
+    ),
+    a(
+        ExpressionText,
+        "Expression text",
+        G::Edit,
+        Score,
+        &[ctrl_shift(Key::E)],
+    ),
     a(GoTo, "Go to a bar", G::Edit, Score, &[ctrl(Key::G)]),
-    a(CheckBars, "Check bar duration", G::Edit, Score, &[key(Key::F4)]),
-    a(DeleteNote, "Delete the note", G::Edit, Score, &[key(Key::Delete)]).also(&[key(Key::Backspace)]),
-    a(DeleteBeats, "Delete the beats", G::Edit, Score, &[shift(Key::Delete)]),
-    a(InsertBeat, "Insert a beat", G::Edit, Score, &[key(Key::Insert)]),
-    a(CopyLastBeat, "Copy the last beat here", G::Edit, Score, &[key(Key::C)]),
+    a(
+        CheckBars,
+        "Check bar duration",
+        G::Edit,
+        Score,
+        &[key(Key::F4)],
+    ),
+    a(
+        DeleteNote,
+        "Delete the note",
+        G::Edit,
+        Score,
+        &[key(Key::Delete)],
+    )
+    .also(&[key(Key::Backspace)]),
+    a(
+        DeleteBeats,
+        "Delete the beats",
+        G::Edit,
+        Score,
+        &[shift(Key::Delete)],
+    ),
+    a(
+        InsertBeat,
+        "Insert a beat",
+        G::Edit,
+        Score,
+        &[key(Key::Insert)],
+    ),
+    a(
+        CopyLastBeat,
+        "Copy the last beat here",
+        G::Edit,
+        Score,
+        &[key(Key::C)],
+    ),
     // ----- Moving around -----
-    a(MoveRight, "Next beat", G::Moving, Score, &[key(Key::ArrowRight)]).fixed(),
-    a(MoveLeft, "Previous beat", G::Moving, Score, &[key(Key::ArrowLeft)]).fixed(),
-    a(StringUp, "String above (or up the staff)", G::Moving, Score, &[key(Key::ArrowUp)]).fixed(),
-    a(StringDown, "String below (or down the staff)", G::Moving, Score, &[key(Key::ArrowDown)]).fixed(),
-    a(BarStart, "First beat of the bar", G::Moving, Score, &[key(Key::Home)]).fixed(),
-    a(BarEnd, "Last beat of the bar", G::Moving, Score, &[key(Key::End)]).fixed(),
-    a(NextBar, "Next bar", G::Moving, Score, &[ctrl(Key::ArrowRight)]),
-    a(PrevBar, "Previous bar", G::Moving, Score, &[ctrl(Key::ArrowLeft)]),
+    a(
+        MoveRight,
+        "Next beat",
+        G::Moving,
+        Score,
+        &[key(Key::ArrowRight)],
+    )
+    .fixed(),
+    a(
+        MoveLeft,
+        "Previous beat",
+        G::Moving,
+        Score,
+        &[key(Key::ArrowLeft)],
+    )
+    .fixed(),
+    a(
+        StringUp,
+        "String above (or up the staff)",
+        G::Moving,
+        Score,
+        &[key(Key::ArrowUp)],
+    )
+    .fixed(),
+    a(
+        StringDown,
+        "String below (or down the staff)",
+        G::Moving,
+        Score,
+        &[key(Key::ArrowDown)],
+    )
+    .fixed(),
+    a(
+        BarStart,
+        "First beat of the bar",
+        G::Moving,
+        Score,
+        &[key(Key::Home)],
+    )
+    .fixed(),
+    a(
+        BarEnd,
+        "Last beat of the bar",
+        G::Moving,
+        Score,
+        &[key(Key::End)],
+    )
+    .fixed(),
+    a(
+        NextBar,
+        "Next bar",
+        G::Moving,
+        Score,
+        &[ctrl(Key::ArrowRight)],
+    ),
+    a(
+        PrevBar,
+        "Previous bar",
+        G::Moving,
+        Score,
+        &[ctrl(Key::ArrowLeft)],
+    ),
     a(FirstBar, "First bar", G::Moving, Score, &[ctrl(Key::Home)]),
     a(LastBar, "Last bar", G::Moving, Score, &[ctrl(Key::End)]),
-    a(ForwardFourBars, "Four bars on", G::Moving, Score, &[key(Key::PageDown)]).fixed(),
-    a(BackFourBars, "Four bars back", G::Moving, Score, &[key(Key::PageUp)]).fixed(),
-    a(NextStaff, "Notation \u{2194} tab, then the next track", G::Moving, Score, &[key(Key::Tab)]).fixed(),
-    a(PrevStaff, "Back between notation and tab and tracks", G::Moving, Score, &[shift(Key::Tab)]).fixed(),
-    a(NextSection, "Next section", G::Moving, Score, &[ctrl_alt(Key::ArrowRight)]),
-    a(PrevSection, "Previous section", G::Moving, Score, &[ctrl_alt(Key::ArrowLeft)]),
-    a(StepForward, "Step forward and hear the beat", G::Moving, Score, &[alt(Key::ArrowRight)]),
-    a(StepBack, "Step backward and hear the beat", G::Moving, Score, &[alt(Key::ArrowLeft)]),
-    a(Digits, "Tab: type a fret. Notation: 1\u{2013}9 picks the string, 0 the best one", G::Moving, Score, &[
-        key(Key::Num0), key(Key::Num1), key(Key::Num2), key(Key::Num3), key(Key::Num4),
-        key(Key::Num5), key(Key::Num6), key(Key::Num7), key(Key::Num8), key(Key::Num9),
-    ])
+    a(
+        ForwardFourBars,
+        "Four bars on",
+        G::Moving,
+        Score,
+        &[key(Key::PageDown)],
+    )
+    .fixed(),
+    a(
+        BackFourBars,
+        "Four bars back",
+        G::Moving,
+        Score,
+        &[key(Key::PageUp)],
+    )
+    .fixed(),
+    a(
+        NextStaff,
+        "Notation \u{2194} tab, then the next track",
+        G::Moving,
+        Score,
+        &[key(Key::Tab)],
+    )
+    .fixed(),
+    a(
+        PrevStaff,
+        "Back between notation and tab and tracks",
+        G::Moving,
+        Score,
+        &[shift(Key::Tab)],
+    )
+    .fixed(),
+    a(
+        NextSection,
+        "Next section",
+        G::Moving,
+        Score,
+        &[ctrl_alt(Key::ArrowRight)],
+    ),
+    a(
+        PrevSection,
+        "Previous section",
+        G::Moving,
+        Score,
+        &[ctrl_alt(Key::ArrowLeft)],
+    ),
+    a(
+        StepForward,
+        "Step forward and hear the beat",
+        G::Moving,
+        Score,
+        &[alt(Key::ArrowRight)],
+    ),
+    a(
+        StepBack,
+        "Step backward and hear the beat",
+        G::Moving,
+        Score,
+        &[alt(Key::ArrowLeft)],
+    ),
+    a(
+        Digits,
+        "Tab: type a fret. Notation: 1\u{2013}9 picks the string, 0 the best one",
+        G::Moving,
+        Score,
+        &[
+            key(Key::Num0),
+            key(Key::Num1),
+            key(Key::Num2),
+            key(Key::Num3),
+            key(Key::Num4),
+            key(Key::Num5),
+            key(Key::Num6),
+            key(Key::Num7),
+            key(Key::Num8),
+            key(Key::Num9),
+        ],
+    )
     .fixed()
     .shown("0 \u{2013} 9"),
     // ----- Selecting -----
-    a(SelectNextBeat, "Select to the next beat", G::Selecting, Score, &[shift(Key::ArrowRight)]),
-    a(SelectPrevBeat, "Select to the previous beat", G::Selecting, Score, &[shift(Key::ArrowLeft)]),
-    a(SelectToBarStart, "Select to the start of the bar", G::Selecting, Score, &[shift(Key::Home)]),
-    a(SelectToBarEnd, "Select to the end of the bar", G::Selecting, Score, &[shift(Key::End)]),
-    a(SelectNextBar, "Select to the next bar", G::Selecting, Score, &[ctrl_shift(Key::ArrowRight)]),
-    a(SelectPrevBar, "Select to the previous bar", G::Selecting, Score, &[ctrl_shift(Key::ArrowLeft)]),
-    a(SelectToStart, "Select to the first bar", G::Selecting, Score, &[ctrl_shift(Key::Home)]),
-    a(SelectToEnd, "Select to the last bar", G::Selecting, Score, &[ctrl_shift(Key::End)]),
+    a(
+        SelectNextBeat,
+        "Select to the next beat",
+        G::Selecting,
+        Score,
+        &[shift(Key::ArrowRight)],
+    ),
+    a(
+        SelectPrevBeat,
+        "Select to the previous beat",
+        G::Selecting,
+        Score,
+        &[shift(Key::ArrowLeft)],
+    ),
+    a(
+        SelectToBarStart,
+        "Select to the start of the bar",
+        G::Selecting,
+        Score,
+        &[shift(Key::Home)],
+    ),
+    a(
+        SelectToBarEnd,
+        "Select to the end of the bar",
+        G::Selecting,
+        Score,
+        &[shift(Key::End)],
+    ),
+    a(
+        SelectNextBar,
+        "Select to the next bar",
+        G::Selecting,
+        Score,
+        &[ctrl_shift(Key::ArrowRight)],
+    ),
+    a(
+        SelectPrevBar,
+        "Select to the previous bar",
+        G::Selecting,
+        Score,
+        &[ctrl_shift(Key::ArrowLeft)],
+    ),
+    a(
+        SelectToStart,
+        "Select to the first bar",
+        G::Selecting,
+        Score,
+        &[ctrl_shift(Key::Home)],
+    ),
+    a(
+        SelectToEnd,
+        "Select to the last bar",
+        G::Selecting,
+        Score,
+        &[ctrl_shift(Key::End)],
+    ),
     // ----- Notes and rhythm -----
-    a(Shorter, "Shorter note", G::Notes, Score, &[key(Key::Plus)]).also(&[key(Key::Equals), shift(Key::Plus), shift(Key::Equals)]),
+    a(Shorter, "Shorter note", G::Notes, Score, &[key(Key::Plus)]).also(&[
+        key(Key::Equals),
+        shift(Key::Plus),
+        shift(Key::Equals),
+    ]),
     a(Longer, "Longer note", G::Notes, Score, &[key(Key::Minus)]).also(&[shift(Key::Minus)]),
-    a(Dotted, "Dotted note or rest", G::Notes, Score, &[key(Key::Period)]).also(&[text('*')]),
-    a(DoubleDotted, "Double-dotted note or rest", G::Notes, Score, &[ctrl(Key::Period)]),
+    a(
+        Dotted,
+        "Dotted note or rest",
+        G::Notes,
+        Score,
+        &[key(Key::Period)],
+    )
+    .also(&[text('*')]),
+    a(
+        DoubleDotted,
+        "Double-dotted note or rest",
+        G::Notes,
+        Score,
+        &[ctrl(Key::Period)],
+    ),
     a(Triplet, "Triplet", G::Notes, Score, &[text('/')]),
     a(Rest, "Rest", G::Notes, Score, &[key(Key::R)]),
     a(TieNote, "Tie the note", G::Notes, Score, &[key(Key::L)]),
     a(TieBeat, "Tie the beat", G::Notes, Score, &[shift(Key::L)]),
-    a(GraceBefore, "Grace note before the beat", G::Notes, Score, &[key(Key::G)]),
-    a(GraceOnBeat, "Grace note on the beat", G::Notes, Score, &[ctrl_alt(Key::G)]),
+    a(
+        GraceBefore,
+        "Grace note before the beat",
+        G::Notes,
+        Score,
+        &[key(Key::G)],
+    ),
+    a(
+        GraceOnBeat,
+        "Grace note on the beat",
+        G::Notes,
+        Score,
+        &[ctrl_alt(Key::G)],
+    ),
     a(Ghost, "Ghost note", G::Notes, Score, &[key(Key::O)]),
     a(DeadNote, "Dead note", G::Notes, Score, &[key(Key::X)]),
     a(Accent, "Accent", G::Notes, Score, &[text(';')]),
     a(HeavyAccent, "Heavy accent", G::Notes, Score, &[text(':')]),
     a(Staccato, "Staccato", G::Notes, Score, &[text('!')]),
-    a(SemitoneUp, "Notes up a semitone", G::Notes, Score, &[alt_shift(Key::ArrowUp)]),
-    a(SemitoneDown, "Notes down a semitone", G::Notes, Score, &[alt_shift(Key::ArrowDown)]),
-    a(OctaveUp, "Notes up an octave", G::Notes, Score, &[alt_shift(Key::PageUp)]),
-    a(OctaveDown, "Notes down an octave", G::Notes, Score, &[alt_shift(Key::PageDown)]),
-    a(NoteStringUp, "Move the note to the string above (or, on drums, the line above)", G::Notes, Score, &[alt(Key::ArrowUp)]),
-    a(NoteStringDown, "Move the note to the string below (or, on drums, the line below)", G::Notes, Score, &[alt(Key::ArrowDown)]),
-    a(MoveOnStaffUp, "Move the note up on the staff", G::Notes, Score, &[ctrl_alt(Key::ArrowUp)]),
-    a(MoveOnStaffDown, "Move the note down on the staff", G::Notes, Score, &[ctrl_alt(Key::ArrowDown)]),
-    a(SpellFlats, "Spell with flats", G::Notes, Score, &[ctrl(Key::Num7)]),
-    a(SpellAuto, "Spell automatically", G::Notes, Score, &[ctrl(Key::Num8)]),
-    a(SpellSharps, "Spell with sharps", G::Notes, Score, &[ctrl(Key::Num9)]),
-    a(CycleSpelling, "Change the spelling", G::Notes, Score, &[ctrl_alt(Key::Num8)]),
+    a(
+        SemitoneUp,
+        "Notes up a semitone",
+        G::Notes,
+        Score,
+        &[alt_shift(Key::ArrowUp)],
+    ),
+    a(
+        SemitoneDown,
+        "Notes down a semitone",
+        G::Notes,
+        Score,
+        &[alt_shift(Key::ArrowDown)],
+    ),
+    a(
+        OctaveUp,
+        "Notes up an octave",
+        G::Notes,
+        Score,
+        &[alt_shift(Key::PageUp)],
+    ),
+    a(
+        OctaveDown,
+        "Notes down an octave",
+        G::Notes,
+        Score,
+        &[alt_shift(Key::PageDown)],
+    ),
+    a(
+        NoteStringUp,
+        "Move the note to the string above (or, on drums, the line above)",
+        G::Notes,
+        Score,
+        &[alt(Key::ArrowUp)],
+    ),
+    a(
+        NoteStringDown,
+        "Move the note to the string below (or, on drums, the line below)",
+        G::Notes,
+        Score,
+        &[alt(Key::ArrowDown)],
+    ),
+    a(
+        MoveOnStaffUp,
+        "Move the note up on the staff",
+        G::Notes,
+        Score,
+        &[ctrl_alt(Key::ArrowUp)],
+    ),
+    a(
+        MoveOnStaffDown,
+        "Move the note down on the staff",
+        G::Notes,
+        Score,
+        &[ctrl_alt(Key::ArrowDown)],
+    ),
+    a(
+        SpellFlats,
+        "Spell with flats",
+        G::Notes,
+        Score,
+        &[ctrl(Key::Num7)],
+    ),
+    a(
+        SpellAuto,
+        "Spell automatically",
+        G::Notes,
+        Score,
+        &[ctrl(Key::Num8)],
+    ),
+    a(
+        SpellSharps,
+        "Spell with sharps",
+        G::Notes,
+        Score,
+        &[ctrl(Key::Num9)],
+    ),
+    a(
+        CycleSpelling,
+        "Change the spelling",
+        G::Notes,
+        Score,
+        &[ctrl_alt(Key::Num8)],
+    ),
     a(Chord, "Chord", G::Notes, Score, &[key(Key::A)]),
     a(Text, "Text", G::Notes, Score, &[key(Key::T)]),
     a(Fermata, "Fermata", G::Notes, Score, &[key(Key::F)]),
-    a(AudioNoteSettings, "Audio note settings", G::Notes, Score, &[shift(Key::F)]),
+    a(
+        AudioNoteSettings,
+        "Audio note settings",
+        G::Notes,
+        Score,
+        &[shift(Key::F)],
+    ),
     // ----- Effects -----
-    a(Hammer, "Hammer-on / pull-off", G::Effects, Score, &[key(Key::H)]),
+    a(
+        Hammer,
+        "Hammer-on / pull-off",
+        G::Effects,
+        Score,
+        &[key(Key::H)],
+    ),
     a(Legato, "Legato", G::Effects, Score, &[shift(Key::H)]),
     a(Slide, "Slide", G::Effects, Score, &[key(Key::S)]),
     a(Bend, "Bend", G::Effects, Score, &[key(Key::B)]),
     a(Vibrato, "Vibrato", G::Effects, Score, &[key(Key::V)]),
-    a(WhammyVibrato, "Vibrato with the tremolo bar (slight)", G::Effects, Score, &[key(Key::W)]),
-    a(WideWhammyVibrato, "Vibrato with the tremolo bar (wide)", G::Effects, Score, &[ctrl_alt(Key::W)]),
-    a(TremoloBar, "Tremolo bar", G::Effects, Score, &[ctrl_alt(Key::V)]),
+    a(
+        WhammyVibrato,
+        "Vibrato with the tremolo bar (slight)",
+        G::Effects,
+        Score,
+        &[key(Key::W)],
+    ),
+    a(
+        WideWhammyVibrato,
+        "Vibrato with the tremolo bar (wide)",
+        G::Effects,
+        Score,
+        &[ctrl_alt(Key::W)],
+    ),
+    a(
+        TremoloBar,
+        "Tremolo bar",
+        G::Effects,
+        Score,
+        &[ctrl_alt(Key::V)],
+    ),
     a(Trill, "Trill", G::Effects, Score, &[key(Key::N)]),
-    a(TremoloPicking, "Tremolo picking", G::Effects, Score, &[text('"')]),
-    a(PalmMuteNote, "Palm mute on the note", G::Effects, Score, &[key(Key::P)]),
-    a(PalmMuteBeat, "Palm mute on the beat", G::Effects, Score, &[shift(Key::P)]),
+    a(
+        TremoloPicking,
+        "Tremolo picking",
+        G::Effects,
+        Score,
+        &[text('"')],
+    ),
+    a(
+        PalmMuteNote,
+        "Palm mute on the note",
+        G::Effects,
+        Score,
+        &[key(Key::P)],
+    ),
+    a(
+        PalmMuteBeat,
+        "Palm mute on the beat",
+        G::Effects,
+        Score,
+        &[shift(Key::P)],
+    ),
     a(LetRing, "Let ring", G::Effects, Score, &[key(Key::I)]),
-    a(NaturalHarmonic, "Natural harmonic", G::Effects, Score, &[key(Key::Y)]),
-    a(ArtificialHarmonic, "Artificial harmonic", G::Effects, Score, &[ctrl_alt(Key::Y)]),
+    a(
+        NaturalHarmonic,
+        "Natural harmonic",
+        G::Effects,
+        Score,
+        &[key(Key::Y)],
+    ),
+    a(
+        ArtificialHarmonic,
+        "Artificial harmonic",
+        G::Effects,
+        Score,
+        &[ctrl_alt(Key::Y)],
+    ),
     a(Tapping, "Tapping", G::Effects, Score, &[text(')')]),
-    a(LhTapping, "Left-hand tapping", G::Effects, Score, &[text('(')]),
+    a(
+        LhTapping,
+        "Left-hand tapping",
+        G::Effects,
+        Score,
+        &[text('(')],
+    ),
     a(Slap, "Slap", G::Effects, Score, &[text('$')]),
-    a(PickDown, "Pickstroke down", G::Effects, Score, &[shift(Key::D)]),
+    a(
+        PickDown,
+        "Pickstroke down",
+        G::Effects,
+        Score,
+        &[shift(Key::D)],
+    ),
     a(PickUp, "Pickstroke up", G::Effects, Score, &[shift(Key::U)]),
     a(BrushDown, "Brush down", G::Effects, Score, &[ctrl(Key::D)]),
     a(BrushUp, "Brush up", G::Effects, Score, &[ctrl(Key::U)]),
-    a(ArpeggioDown, "Arpeggio down", G::Effects, Score, &[ctrl_shift(Key::D)]),
-    a(ArpeggioUp, "Arpeggio up", G::Effects, Score, &[ctrl_shift(Key::U)]),
+    a(
+        ArpeggioDown,
+        "Arpeggio down",
+        G::Effects,
+        Score,
+        &[ctrl_shift(Key::D)],
+    ),
+    a(
+        ArpeggioUp,
+        "Arpeggio up",
+        G::Effects,
+        Score,
+        &[ctrl_shift(Key::U)],
+    ),
     a(Barre, "Barre", G::Effects, Score, &[shift(Key::I)]),
     a(Rasgueado, "Rasgueado", G::Effects, Score, &[shift(Key::R)]),
     a(FadeIn, "Fade in", G::Effects, Score, &[text('<')]),
     a(FadeOut, "Fade out", G::Effects, Score, &[text('>')]),
-    a(Swell, "Volume swell", G::Effects, Score, &[alt_shift(Key::Period)]).also(&[alt_shift(Key::Comma)]),
+    a(
+        Swell,
+        "Volume swell",
+        G::Effects,
+        Score,
+        &[alt_shift(Key::Period)],
+    )
+    .also(&[alt_shift(Key::Comma)]),
     a(WahOpen, "Wah open", G::Effects, Score, &[ctrl_alt(Key::O)]),
-    a(WahClosed, "Wah closed", G::Effects, Score, &[ctrl_alt(Key::C)]),
+    a(
+        WahClosed,
+        "Wah closed",
+        G::Effects,
+        Score,
+        &[ctrl_alt(Key::C)],
+    ),
     a(Timer, "Timer", G::Effects, Score, &[text('@')]),
-    a(ScaleDiagram, "Scale diagram (Chords & Scales)", G::Effects, Score, &[shift(Key::S)]),
+    a(
+        ScaleDiagram,
+        "Scale diagram (Chords & Scales)",
+        G::Effects,
+        Score,
+        &[shift(Key::S)],
+    ),
     // ----- Bars and sections -----
-    a(InsertBar, "Insert a bar", G::Bars, Score, &[ctrl(Key::Insert)]),
-    a(DeleteBar, "Delete the bar", G::Bars, Score, &[ctrl(Key::Delete)]),
-    a(Multirest, "Multirest (empty bars as one)", G::Bars, Score, &[ctrl(Key::R)]),
+    a(
+        InsertBar,
+        "Insert a bar",
+        G::Bars,
+        Score,
+        &[ctrl(Key::Insert)],
+    ),
+    a(
+        DeleteBar,
+        "Delete the bar",
+        G::Bars,
+        Score,
+        &[ctrl(Key::Delete)],
+    ),
+    a(
+        Multirest,
+        "Multirest (empty bars as one)",
+        G::Bars,
+        Score,
+        &[ctrl(Key::R)],
+    ),
     a(KeySig, "Key signature", G::Bars, Score, &[ctrl(Key::K)]).also(&[key(Key::K)]),
     a(TimeSig, "Time signature", G::Bars, Score, &[ctrl(Key::T)]),
-    a(TripletFeel, "Triplet feel", G::Bars, Score, &[ctrl(Key::Slash)]),
+    a(
+        TripletFeel,
+        "Triplet feel",
+        G::Bars,
+        Score,
+        &[ctrl(Key::Slash)],
+    ),
     a(FreeTime, "Free time", G::Bars, Score, &[alt_shift(Key::L)]),
     a(RepeatOpen, "Repeat open", G::Bars, Score, &[text('[')]),
     a(RepeatClose, "Repeat close", G::Bars, Score, &[text(']')]),
-    a(RepeatBar, "Repeat the previous bar", G::Bars, Score, &[text('%')]),
-    a(RepeatTwoBars, "Repeat the two previous bars", G::Bars, Score, &[ctrl_shift(Key::Num5)]),
-    a(ForceBreak, "New line after this bar", G::Bars, Score, &[ctrl(Key::Enter)]),
-    a(Directions, "Directions (Segno, Coda, D.C., D.S.)", G::Bars, Score, &[key(Key::D)]),
+    a(
+        RepeatBar,
+        "Repeat the previous bar",
+        G::Bars,
+        Score,
+        &[text('%')],
+    ),
+    a(
+        RepeatTwoBars,
+        "Repeat the two previous bars",
+        G::Bars,
+        Score,
+        &[ctrl_shift(Key::Num5)],
+    ),
+    a(
+        ForceBreak,
+        "New line after this bar",
+        G::Bars,
+        Score,
+        &[ctrl(Key::Enter)],
+    ),
+    a(
+        Directions,
+        "Directions (Segno, Coda, D.C., D.S.)",
+        G::Bars,
+        Score,
+        &[key(Key::D)],
+    ),
     a(Section, "Section", G::Bars, Score, &[shift(Key::Insert)]),
-    a(Automations, "Tempo and automations", G::Bars, Global, &[key(Key::F10)]),
+    a(
+        Automations,
+        "Tempo and automations",
+        G::Bars,
+        Global,
+        &[key(Key::F10)],
+    ),
     // ----- Voices -----
     a(Voice1, "Edit voice 1", G::Voices, Score, &[ctrl(Key::Num1)]),
     a(Voice2, "Edit voice 2", G::Voices, Score, &[ctrl(Key::Num2)]),
     a(Voice3, "Edit voice 3", G::Voices, Score, &[ctrl(Key::Num3)]),
     a(Voice4, "Edit voice 4", G::Voices, Score, &[ctrl(Key::Num4)]),
-    a(MoveToVoice1, "Move the notes to voice 1", G::Voices, Score, &[alt(Key::Num1)]),
-    a(MoveToVoice2, "Move the notes to voice 2", G::Voices, Score, &[alt(Key::Num2)]),
-    a(MoveToVoice3, "Move the notes to voice 3", G::Voices, Score, &[alt(Key::Num3)]),
-    a(MoveToVoice4, "Move the notes to voice 4", G::Voices, Score, &[alt(Key::Num4)]),
-    a(MoveVoices, "Move, copy or swap voices", G::Voices, Score, &[ctrl_shift(Key::M)]),
+    a(
+        MoveToVoice1,
+        "Move the notes to voice 1",
+        G::Voices,
+        Score,
+        &[alt(Key::Num1)],
+    ),
+    a(
+        MoveToVoice2,
+        "Move the notes to voice 2",
+        G::Voices,
+        Score,
+        &[alt(Key::Num2)],
+    ),
+    a(
+        MoveToVoice3,
+        "Move the notes to voice 3",
+        G::Voices,
+        Score,
+        &[alt(Key::Num3)],
+    ),
+    a(
+        MoveToVoice4,
+        "Move the notes to voice 4",
+        G::Voices,
+        Score,
+        &[alt(Key::Num4)],
+    ),
+    a(
+        MoveVoices,
+        "Move, copy or swap voices",
+        G::Voices,
+        Score,
+        &[ctrl_shift(Key::M)],
+    ),
     // ----- Tracks -----
-    a(AddTrack, "Add a track", G::Tracks, Score, &[ctrl_shift(Key::Insert)]),
-    a(DeleteTrack, "Delete the track", G::Tracks, Score, &[ctrl_shift(Key::Delete)]),
-    a(NextTrack, "Next track", G::Tracks, Score, &[ctrl(Key::ArrowDown)]),
-    a(PrevTrack, "Previous track", G::Tracks, Score, &[ctrl(Key::ArrowUp)]),
+    a(
+        AddTrack,
+        "Add a track",
+        G::Tracks,
+        Score,
+        &[ctrl_shift(Key::Insert)],
+    ),
+    a(
+        DeleteTrack,
+        "Delete the track",
+        G::Tracks,
+        Score,
+        &[ctrl_shift(Key::Delete)],
+    ),
+    a(
+        NextTrack,
+        "Next track",
+        G::Tracks,
+        Score,
+        &[ctrl(Key::ArrowDown)],
+    ),
+    a(
+        PrevTrack,
+        "Previous track",
+        G::Tracks,
+        Score,
+        &[ctrl(Key::ArrowUp)],
+    ),
     // ----- Playback -----
-    a(PlayPause, "Play / pause", G::Playback, Score, &[key(Key::Space)]),
-    a(PlayFromStart, "Play from the beginning", G::Playback, Score, &[ctrl(Key::Space)]),
-    a(Stop, "Stop (and clear the selection)", G::Playback, Score, &[key(Key::Escape)]),
+    a(
+        PlayPause,
+        "Play / pause",
+        G::Playback,
+        Score,
+        &[key(Key::Space)],
+    ),
+    a(
+        PlayFromStart,
+        "Play from the beginning",
+        G::Playback,
+        Score,
+        &[ctrl(Key::Space)],
+    ),
+    a(
+        Stop,
+        "Stop (and clear the selection)",
+        G::Playback,
+        Score,
+        &[key(Key::Escape)],
+    ),
     a(Loop, "Loop", G::Playback, Score, &[key(Key::F9)]),
     // ----- Windows and view -----
     a(Help, "Help", G::View, Global, &[key(Key::F1)]),
-    a(ShowPalette, "Editing palette", G::View, Score, &[key(Key::F2)]),
-    a(ShowGlobalView, "Tracks (global view)", G::View, Score, &[key(Key::F8)]),
-    a(SongInspector, "Song settings", G::View, Score, &[key(Key::F5)]),
-    a(TrackInspector, "Track settings", G::View, Score, &[key(Key::F6)]),
-    a(KeyboardView, "Keyboard or drum staff view", G::View, Score, &[ctrl(Key::F6)]),
+    a(
+        ShowPalette,
+        "Editing palette",
+        G::View,
+        Score,
+        &[key(Key::F2)],
+    ),
+    a(
+        ShowGlobalView,
+        "Tracks (global view)",
+        G::View,
+        Score,
+        &[key(Key::F8)],
+    ),
+    a(
+        SongInspector,
+        "Song settings",
+        G::View,
+        Score,
+        &[key(Key::F5)],
+    ),
+    a(
+        TrackInspector,
+        "Track settings",
+        G::View,
+        Score,
+        &[key(Key::F6)],
+    ),
+    a(
+        KeyboardView,
+        "Keyboard or drum staff view",
+        G::View,
+        Score,
+        &[ctrl(Key::F6)],
+    ),
     a(Multitrack, "Multitrack", G::View, Score, &[key(Key::F3)]),
     a(Stylesheet, "Stylesheet", G::View, Global, &[key(Key::F7)]),
     a(ZoomIn, "Zoom in", G::View, Global, &[ctrl(Key::Plus)]).also(&[ctrl(Key::Equals)]),
     a(ZoomOut, "Zoom out", G::View, Global, &[ctrl(Key::Minus)]),
-    a(FullScreen, "Full screen (Esc leaves it)", G::View, Score, &[key(Key::F11)]),
-    a(DesignMode, "Design mode (bar widths, bars per line)", G::View, Score, &[ctrl_alt(Key::D)]),
+    a(
+        FullScreen,
+        "Full screen (Esc leaves it)",
+        G::View,
+        Score,
+        &[key(Key::F11)],
+    ),
+    a(
+        DesignMode,
+        "Design mode (bar widths, bars per line)",
+        G::View,
+        Score,
+        &[ctrl_alt(Key::D)],
+    ),
     a(NextTab, "Next tab", G::View, Global, &[ctrl(Key::Tab)]),
-    a(PrevTab, "Previous tab", G::View, Global, &[ctrl_shift(Key::Tab)]),
+    a(
+        PrevTab,
+        "Previous tab",
+        G::View,
+        Global,
+        &[ctrl_shift(Key::Tab)],
+    ),
     // ----- Chord charts -----
-    a(ChartTranspose, "Transpose the chart", G::Charts, Chart, &[ctrl(Key::T)]),
+    a(
+        ChartTranspose,
+        "Transpose the chart",
+        G::Charts,
+        Chart,
+        &[ctrl(Key::T)],
+    ),
 ];
 
 /// The listing of an action.
 pub fn action(act: Act) -> &'static Action {
-    ACTIONS.iter().find(|x| x.act == act).expect("every action is listed (see the tests)")
+    ACTIONS
+        .iter()
+        .find(|x| x.act == act)
+        .expect("every action is listed (see the tests)")
 }
 
 /// The menu names of keys that differ from egui's own names.
@@ -419,7 +1084,11 @@ const KEY_NAMES: [(Key, &str); 17] = [
 
 /// A key's name as the menus write it.
 fn key_name(k: Key) -> &'static str {
-    KEY_NAMES.iter().find(|(x, _)| *x == k).map(|(_, n)| *n).unwrap_or_else(|| k.name())
+    KEY_NAMES
+        .iter()
+        .find(|(x, _)| *x == k)
+        .map(|(_, n)| *n)
+        .unwrap_or_else(|| k.name())
 }
 
 impl Binding {
@@ -497,7 +1166,11 @@ impl Binding {
                 break;
             }
         }
-        let k = KEY_NAMES.iter().find(|(_, n)| *n == rest).map(|(k, _)| *k).or_else(|| Key::from_name(rest))?;
+        let k = KEY_NAMES
+            .iter()
+            .find(|(_, n)| *n == rest)
+            .map(|(k, _)| *k)
+            .or_else(|| Key::from_name(rest))?;
         Some(b(k, ctrl, alt, shift))
     }
 }
@@ -552,7 +1225,12 @@ impl Keymap {
     pub fn all_keys_of(&self, act: Act) -> Vec<Binding> {
         match self.custom.iter().find(|(a, _)| *a == act) {
             Some((_, k)) => k.clone(),
-            None => action(act).keys.iter().chain(action(act).aliases).copied().collect(),
+            None => action(act)
+                .keys
+                .iter()
+                .chain(action(act).aliases)
+                .copied()
+                .collect(),
         }
     }
 
@@ -578,7 +1256,11 @@ impl Keymap {
 
     /// The action a key runs here, if any.
     pub fn find(&self, place: Place, k: &Binding) -> Option<Act> {
-        ACTIONS.iter().filter(|x| place.has(x.ctx)).find(|x| self.all_keys_of(x.act).contains(k)).map(|x| x.act)
+        ACTIONS
+            .iter()
+            .filter(|x| place.has(x.ctx))
+            .find(|x| self.all_keys_of(x.act).contains(k))
+            .map(|x| x.act)
     }
 
     /// Another action that already uses this key where `act` works.
@@ -593,7 +1275,10 @@ impl Keymap {
 
     /// For the preferences file: only the changed actions, by name.
     pub fn to_saved(&self) -> std::collections::BTreeMap<String, Vec<String>> {
-        self.custom.iter().map(|(a, k)| (format!("{a:?}"), k.iter().map(Binding::save_str).collect())).collect()
+        self.custom
+            .iter()
+            .map(|(a, k)| (format!("{a:?}"), k.iter().map(Binding::save_str).collect()))
+            .collect()
     }
 
     /// From the preferences file. Unknown actions and keys are left out, so an
@@ -646,7 +1331,10 @@ pub fn all_keys(act: Act) -> String {
     if keys.is_empty() {
         return "\u{2014}".into();
     }
-    keys.iter().map(Binding::label).collect::<Vec<_>>().join("  /  ")
+    keys.iter()
+        .map(Binding::label)
+        .collect::<Vec<_>>()
+        .join("  /  ")
 }
 
 /// Text with `{Act}` written for shortcuts (the action's name, such as `{Bend}`), as
@@ -657,8 +1345,14 @@ pub fn fill_keys(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text;
     while let Some(start) = rest.find('{') {
-        let Some(len) = rest[start..].find('}') else { break };
-        let (before, name, after) = (&rest[..start], &rest[start + 1..start + len], &rest[start + len + 1..]);
+        let Some(len) = rest[start..].find('}') else {
+            break;
+        };
+        let (before, name, after) = (
+            &rest[..start],
+            &rest[start + 1..start + len],
+            &rest[start + len + 1..],
+        );
         let Some(&act) = ALL_ACTS.iter().find(|a| format!("{a:?}") == name) else {
             out.push_str(&rest[..start + len + 1]);
             rest = after;
@@ -682,7 +1376,11 @@ pub fn fill_keys(text: &str) -> String {
 /// A tooltip with the shortcut after it: "Undo (Ctrl+Z)" (just the text if it has none).
 pub fn tip(text: &str, act: Act) -> String {
     let k = sc(act);
-    if k.is_empty() { text.to_string() } else { format!("{text} ({k})") }
+    if k.is_empty() {
+        text.to_string()
+    } else {
+        format!("{text} ({k})")
+    }
 }
 
 #[cfg(test)]
@@ -711,7 +1409,10 @@ mod tests {
         let mut seen: Vec<(Binding, Ctx, Act)> = vec![];
         for x in ACTIONS {
             for k in x.keys.iter().chain(x.aliases) {
-                if let Some((_, _, other)) = seen.iter().find(|(kb, c, _)| kb == k && overlaps(*c, x.ctx)) {
+                if let Some((_, _, other)) = seen
+                    .iter()
+                    .find(|(kb, c, _)| kb == k && overlaps(*c, x.ctx))
+                {
                     panic!("{} is used by both {:?} and {:?}", k.label(), other, x.act);
                 }
                 seen.push((*k, x.ctx, x.act));
@@ -760,11 +1461,18 @@ mod tests {
         assert_eq!(m.find(Place::Score, &key(Key::R)), Some(Act::Rest));
         m.set(Act::Rest, vec![key(Key::Q)]);
         assert_eq!(m.find(Place::Score, &key(Key::Q)), Some(Act::Rest));
-        assert_eq!(m.find(Place::Score, &key(Key::R)), None, "the old key is free");
+        assert_eq!(
+            m.find(Place::Score, &key(Key::R)),
+            None,
+            "the old key is free"
+        );
         let back = Keymap::from_saved(&m.to_saved());
         assert_eq!(back, m, "saved and loaded again");
         m.set(Act::Rest, vec![key(Key::R)]);
-        assert!(!m.is_custom(Act::Rest), "the default keys make it default again");
+        assert!(
+            !m.is_custom(Act::Rest),
+            "the default keys make it default again"
+        );
     }
 
     #[test]
@@ -778,32 +1486,56 @@ mod tests {
     #[test]
     fn places_and_clashes() {
         let m = Keymap::default();
-        assert_eq!(m.find(Place::Chart, &ctrl(Key::T)), Some(Act::ChartTranspose));
+        assert_eq!(
+            m.find(Place::Chart, &ctrl(Key::T)),
+            Some(Act::ChartTranspose)
+        );
         assert_eq!(m.find(Place::Score, &ctrl(Key::T)), Some(Act::TimeSig));
         assert_eq!(m.find(Place::Home, &ctrl(Key::T)), None);
         assert_eq!(m.find(Place::Home, &ctrl(Key::N)), Some(Act::New));
         assert_eq!(m.clash(Act::Rest, &key(Key::B)), Some(Act::Bend));
-        assert_eq!(m.clash(Act::ChartTranspose, &ctrl(Key::K)), None, "Ctrl+K is for scores only");
-        assert_eq!(m.clash(Act::Save, &ctrl(Key::K)), Some(Act::KeySig), "Save works in scores too");
+        assert_eq!(
+            m.clash(Act::ChartTranspose, &ctrl(Key::K)),
+            None,
+            "Ctrl+K is for scores only"
+        );
+        assert_eq!(
+            m.clash(Act::Save, &ctrl(Key::K)),
+            Some(Act::KeySig),
+            "Save works in scores too"
+        );
     }
 
     #[test]
     fn fixed_keys_stay() {
         let mut m = Keymap::default();
         m.set(Act::MoveRight, vec![key(Key::Q)]);
-        assert_eq!(m.find(Place::Score, &key(Key::ArrowRight)), Some(Act::MoveRight));
+        assert_eq!(
+            m.find(Place::Score, &key(Key::ArrowRight)),
+            Some(Act::MoveRight)
+        );
     }
 
     #[test]
     fn guide_text_shows_the_keys_in_use() {
-        assert_eq!(fill_keys("bend ({Bend}), slide ({Slide})."), "bend (B), slide (S).");
+        assert_eq!(
+            fill_keys("bend ({Bend}), slide ({Slide})."),
+            "bend (B), slide (S)."
+        );
         let mut m = Keymap::default();
         m.set(Act::Bend, vec![ctrl_alt(Key::B)]);
         m.set(Act::Slide, vec![]);
         set_keymap(m);
-        assert_eq!(fill_keys("bend ({Bend}), slide ({Slide})."), "bend (Ctrl+Alt+B), slide.");
+        assert_eq!(
+            fill_keys("bend ({Bend}), slide ({Slide})."),
+            "bend (Ctrl+Alt+B), slide."
+        );
         assert_eq!(fill_keys("Slide is {Slide}."), "Slide is no shortcut.");
-        assert_eq!(fill_keys("a {Nonsense} b"), "a {Nonsense} b", "unknown names stay for the tests");
+        assert_eq!(
+            fill_keys("a {Nonsense} b"),
+            "a {Nonsense} b",
+            "unknown names stay for the tests"
+        );
         set_keymap(Keymap::default());
     }
 

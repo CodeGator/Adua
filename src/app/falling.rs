@@ -77,7 +77,11 @@ fn chord_names(song: &Song, timeline: &[TimelineBar]) -> Vec<(u64, String)> {
             for v in 0..STORED_VOICES {
                 let mut at = 0;
                 for beat in bar.voice(v) {
-                    if let Some(name) = beat.chord.as_ref().filter(|n| !n.trim().is_empty() && !beat.chord_name_hidden) {
+                    if let Some(name) = beat
+                        .chord
+                        .as_ref()
+                        .filter(|n| !n.trim().is_empty() && !beat.chord_name_hidden)
+                    {
                         let sample = tb.sample_of(at);
                         if !found.iter().any(|(s, _)| *s == sample) {
                             found.push((sample, name.trim().to_string()));
@@ -120,7 +124,14 @@ fn collect(song: &Song, events: &[NoteEvent]) -> Vec<FallingNote> {
         .filter_map(|e| {
             let tr = song.tracks.get(e.track).filter(|t| shape_of(t).is_some())?;
             let pitch = tr.pitch(&Note::new(e.string, e.fret));
-            Some(FallingNote { track: e.track, start: e.start, len: e.len.max(1), pitch, string: e.string, fret: e.fret })
+            Some(FallingNote {
+                track: e.track,
+                start: e.start,
+                len: e.len.max(1),
+                pitch,
+                string: e.string,
+                fret: e.fret,
+            })
         })
         .collect()
 }
@@ -139,7 +150,15 @@ fn piano_keys(area: Rect) -> (Keys, Keys) {
     let white_keys: Keys = whites
         .iter()
         .enumerate()
-        .map(|(i, &p)| (p, Rect::from_min_size(Pos2::new(area.left() + i as f32 * ww, area.top()), Vec2::new(ww, area.height()))))
+        .map(|(i, &p)| {
+            (
+                p,
+                Rect::from_min_size(
+                    Pos2::new(area.left() + i as f32 * ww, area.top()),
+                    Vec2::new(ww, area.height()),
+                ),
+            )
+        })
         .collect();
     let mut black_keys = vec![];
     for (i, &p) in whites.iter().enumerate() {
@@ -161,19 +180,34 @@ fn lane_columns(area: Rect, count: usize, widest: f32) -> Vec<Rect> {
     let count = count.max(1);
     let each = (area.width() / count as f32).min(widest);
     let left = area.center().x - each * count as f32 * 0.5;
-    (0..count).map(|i| Rect::from_min_size(Pos2::new(left + i as f32 * each, area.top()), Vec2::new(each, area.height()))).collect()
+    (0..count)
+        .map(|i| {
+            Rect::from_min_size(
+                Pos2::new(left + i as f32 * each, area.top()),
+                Vec2::new(each, area.height()),
+            )
+        })
+        .collect()
 }
 
 /// The order drum sounds are laid out in: the kit from the floor up, then the rest by number.
 fn drum_rank(pitch: u8) -> usize {
-    const ORDER: [u8; 26] = [36, 35, 38, 40, 37, 39, 42, 44, 46, 41, 43, 45, 47, 48, 50, 49, 57, 52, 55, 51, 59, 53, 56, 54, 58, 60];
-    ORDER.iter().position(|p| *p == pitch).unwrap_or(100 + usize::from(pitch))
+    const ORDER: [u8; 26] = [
+        36, 35, 38, 40, 37, 39, 42, 44, 46, 41, 43, 45, 47, 48, 50, 49, 57, 52, 55, 51, 59, 53, 56,
+        54, 58, 60,
+    ];
+    ORDER
+        .iter()
+        .position(|p| *p == pitch)
+        .unwrap_or(100 + usize::from(pitch))
 }
 
 impl App {
     /// Why falling notes can't show the selected track, if they can't.
     pub(super) fn falling_unusable(&self) -> Option<&'static str> {
-        shape_of(self.tr()).is_none().then_some("Falling notes show keyboard, fretted and drum tracks")
+        shape_of(self.tr())
+            .is_none()
+            .then_some("Falling notes show keyboard, fretted and drum tracks")
     }
 
     /// Whether the selected track is set to show falling notes.
@@ -198,11 +232,20 @@ impl App {
 
     /// With the song stopped, builds the notes that come after the cursor.
     fn falling_preview(&mut self, now: f64) {
-        let key = (self.cursor.track, self.cursor.bar, self.cursor.beat, self.play.speed.to_bits());
+        let key = (
+            self.cursor.track,
+            self.cursor.bar,
+            self.cursor.beat,
+            self.play.speed.to_bits(),
+        );
         if self.falling.key == Some(key) && now - self.falling.built < 0.5 {
             return;
         }
-        let sr = self.play.audio.as_ref().map_or(44100.0, |a| a.sample_rate());
+        let sr = self
+            .play
+            .audio
+            .as_ref()
+            .map_or(44100.0, |a| a.sample_rate());
         let opt = ScheduleOptions {
             from_bar: self.cursor.bar,
             metronome: false,
@@ -214,7 +257,8 @@ impl App {
         let sch = audio::build_schedule(&live, sr, &opt);
         let tick = self.tr().bars[self.cursor.bar].beat_start(self.cursor.voice, self.cursor.beat);
         self.falling.pos = sch.timeline.first().map_or(0, |t| t.sample_of(tick));
-        self.falling.set(&self.file.song, &sch.events, &sch.timeline);
+        self.falling
+            .set(&self.file.song, &sch.events, &sch.timeline);
         self.falling.key = Some(key);
         self.falling.built = now;
     }
@@ -229,8 +273,16 @@ impl App {
         } else {
             ui.ctx().request_repaint();
         }
-        let sr = self.play.audio.as_ref().map_or(44100.0, |a| a.sample_rate());
-        let pos = if self.play.playing { self.play.last_pos } else { self.falling.pos };
+        let sr = self
+            .play
+            .audio
+            .as_ref()
+            .map_or(44100.0, |a| a.sample_rate());
+        let pos = if self.play.playing {
+            self.play.last_pos
+        } else {
+            self.falling.pos
+        };
         let track = self.cursor.track;
         let tr = self.tr().clone();
         let Some(shape) = shape_of(&tr) else { return };
@@ -244,13 +296,25 @@ impl App {
             Shape::Strings => 190.0,
             Shape::Drums => (full.height() * 0.4).clamp(200.0, 320.0),
         };
-        let bottom = Rect::from_min_max(Pos2::new(full.left() + 4.0, full.bottom() - bottom_h - 4.0), full.max - Vec2::new(4.0, 4.0));
+        let bottom = Rect::from_min_max(
+            Pos2::new(full.left() + 4.0, full.bottom() - bottom_h - 4.0),
+            full.max - Vec2::new(4.0, 4.0),
+        );
         let names_h = if shape == Shape::Keys { 0.0 } else { NAMES_H };
         // Chord names run down a strip at the left, when the song has any.
-        let gutter = if self.falling.chords.is_empty() { 0.0 } else { CHORD_GUTTER };
-        let lanes = Rect::from_min_max(Pos2::new(full.left() + 4.0 + gutter, full.top() + 4.0), Pos2::new(full.right() - 4.0, bottom.top() - names_h));
+        let gutter = if self.falling.chords.is_empty() {
+            0.0
+        } else {
+            CHORD_GUTTER
+        };
+        let lanes = Rect::from_min_max(
+            Pos2::new(full.left() + 4.0 + gutter, full.top() + 4.0),
+            Pos2::new(full.right() - 4.0, bottom.top() - names_h),
+        );
         let window = (WINDOW_SECS * f64::from(sr)).max(1.0);
-        let y_at = |t: u64| lanes.bottom() - num::single((t as f64 - pos as f64) / window) * lanes.height();
+        let y_at = |t: u64| {
+            lanes.bottom() - num::single((t as f64 - pos as f64) / window) * lanes.height()
+        };
 
         // The lanes: an id for each (a pitch, or a string), where it is, whether it is a black key,
         // and what to call it under the lanes.
@@ -260,12 +324,25 @@ impl App {
             black: bool,
             name: String,
         }
-        let (whites, blacks) = piano_keys(Rect::from_min_max(Pos2::new(bottom.left() + gutter, bottom.top()), bottom.max));
+        let (whites, blacks) = piano_keys(Rect::from_min_max(
+            Pos2::new(bottom.left() + gutter, bottom.top()),
+            bottom.max,
+        ));
         let mut lane_list: Vec<Lane> = vec![];
         match shape {
             Shape::Keys => {
-                lane_list.extend(whites.iter().map(|(k, r)| Lane { id: *k, x: *r, black: false, name: String::new() }));
-                lane_list.extend(blacks.iter().map(|(k, r)| Lane { id: *k, x: *r, black: true, name: String::new() }));
+                lane_list.extend(whites.iter().map(|(k, r)| Lane {
+                    id: *k,
+                    x: *r,
+                    black: false,
+                    name: String::new(),
+                }));
+                lane_list.extend(blacks.iter().map(|(k, r)| Lane {
+                    id: *k,
+                    x: *r,
+                    black: true,
+                    name: String::new(),
+                }));
             }
             Shape::Strings => {
                 let n = tr.strings();
@@ -273,16 +350,37 @@ impl App {
                 for (i, x) in lane_columns(lanes, n, 110.0).into_iter().enumerate() {
                     let s = n - 1 - i;
                     let open = tr.tuning[s] as i32 + tr.capo_at(s) as i32;
-                    lane_list.push(Lane { id: num::fit::<i32>(s), x, black: false, name: note_name_oct(num::fit::<u8>(open.clamp(0, 127))) });
+                    lane_list.push(Lane {
+                        id: num::fit::<i32>(s),
+                        x,
+                        black: false,
+                        name: note_name_oct(num::fit::<u8>(open.clamp(0, 127))),
+                    });
                 }
             }
             Shape::Drums => {
-                let mut sounds: Vec<u8> = tr.bars.iter().flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v).iter())).flat_map(|b| b.notes.iter()).map(|n| tr.pitch(n)).collect();
+                let mut sounds: Vec<u8> = tr
+                    .bars
+                    .iter()
+                    .flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v).iter()))
+                    .flat_map(|b| b.notes.iter())
+                    .map(|n| tr.pitch(n))
+                    .collect();
                 sounds.sort_by_key(|p| (drum_rank(*p), *p));
                 sounds.dedup();
-                for (x, pitch) in lane_columns(lanes, sounds.len(), 90.0).into_iter().zip(sounds) {
-                    let name = crate::model::drum_name(pitch).trim_end_matches(" (hit)").to_string();
-                    lane_list.push(Lane { id: i32::from(pitch), x, black: false, name });
+                for (x, pitch) in lane_columns(lanes, sounds.len(), 90.0)
+                    .into_iter()
+                    .zip(sounds)
+                {
+                    let name = crate::model::drum_name(pitch)
+                        .trim_end_matches(" (hit)")
+                        .to_string();
+                    lane_list.push(Lane {
+                        id: i32::from(pitch),
+                        x,
+                        black: false,
+                        name,
+                    });
                 }
             }
         }
@@ -296,18 +394,42 @@ impl App {
         match shape {
             Shape::Keys => {
                 for l in lane_list.iter().filter(|l| l.black) {
-                    lane_bg.rect_filled(Rect::from_x_y_ranges(l.x.x_range(), lanes.y_range()), 0.0, Color32::from_rgb(18, 19, 23));
+                    lane_bg.rect_filled(
+                        Rect::from_x_y_ranges(l.x.x_range(), lanes.y_range()),
+                        0.0,
+                        Color32::from_rgb(18, 19, 23),
+                    );
                 }
                 for l in lane_list.iter().filter(|l| !l.black && l.id % 12 == 0) {
-                    lane_bg.line_segment([Pos2::new(l.x.left(), lanes.top()), Pos2::new(l.x.left(), lanes.bottom())], Stroke::new(1.0, Color32::from_gray(52)));
+                    lane_bg.line_segment(
+                        [
+                            Pos2::new(l.x.left(), lanes.top()),
+                            Pos2::new(l.x.left(), lanes.bottom()),
+                        ],
+                        Stroke::new(1.0, Color32::from_gray(52)),
+                    );
                 }
             }
             _ => {
                 for (i, l) in lane_list.iter().enumerate() {
-                    let fill = if i % 2 == 0 { Color32::from_rgb(26, 28, 34) } else { Color32::from_rgb(20, 22, 27) };
-                    lane_bg.rect_filled(Rect::from_x_y_ranges(l.x.x_range(), lanes.y_range()), 0.0, fill);
+                    let fill = if i % 2 == 0 {
+                        Color32::from_rgb(26, 28, 34)
+                    } else {
+                        Color32::from_rgb(20, 22, 27)
+                    };
+                    lane_bg.rect_filled(
+                        Rect::from_x_y_ranges(l.x.x_range(), lanes.y_range()),
+                        0.0,
+                        fill,
+                    );
                     if shape == Shape::Strings {
-                        lane_bg.line_segment([Pos2::new(l.x.center().x, lanes.top()), Pos2::new(l.x.center().x, lanes.bottom())], Stroke::new(1.0, Color32::from_gray(60)));
+                        lane_bg.line_segment(
+                            [
+                                Pos2::new(l.x.center().x, lanes.top()),
+                                Pos2::new(l.x.center().x, lanes.bottom()),
+                            ],
+                            Stroke::new(1.0, Color32::from_gray(60)),
+                        );
                     }
                 }
             }
@@ -317,13 +439,25 @@ impl App {
             if y < lanes.top() || y > lanes.bottom() {
                 continue;
             }
-            lane_bg.line_segment([Pos2::new(lanes.left(), y), Pos2::new(lanes.right(), y)], Stroke::new(1.0, Color32::from_gray(58)));
-            lane_bg.text(Pos2::new(lanes.left() + 4.0, y - 2.0), Align2::LEFT_BOTTOM, format!("{}", bar + 1), FontId::proportional(11.0), Color32::from_gray(120));
+            lane_bg.line_segment(
+                [Pos2::new(lanes.left(), y), Pos2::new(lanes.right(), y)],
+                Stroke::new(1.0, Color32::from_gray(58)),
+            );
+            lane_bg.text(
+                Pos2::new(lanes.left() + 4.0, y - 2.0),
+                Align2::LEFT_BOTTOM,
+                format!("{}", bar + 1),
+                FontId::proportional(11.0),
+                Color32::from_gray(120),
+            );
         }
 
         // The chord names beside the notes, each on its beat; the one playing now is orange.
         if gutter > 0.0 {
-            let strip = Rect::from_min_max(Pos2::new(full.left() + 4.0, lanes.top()), Pos2::new(lanes.left() - 2.0, lanes.bottom()));
+            let strip = Rect::from_min_max(
+                Pos2::new(full.left() + 4.0, lanes.top()),
+                Pos2::new(lanes.left() - 2.0, lanes.bottom()),
+            );
             let sp = p.with_clip_rect(strip);
             let current = self.falling.chords.iter().rposition(|(s, _)| *s <= pos);
             let big = FontId::new(18.0, FontFamily::Name("bold".into()));
@@ -333,8 +467,17 @@ impl App {
                     continue;
                 }
                 let now = current == Some(i) && self.play.playing;
-                sp.line_segment([Pos2::new(strip.left(), y), Pos2::new(strip.right(), y)], Stroke::new(1.0, Color32::from_gray(70)));
-                sp.text(Pos2::new(strip.left() + 6.0, y - 3.0), Align2::LEFT_BOTTOM, name, big.clone(), if now { LIT } else { Color32::from_gray(225) });
+                sp.line_segment(
+                    [Pos2::new(strip.left(), y), Pos2::new(strip.right(), y)],
+                    Stroke::new(1.0, Color32::from_gray(70)),
+                );
+                sp.text(
+                    Pos2::new(strip.left() + 6.0, y - 3.0),
+                    Align2::LEFT_BOTTOM,
+                    name,
+                    big.clone(),
+                    if now { LIT } else { Color32::from_gray(225) },
+                );
             }
         }
 
@@ -343,37 +486,80 @@ impl App {
         let mut sounding: Vec<i32> = vec![];
         let bold = FontId::new(15.0, FontFamily::Name("bold".into()));
         for black_pass in [false, true] {
-            for n in self.falling.notes.iter().filter(|n| n.track == track && n.start + n.len >= pos && n.start <= end) {
+            for n in self
+                .falling
+                .notes
+                .iter()
+                .filter(|n| n.track == track && n.start + n.len >= pos && n.start <= end)
+            {
                 let id = id_of(n);
-                let Some(lane) = lane_list.iter().find(|l| l.id == id && l.black == black_pass) else { continue };
+                let Some(lane) = lane_list
+                    .iter()
+                    .find(|l| l.id == id && l.black == black_pass)
+                else {
+                    continue;
+                };
                 let on = n.start <= pos && pos < n.start + n.len;
                 if on {
                     sounding.push(id);
                 }
                 let on = on && self.play.playing;
-                let (x0, x1) = if shape == Shape::Keys { (lane.x.left() + 0.5, lane.x.right() - 0.5) } else { (lane.x.left() + 6.0, lane.x.right() - 6.0) };
+                let (x0, x1) = if shape == Shape::Keys {
+                    (lane.x.left() + 0.5, lane.x.right() - 0.5)
+                } else {
+                    (lane.x.left() + 6.0, lane.x.right() - 6.0)
+                };
                 let top = y_at(n.start + n.len);
                 let bottom_y = y_at(n.start).min(lanes.bottom());
                 let min_h = if shape == Shape::Keys { 3.0 } else { 20.0 };
-                let r = Rect::from_min_max(Pos2::new(x0, top), Pos2::new(x1, bottom_y.max(top + min_h)));
+                let r = Rect::from_min_max(
+                    Pos2::new(x0, top),
+                    Pos2::new(x1, bottom_y.max(top + min_h)),
+                );
                 lane_bg.rect_filled(r, 3.0, if on { LIT } else { color });
-                lane_bg.rect_stroke(r, 3.0, Stroke::new(1.0, Color32::from_black_alpha(110)), egui::StrokeKind::Inside);
+                lane_bg.rect_stroke(
+                    r,
+                    3.0,
+                    Stroke::new(1.0, Color32::from_black_alpha(110)),
+                    egui::StrokeKind::Inside,
+                );
                 if shape == Shape::Strings {
                     let at = Pos2::new(r.center().x, r.bottom() - 11.0);
-                    lane_bg.text(at, Align2::CENTER_CENTER, format!("{}", n.fret), bold.clone(), Color32::from_gray(15));
+                    lane_bg.text(
+                        at,
+                        Align2::CENTER_CENTER,
+                        format!("{}", n.fret),
+                        bold.clone(),
+                        Color32::from_gray(15),
+                    );
                 }
             }
         }
 
         // Playing: sounding lanes are orange. Stopped: the cursor's notes are blue.
-        let held = if self.play.playing { LIT } else { super::panels::BLUE };
+        let held = if self.play.playing {
+            LIT
+        } else {
+            super::panels::BLUE
+        };
         match shape {
             Shape::Keys => {
-                let lit = |pitch: i32, off: Color32| if sounding.contains(&pitch) { held } else { off };
+                let lit =
+                    |pitch: i32, off: Color32| if sounding.contains(&pitch) { held } else { off };
                 for (pitch, r) in &whites {
-                    p.rect_filled(Rect::from_min_max(r.min, r.max - Vec2::new(1.0, 0.0)), 2.0, lit(*pitch, Color32::from_gray(245)));
+                    p.rect_filled(
+                        Rect::from_min_max(r.min, r.max - Vec2::new(1.0, 0.0)),
+                        2.0,
+                        lit(*pitch, Color32::from_gray(245)),
+                    );
                     if pitch % 12 == 0 {
-                        p.text(Pos2::new(r.center().x, r.bottom() - 9.0), Align2::CENTER_CENTER, format!("C{}", pitch / 12 - 1), FontId::proportional(9.0), Color32::from_gray(120));
+                        p.text(
+                            Pos2::new(r.center().x, r.bottom() - 9.0),
+                            Align2::CENTER_CENTER,
+                            format!("C{}", pitch / 12 - 1),
+                            FontId::proportional(9.0),
+                            Color32::from_gray(120),
+                        );
                     }
                 }
                 for (pitch, r) in &blacks {
@@ -383,32 +569,73 @@ impl App {
             _ => {
                 // The names under the lanes, lit while their notes sound, then the instrument itself.
                 for l in &lane_list {
-                    let r = Rect::from_min_max(Pos2::new(l.x.left() + 1.0, lanes.bottom() + 1.0), Pos2::new(l.x.right() - 1.0, lanes.bottom() + names_h - 1.0));
+                    let r = Rect::from_min_max(
+                        Pos2::new(l.x.left() + 1.0, lanes.bottom() + 1.0),
+                        Pos2::new(l.x.right() - 1.0, lanes.bottom() + names_h - 1.0),
+                    );
                     let on = sounding.contains(&l.id);
-                    p.rect_filled(r, 3.0, if on { held } else { Color32::from_rgb(44, 47, 56) });
-                    p.with_clip_rect(r).text(r.center(), Align2::CENTER_CENTER, &l.name, FontId::proportional(11.0), if on { Color32::from_gray(15) } else { Color32::from_gray(200) });
+                    p.rect_filled(
+                        r,
+                        3.0,
+                        if on {
+                            held
+                        } else {
+                            Color32::from_rgb(44, 47, 56)
+                        },
+                    );
+                    p.with_clip_rect(r).text(
+                        r.center(),
+                        Align2::CENTER_CENTER,
+                        &l.name,
+                        FontId::proportional(11.0),
+                        if on {
+                            Color32::from_gray(15)
+                        } else {
+                            Color32::from_gray(200)
+                        },
+                    );
                 }
                 let held_sounding = std::mem::take(&mut self.play.sounding);
                 let mut child = ui.new_child(egui::UiBuilder::new().max_rect(bottom));
-                egui::Frame::new().fill(Color32::from_rgb(28, 30, 34)).inner_margin(egui::Margin::same(6)).show(&mut child, |ui| {
-                    ui.set_min_size(ui.available_size());
-                    if shape == Shape::Strings {
-                        self.fretboard_panel(ui, &held_sounding);
-                    } else {
-                        self.kit_panel(ui);
-                    }
-                });
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(28, 30, 34))
+                    .inner_margin(egui::Margin::same(6))
+                    .show(&mut child, |ui| {
+                        ui.set_min_size(ui.available_size());
+                        if shape == Shape::Strings {
+                            self.fretboard_panel(ui, &held_sounding);
+                        } else {
+                            self.kit_panel(ui);
+                        }
+                    });
                 self.play.sounding = held_sounding;
             }
         }
         // Whose notes these are, in the track's colour.
-        let label = p.layout_no_wrap(tr.name, FontId::new(14.0, FontFamily::Name("bold".into())), Color32::from_gray(240));
-        let tag = Rect::from_min_size(lanes.left_top() + Vec2::new(8.0, 8.0), label.size() + Vec2::new(30.0, 8.0));
+        let label = p.layout_no_wrap(
+            tr.name,
+            FontId::new(14.0, FontFamily::Name("bold".into())),
+            Color32::from_gray(240),
+        );
+        let tag = Rect::from_min_size(
+            lanes.left_top() + Vec2::new(8.0, 8.0),
+            label.size() + Vec2::new(30.0, 8.0),
+        );
         p.rect_filled(tag, 4.0, Color32::from_black_alpha(150));
         p.circle_filled(Pos2::new(tag.left() + 12.0, tag.center().y), 5.0, color);
-        p.galley(Pos2::new(tag.left() + 23.0, tag.top() + 4.0), label, Color32::WHITE);
+        p.galley(
+            Pos2::new(tag.left() + 23.0, tag.top() + 4.0),
+            label,
+            Color32::WHITE,
+        );
         // Where the notes land.
-        p.line_segment([Pos2::new(lanes.left(), lanes.bottom()), Pos2::new(lanes.right(), lanes.bottom())], Stroke::new(2.0, LIT));
+        p.line_segment(
+            [
+                Pos2::new(lanes.left(), lanes.bottom()),
+                Pos2::new(lanes.right(), lanes.bottom()),
+            ],
+            Stroke::new(2.0, LIT),
+        );
     }
 }
 
@@ -418,12 +645,16 @@ mod tests {
 
     #[test]
     fn a_full_piano_has_88_keys_in_52_white_lanes() {
-        let (whites, blacks) = piano_keys(Rect::from_min_size(Pos2::ZERO, Vec2::new(1040.0, 100.0)));
+        let (whites, blacks) =
+            piano_keys(Rect::from_min_size(Pos2::ZERO, Vec2::new(1040.0, 100.0)));
         assert_eq!((whites.len(), blacks.len()), (52, 36));
         assert_eq!((whites[0].0, whites[51].0), (LOWEST, HIGHEST));
         assert!((whites[0].1.width() - 20.0).abs() < 0.01);
         // A black key sits between its two white neighbours.
-        let (c, d) = (whites.iter().find(|k| k.0 == 60).unwrap().1, whites.iter().find(|k| k.0 == 62).unwrap().1);
+        let (c, d) = (
+            whites.iter().find(|k| k.0 == 60).unwrap().1,
+            whites.iter().find(|k| k.0 == 62).unwrap().1,
+        );
         let c_sharp = blacks.iter().find(|k| k.0 == 61).unwrap().1;
         assert!(c_sharp.center().x > c.center().x && c_sharp.center().x < d.center().x);
     }
@@ -434,7 +665,10 @@ mod tests {
         let lanes = lane_columns(area, 6, 110.0);
         assert_eq!(lanes.len(), 6);
         assert!((lanes[0].width() - 110.0).abs() < 0.01);
-        assert!((lanes[0].left() - (500.0 - 330.0)).abs() < 0.01 && (lanes[5].right() - (500.0 + 330.0)).abs() < 0.01);
+        assert!(
+            (lanes[0].left() - (500.0 - 330.0)).abs() < 0.01
+                && (lanes[5].right() - (500.0 + 330.0)).abs() < 0.01
+        );
         // Many lanes share the width instead.
         assert!((lane_columns(area, 20, 90.0)[0].width() - 50.0).abs() < 0.01);
     }
@@ -443,15 +677,30 @@ mod tests {
     fn chord_names_fall_on_their_beats_in_order() {
         let mut song = crate::app::home::band_song();
         let (live, _) = audio::for_live_play(&song);
-        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None };
+        let opt = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: None,
+        };
         let sch = audio::build_schedule(&live, 44100.0, &opt);
-        let names: Vec<String> = chord_names(&song, &sch.timeline).into_iter().map(|c| c.1).collect();
+        let names: Vec<String> = chord_names(&song, &sch.timeline)
+            .into_iter()
+            .map(|c| c.1)
+            .collect();
         assert_eq!(names, ["C", "G", "Am", "F"]);
-        let starts: Vec<u64> = chord_names(&song, &sch.timeline).into_iter().map(|c| c.0).collect();
+        let starts: Vec<u64> = chord_names(&song, &sch.timeline)
+            .into_iter()
+            .map(|c| c.0)
+            .collect();
         assert!(starts.windows(2).all(|w| w[0] < w[1]));
         // A name left off the score is left off here too.
         song.tracks[2].bars[1].beats[0].chord_name_hidden = true;
-        let names: Vec<String> = chord_names(&song, &sch.timeline).into_iter().map(|c| c.1).collect();
+        let names: Vec<String> = chord_names(&song, &sch.timeline)
+            .into_iter()
+            .map(|c| c.1)
+            .collect();
         assert_eq!(names, ["C", "Am", "F"]);
     }
 

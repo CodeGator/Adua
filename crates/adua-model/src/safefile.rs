@@ -12,7 +12,10 @@ use std::time::Duration;
 fn beside(path: &Path) -> PathBuf {
     static COUNT: AtomicU32 = AtomicU32::new(0);
     // Part of the name is enough to tell whose it is, and keeps long names legal.
-    let name: String = path.file_name().map(|n| n.to_string_lossy().chars().take(40).collect()).unwrap_or_default();
+    let name: String = path
+        .file_name()
+        .map(|n| n.to_string_lossy().chars().take(40).collect())
+        .unwrap_or_default();
     let n = COUNT.fetch_add(1, Ordering::Relaxed);
     path.with_file_name(format!(".{name}.{}-{n}.tmp", std::process::id()))
 }
@@ -35,7 +38,10 @@ pub fn write(path: &Path, data: impl AsRef<[u8]>) -> io::Result<()> {
             return Err(io::Error::other("a folder has that name"));
         }
         if m.permissions().readonly() {
-            return Err(io::Error::new(io::ErrorKind::PermissionDenied, "the file is read-only"));
+            return Err(io::Error::new(
+                io::ErrorKind::PermissionDenied,
+                "the file is read-only",
+            ));
         }
     }
     let (temp, mut file) = loop {
@@ -88,7 +94,10 @@ mod tests {
     }
 
     fn names(d: &Path) -> Vec<String> {
-        let mut out: Vec<String> = fs::read_dir(d).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().to_string()).collect();
+        let mut out: Vec<String> = fs::read_dir(d)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .collect();
         out.sort();
         out
     }

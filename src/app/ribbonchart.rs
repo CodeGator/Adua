@@ -11,7 +11,11 @@ use egui_phosphor::regular as ph;
 impl App {
     /// The chart's Edit tab.
     pub(super) fn chart_edit_groups(&mut self, ui: &mut Ui, g: &mut Groups) {
-        let (can_undo, can_redo) = self.chart.as_ref().map(|s| (!s.undo.is_empty(), !s.redo.is_empty())).unwrap_or((false, false));
+        let (can_undo, can_redo) = self
+            .chart
+            .as_ref()
+            .map(|s| (!s.undo.is_empty(), !s.redo.is_empty()))
+            .unwrap_or((false, false));
         g.group(ui, "Undo", ph::ARROW_U_UP_LEFT, |ui| {
             if big(ui, ph::ARROW_U_UP_LEFT, "Undo", can_undo).clicked() {
                 self.chart_undo();
@@ -60,7 +64,9 @@ impl App {
         });
         g.group(ui, "Chords", ph::LIGHTBULB, |ui| {
             let r = big(ui, ph::LIGHTBULB, "Suggest Chords", blocked.is_none());
-            if r.on_disabled_hover_text(blocked.unwrap_or_default()).clicked() {
+            if r.on_disabled_hover_text(blocked.unwrap_or_default())
+                .clicked()
+            {
                 self.open_suggest_chords();
             }
         });
@@ -101,7 +107,11 @@ impl App {
             big_menu(ui, ph::COLUMNS, "Columns", true, |ui| {
                 if let Some(st) = &mut self.chart {
                     for c in 1..=chart::MAX_COLUMNS {
-                        let lab = if c == 1 { "1 Column".to_string() } else { format!("{c} Columns") };
+                        let lab = if c == 1 {
+                            "1 Column".to_string()
+                        } else {
+                            format!("{c} Columns")
+                        };
                         if ui.radio(st.doc.look.columns == c, lab).clicked() {
                             st.doc.look.columns = c;
                             ui.close();
@@ -141,7 +151,11 @@ impl App {
     }
 
     /// The chart's File backstage list.
-    pub(super) fn chart_backstage_list(&mut self, ui: &mut Ui, list: &mut super::ribbon::BackstageList) {
+    pub(super) fn chart_backstage_list(
+        &mut self,
+        ui: &mut Ui,
+        list: &mut super::ribbon::BackstageList,
+    ) {
         if list.run(ui, "New Song", true) {
             self.request(Pending::New);
             list.done = true;

@@ -30,17 +30,35 @@ pub fn snap_height(height: f32, min: i16, max: i16) -> i16 {
 /// Moves point `i` to a new place and height. A point stays between its neighbours; the height
 /// stays within `min` and `max`.
 pub fn move_point(pts: &mut [(u8, i16)], i: usize, at: u8, height: i16, min: i16, max: i16) {
-    let Some(&(old_at, _)) = pts.get(i) else { return };
-    let before = if i > 0 { pts[i - 1].0.saturating_add(1) } else { 0 };
-    let after = pts.get(i + 1).map_or(BEND_LENGTH, |p| p.0.saturating_sub(1));
+    let Some(&(old_at, _)) = pts.get(i) else {
+        return;
+    };
+    let before = if i > 0 {
+        pts[i - 1].0.saturating_add(1)
+    } else {
+        0
+    };
+    let after = pts
+        .get(i + 1)
+        .map_or(BEND_LENGTH, |p| p.0.saturating_sub(1));
     // Neighbours squeezed together leave no room: the point stays where it is.
-    let at = if before > after { old_at } else { at.clamp(before, after) };
+    let at = if before > after {
+        old_at
+    } else {
+        at.clamp(before, after)
+    };
     pts[i] = (at, height.clamp(min, max));
 }
 
 /// Adds a point, keeping them in order. None when it is full or there is already a point there;
 /// otherwise the new point's place in the list.
-pub fn add_point(pts: &mut Vec<(u8, i16)>, at: u8, height: i16, min: i16, max: i16) -> Option<usize> {
+pub fn add_point(
+    pts: &mut Vec<(u8, i16)>,
+    at: u8,
+    height: i16,
+    min: i16,
+    max: i16,
+) -> Option<usize> {
     if pts.len() >= MAX_POINTS || pts.iter().any(|p| p.0 == at) {
         return None;
     }
@@ -67,7 +85,14 @@ pub fn scaled(pts: &[(u8, i16)], to: i16) -> Vec<(u8, i16)> {
     }
     // Which way the curve goes decides whether `to` is above or below rest.
     let to = if reach < 0 { -to.abs() } else { to.abs() };
-    pts.iter().map(|&(at, h)| (at, num::whole::<i16>((f32::from(h) * f32::from(to) / f32::from(reach)).round()))).collect()
+    pts.iter()
+        .map(|&(at, h)| {
+            (
+                at,
+                num::whole::<i16>((f32::from(h) * f32::from(to) / f32::from(reach)).round()),
+            )
+        })
+        .collect()
 }
 
 /// What a height is called, in tones: ½, 1, 1½.
@@ -87,55 +112,115 @@ pub fn tones(height: i16) -> String {
 
 /// Draws the graph and lets it be edited. `min` and `max` are the lowest and highest height a
 /// point can have. Says whether the points changed.
-pub fn curve_editor(ui: &mut Ui, id: egui::Id, pts: &mut Vec<(u8, i16)>, min: i16, max: i16) -> bool {
+pub fn curve_editor(
+    ui: &mut Ui,
+    id: egui::Id,
+    pts: &mut Vec<(u8, i16)>,
+    min: i16,
+    max: i16,
+) -> bool {
     let size = Vec2::new(ui.available_width().clamp(300.0, 380.0), 170.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let p = ui.painter().clone();
     p.rect_filled(rect, 4.0, Color32::from_rgb(24, 26, 31));
-    let area = Rect::from_min_max(rect.min + Vec2::new(34.0, 10.0), rect.max - Vec2::new(10.0, 20.0));
+    let area = Rect::from_min_max(
+        rect.min + Vec2::new(34.0, 10.0),
+        rect.max - Vec2::new(10.0, 20.0),
+    );
     let span = f32::from((max - min).max(1));
     let x_of = |at: u8| area.left() + f32::from(at) / f32::from(BEND_LENGTH) * area.width();
     let y_of = |h: i16| area.bottom() - f32::from(h - min) / span * area.height();
     let at_of = |x: f32| snap_at((x - area.left()) / area.width() * f32::from(BEND_LENGTH));
-    let height_of = |y: f32| snap_height((area.bottom() - y) / area.height() * span + f32::from(min), min, max);
+    let height_of = |y: f32| {
+        snap_height(
+            (area.bottom() - y) / area.height() * span + f32::from(min),
+            min,
+            max,
+        )
+    };
     // The grid: a line at every quarter tone, labelled at every half.
     let mut h = min - min.rem_euclid(HEIGHT_STEP);
     while h <= max {
         if h >= min {
             let y = y_of(h);
             let strong = h % 100 == 0;
-            let colour = if h == 0 { Color32::from_gray(120) } else { Color32::from_gray(if strong { 58 } else { 38 }) };
-            p.line_segment([Pos2::new(area.left(), y), Pos2::new(area.right(), y)], Stroke::new(1.0, colour));
+            let colour = if h == 0 {
+                Color32::from_gray(120)
+            } else {
+                Color32::from_gray(if strong { 58 } else { 38 })
+            };
+            p.line_segment(
+                [Pos2::new(area.left(), y), Pos2::new(area.right(), y)],
+                Stroke::new(1.0, colour),
+            );
             if h % 50 == 0 {
-                p.text(Pos2::new(area.left() - 5.0, y), Align2::RIGHT_CENTER, tones(h), FontId::proportional(10.0), Color32::from_gray(150));
+                p.text(
+                    Pos2::new(area.left() - 5.0, y),
+                    Align2::RIGHT_CENTER,
+                    tones(h),
+                    FontId::proportional(10.0),
+                    Color32::from_gray(150),
+                );
             }
         }
         h += HEIGHT_STEP;
     }
     for at in (0..=BEND_LENGTH).step_by(10) {
         let x = x_of(at);
-        p.line_segment([Pos2::new(x, area.top()), Pos2::new(x, area.bottom())], Stroke::new(1.0, Color32::from_gray(if at % 30 == 0 { 52 } else { 36 })));
+        p.line_segment(
+            [Pos2::new(x, area.top()), Pos2::new(x, area.bottom())],
+            Stroke::new(1.0, Color32::from_gray(if at % 30 == 0 { 52 } else { 36 })),
+        );
     }
-    p.text(Pos2::new(area.left(), area.bottom() + 10.0), Align2::LEFT_CENTER, "start", FontId::proportional(10.0), Color32::from_gray(150));
-    p.text(Pos2::new(area.right(), area.bottom() + 10.0), Align2::RIGHT_CENTER, "end", FontId::proportional(10.0), Color32::from_gray(150));
+    p.text(
+        Pos2::new(area.left(), area.bottom() + 10.0),
+        Align2::LEFT_CENTER,
+        "start",
+        FontId::proportional(10.0),
+        Color32::from_gray(150),
+    );
+    p.text(
+        Pos2::new(area.right(), area.bottom() + 10.0),
+        Align2::RIGHT_CENTER,
+        "end",
+        FontId::proportional(10.0),
+        Color32::from_gray(150),
+    );
     // The curve, and a point at each of its corners.
     let line = Stroke::new(2.0, Color32::from_rgb(110, 200, 120));
     let at_point = |q: &(u8, i16)| Pos2::new(x_of(q.0), y_of(q.1));
     for w in pts.windows(2) {
         p.line_segment([at_point(&w[0]), at_point(&w[1])], line);
     }
-    let hover = resp.hover_pos().and_then(|pos| pts.iter().position(|q| (at_point(q) - pos).length() < 9.0));
+    let hover = resp
+        .hover_pos()
+        .and_then(|pos| pts.iter().position(|q| (at_point(q) - pos).length() < 9.0));
     let dragging: Option<usize> = ui.data(|d| d.get_temp(id));
     for (i, q) in pts.iter().enumerate() {
         let on = hover == Some(i) || dragging == Some(i);
         let c = at_point(q);
-        p.circle_filled(c, if on { 6.5 } else { 5.0 }, if on { Color32::from_rgb(245, 165, 50) } else { Color32::from_rgb(110, 200, 120) });
+        p.circle_filled(
+            c,
+            if on { 6.5 } else { 5.0 },
+            if on {
+                Color32::from_rgb(245, 165, 50)
+            } else {
+                Color32::from_rgb(110, 200, 120)
+            },
+        );
         if on {
-            p.text(c + Vec2::new(8.0, -10.0), Align2::LEFT_BOTTOM, tones(q.1), FontId::proportional(11.0), Color32::WHITE);
+            p.text(
+                c + Vec2::new(8.0, -10.0),
+                Align2::LEFT_BOTTOM,
+                tones(q.1),
+                FontId::proportional(11.0),
+                Color32::WHITE,
+            );
         }
     }
     let mut changed = false;
-    let near = |pos: Pos2, pts: &[(u8, i16)]| pts.iter().position(|q| (at_point(q) - pos).length() < 9.0);
+    let near =
+        |pos: Pos2, pts: &[(u8, i16)]| pts.iter().position(|q| (at_point(q) - pos).length() < 9.0);
     if resp.drag_started()
         && let Some(pos) = resp.interact_pointer_pos()
     {
@@ -169,7 +254,11 @@ pub fn curve_editor(ui: &mut Ui, id: egui::Id, pts: &mut Vec<(u8, i16)>, min: i1
             changed |= remove_point(pts, i);
         }
     }
-    ui.label(egui::RichText::new("Drag a point. Click to add one; right-click a point to remove it.").weak().small());
+    ui.label(
+        egui::RichText::new("Drag a point. Click to add one; right-click a point to remove it.")
+            .weak()
+            .small(),
+    );
     changed
 }
 
@@ -180,7 +269,14 @@ mod tests {
     #[test]
     fn places_and_heights_snap() {
         assert_eq!((snap_at(13.0), snap_at(-4.0), snap_at(99.0)), (15, 0, 60));
-        assert_eq!((snap_height(61.0, 0, 300), snap_height(-40.0, 0, 300), snap_height(900.0, 0, 300)), (50, 0, 300));
+        assert_eq!(
+            (
+                snap_height(61.0, 0, 300),
+                snap_height(-40.0, 0, 300),
+                snap_height(900.0, 0, 300)
+            ),
+            (50, 0, 300)
+        );
         assert_eq!(snap_height(-90.0, -800, 400), -100);
     }
 
@@ -188,7 +284,11 @@ mod tests {
     fn a_point_stays_between_its_neighbours() {
         let mut pts = vec![(0, 0), (30, 100), (60, 0)];
         move_point(&mut pts, 1, 70, 400, 0, 300);
-        assert_eq!(pts[1], (59, 300), "kept before the last point and under the top");
+        assert_eq!(
+            pts[1],
+            (59, 300),
+            "kept before the last point and under the top"
+        );
         move_point(&mut pts, 1, 0, 100, 0, 300);
         assert_eq!(pts[1], (1, 100), "kept after the first");
         // The ends move along their own side only.
@@ -207,22 +307,49 @@ mod tests {
         let mut pts = vec![(0, 0), (60, 100)];
         assert_eq!(add_point(&mut pts, 30, 50, 0, 300), Some(1));
         assert_eq!(pts, [(0, 0), (30, 50), (60, 100)]);
-        assert_eq!(add_point(&mut pts, 30, 75, 0, 300), None, "one place, one point");
+        assert_eq!(
+            add_point(&mut pts, 30, 75, 0, 300),
+            None,
+            "one place, one point"
+        );
         assert!(remove_point(&mut pts, 1));
         assert!(!remove_point(&mut pts, 0), "two points are the least");
-        let mut full: Vec<(u8, i16)> = (0..num::fit::<u8>(MAX_POINTS)).map(|i| (i * 3, 0)).collect();
-        assert_eq!(add_point(&mut full, 59, 25, 0, 300), None, "no more than the most");
+        let mut full: Vec<(u8, i16)> = (0..num::fit::<u8>(MAX_POINTS))
+            .map(|i| (i * 3, 0))
+            .collect();
+        assert_eq!(
+            add_point(&mut full, 59, 25, 0, 300),
+            None,
+            "no more than the most"
+        );
     }
 
     #[test]
     fn a_curve_scales_to_a_new_height() {
-        assert_eq!(scaled(&[(0, 0), (30, 100), (60, 100)], 200), [(0, 0), (30, 200), (60, 200)]);
-        assert_eq!(scaled(&[(0, 0), (30, -100), (60, 0)], 300), [(0, 0), (30, -300), (60, 0)], "a dive stays a dive");
+        assert_eq!(
+            scaled(&[(0, 0), (30, 100), (60, 100)], 200),
+            [(0, 0), (30, 200), (60, 200)]
+        );
+        assert_eq!(
+            scaled(&[(0, 0), (30, -100), (60, 0)], 300),
+            [(0, 0), (30, -300), (60, 0)],
+            "a dive stays a dive"
+        );
         assert_eq!(scaled(&[(0, 0), (60, 0)], 100), [(0, 0), (60, 0)]);
     }
 
     #[test]
     fn heights_are_named_in_tones() {
-        assert_eq!([tones(0), tones(25), tones(50), tones(100), tones(150), tones(-200)], ["0", "\u{00BC}", "\u{00BD}", "1", "1\u{00BD}", "\u{2212}2"]);
+        assert_eq!(
+            [
+                tones(0),
+                tones(25),
+                tones(50),
+                tones(100),
+                tones(150),
+                tones(-200)
+            ],
+            ["0", "\u{00BC}", "\u{00BD}", "1", "1\u{00BD}", "\u{2212}2"]
+        );
     }
 }

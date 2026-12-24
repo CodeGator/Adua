@@ -61,7 +61,11 @@ impl R<'_> {
     /// The number of objects in a list.
     fn count(&mut self) -> Res<usize> {
         let n = self.u16()?;
-        let n = if n == 0xffff { self.u32()? } else { u32::from(n) };
+        let n = if n == 0xffff {
+            self.u32()?
+        } else {
+            u32::from(n)
+        };
         let n = num::whole::<usize>(f64::from(n));
         // Every object takes at least a byte.
         if n > self.d.len() - self.p {
@@ -258,7 +262,9 @@ fn chord_name(r: &mut R) -> Res<String> {
         _ => "",
     }
     .to_string();
-    let extended = [(0x04, "13"), (0x02, "11"), (0x01, "9")].into_iter().find(|(f, _)| mods & f != 0);
+    let extended = [(0x04, "13"), (0x02, "11"), (0x01, "9")]
+        .into_iter()
+        .find(|(f, _)| mods & f != 0);
     if let Some((_, n)) = extended {
         if kind.ends_with('7') {
             kind.pop();
@@ -383,7 +389,11 @@ fn read_header(r: &mut R) -> Res<Header> {
                 h.copyright = r.text()?;
             }
         }
-        _ => return Err(FormatError::Unsupported("This Power Tab file is from a version this app doesn't know.".into())),
+        _ => {
+            return Err(FormatError::Unsupported(
+                "This Power Tab file is from a version this app doesn't know.".into(),
+            ));
+        }
     }
     Ok(h)
 }
@@ -398,15 +408,31 @@ fn read_guitar(r: &mut R) -> Res<Guitar> {
     let capo = r.u8()?;
     r.text()?; // the tuning's name
     r.u8()?;
-    let tuning = r.small(1)?.into_iter().map(|n| num::fit::<u8>(n.min(127) as usize)).collect();
-    Ok(Guitar { description, preset, volume, pan, capo, tuning })
+    let tuning = r
+        .small(1)?
+        .into_iter()
+        .map(|n| num::fit::<u8>(n.min(127) as usize))
+        .collect();
+    Ok(Guitar {
+        description,
+        preset,
+        volume,
+        pan,
+        capo,
+        tuning,
+    })
 }
 
 fn read_note(r: &mut R) -> Res<PtNote> {
     let b = r.u8()?;
     let simple = r.u16()?;
     let complex = r.small(4)?;
-    Ok(PtNote { string: b >> 5, fret: b & 0x1f, simple, complex })
+    Ok(PtNote {
+        string: b >> 5,
+        fret: b & 0x1f,
+        simple,
+        complex,
+    })
 }
 
 fn read_position(r: &mut R) -> Res<Position> {
@@ -415,7 +441,13 @@ fn read_position(r: &mut R) -> Res<Position> {
     let data = r.u32()?;
     let complex = r.small(4)?;
     let notes = r.list(read_note)?;
-    Ok(Position { at, beaming, data, complex, notes })
+    Ok(Position {
+        at,
+        beaming,
+        data,
+        complex,
+        notes,
+    })
 }
 
 fn read_staff(r: &mut R) -> Res<Staff> {
@@ -434,14 +466,25 @@ fn read_barline(r: &mut R) -> Res<Barline> {
     let letter = r.u8()?;
     let description = r.text()?;
     let rehearsal = (letter != 0x7f).then(|| {
-        let letter = if letter.is_ascii_graphic() { char::from(letter).to_string() } else { String::new() };
+        let letter = if letter.is_ascii_graphic() {
+            char::from(letter).to_string()
+        } else {
+            String::new()
+        };
         match (letter.is_empty(), description.trim().is_empty()) {
             (_, true) => letter,
             (true, false) => description.clone(),
             (false, false) => format!("{letter}: {description}"),
         }
     });
-    Ok(Barline { at, kind: data >> 5, repeats: data & 0x1f, key, time, rehearsal })
+    Ok(Barline {
+        at,
+        kind: data >> 5,
+        repeats: data & 0x1f,
+        key,
+        time,
+        rehearsal,
+    })
 }
 
 fn read_system(r: &mut R) -> Res<System> {
@@ -451,7 +494,11 @@ fn read_system(r: &mut R) -> Res<System> {
     let start = read_barline(r)?;
     let directions = r.list(|r| {
         let at = r.u8()?;
-        let symbols = r.small(2)?.into_iter().map(|s| u16::try_from(s).unwrap_or(0)).collect();
+        let symbols = r
+            .small(2)?
+            .into_iter()
+            .map(|s| u16::try_from(s).unwrap_or(0))
+            .collect();
         Ok((at, symbols))
     })?;
     let chords = r.list(|r| {
@@ -464,15 +511,34 @@ fn read_system(r: &mut R) -> Res<System> {
     })?; // rhythm slashes
     let staves = r.list(read_staff)?;
     let bars = r.list(read_barline)?;
-    let end = Barline { at: 0, kind: end >> 5, repeats: end & 0x1f, key: 0, time: 0, rehearsal: None };
-    Ok(System { end, start, directions, chords, staves, bars })
+    let end = Barline {
+        at: 0,
+        kind: end >> 5,
+        repeats: end & 0x1f,
+        key: 0,
+        time: 0,
+        rehearsal: None,
+    };
+    Ok(System {
+        end,
+        start,
+        directions,
+        chords,
+        staves,
+        bars,
+    })
 }
 
 fn read_symbol(r: &mut R) -> Res<Symbol> {
     let system = usize::from(r.u16()?);
     let at = r.u8()?;
     let data = r.u32()?;
-    Ok(Symbol { system, at, data, text: String::new() })
+    Ok(Symbol {
+        system,
+        at,
+        data,
+        text: String::new(),
+    })
 }
 
 fn read_score(r: &mut R) -> Res<Score> {
@@ -496,7 +562,12 @@ fn read_score(r: &mut R) -> Res<Score> {
         let staff = usize::from(r.u8()?);
         let at = r.u8()?;
         let data = r.u16()?;
-        Ok(GuitarIn { system, staff, at, data })
+        Ok(GuitarIn {
+            system,
+            staff,
+            at,
+            data,
+        })
     })?;
     let tempos = r.list(|r| {
         let mut s = read_symbol(r)?;
@@ -508,11 +579,23 @@ fn read_score(r: &mut R) -> Res<Score> {
         let staff = usize::from(r.u8()?);
         let at = r.u8()?;
         let data = r.u16()?;
-        Ok(Dynamic { system, staff, at, volume: (data >> 8) as u8 })
+        Ok(Dynamic {
+            system,
+            staff,
+            at,
+            volume: (data >> 8) as u8,
+        })
     })?;
     let endings = r.list(read_symbol)?;
     let systems = r.list(read_system)?;
-    Ok(Score { guitars, guitar_ins, tempos, dynamics, endings, systems })
+    Ok(Score {
+        guitars,
+        guitar_ins,
+        tempos,
+        dynamics,
+        endings,
+        systems,
+    })
 }
 
 // Turning it into a song.
@@ -649,7 +732,11 @@ fn convert_beat(p: &Position, dur: Dur) -> Beat {
         PickStroke::None
     };
     beat.tremolo = p.data & 0x1000 != 0;
-    beat.technique = if p.data & 0x4000 != 0 { Technique::Tap } else { Technique::None };
+    beat.technique = if p.data & 0x4000 != 0 {
+        Technique::Tap
+    } else {
+        Technique::None
+    };
     beat.fermata = p.data & 0x10_0000 != 0;
     beat.ottava = p.notes.iter().fold(0, |o, n| {
         let s = n.simple;
@@ -808,7 +895,10 @@ fn bar_specs(score: &Score, first: bool) -> (Vec<BarSpec>, Vec<usize>) {
             }
             mb.double_bar = matches!(right.kind, 1 | 5);
             mb.marker = left.rehearsal.clone();
-            specs.push(BarSpec { master: mb, extra: 0 });
+            specs.push(BarSpec {
+                master: mb,
+                extra: 0,
+            });
         }
         for (at, symbols) in &sys.directions {
             let j = bar_in_system(sys, *at);
@@ -830,7 +920,8 @@ fn apply_tempos(score: &Score, specs: &mut [BarSpec], first_bar: &[usize]) -> Op
         let bpm = f64::from(t.data & 0xffff);
         let per_quarter = bpm * beat_value((t.data >> 23) & 0xf);
         let q = num::whole::<u32>(per_quarter.round()).clamp(20, 400);
-        let (Some(sys), Some(&base)) = (score.systems.get(t.system), first_bar.get(t.system)) else {
+        let (Some(sys), Some(&base)) = (score.systems.get(t.system), first_bar.get(t.system))
+        else {
             continue;
         };
         if let Some(s) = specs.get_mut(base + bar_in_system(sys, t.at)) {
@@ -847,7 +938,8 @@ fn apply_endings(score: &Score, specs: &mut [BarSpec], first_bar: &[usize]) {
         if numbers == 0 {
             continue;
         }
-        let (Some(sys), Some(&base)) = (score.systems.get(e.system), first_bar.get(e.system)) else {
+        let (Some(sys), Some(&base)) = (score.systems.get(e.system), first_bar.get(e.system))
+        else {
             continue;
         };
         // An ending starts at the first bar after its bar line and runs to the repeat it ends.
@@ -875,7 +967,9 @@ struct Plays {
 fn plays(score: &Score) -> Plays {
     let n = score.guitars.len().clamp(1, 8);
     // With no markers at all, guitar 1 plays staff 1, guitar 2 staff 2 and so on.
-    let mut state: Vec<Option<usize>> = (0..n).map(|i| score.guitar_ins.is_empty().then_some(i)).collect();
+    let mut state: Vec<Option<usize>> = (0..n)
+        .map(|i| score.guitar_ins.is_empty().then_some(i))
+        .collect();
     let mut steps = vec![];
     let mut start = vec![];
     let mut ins: Vec<&GuitarIn> = score.guitar_ins.iter().collect();
@@ -917,7 +1011,11 @@ impl Plays {
 }
 
 fn track_of(g: &Guitar, name: String) -> Track {
-    let tuning = if g.tuning.is_empty() { STANDARD_GUITAR.to_vec() } else { g.tuning.clone() };
+    let tuning = if g.tuning.is_empty() {
+        STANDARD_GUITAR.to_vec()
+    } else {
+        g.tuning.clone()
+    };
     let mut t = Track {
         name,
         instrument: Instrument::from_midi_program(g.preset.min(127)),
@@ -934,7 +1032,11 @@ fn track_of(g: &Guitar, name: String) -> Track {
 }
 
 /// One score as bars and tracks. The tracks that never play are left out.
-fn convert_score(score: &Score, first: bool, kind: &str) -> Res<(Vec<BarSpec>, Vec<Track>, Option<u32>)> {
+fn convert_score(
+    score: &Score,
+    first: bool,
+    kind: &str,
+) -> Res<(Vec<BarSpec>, Vec<Track>, Option<u32>)> {
     let (mut specs, first_bar) = bar_specs(score, first);
     crate::limits::check_size(score.guitars.len(), specs.len())?;
     let tempo = apply_tempos(score, &mut specs, &first_bar);
@@ -950,7 +1052,12 @@ fn convert_score(score: &Score, first: bool, kind: &str) -> Res<(Vec<BarSpec>, V
                     let who = plays.at(si, at);
                     for (g, slot) in who.iter().enumerate() {
                         if *slot == Some(sti) {
-                            per_guitar[g].push(Placed { system: si, at, voice: vi, beat: beat.clone() });
+                            per_guitar[g].push(Placed {
+                                system: si,
+                                at,
+                                voice: vi,
+                                beat: beat.clone(),
+                            });
                         }
                     }
                     if multi > 1
@@ -968,7 +1075,10 @@ fn convert_score(score: &Score, first: bool, kind: &str) -> Res<(Vec<BarSpec>, V
         let mut marks: Vec<&Dynamic> = score
             .dynamics
             .iter()
-            .filter(|d| d.volume != 0xff && plays.at(d.system, d.at).get(g).copied().flatten() == Some(d.staff))
+            .filter(|d| {
+                d.volume != 0xff
+                    && plays.at(d.system, d.at).get(g).copied().flatten() == Some(d.staff)
+            })
             .collect();
         marks.sort_by_key(|d| (d.system, d.at));
         placed.sort_by_key(|p| (p.system, p.at, p.voice));
@@ -983,14 +1093,16 @@ fn convert_score(score: &Score, first: bool, kind: &str) -> Res<(Vec<BarSpec>, V
         }
     }
     // Chord names go over the first part that plays.
-    if let Some(lead) = per_guitar.iter().position(|p| p.iter().any(|b| !b.beat.notes.is_empty())) {
+    if let Some(lead) = per_guitar
+        .iter()
+        .position(|p| p.iter().any(|b| !b.beat.notes.is_empty()))
+    {
         for (si, sys) in score.systems.iter().enumerate() {
             for (at, name) in &sys.chords {
                 let bar = bar_in_system(sys, *at);
-                if let Some(p) = per_guitar[lead]
-                    .iter_mut()
-                    .find(|p| p.system == si && p.voice == 0 && p.at >= *at && bar_in_system(sys, p.at) == bar)
-                    && p.beat.chord.is_none()
+                if let Some(p) = per_guitar[lead].iter_mut().find(|p| {
+                    p.system == si && p.voice == 0 && p.at >= *at && bar_in_system(sys, p.at) == bar
+                }) && p.beat.chord.is_none()
                 {
                     p.beat.chord = Some(name.clone());
                 }
@@ -1062,7 +1174,11 @@ pub fn import_ptb(data: &[u8]) -> Res<Song> {
     song.artist = header.artist;
     song.music_by = header.composer;
     song.words = header.lyricist;
-    song.tabbed_by = if header.transcriber.is_empty() { header.arranger } else { header.transcriber };
+    song.tabbed_by = if header.transcriber.is_empty() {
+        header.arranger
+    } else {
+        header.transcriber
+    };
     song.copyright = header.copyright;
     song.instructions = header.notes;
     if !header.lyrics.trim().is_empty() {
@@ -1143,7 +1259,9 @@ mod tests {
             self.u16(n)
         }
         fn class(&mut self, name: &str) -> &mut Self {
-            self.u16(0xffff).u16(1).u16(u16::try_from(name.len()).unwrap());
+            self.u16(0xffff)
+                .u16(1)
+                .u16(u16::try_from(name.len()).unwrap());
             self.0.extend_from_slice(name.as_bytes());
             self
         }
@@ -1152,19 +1270,43 @@ mod tests {
             self
         }
         #[allow(clippy::too_many_arguments)]
-        fn barline(&mut self, at: u8, kind: u8, repeats: u8, key: u8, time: u32, letter: u8, text: &str) -> &mut Self {
-            self.u8(at).u8(kind << 5 | repeats).u8(key).u32(time).u8(0).u8(letter).text(text)
+        fn barline(
+            &mut self,
+            at: u8,
+            kind: u8,
+            repeats: u8,
+            key: u8,
+            time: u32,
+            letter: u8,
+            text: &str,
+        ) -> &mut Self {
+            self.u8(at)
+                .u8(kind << 5 | repeats)
+                .u8(key)
+                .u32(time)
+                .u8(0)
+                .u8(letter)
+                .text(text)
         }
         /// A note: string, fret, flags and complex symbols.
         fn note(&mut self, string: u8, fret: u8, simple: u16, complex: &[u32]) -> &mut Self {
-            self.class("CLineData").u8(string << 5 | fret).u16(simple).u8(u8::try_from(complex.len()).unwrap());
+            self.class("CLineData")
+                .u8(string << 5 | fret)
+                .u16(simple)
+                .u8(u8::try_from(complex.len()).unwrap());
             for c in complex {
                 self.u32(*c);
             }
             self
         }
         /// A position with its notes: column, beaming, duration code and flags, then the notes.
-        fn position(&mut self, at: u8, beaming: u16, data: u32, notes: &[(u8, u8, u16, Vec<u32>)]) -> &mut Self {
+        fn position(
+            &mut self,
+            at: u8,
+            beaming: u16,
+            data: u32,
+            notes: &[(u8, u8, u16, Vec<u32>)],
+        ) -> &mut Self {
             self.class("CPosition").u8(at).u16(beaming).u32(data).u8(0);
             self.count(u16::try_from(notes.len()).unwrap());
             for (st, fr, fl, cx) in notes {
@@ -1216,32 +1358,93 @@ mod tests {
 
     fn made() -> Vec<u8> {
         let mut w = W::default();
-        w.u32(0x6261_7470).u16(4).u8(0).u8(1).text("A Song").text("A Band").u8(3);
-        w.u8(0).text("Composer").text("Writer").text("Arr").text("Transcriber").text("Bass transcriber");
+        w.u32(0x6261_7470)
+            .u16(4)
+            .u8(0)
+            .u8(1)
+            .text("A Song")
+            .text("A Band")
+            .u8(3);
+        w.u8(0)
+            .text("Composer")
+            .text("Writer")
+            .text("Arr")
+            .text("Transcriber")
+            .text("Bass transcriber");
         w.text("(c)").text("la la").text("play it well").text("");
-        w.count(1).class("CGuitar").u8(0).text("Rhythm").u8(25).u8(100).u8(64).u8(0).u8(0).u8(0).u8(0).u8(2);
-        w.text("Standard").u8(1).u8(6).u8(64).u8(59).u8(55).u8(50).u8(45).u8(40);
+        w.count(1)
+            .class("CGuitar")
+            .u8(0)
+            .text("Rhythm")
+            .u8(25)
+            .u8(100)
+            .u8(64)
+            .u8(0)
+            .u8(0)
+            .u8(0)
+            .u8(0)
+            .u8(2);
+        w.text("Standard")
+            .u8(1)
+            .u8(6)
+            .u8(64)
+            .u8(59)
+            .u8(55)
+            .u8(50)
+            .u8(45)
+            .u8(40);
         w.count(0);
         w.count(0);
         w.count(1).class("CGuitarIn").u16(0).u8(0).u8(0).u16(0x0100);
-        w.count(1).class("CTempoMarker").u16(0).u8(0).u32((1 << 27) | (2 << 23) | 200).text("");
+        w.count(1)
+            .class("CTempoMarker")
+            .u16(0)
+            .u8(0)
+            .u32((1 << 27) | (2 << 23) | 200)
+            .text("");
         w.count(1).class("CDynamic").u16(0).u8(0).u8(1).u16(0x4e00);
         w.count(0);
         w.count(1).class("CSection").rect().u8(4 << 5 | 2);
         w.u8(20).u8(0).u8(0).u8(0);
         w.barline(0, 0, 0, 0x10, THREE_FOUR, 0x7f, "");
         w.count(0);
-        w.count(1).class("CChordText").u8(1).u16(0x1212).u8(0).u16(0).u8(0);
+        w.count(1)
+            .class("CChordText")
+            .u8(1)
+            .u16(0x1212)
+            .u8(0)
+            .u16(0)
+            .u8(0);
         w.count(0);
         w.count(1).class("CStaff").u8(0).u8(6).u8(0).u8(0).u8(0);
         w.count(4);
-        w.position(1, 0, 4 << 24, &[(1, 3, 0, vec![]), (2, 0, 0, vec![(u32::from(b'e') << 24) | (1 << 20) | (4 << 4) | (1 << 8)])]);
+        w.position(
+            1,
+            0,
+            4 << 24,
+            &[
+                (1, 3, 0, vec![]),
+                (
+                    2,
+                    0,
+                    0,
+                    vec![(u32::from(b'e') << 24) | (1 << 20) | (4 << 4) | (1 << 8)],
+                ),
+            ],
+        );
         w.position(2, 0, 4 << 24, &[(1, 5, 0x08, vec![])]);
         w.position(3, 0, 4 << 24, &[(1, 5, 0x01, vec![])]);
         w.position(5, 0, (2 << 24) | 1, &[(0, 0, 0, vec![])]);
         w.count(0);
         w.count(1);
-        w.class("CBarline").u8(4).u8(0).u8(0).u32(0).u8(0).u8(0x7f).text("");
+        w.class("CBarline")
+            .u8(4)
+            .u8(0)
+            .u8(0)
+            .u32(0)
+            .u8(0)
+            .u8(0x7f)
+            .text("");
         for _ in 0..8 {
             w.count(0);
         }
@@ -1276,7 +1479,10 @@ mod tests {
 
     #[test]
     fn older_and_foreign_files_are_refused() {
-        assert!(matches!(import_ptb(b"not a power tab file"), Err(FormatError::Damaged(_))));
+        assert!(matches!(
+            import_ptb(b"not a power tab file"),
+            Err(FormatError::Damaged(_))
+        ));
         let mut old = made();
         old[4] = 1;
         assert!(matches!(import_ptb(&old), Err(FormatError::Unsupported(m)) if m.contains("1.5")));
@@ -1286,7 +1492,9 @@ mod tests {
     // repository). Each passes without its file, so a fresh checkout isn't left failing.
 
     fn sample(name: &str) -> Option<Vec<u8>> {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/ptb").join(name);
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../shots/ptb")
+            .join(name);
         std::fs::read(p).ok()
     }
 
@@ -1302,7 +1510,9 @@ mod tests {
 
     #[test]
     fn the_samples_header_is_read() {
-        let Some((h, ..)) = scores("song_header.ptb") else { return };
+        let Some((h, ..)) = scores("song_header.ptb") else {
+            return;
+        };
         assert_eq!(h.title, "Some Title");
         assert_eq!(h.artist, "Some Artist");
         assert_eq!(h.composer, "Some Author");
@@ -1316,7 +1526,9 @@ mod tests {
 
     #[test]
     fn the_samples_guitars_are_read() {
-        let Some((_, g, b)) = scores("guitars.ptb") else { return };
+        let Some((_, g, b)) = scores("guitars.ptb") else {
+            return;
+        };
         assert_eq!((g.guitars.len(), b.guitars.len()), (2, 1));
         assert_eq!(g.guitars[0].description, "First Player");
         assert_eq!(g.guitars[1].description, "Second Player");
@@ -1327,7 +1539,9 @@ mod tests {
 
     #[test]
     fn the_samples_bar_line_carries_its_changes() {
-        let Some((_, g, _)) = scores("barlines.ptb") else { return };
+        let Some((_, g, _)) = scores("barlines.ptb") else {
+            return;
+        };
         let b = &g.systems[0].bars[0];
         assert_eq!(b.kind, 1, "a double bar");
         assert_eq!(b.rehearsal.as_deref(), Some("A: Intro"));
@@ -1341,14 +1555,26 @@ mod tests {
 
     #[test]
     fn the_samples_tempo_is_a_half_note_at_99() {
-        let Some((_, g, _)) = scores("tempo_markers.ptb") else { return };
-        assert_eq!((g.tempos[0].at, g.tempos[0].text.as_str()), (3, "Fast Rock"));
-        assert_eq!(import_ptb(&sample("tempo_markers.ptb").unwrap()).unwrap().tempo, 198);
+        let Some((_, g, _)) = scores("tempo_markers.ptb") else {
+            return;
+        };
+        assert_eq!(
+            (g.tempos[0].at, g.tempos[0].text.as_str()),
+            (3, "Fast Rock")
+        );
+        assert_eq!(
+            import_ptb(&sample("tempo_markers.ptb").unwrap())
+                .unwrap()
+                .tempo,
+            198
+        );
     }
 
     #[test]
     fn the_samples_endings_are_numbered_two_and_three() {
-        let Some((_, g, _)) = scores("alternate_endings.ptb") else { return };
+        let Some((_, g, _)) = scores("alternate_endings.ptb") else {
+            return;
+        };
         assert_eq!((g.endings[0].data >> 16) & 0xff, 0b110);
         let song = import_ptb(&sample("alternate_endings.ptb").unwrap()).unwrap();
         assert!(song.master.iter().any(|m| m.endings & 0b110 == 0b110));
@@ -1356,16 +1582,23 @@ mod tests {
 
     #[test]
     fn the_samples_directions_are_a_coda_and_a_segno() {
-        let Some((_, g, _)) = scores("directions.ptb") else { return };
+        let Some((_, g, _)) = scores("directions.ptb") else {
+            return;
+        };
         let (at, symbols) = &g.systems[0].directions[0];
         assert_eq!((*at, symbols.len()), (9, 2));
         assert_eq!((symbols[0] >> 8, symbols[0] & 0x3f), (0, 1));
-        assert_eq!((symbols[1] >> 8, symbols[1] & 0x3f, (symbols[1] >> 6) & 3), (2, 2, 1));
+        assert_eq!(
+            (symbols[1] >> 8, symbols[1] & 0x3f, (symbols[1] >> 6) & 3),
+            (2, 2, 1)
+        );
     }
 
     #[test]
     fn the_samples_dynamic_is_mezzo_piano() {
-        let Some((_, g, _)) = scores("staves.ptb") else { return };
+        let Some((_, g, _)) = scores("staves.ptb") else {
+            return;
+        };
         assert_eq!(g.systems[0].staves.len(), 2);
         let d = g.dynamics.iter().find(|d| d.staff == 1).unwrap();
         assert_eq!(d.at, 4);
@@ -1374,7 +1607,9 @@ mod tests {
 
     #[test]
     fn the_samples_positions_carry_their_marks() {
-        let Some((_, g, _)) = scores("positions.ptb") else { return };
+        let Some((_, g, _)) = scores("positions.ptb") else {
+            return;
+        };
         let v = &g.systems[0].staves[0].voices[0];
         assert_eq!((v.len(), v[0].at), (3, 2));
         assert_eq!(dur_of(v[0].data >> 24), Some(Dur::Half));
@@ -1393,12 +1628,17 @@ mod tests {
 
     #[test]
     fn the_samples_notes_carry_their_marks() {
-        let Some((_, g, _)) = scores("notes.ptb") else { return };
+        let Some((_, g, _)) = scores("notes.ptb") else {
+            return;
+        };
         let v = &g.systems[0].staves[0].voices[0];
         let n1 = convert_note(&v[0].notes[0], &v[0]);
         assert_eq!((n1.fret, n1.string), (3, 3));
         assert!(n1.ghost && n1.hammer);
-        assert_eq!(symbol(&v[0].notes[0].complex, b'f').map(|x| x & 0xff), Some(15));
+        assert_eq!(
+            symbol(&v[0].notes[0].complex, b'f').map(|x| x & 0xff),
+            Some(15)
+        );
         let n2 = convert_note(&v[1].notes[0], &v[1]);
         assert_eq!(n2.trill, 1);
         assert!(n2.harmonic);
@@ -1407,21 +1647,31 @@ mod tests {
 
     #[test]
     fn the_samples_bends_are_read() {
-        let Some((_, g, _)) = scores("bends.ptb") else { return };
+        let Some((_, g, _)) = scores("bends.ptb") else {
+            return;
+        };
         let v = &g.systems[0].staves[0].voices[0];
         let x = symbol(&v[0].notes[0].complex, b'e').unwrap();
-        assert_eq!(((x >> 20) & 0xf, (x >> 4) & 0xf, x & 0xf, (x >> 8) & 0xff), (2, 3, 0, 1));
+        assert_eq!(
+            ((x >> 20) & 0xf, (x >> 4) & 0xf, x & 0xf, (x >> 8) & 0xff),
+            (2, 3, 0, 1)
+        );
         let y = symbol(&v[1].notes[0].complex, b'e').unwrap();
         assert_eq!((y >> 20) & 0xf, 7, "an immediate release");
     }
 
     #[test]
     fn the_samples_chord_names_are_spelled() {
-        let Some((_, g, _)) = scores("chordtext.ptb") else { return };
+        let Some((_, g, _)) = scores("chordtext.ptb") else {
+            return;
+        };
         let chords = &g.systems[0].chords;
         assert_eq!((chords.len(), chords[0].0), (2, 4));
         let first = &chords[0].1;
-        assert!(first.starts_with("(F#maj7") && first.ends_with("/Bb)"), "{first}");
+        assert!(
+            first.starts_with("(F#maj7") && first.ends_with("/Bb)"),
+            "{first}"
+        );
         assert!(first.contains("add9") && first.contains("#11"), "{first}");
         assert_eq!(chords[1].1, "C/F");
     }
@@ -1429,11 +1679,14 @@ mod tests {
     #[test]
     fn every_sample_opens() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/ptb");
-        let Ok(files) = std::fs::read_dir(dir) else { return };
+        let Ok(files) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in files {
             let p = e.unwrap().path();
             if p.extension().is_some_and(|x| x == "ptb") {
-                let song = import_ptb(&std::fs::read(&p).unwrap()).unwrap_or_else(|e| panic!("{}: {e}", p.display()));
+                let song = import_ptb(&std::fs::read(&p).unwrap())
+                    .unwrap_or_else(|e| panic!("{}: {e}", p.display()));
                 assert!(!song.master.is_empty() && !song.tracks.is_empty());
             }
         }

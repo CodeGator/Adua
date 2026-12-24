@@ -35,7 +35,9 @@ impl Entry {
             }
             Entry::Octave(v) => octave_name(*v).to_string(),
             Entry::Clef(sign) => {
-                let (code, name) = super::popups::clef_name(*sign).split_once("  ").unwrap_or_default();
+                let (code, name) = super::popups::clef_name(*sign)
+                    .split_once("  ")
+                    .unwrap_or_default();
                 format!("{name} clef ({code})")
             }
             Entry::Target(t) => TARGET_NAMES[*t as usize].to_string(),
@@ -86,7 +88,9 @@ fn octave_name(v: i8) -> &'static str {
 
 /// Flats and sharps of the major and minor keys, by name ("Bb", "F#m"), as the key dialog writes them.
 fn key_named(root: &str, minor: bool) -> Option<i8> {
-    (-7..=7i8).find(|&k| super::popups::key_short(k, minor) == format!("{root}{}", if minor { "m" } else { "" }))
+    (-7..=7i8).find(|&k| {
+        super::popups::key_short(k, minor) == format!("{root}{}", if minor { "m" } else { "" })
+    })
 }
 
 /// The chord endings that are offered, as typed, and how the score writes them.
@@ -127,7 +131,13 @@ fn root_and_ending(term: &str) -> Option<(String, String)> {
     let rest = chars.as_str();
     let (acc, ending) = match rest.chars().next() {
         Some('#') => ("#", &rest[1..]),
-        Some('b') if rest.len() == 1 || !rest[1..].starts_with(|c: char| c.is_ascii_alphabetic()) || rest.starts_with("bm") => ("b", &rest[1..]),
+        Some('b')
+            if rest.len() == 1
+                || !rest[1..].starts_with(|c: char| c.is_ascii_alphabetic())
+                || rest.starts_with("bm") =>
+        {
+            ("b", &rest[1..])
+        }
         _ => ("", rest),
     };
     Some((format!("{first}{acc}"), ending.trim().to_lowercase()))
@@ -136,7 +146,10 @@ fn root_and_ending(term: &str) -> Option<(String, String)> {
 /// Everything that can be put on the score, in the order the list shows it with nothing typed:
 /// the chord roots, then dynamics, octave signs, key signatures and directions.
 pub fn catalog() -> Vec<Entry> {
-    const ROOTS: [&str; 17] = ["C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb", "B"];
+    const ROOTS: [&str; 17] = [
+        "C", "C#", "Db", "D", "D#", "Eb", "E", "F", "F#", "Gb", "G", "G#", "Ab", "A", "A#", "Bb",
+        "B",
+    ];
     let mut out: Vec<Entry> = ROOTS.iter().map(|r| Entry::Chord(r.to_string())).collect();
     out.extend(Dynamic::ALL.iter().map(|d| Entry::Dynamic(*d)));
     out.extend([1, 2, -1, -2].map(Entry::Octave));
@@ -180,7 +193,10 @@ pub fn entries(term: &str) -> Vec<Entry> {
             out.push(Entry::Octave(v));
         }
     }
-    let words = |name: &str| low.split_whitespace().all(|w| name.to_lowercase().contains(w));
+    let words = |name: &str| {
+        low.split_whitespace()
+            .all(|w| name.to_lowercase().contains(w))
+    };
     for e in catalog() {
         let name = e.name();
         let short_jump = match &e {
@@ -232,7 +248,11 @@ mod tests {
         assert!(entries("D.S. al fine").contains(&Entry::Jump(DirJump::DalSegnoAlFine)));
         assert_eq!(entries("dolce").last(), Some(&Entry::Text("dolce".into())));
         assert_eq!(entries("  "), catalog(), "nothing typed lists everything");
-        assert_eq!(catalog()[0], Entry::Chord("C".into()), "the chord roots come first, as in Guitar Pro 8");
+        assert_eq!(
+            catalog()[0],
+            Entry::Chord("C".into()),
+            "the chord roots come first, as in Guitar Pro 8"
+        );
         assert_eq!(catalog()[1], Entry::Chord("C#".into()));
     }
 }

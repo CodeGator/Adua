@@ -6,9 +6,9 @@
 //! A section's text uses inline chords: `[E]Let my heart be a [B]temple`.
 //! A line starting with `|` is a line of bars: `| E /// | B //// |`.
 
-use adua_formats::FormatError;
-use crate::num;
 use crate::chartnum::ChordsAs;
+use crate::num;
+use adua_formats::FormatError;
 use egui::{Align2, Color32, FontFamily, FontId, Painter, Pos2, Rect, Stroke, Vec2};
 use serde::{Deserialize, Serialize};
 
@@ -16,7 +16,9 @@ pub const EXT: &str = "gcx";
 
 /// Whether a file is a chord chart (by its ending).
 pub fn is_chart_path(p: &std::path::Path) -> bool {
-    p.extension().map(|e| e.eq_ignore_ascii_case(EXT)).unwrap_or(false)
+    p.extension()
+        .map(|e| e.eq_ignore_ascii_case(EXT))
+        .unwrap_or(false)
 }
 
 /// A chart page in points at zoom 1 (A4, as score pages).
@@ -79,7 +81,9 @@ impl Kind {
     pub fn tint(self) -> Option<Color32> {
         match self {
             Kind::Verse => Some(Color32::from_rgb(244, 204, 204)),
-            Kind::Intro | Kind::Interlude | Kind::Instrumental | Kind::Solo => Some(Color32::from_rgb(255, 242, 204)),
+            Kind::Intro | Kind::Interlude | Kind::Instrumental | Kind::Solo => {
+                Some(Color32::from_rgb(255, 242, 204))
+            }
             Kind::Bridge => Some(Color32::from_rgb(208, 224, 227)),
             Kind::PreChorus => Some(Color32::from_rgb(217, 234, 211)),
             Kind::Outro => Some(Color32::from_rgb(252, 229, 205)),
@@ -123,11 +127,26 @@ impl Default for TextLook {
 
 impl TextLook {
     pub fn new(family: &str, size: f32, bold: bool, c: Color32) -> TextLook {
-        TextLook { family: family.into(), size, bold, italic: false, color: rgb(c) }
+        TextLook {
+            family: family.into(),
+            size,
+            bold,
+            italic: false,
+            color: rgb(c),
+        }
     }
     pub fn font(&self, z: f32) -> FontId {
-        let fam = if crate::style::FONTS.iter().any(|f| f.0 == self.family) { self.family.as_str() } else { "Arial" };
-        FontId::new((self.size * z).max(1.0), FontFamily::Name(format!("{fam}|{}", self.bold as usize + 2 * self.italic as usize).into()))
+        let fam = if crate::style::FONTS.iter().any(|f| f.0 == self.family) {
+            self.family.as_str()
+        } else {
+            "Arial"
+        };
+        FontId::new(
+            (self.size * z).max(1.0),
+            FontFamily::Name(
+                format!("{fam}|{}", self.bold as usize + 2 * self.italic as usize).into(),
+            ),
+        )
     }
     pub fn ink(&self) -> Color32 {
         color(self.color)
@@ -247,7 +266,10 @@ impl ChartLook {
     }
     /// The same list with every kind present, in order (for the editor).
     pub fn fix_kind_colors(&mut self) {
-        let all: Vec<(Kind, Option<Rgb>)> = Kind::ALL.iter().map(|k| (*k, self.kind_color(*k))).collect();
+        let all: Vec<(Kind, Option<Rgb>)> = Kind::ALL
+            .iter()
+            .map(|k| (*k, self.kind_color(*k)))
+            .collect();
         self.kind_colors = all;
     }
 }
@@ -267,7 +289,14 @@ pub struct Section {
 
 impl Default for Section {
     fn default() -> Self {
-        Section { id: 0, name: "Verse 1".into(), kind: Kind::Verse, text: String::new(), color: None, new_column: false }
+        Section {
+            id: 0,
+            name: "Verse 1".into(),
+            kind: Kind::Verse,
+            text: String::new(),
+            color: None,
+            new_column: false,
+        }
     }
 }
 
@@ -303,13 +332,24 @@ pub struct MapEntry {
 
 impl Default for MapEntry {
     fn default() -> Self {
-        MapEntry { section: 0, repeat: 1, label: String::new(), color: None, tempo: None, tempo_ramp: false }
+        MapEntry {
+            section: 0,
+            repeat: 1,
+            label: String::new(),
+            color: None,
+            tempo: None,
+            tempo_ramp: false,
+        }
     }
 }
 
 impl MapEntry {
     pub fn new(section: u32, repeat: u8) -> MapEntry {
-        MapEntry { section, repeat, ..Default::default() }
+        MapEntry {
+            section,
+            repeat,
+            ..Default::default()
+        }
     }
 }
 
@@ -347,7 +387,14 @@ impl Default for ChordChart {
 
 impl ChordChart {
     pub fn new_blank() -> ChordChart {
-        let s = |id: u32, name: &str, kind: Kind, text: &str| Section { id, name: name.into(), kind, text: text.into(), color: kind.tint().map(rgb), new_column: false };
+        let s = |id: u32, name: &str, kind: Kind, text: &str| Section {
+            id,
+            name: name.into(),
+            kind,
+            text: text.into(),
+            color: kind.tint().map(rgb),
+            new_column: false,
+        };
         ChordChart {
             format: FORMAT.into(),
             title: "Untitled".into(),
@@ -361,10 +408,24 @@ impl ChordChart {
             chords_as: ChordsAs::Names,
             sections: vec![
                 s(1, "Intro", Kind::Intro, "| G /// | C /// | G /// | D /// |"),
-                s(2, "Verse 1", Kind::Verse, "[G]Write your first line [C]here\n[G]Chords go in [D]brackets"),
-                s(3, "Chorus", Kind::Chorus, "[C]This is the [G]chorus\n[C]Sing it [D]loud"),
+                s(
+                    2,
+                    "Verse 1",
+                    Kind::Verse,
+                    "[G]Write your first line [C]here\n[G]Chords go in [D]brackets",
+                ),
+                s(
+                    3,
+                    "Chorus",
+                    Kind::Chorus,
+                    "[C]This is the [G]chorus\n[C]Sing it [D]loud",
+                ),
             ],
-            map: vec![MapEntry::new(1, 1), MapEntry::new(2, 1), MapEntry::new(3, 1)],
+            map: vec![
+                MapEntry::new(1, 1),
+                MapEntry::new(2, 1),
+                MapEntry::new(3, 1),
+            ],
             diagrams: vec!["G".into(), "C".into(), "D".into()],
             copyright: String::new(),
             look: ChartLook::standard(),
@@ -373,7 +434,14 @@ impl ChordChart {
 
     /// A made-up example in the layout of the person's picture.
     pub fn sample() -> ChordChart {
-        let s = |id: u32, name: &str, kind: Kind, text: &str| Section { id, name: name.into(), kind, text: text.into(), color: kind.tint().map(rgb), new_column: false };
+        let s = |id: u32, name: &str, kind: Kind, text: &str| Section {
+            id,
+            name: name.into(),
+            kind,
+            text: text.into(),
+            color: kind.tint().map(rgb),
+            new_column: false,
+        };
         let m = MapEntry::new;
         ChordChart {
             format: FORMAT.into(),
@@ -387,22 +455,89 @@ impl ChordChart {
             key: "E".into(),
             chords_as: ChordsAs::Names,
             sections: vec![
-                s(1, "Intro", Kind::Intro, "| E /// | B //// | C#m /// | A /// | E /// |"),
-                s(2, "Verse 1", Kind::Verse, "[E]Out along the river road\n[B]Where the morning light is slow\n[C#m]Every step a quiet song\n[A]Walking where the [E]day be[B]longs"),
-                s(3, "Verse 2", Kind::Verse, "[E]Birds are calling from the trees\n[B]Carried on the open breeze\n[C#m]Nothing here I need to find\n[A]Leave the noise [E]behind"),
-                s(4, "Chorus", Kind::Chorus, "And the [A]sun comes up a[E]gain\nOver [A]hills and through the [E]rain\nWe keep [A]walk[B]ing [C#m]on and [E]on [B]"),
-                s(5, "Interlude", Kind::Interlude, "| E /// | B //// | C# /// | A /// |"),
-                s(6, "Verse 3", Kind::Verse, "[E]When the evening settles in\n[B]And the road comes round again\n[C#m]I will keep this morning near\n[A]Every step still [E]clear"),
-                s(7, "Bridge", Kind::Bridge, "[C#m]Step by step and side by [E]side\n[A]Open road and open [E]sky\n[E]Here we go, here we [B]go"),
-                s(8, "Verse 4", Kind::Verse, "[C#m]Lanterns hanging in the square\n[B]Music drifting through the air\n[A]Every window, every [E]light"),
-                s(9, "Verse 5", Kind::Verse, "Walk with [A]me until the [E]dawn\nSing a[A]long the road we're [E]on\nWe will [A]go where [B]rivers [A]bend and [E]never [B]stop"),
-                s(10, "Interlude 2", Kind::Interlude, "| C#m /// //// | A /// //// |"),
+                s(
+                    1,
+                    "Intro",
+                    Kind::Intro,
+                    "| E /// | B //// | C#m /// | A /// | E /// |",
+                ),
+                s(
+                    2,
+                    "Verse 1",
+                    Kind::Verse,
+                    "[E]Out along the river road\n[B]Where the morning light is slow\n[C#m]Every step a quiet song\n[A]Walking where the [E]day be[B]longs",
+                ),
+                s(
+                    3,
+                    "Verse 2",
+                    Kind::Verse,
+                    "[E]Birds are calling from the trees\n[B]Carried on the open breeze\n[C#m]Nothing here I need to find\n[A]Leave the noise [E]behind",
+                ),
+                s(
+                    4,
+                    "Chorus",
+                    Kind::Chorus,
+                    "And the [A]sun comes up a[E]gain\nOver [A]hills and through the [E]rain\nWe keep [A]walk[B]ing [C#m]on and [E]on [B]",
+                ),
+                s(
+                    5,
+                    "Interlude",
+                    Kind::Interlude,
+                    "| E /// | B //// | C# /// | A /// |",
+                ),
+                s(
+                    6,
+                    "Verse 3",
+                    Kind::Verse,
+                    "[E]When the evening settles in\n[B]And the road comes round again\n[C#m]I will keep this morning near\n[A]Every step still [E]clear",
+                ),
+                s(
+                    7,
+                    "Bridge",
+                    Kind::Bridge,
+                    "[C#m]Step by step and side by [E]side\n[A]Open road and open [E]sky\n[E]Here we go, here we [B]go",
+                ),
+                s(
+                    8,
+                    "Verse 4",
+                    Kind::Verse,
+                    "[C#m]Lanterns hanging in the square\n[B]Music drifting through the air\n[A]Every window, every [E]light",
+                ),
+                s(
+                    9,
+                    "Verse 5",
+                    Kind::Verse,
+                    "Walk with [A]me until the [E]dawn\nSing a[A]long the road we're [E]on\nWe will [A]go where [B]rivers [A]bend and [E]never [B]stop",
+                ),
+                s(
+                    10,
+                    "Interlude 2",
+                    Kind::Interlude,
+                    "| C#m /// //// | A /// //// |",
+                ),
             ],
-            map: vec![m(1, 1), m(2, 1), m(3, 1), m(4, 1), m(5, 1), m(6, 1), m(8, 1), m(4, 1), m(9, 1), m(10, 1), m(7, 2), m(4, 1), m(9, 1)],
+            map: vec![
+                m(1, 1),
+                m(2, 1),
+                m(3, 1),
+                m(4, 1),
+                m(5, 1),
+                m(6, 1),
+                m(8, 1),
+                m(4, 1),
+                m(9, 1),
+                m(10, 1),
+                m(7, 2),
+                m(4, 1),
+                m(9, 1),
+            ],
             diagrams: vec!["E5".into(), "A".into(), "C#".into(), "B".into()],
             copyright: "\u{00A9} 2026 Adua demo. Words and music made up for this example.".into(),
             // As in the person's picture: with chord diagrams.
-            look: ChartLook { show_diagrams: true, ..ChartLook::standard() },
+            look: ChartLook {
+                show_diagrams: true,
+                ..ChartLook::standard()
+            },
         }
     }
 
@@ -412,15 +547,23 @@ impl ChordChart {
 
     /// Sections in the map: how many (they come first in the list once in order).
     pub fn played_count(&self) -> usize {
-        self.sections.iter().filter(|s| self.map.iter().any(|e| e.section == s.id)).count()
+        self.sections
+            .iter()
+            .filter(|s| self.map.iter().any(|e| e.section == s.id))
+            .count()
     }
 
     /// Puts the sections list in the order the sections are first played in
     /// the map (the order they print); sections not in the map come last.
     pub fn sync_sections(&mut self) {
         let map = &self.map;
-        let first = |id: u32| map.iter().position(|e| e.section == id).unwrap_or(usize::MAX);
-        let mut keyed: Vec<(usize, Section)> = self.sections.drain(..).map(|s| (first(s.id), s)).collect();
+        let first = |id: u32| {
+            map.iter()
+                .position(|e| e.section == id)
+                .unwrap_or(usize::MAX)
+        };
+        let mut keyed: Vec<(usize, Section)> =
+            self.sections.drain(..).map(|s| (first(s.id), s)).collect();
         keyed.sort_by_key(|k| k.0);
         self.sections = keyed.into_iter().map(|k| k.1).collect();
     }
@@ -428,7 +571,11 @@ impl ChordChart {
     /// Whether section `i` can move one place earlier (`dir` -1) or later (+1).
     pub fn can_move_section(&self, i: usize, dir: i32) -> bool {
         let played = self.played_count();
-        let (lo, hi) = if i < played { (0, played) } else { (played, self.sections.len()) };
+        let (lo, hi) = if i < played {
+            (0, played)
+        } else {
+            (played, self.sections.len())
+        };
         let j = i as i64 + dir as i64;
         j >= lo as i64 && j < hi as i64
     }
@@ -462,7 +609,12 @@ impl ChordChart {
     pub fn diagram_choices(&self) -> Vec<(String, bool)> {
         let used = self.chords_used();
         let mut out: Vec<(String, bool)> = used.iter().map(|u| (u.clone(), true)).collect();
-        out.extend(self.diagrams.iter().filter(|d| !used.contains(d)).map(|d| (d.clone(), false)));
+        out.extend(
+            self.diagrams
+                .iter()
+                .filter(|d| !used.contains(d))
+                .map(|d| (d.clone(), false)),
+        );
         out
     }
 
@@ -470,11 +622,20 @@ impl ChordChart {
     /// the song first plays their chords.
     pub fn set_diagram(&mut self, name: &str, on: bool) {
         let used = self.chords_used();
-        let mut chosen: Vec<String> = self.diagrams.iter().filter(|d| d.as_str() != name).cloned().collect();
+        let mut chosen: Vec<String> = self
+            .diagrams
+            .iter()
+            .filter(|d| d.as_str() != name)
+            .cloned()
+            .collect();
         if on {
             chosen.push(name.to_string());
         }
-        let mut out: Vec<String> = used.iter().filter(|u| chosen.contains(u)).cloned().collect();
+        let mut out: Vec<String> = used
+            .iter()
+            .filter(|u| chosen.contains(u))
+            .cloned()
+            .collect();
         out.extend(chosen.into_iter().filter(|c| !used.contains(c)));
         self.diagrams = out;
     }
@@ -508,7 +669,9 @@ impl ChordChart {
     /// " — 72 → 80 BPM" when it changes gradually from there.
     pub fn tempo_note(&self, entry: usize) -> String {
         let pts = self.tempo_points();
-        let Some(k) = pts.iter().position(|p| p.0 == entry) else { return String::new() };
+        let Some(k) = pts.iter().position(|p| p.0 == entry) else {
+            return String::new();
+        };
         let (_, t, ramp) = pts[k];
         if entry == 0 && !ramp {
             return String::new();
@@ -530,7 +693,11 @@ impl ChordChart {
         if kind == Kind::Verse {
             return format!("Verse {}", count + 1);
         }
-        if count == 0 { base.to_string() } else { format!("{base} {}", count + 1) }
+        if count == 0 {
+            base.to_string()
+        } else {
+            format!("{base} {}", count + 1)
+        }
     }
 
     /// Every chord name used, in order of first use.
@@ -569,18 +736,22 @@ impl ChordChart {
 
     /// A chord as the pages write it: its name, or its number in the chart's key.
     pub fn shown_chord(&self, name: &str) -> String {
-        crate::chartnum::chord_number(name, &self.key, self.chords_as).unwrap_or_else(|| name.to_string())
+        crate::chartnum::chord_number(name, &self.key, self.chords_as)
+            .unwrap_or_else(|| name.to_string())
     }
 
     /// The chart as stage mode shows it.
     pub fn on_stage(&self) -> ChordChart {
-        ChordChart { look: ChartLook::on_stage(), ..self.clone() }
+        ChordChart {
+            look: ChartLook::on_stage(),
+            ..self.clone()
+        }
     }
 
     pub fn load(path: &std::path::Path) -> Result<ChordChart, FormatError> {
         let data = std::fs::read(path)?;
-        let mut c: ChordChart =
-            serde_json::from_slice(&data).map_err(|e| FormatError::Damaged(format!("Not a chord chart: {e}")))?;
+        let mut c: ChordChart = serde_json::from_slice(&data)
+            .map_err(|e| FormatError::Damaged(format!("Not a chord chart: {e}")))?;
         c.look.fix_kind_colors();
         Ok(c)
     }
@@ -599,7 +770,10 @@ impl ChordChart {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Line {
     /// A lyric line with chords placed at character positions of the lyric.
-    Lyric { text: String, chords: Vec<(usize, String)> },
+    Lyric {
+        text: String,
+        chords: Vec<(usize, String)>,
+    },
     /// A line of bars, written as typed: `| E /// | B //// |`.
     Bars(String),
 }
@@ -621,7 +795,11 @@ pub fn parse(text: &str) -> Vec<Line> {
             lyric.push_str(&rest[..open]);
             match rest[open + 1..].find(']') {
                 Some(close) => {
-                    let name = rest[open + 1..open + 1 + close].trim().trim_matches(|c| c == '[' || c == ']').trim().to_string();
+                    let name = rest[open + 1..open + 1 + close]
+                        .trim()
+                        .trim_matches(|c| c == '[' || c == ']')
+                        .trim()
+                        .to_string();
                     if !name.is_empty() {
                         chords.push((lyric.chars().count(), name));
                     }
@@ -636,7 +814,10 @@ pub fn parse(text: &str) -> Vec<Line> {
             }
         }
         lyric.push_str(rest);
-        out.push(Line::Lyric { text: lyric, chords });
+        out.push(Line::Lyric {
+            text: lyric,
+            chords,
+        });
     }
     out
 }
@@ -645,7 +826,10 @@ pub fn parse(text: &str) -> Vec<Line> {
 /// string (-1 = not played).
 pub fn shape(name: &str) -> Option<[i8; 6]> {
     // Worked out from the name: any chord the name describes gets a diagram.
-    let n = name.trim().replace('\u{266F}', "#").replace('\u{266D}', "b");
+    let n = name
+        .trim()
+        .replace('\u{266F}', "#")
+        .replace('\u{266D}', "b");
     let (root, rest, bass) = split_chord(&n)?;
     crate::chordshape::shape_of(&n, root, &rest, bass)
 }
@@ -670,7 +854,11 @@ fn note_name(pc: i32, flats: bool) -> &'static str {
 
 /// Whether a key is written with flats (F, Bb, Eb ... and their relative minors).
 fn key_uses_flats(root: i32, minor: bool) -> bool {
-    let major = if minor { (root + 3).rem_euclid(12) } else { root.rem_euclid(12) };
+    let major = if minor {
+        (root + 3).rem_euclid(12)
+    } else {
+        root.rem_euclid(12)
+    };
     // F, Bb, Eb, Ab and Db major; F# rather than Gb, but Ebm rather than D#m.
     matches!(major, 5 | 10 | 3 | 8 | 1) || (minor && major == 6)
 }
@@ -736,7 +924,9 @@ pub fn transpose_text(text: &str, semis: i32, flats: bool) -> String {
             out.push('\n');
         }
         if line.trim_start().starts_with('|') {
-            out.push_str(&map_bar_chords(line, |name| transpose_chord(name, semis, flats)));
+            out.push_str(&map_bar_chords(line, |name| {
+                transpose_chord(name, semis, flats)
+            }));
             continue;
         }
         let mut rest = line;
@@ -744,7 +934,11 @@ pub fn transpose_text(text: &str, semis: i32, flats: bool) -> String {
             out.push_str(&rest[..=open]);
             match rest[open + 1..].find(']') {
                 Some(close) => {
-                    out.push_str(&transpose_chord(&rest[open + 1..open + 1 + close], semis, flats));
+                    out.push_str(&transpose_chord(
+                        &rest[open + 1..open + 1 + close],
+                        semis,
+                        flats,
+                    ));
                     out.push(']');
                     rest = &rest[open + 1 + close + 1..];
                 }
@@ -803,16 +997,21 @@ impl ChordChart {
 
 /// The 12 major keys, for choosing a key to move to.
 pub fn key_names(minor: bool, flats: bool) -> Vec<String> {
-    (0..12).map(|k| format!("{}{}", note_name(k, flats), if minor { "m" } else { "" })).collect()
+    (0..12)
+        .map(|k| format!("{}{}", note_name(k, flats), if minor { "m" } else { "" }))
+        .collect()
 }
-
 
 /// Measures text: its width in page points for a font at zoom 1.
 pub type Measure<'a> = &'a dyn Fn(&str, &FontId) -> f32;
 
 /// Measures with the real fonts, through a painter.
 pub fn painter_measure(p: &Painter) -> impl Fn(&str, &FontId) -> f32 + '_ {
-    move |t: &str, f: &FontId| p.layout_no_wrap(t.to_string(), f.clone(), Color32::BLACK).size().x
+    move |t: &str, f: &FontId| {
+        p.layout_no_wrap(t.to_string(), f.clone(), Color32::BLACK)
+            .size()
+            .x
+    }
 }
 
 /// A rough measure (for tests): half the font size per character.
@@ -825,13 +1024,33 @@ pub fn rough_measure(t: &str, f: &FontId) -> f32 {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Item {
     /// A section's name above its lines.
-    Heading { index: usize, text: String, color: Option<Rgb> },
+    Heading {
+        index: usize,
+        text: String,
+        color: Option<Rgb>,
+    },
     /// "Repeat Chorus" for a section printed earlier.
-    Repeat { index: usize, text: String, color: Option<Rgb> },
+    Repeat {
+        index: usize,
+        text: String,
+        color: Option<Rgb>,
+    },
     /// Chord names, each at its distance from the line's start.
-    Chords { index: usize, chords: Vec<(f32, String)>, band: f32 },
-    Lyric { index: usize, text: String, band: f32 },
-    Bars { index: usize, text: String, band: f32 },
+    Chords {
+        index: usize,
+        chords: Vec<(f32, String)>,
+        band: f32,
+    },
+    Lyric {
+        index: usize,
+        text: String,
+        band: f32,
+    },
+    Bars {
+        index: usize,
+        text: String,
+        band: f32,
+    },
     /// A row of chord diagrams.
     Diagrams { names: Vec<String> },
 }
@@ -840,7 +1059,11 @@ impl Item {
     /// The section the line belongs to.
     pub fn section(&self) -> Option<usize> {
         match self {
-            Item::Heading { index, .. } | Item::Repeat { index, .. } | Item::Chords { index, .. } | Item::Lyric { index, .. } | Item::Bars { index, .. } => Some(*index),
+            Item::Heading { index, .. }
+            | Item::Repeat { index, .. }
+            | Item::Chords { index, .. }
+            | Item::Lyric { index, .. }
+            | Item::Bars { index, .. } => Some(*index),
             Item::Diagrams { .. } => None,
         }
     }
@@ -876,7 +1099,12 @@ fn header(chart: &ChordChart) -> Header {
     let left = artist_y + l.info.size * 1.3;
     let right = 44.0 + l.info.size * 1.33 * 3.0;
     let rule1 = left.max(right) + 6.0;
-    Header { artist_y, rule1, map_y: rule1 + 8.0, map_line: l.map.head() }
+    Header {
+        artist_y,
+        rule1,
+        map_y: rule1 + 8.0,
+        map_line: l.map.head(),
+    }
 }
 
 /// One word of the map: x, row, text, colour behind, followed by a comma.
@@ -893,7 +1121,9 @@ fn map_words(chart: &ChordChart, m: Measure) -> (f32, Vec<MapWord>) {
     let mut out = vec![];
     let n = chart.map.len();
     for (k, e) in chart.map.iter().enumerate() {
-        let Some(s) = chart.section(e.section) else { continue };
+        let Some(s) = chart.section(e.section) else {
+            continue;
+        };
         let mut t = s.short();
         if e.repeat > 1 {
             t = format!("{t} (x{})", e.repeat);
@@ -925,7 +1155,13 @@ pub fn column_width(chart: &ChordChart) -> f32 {
 
 /// Splits a lyric line (with its chords) into pieces that fit the column,
 /// breaking between words as a text editor does.
-fn wrap_lyric(text: &str, chords: &[(usize, String)], width: f32, lf: &FontId, m: Measure) -> Vec<(String, Vec<(usize, String)>)> {
+fn wrap_lyric(
+    text: &str,
+    chords: &[(usize, String)],
+    width: f32,
+    lf: &FontId,
+    m: Measure,
+) -> Vec<(String, Vec<(usize, String)>)> {
     let mut out = vec![];
     let mut chars: Vec<char> = text.chars().collect();
     let mut chords: Vec<(usize, String)> = chords.to_vec();
@@ -962,7 +1198,10 @@ fn wrap_lyric(text: &str, chords: &[(usize, String)], width: f32, lf: &FontId, m
         let head: String = chars[..cut].iter().collect();
         let (now, later): (Vec<_>, Vec<_>) = chords.into_iter().partition(|c| c.0 < cut);
         out.push((head, now));
-        chords = later.into_iter().map(|(i, n)| (i.saturating_sub(skip), n)).collect();
+        chords = later
+            .into_iter()
+            .map(|(i, n)| (i.saturating_sub(skip), n))
+            .collect();
         chars = chars[skip..].to_vec();
     }
     out
@@ -970,7 +1209,13 @@ fn wrap_lyric(text: &str, chords: &[(usize, String)], width: f32, lf: &FontId, m
 
 /// Chord positions over a lyric: above their syllable, never overlapping.
 /// Returns rows (a line of only chords too wide for the column becomes several).
-fn place_chords(text: &str, chords: &[(usize, String)], width: f32, look: &ChartLook, m: Measure) -> Vec<(Vec<(f32, String)>, f32)> {
+fn place_chords(
+    text: &str,
+    chords: &[(usize, String)],
+    width: f32,
+    look: &ChartLook,
+    m: Measure,
+) -> Vec<(Vec<(f32, String)>, f32)> {
     let lf = look.lyrics.font(1.0);
     let cf = look.chords.font(1.0);
     let gap = look.chords.size * 0.55;
@@ -997,7 +1242,11 @@ fn wrap_bars(t: &str, width: f32, f: &FontId, m: Measure) -> Vec<String> {
     if m(t, f) <= width {
         return vec![t.to_string()];
     }
-    let cells: Vec<&str> = t.split('|').map(|c| c.trim()).filter(|c| !c.is_empty()).collect();
+    let cells: Vec<&str> = t
+        .split('|')
+        .map(|c| c.trim())
+        .filter(|c| !c.is_empty())
+        .collect();
     let make = |c: &[&str]| format!("| {} |", c.join(" | "));
     let mut out = vec![];
     let mut start = 0;
@@ -1036,17 +1285,43 @@ fn units(chart: &ChordChart, width: f32, in_full: bool, m: Measure) -> Vec<Unit>
     let mut out: Vec<Unit> = vec![];
     let mut printed: Vec<u32> = vec![];
     let mut last_repeat = false;
-    let unit = |items: Vec<(Item, f32)>| Unit { items, gap_before: 0.0, keep_with_next: false, new_column: false };
+    let unit = |items: Vec<(Item, f32)>| Unit {
+        items,
+        gap_before: 0.0,
+        keep_with_next: false,
+        new_column: false,
+    };
     for (entry, e) in chart.map.iter().enumerate() {
-        let Some(index) = chart.sections.iter().position(|s| s.id == e.section) else { continue };
+        let Some(index) = chart.sections.iter().position(|s| s.id == e.section) else {
+            continue;
+        };
         let s = &chart.sections[index];
         // "(x2)" and any tempo change from here.
-        let times = format!("{}{}", if e.repeat > 1 { format!(" (x{})", e.repeat) } else { String::new() }, chart.tempo_note(entry));
+        let times = format!(
+            "{}{}",
+            if e.repeat > 1 {
+                format!(" (x{})", e.repeat)
+            } else {
+                String::new()
+            },
+            chart.tempo_note(entry)
+        );
         let label = e.label.trim();
         let gap = if out.is_empty() { 0.0 } else { GAP_H };
         if !in_full && printed.contains(&e.section) {
-            let text = if label.is_empty() { format!("Repeat {}{times}", s.name) } else { format!("{label}{times}") };
-            let mut u = unit(vec![(Item::Repeat { index, text, color: e.color }, look.repeat.head() + 2.0)]);
+            let text = if label.is_empty() {
+                format!("Repeat {}{times}", s.name)
+            } else {
+                format!("{label}{times}")
+            };
+            let mut u = unit(vec![(
+                Item::Repeat {
+                    index,
+                    text,
+                    color: e.color,
+                },
+                look.repeat.head() + 2.0,
+            )]);
             u.gap_before = if last_repeat { 0.0 } else { gap };
             out.push(u);
             last_repeat = true;
@@ -1054,8 +1329,19 @@ fn units(chart: &ChordChart, width: f32, in_full: bool, m: Measure) -> Vec<Unit>
         }
         printed.push(e.section);
         last_repeat = false;
-        let text = if label.is_empty() { format!("{}{times}", s.name) } else { format!("{label}{times}") };
-        let mut head = unit(vec![(Item::Heading { index, text, color: e.color }, look.heading.head())]);
+        let text = if label.is_empty() {
+            format!("{}{times}", s.name)
+        } else {
+            format!("{label}{times}")
+        };
+        let mut head = unit(vec![(
+            Item::Heading {
+                index,
+                text,
+                color: e.color,
+            },
+            look.heading.head(),
+        )]);
         head.gap_before = gap;
         head.keep_with_next = true;
         head.new_column = s.new_column;
@@ -1066,23 +1352,51 @@ fn units(chart: &ChordChart, width: f32, in_full: bool, m: Measure) -> Vec<Unit>
                     let t = map_bar_chords(&t, |name| chart.shown_chord(name));
                     for piece in wrap_bars(&t, width, &bf, m) {
                         let band = (m(&piece, &bf) + 2.0).min(width);
-                        out.push(unit(vec![(Item::Bars { index, text: piece, band }, look.bars.row())]));
+                        out.push(unit(vec![(
+                            Item::Bars {
+                                index,
+                                text: piece,
+                                band,
+                            },
+                            look.bars.row(),
+                        )]));
                     }
                 }
                 Line::Lyric { text, chords } => {
-                    let chords: Vec<(usize, String)> = chords.into_iter().map(|(at, name)| (at, chart.shown_chord(&name))).collect();
+                    let chords: Vec<(usize, String)> = chords
+                        .into_iter()
+                        .map(|(at, name)| (at, chart.shown_chord(&name)))
+                        .collect();
                     for (piece, ch) in wrap_lyric(&text, &chords, width, &lf, m) {
                         let lyric_w = m(&piece, &lf);
                         let mut items = vec![];
                         if !ch.is_empty() {
                             for (row, end) in place_chords(&piece, &ch, width, look, m) {
                                 let band = (lyric_w.max(end) + 2.0).min(width);
-                                items.push((Item::Chords { index, chords: row, band }, look.chords.row()));
+                                items.push((
+                                    Item::Chords {
+                                        index,
+                                        chords: row,
+                                        band,
+                                    },
+                                    look.chords.row(),
+                                ));
                             }
                         }
                         if !piece.trim().is_empty() || ch.is_empty() {
-                            let band = if piece.trim().is_empty() { 0.0 } else { (lyric_w + 2.0).min(width) };
-                            items.push((Item::Lyric { index, text: piece, band }, look.lyrics.row()));
+                            let band = if piece.trim().is_empty() {
+                                0.0
+                            } else {
+                                (lyric_w + 2.0).min(width)
+                            };
+                            items.push((
+                                Item::Lyric {
+                                    index,
+                                    text: piece,
+                                    band,
+                                },
+                                look.lyrics.row(),
+                            ));
                         }
                         out.push(unit(items));
                     }
@@ -1093,7 +1407,12 @@ fn units(chart: &ChordChart, width: f32, in_full: bool, m: Measure) -> Vec<Unit>
     if chart.look.show_diagrams && !chart.diagrams.is_empty() {
         let per_row = num::whole::<usize>((width - 10.0) / DIAGRAM_CELL).max(1);
         for (k, names) in chart.diagrams.chunks(per_row).enumerate() {
-            let mut u = unit(vec![(Item::Diagrams { names: names.to_vec() }, DIAGRAM_H)]);
+            let mut u = unit(vec![(
+                Item::Diagrams {
+                    names: names.to_vec(),
+                },
+                DIAGRAM_H,
+            )]);
             u.gap_before = if k == 0 { GAP_H } else { 0.0 };
             out.push(u);
         }
@@ -1126,8 +1445,17 @@ pub fn layout(chart: &ChordChart, m: Measure) -> Vec<Page> {
         if u.new_column && !at_top(y, pages.len() - 1) {
             next_col(&mut pages, &mut col, &mut y);
         }
-        let mut gap = if at_top(y, pages.len() - 1) { 0.0 } else { u.gap_before };
-        let need = u.h() + if u.keep_with_next { list.get(k + 1).map(|n| n.h()).unwrap_or(0.0) } else { 0.0 };
+        let mut gap = if at_top(y, pages.len() - 1) {
+            0.0
+        } else {
+            u.gap_before
+        };
+        let need = u.h()
+            + if u.keep_with_next {
+                list.get(k + 1).map(|n| n.h()).unwrap_or(0.0)
+            } else {
+                0.0
+            };
         if y + gap + need > BOTTOM && !at_top(y, pages.len() - 1) {
             next_col(&mut pages, &mut col, &mut y);
             gap = 0.0;
@@ -1135,7 +1463,12 @@ pub fn layout(chart: &ChordChart, m: Measure) -> Vec<Page> {
         y += gap;
         let x = MARGIN + col as f32 * (col_w + COL_GAP);
         for (item, h) in &u.items {
-            pages.last_mut().unwrap().push(Placed { item: item.clone(), pos: Pos2::new(x, y), col, h: *h });
+            pages.last_mut().unwrap().push(Placed {
+                item: item.clone(),
+                pos: Pos2::new(x, y),
+                col,
+                h: *h,
+            });
             y += h;
         }
     }
@@ -1145,7 +1478,14 @@ pub fn layout(chart: &ChordChart, m: Measure) -> Vec<Page> {
 /// Screenfuls for stage mode: `cols` columns `col_w` wide and `gap` apart, each `height`
 /// tall, in page points from the top left. Every section is written out each time it is
 /// played, and one that fits in a column isn't split. There is always at least one page.
-pub fn stage_pages(chart: &ChordChart, col_w: f32, gap: f32, height: f32, cols: usize, m: Measure) -> Vec<Page> {
+pub fn stage_pages(
+    chart: &ChordChart,
+    col_w: f32,
+    gap: f32,
+    height: f32,
+    cols: usize,
+    m: Measure,
+) -> Vec<Page> {
     let list = units(chart, col_w, true, m);
     let heads = |u: &Unit| matches!(u.items.first(), Some((Item::Heading { .. }, _)));
     let mut pages: Vec<Page> = vec![vec![]];
@@ -1154,8 +1494,17 @@ pub fn stage_pages(chart: &ChordChart, col_w: f32, gap: f32, height: f32, cols: 
         // What has to fit below: a heading takes its whole section when a column can
         // hold it, and otherwise its first line.
         let need = if heads(u) {
-            let whole: f32 = u.h() + list[k + 1..].iter().take_while(|n| !heads(n)).map(|n| n.h()).sum::<f32>();
-            if whole <= height { whole } else { u.h() + list.get(k + 1).map(|n| n.h()).unwrap_or(0.0) }
+            let whole: f32 = u.h()
+                + list[k + 1..]
+                    .iter()
+                    .take_while(|n| !heads(n))
+                    .map(|n| n.h())
+                    .sum::<f32>();
+            if whole <= height {
+                whole
+            } else {
+                u.h() + list.get(k + 1).map(|n| n.h()).unwrap_or(0.0)
+            }
         } else {
             u.h()
         };
@@ -1173,7 +1522,12 @@ pub fn stage_pages(chart: &ChordChart, col_w: f32, gap: f32, height: f32, cols: 
         y += space;
         let x = col as f32 * (col_w + gap);
         for (item, h) in &u.items {
-            pages.last_mut().unwrap().push(Placed { item: item.clone(), pos: Pos2::new(x, y), col, h: *h });
+            pages.last_mut().unwrap().push(Placed {
+                item: item.clone(),
+                pos: Pos2::new(x, y),
+                col,
+                h: *h,
+            });
             y += h;
         }
     }
@@ -1187,11 +1541,24 @@ const PURPLE: Color32 = Color32::from_rgb(153, 0, 255);
 /// `selected`, that section gets a light frame (on screen only). Returns the
 /// screen rectangle of each line with its section, for clicks.
 #[allow(clippy::too_many_arguments)]
-pub fn draw_page(p: &Painter, chart: &ChordChart, pages: &[Page], page: usize, origin: Pos2, z: f32, selected: Option<usize>, printing: bool) -> Vec<(usize, Rect)> {
+pub fn draw_page(
+    p: &Painter,
+    chart: &ChordChart,
+    pages: &[Page],
+    page: usize,
+    origin: Pos2,
+    z: f32,
+    selected: Option<usize>,
+    printing: bool,
+) -> Vec<(usize, Rect)> {
     let at = |x: f32, y: f32| Pos2::new(origin.x + x * z, origin.y + y * z);
     let page_rect = Rect::from_min_size(origin, Vec2::new(PAGE_W * z, PAGE_H * z));
     if !printing {
-        p.rect_filled(page_rect.translate(Vec2::new(2.0, 3.0)), 1.0, Color32::from_black_alpha(30));
+        p.rect_filled(
+            page_rect.translate(Vec2::new(2.0, 3.0)),
+            1.0,
+            Color32::from_black_alpha(30),
+        );
     }
     p.rect_filled(page_rect, 0.0, Color32::WHITE);
     let look = &chart.look;
@@ -1206,37 +1573,112 @@ pub fn draw_page(p: &Painter, chart: &ChordChart, pages: &[Page], page: usize, o
         let small = look.info.font(z * 0.86);
         let ink = look.info.ink();
         let step = look.info.size * 1.33;
-        p.text(at(MARGIN, 44.0), Align2::LEFT_TOP, &chart.title, look.title.font(z), look.title.ink());
-        p.text(at(MARGIN, h.artist_y), Align2::LEFT_TOP, &chart.artist, info.clone(), ink);
+        p.text(
+            at(MARGIN, 44.0),
+            Align2::LEFT_TOP,
+            &chart.title,
+            look.title.font(z),
+            look.title.ink(),
+        );
+        p.text(
+            at(MARGIN, h.artist_y),
+            Align2::LEFT_TOP,
+            &chart.artist,
+            info.clone(),
+            ink,
+        );
         let mx = MARGIN + width * 0.5;
-        p.text(at(mx, 44.0), Align2::LEFT_TOP, format!("Capo: {}", if chart.capo.trim().is_empty() { "None" } else { chart.capo.trim() }), info.clone(), ink);
+        p.text(
+            at(mx, 44.0),
+            Align2::LEFT_TOP,
+            format!(
+                "Capo: {}",
+                if chart.capo.trim().is_empty() {
+                    "None"
+                } else {
+                    chart.capo.trim()
+                }
+            ),
+            info.clone(),
+            ink,
+        );
         if let Some(key) = chart.sounding_key() {
-            p.text(at(mx, 44.0 + step), Align2::LEFT_TOP, format!("Sounds in {key}"), info.clone(), ink);
+            p.text(
+                at(mx, 44.0 + step),
+                Align2::LEFT_TOP,
+                format!("Sounds in {key}"),
+                info.clone(),
+                ink,
+            );
         }
         if !chart.tuning.trim().is_empty() {
-            p.text(at(mx, 44.0 + step * 2.2), Align2::LEFT_TOP, format!("(Tuned: {})", chart.tuning.trim()), small, ink);
+            p.text(
+                at(mx, 44.0 + step * 2.2),
+                Align2::LEFT_TOP,
+                format!("(Tuned: {})", chart.tuning.trim()),
+                small,
+                ink,
+            );
         }
         let rx = MARGIN + width * 0.78;
-        p.text(at(rx, 44.0), Align2::LEFT_TOP, format!("BPM: {}", chart.bpm), info.clone(), ink);
-        p.text(at(rx, 44.0 + step), Align2::LEFT_TOP, format!("Time: {}", chart.time), info.clone(), ink);
+        p.text(
+            at(rx, 44.0),
+            Align2::LEFT_TOP,
+            format!("BPM: {}", chart.bpm),
+            info.clone(),
+            ink,
+        );
+        p.text(
+            at(rx, 44.0 + step),
+            Align2::LEFT_TOP,
+            format!("Time: {}", chart.time),
+            info.clone(),
+            ink,
+        );
         if !chart.key.trim().is_empty() {
-            p.text(at(rx, 44.0 + step * 2.0), Align2::LEFT_TOP, format!("Key: {}", chart.key.trim()), info, ink);
+            p.text(
+                at(rx, 44.0 + step * 2.0),
+                Align2::LEFT_TOP,
+                format!("Key: {}", chart.key.trim()),
+                info,
+                ink,
+            );
         }
-        p.line_segment([at(MARGIN - 6.0, h.rule1), at(MARGIN + width + 6.0, h.rule1)], rule);
+        p.line_segment(
+            [at(MARGIN - 6.0, h.rule1), at(MARGIN + width + 6.0, h.rule1)],
+            rule,
+        );
         // The map: every section in playing order, in its colour.
         let mf = look.map.font(z);
-        let words = if look.show_map { map_words(chart, &m).1 } else { vec![] };
+        let words = if look.show_map {
+            map_words(chart, &m).1
+        } else {
+            vec![]
+        };
         let mf1 = look.map.font(1.0);
         let mink = look.map.ink();
         if look.show_map {
-            p.text(at(MARGIN, h.map_y), Align2::LEFT_TOP, "Map:", mf.clone(), mink);
+            p.text(
+                at(MARGIN, h.map_y),
+                Align2::LEFT_TOP,
+                "Map:",
+                mf.clone(),
+                mink,
+            );
         }
         let mut last_row = 0;
         for (x, row, t, c, comma) in words {
             let y = h.map_y + row as f32 * h.map_line;
             let w = m(&t, &mf1);
             if let Some(c) = c {
-                p.rect_filled(Rect::from_min_size(at(x - 1.0, y - 1.0), Vec2::new((w + 2.0) * z, (look.map.size * 1.43) * z)), 0.0, color(c));
+                p.rect_filled(
+                    Rect::from_min_size(
+                        at(x - 1.0, y - 1.0),
+                        Vec2::new((w + 2.0) * z, (look.map.size * 1.43) * z),
+                    ),
+                    0.0,
+                    color(c),
+                );
             }
             p.text(at(x, y), Align2::LEFT_TOP, &t, mf.clone(), mink);
             if comma {
@@ -1246,16 +1688,36 @@ pub fn draw_page(p: &Painter, chart: &ChordChart, pages: &[Page], page: usize, o
         }
         if look.show_map {
             let y = h.map_y + last_row as f32 * h.map_line;
-            p.line_segment([at(MARGIN - 6.0, y + h.map_line + 4.0), at(MARGIN + width + 6.0, y + h.map_line + 4.0)], rule);
+            p.line_segment(
+                [
+                    at(MARGIN - 6.0, y + h.map_line + 4.0),
+                    at(MARGIN + width + 6.0, y + h.map_line + 4.0),
+                ],
+                rule,
+            );
         }
     }
-    p.line_segment([at(MARGIN - 6.0, BOTTOM + 8.0), at(MARGIN + width + 6.0, BOTTOM + 8.0)], rule);
+    p.line_segment(
+        [
+            at(MARGIN - 6.0, BOTTOM + 8.0),
+            at(MARGIN + width + 6.0, BOTTOM + 8.0),
+        ],
+        rule,
+    );
     if !chart.copyright.trim().is_empty() {
-        p.text(at(PAGE_W * 0.5, BOTTOM + 14.0), Align2::CENTER_TOP, chart.copyright.trim(), look.copyright.font(z), look.copyright.ink());
+        p.text(
+            at(PAGE_W * 0.5, BOTTOM + 14.0),
+            Align2::CENTER_TOP,
+            chart.copyright.trim(),
+            look.copyright.font(z),
+            look.copyright.ink(),
+        );
     }
     let col_w = column_width(chart);
     let mut hits = vec![];
-    let Some(items) = pages.get(page) else { return hits };
+    let Some(items) = pages.get(page) else {
+        return hits;
+    };
     // The selected section: one frame around its lines in each column.
     if let Some(sel) = selected.filter(|_| !printing) {
         let mut frames: Vec<(usize, Rect)> = vec![];
@@ -1267,43 +1729,107 @@ pub fn draw_page(p: &Painter, chart: &ChordChart, pages: &[Page], page: usize, o
             }
         }
         for (_, r) in frames {
-            p.rect_filled(r.expand(4.0 * z), 3.0, Color32::from_rgba_unmultiplied(80, 140, 240, 28));
-            p.rect_stroke(r.expand(4.0 * z), 3.0, Stroke::new(1.2, Color32::from_rgb(80, 140, 240)), egui::StrokeKind::Outside);
+            p.rect_filled(
+                r.expand(4.0 * z),
+                3.0,
+                Color32::from_rgba_unmultiplied(80, 140, 240, 28),
+            );
+            p.rect_stroke(
+                r.expand(4.0 * z),
+                3.0,
+                Stroke::new(1.2, Color32::from_rgb(80, 140, 240)),
+                egui::StrokeKind::Outside,
+            );
         }
     }
-    let tint_of = |index: usize| if look.shade { chart.sections.get(index).and_then(|s| s.color).map(color) } else { None };
+    let tint_of = |index: usize| {
+        if look.shade {
+            chart.sections.get(index).and_then(|s| s.color).map(color)
+        } else {
+            None
+        }
+    };
     let band = |index: usize, pos: Pos2, w: f32, h: f32| {
         if let Some(c) = tint_of(index)
             && w > 0.0
         {
-            p.rect_filled(Rect::from_min_max(at(pos.x, pos.y - 0.5), at(pos.x + w, pos.y + h - 1.0)), 0.0, c);
+            p.rect_filled(
+                Rect::from_min_max(at(pos.x, pos.y - 0.5), at(pos.x + w, pos.y + h - 1.0)),
+                0.0,
+                c,
+            );
         }
     };
     for pl in items {
         let pos = pl.pos;
         if let Some(i) = pl.item.section() {
-            hits.push((i, Rect::from_min_size(at(pos.x, pos.y), Vec2::new(col_w * z, pl.h * z))));
+            hits.push((
+                i,
+                Rect::from_min_size(at(pos.x, pos.y), Vec2::new(col_w * z, pl.h * z)),
+            ));
         }
         match &pl.item {
             Item::Heading { text, color: c, .. } => {
-                p.text(at(pos.x, pos.y), Align2::LEFT_TOP, text, look.heading.font(z), c.map(color).unwrap_or(look.heading.ink()));
+                p.text(
+                    at(pos.x, pos.y),
+                    Align2::LEFT_TOP,
+                    text,
+                    look.heading.font(z),
+                    c.map(color).unwrap_or(look.heading.ink()),
+                );
             }
             Item::Repeat { text, color: c, .. } => {
-                p.text(at(pos.x, pos.y), Align2::LEFT_TOP, text, look.repeat.font(z), c.map(color).unwrap_or(look.repeat.ink()));
+                p.text(
+                    at(pos.x, pos.y),
+                    Align2::LEFT_TOP,
+                    text,
+                    look.repeat.font(z),
+                    c.map(color).unwrap_or(look.repeat.ink()),
+                );
             }
-            Item::Chords { index, chords, band: w } => {
+            Item::Chords {
+                index,
+                chords,
+                band: w,
+            } => {
                 band(*index, pos, *w, pl.h);
                 for (x, name) in chords {
-                    p.text(at(pos.x + x, pos.y), Align2::LEFT_TOP, name, look.chords.font(z), look.chords.ink());
+                    p.text(
+                        at(pos.x + x, pos.y),
+                        Align2::LEFT_TOP,
+                        name,
+                        look.chords.font(z),
+                        look.chords.ink(),
+                    );
                 }
             }
-            Item::Lyric { index, text, band: w } => {
+            Item::Lyric {
+                index,
+                text,
+                band: w,
+            } => {
                 band(*index, pos, *w, pl.h);
-                p.text(at(pos.x, pos.y), Align2::LEFT_TOP, text, look.lyrics.font(z), look.lyrics.ink());
+                p.text(
+                    at(pos.x, pos.y),
+                    Align2::LEFT_TOP,
+                    text,
+                    look.lyrics.font(z),
+                    look.lyrics.ink(),
+                );
             }
-            Item::Bars { index, text, band: w } => {
+            Item::Bars {
+                index,
+                text,
+                band: w,
+            } => {
                 band(*index, pos, *w, pl.h);
-                p.text(at(pos.x, pos.y), Align2::LEFT_TOP, text, look.bars.font(z), look.bars.ink());
+                p.text(
+                    at(pos.x, pos.y),
+                    Align2::LEFT_TOP,
+                    text,
+                    look.bars.font(z),
+                    look.bars.ink(),
+                );
             }
             Item::Diagrams { names } => draw_diagrams(p, names, pos, origin, z),
         }
@@ -1315,12 +1841,21 @@ pub fn draw_diagrams(p: &Painter, names: &[String], pos: Pos2, origin: Pos2, z: 
     let at = |x: f32, y: f32| Pos2::new(origin.x + x * z, origin.y + y * z);
     let cell = DIAGRAM_CELL;
     let n = names.len().max(1);
-    let box_r = Rect::from_min_size(at(pos.x, pos.y), Vec2::new((n as f32 * cell + 10.0) * z, (DIAGRAM_H - 12.0) * z));
+    let box_r = Rect::from_min_size(
+        at(pos.x, pos.y),
+        Vec2::new((n as f32 * cell + 10.0) * z, (DIAGRAM_H - 12.0) * z),
+    );
     p.rect_filled(box_r, 2.0 * z, Color32::from_gray(246));
     let line = Stroke::new((0.8 * z).max(0.5), INK);
     for (k, name) in names.iter().take(n).enumerate() {
         let cx = pos.x + 5.0 + cell * (k as f32 + 0.5);
-        p.text(at(cx, pos.y + 4.0), Align2::CENTER_TOP, name, FontId::new(10.0 * z, FontFamily::Name("Times New Roman|1".into())), INK);
+        p.text(
+            at(cx, pos.y + 4.0),
+            Align2::CENTER_TOP,
+            name,
+            FontId::new(10.0 * z, FontFamily::Name("Times New Roman|1".into())),
+            INK,
+        );
         let gap = 5.6;
         let fh = 8.0;
         let left = cx - gap * 2.5;
@@ -1329,7 +1864,11 @@ pub fn draw_diagrams(p: &Painter, names: &[String], pos: Pos2, origin: Pos2, z: 
         let base = frets.map(|f| {
             let played: Vec<i8> = f.iter().copied().filter(|&v| v > 0).collect();
             let max = played.iter().copied().max().unwrap_or(0);
-            if max <= 4 { 1 } else { played.iter().copied().min().unwrap_or(1) }
+            if max <= 4 {
+                1
+            } else {
+                played.iter().copied().min().unwrap_or(1)
+            }
         });
         for s in 0..6 {
             let x = left + s as f32 * gap;
@@ -1337,13 +1876,23 @@ pub fn draw_diagrams(p: &Painter, names: &[String], pos: Pos2, origin: Pos2, z: 
         }
         for f in 0..=4 {
             let y = top + f as f32 * fh;
-            let st = if f == 0 && base == Some(1) { Stroke::new(2.0 * z, INK) } else { line };
+            let st = if f == 0 && base == Some(1) {
+                Stroke::new(2.0 * z, INK)
+            } else {
+                line
+            };
             p.line_segment([at(left, y), at(left + 5.0 * gap, y)], st);
         }
         let Some(frets) = frets else { continue };
         let base = base.unwrap_or(1);
         if base > 1 {
-            p.text(at(left + 5.0 * gap + 2.0, top + fh * 0.5), Align2::LEFT_CENTER, format!("{base}"), FontId::new(6.5 * z, FontFamily::Name("Arial|0".into())), INK);
+            p.text(
+                at(left + 5.0 * gap + 2.0, top + fh * 0.5),
+                Align2::LEFT_CENTER,
+                format!("{base}"),
+                FontId::new(6.5 * z, FontFamily::Name("Arial|0".into())),
+                INK,
+            );
         }
         for (s, &f) in frets.iter().enumerate() {
             let x = left + s as f32 * gap;
@@ -1375,9 +1924,21 @@ mod tests {
     #[test]
     fn inline_chords_are_read() {
         let lines = parse("[E]Let my heart be a [B]temple\n| E /// | B //// |\n[C#m]");
-        assert_eq!(lines[0], Line::Lyric { text: "Let my heart be a temple".into(), chords: vec![(0, "E".into()), (18, "B".into())] });
+        assert_eq!(
+            lines[0],
+            Line::Lyric {
+                text: "Let my heart be a temple".into(),
+                chords: vec![(0, "E".into()), (18, "B".into())]
+            }
+        );
         assert_eq!(lines[1], Line::Bars("| E /// | B //// |".into()));
-        assert_eq!(lines[2], Line::Lyric { text: "".into(), chords: vec![(0, "C#m".into())] });
+        assert_eq!(
+            lines[2],
+            Line::Lyric {
+                text: "".into(),
+                chords: vec![(0, "C#m".into())]
+            }
+        );
     }
 
     #[test]
@@ -1385,8 +1946,14 @@ mod tests {
         let c = ChordChart::sample();
         let pages = layout(&c, &rough_measure);
         let blocks: Vec<&Item> = pages.iter().flatten().map(|p| &p.item).collect();
-        let full = blocks.iter().filter(|b| matches!(b, Item::Heading { .. })).count();
-        let repeats = blocks.iter().filter(|b| matches!(b, Item::Repeat { .. })).count();
+        let full = blocks
+            .iter()
+            .filter(|b| matches!(b, Item::Heading { .. }))
+            .count();
+        let repeats = blocks
+            .iter()
+            .filter(|b| matches!(b, Item::Repeat { .. }))
+            .count();
         assert_eq!(full, c.sections.len());
         assert_eq!(full + repeats, c.map.len());
         assert!(blocks.iter().any(|b| matches!(b, Item::Diagrams { .. })));
@@ -1418,14 +1985,21 @@ mod tests {
     fn lines_flow_into_columns_then_pages() {
         // A long verse in one column flows on to the next page, line by line.
         let mut c = ChordChart::sample();
-        let long: Vec<String> = (0..120).map(|k| format!("[E]Line number {k} of a very long verse")).collect();
-        c.sections[1].text = long.join("
-");
+        let long: Vec<String> = (0..120)
+            .map(|k| format!("[E]Line number {k} of a very long verse"))
+            .collect();
+        c.sections[1].text = long.join(
+            "
+",
+        );
         c.look.columns = 1;
         let one = layout(&c, &rough_measure);
         assert!(one.len() >= 3, "{} pages", one.len());
         // The verse is split: its lines are on several pages.
-        let pages_with_v1 = one.iter().filter(|p| p.iter().any(|l| l.item.section() == Some(1))).count();
+        let pages_with_v1 = one
+            .iter()
+            .filter(|p| p.iter().any(|l| l.item.section() == Some(1)))
+            .count();
         assert!(pages_with_v1 >= 2);
         // Every line stays inside the page.
         for p in &one {
@@ -1445,16 +2019,30 @@ mod tests {
     #[test]
     fn long_lines_wrap_with_their_chords() {
         let f = FontId::new(10.0, FontFamily::Proportional);
-        let pieces = wrap_lyric("one two three four five six", &[(0, "E".into()), (14, "B".into())], 60.0, &f, &rough_measure);
+        let pieces = wrap_lyric(
+            "one two three four five six",
+            &[(0, "E".into()), (14, "B".into())],
+            60.0,
+            &f,
+            &rough_measure,
+        );
         assert!(pieces.len() >= 2);
         assert!(pieces.iter().all(|p| rough_measure(&p.0, &f) <= 60.0));
         let joined: Vec<String> = pieces.iter().map(|p| p.0.clone()).collect();
         assert_eq!(joined.join(" "), "one two three four five six");
         // "B" was over "four": it moves with that word.
-        let with_b = pieces.iter().find(|p| p.1.iter().any(|c| c.1 == "B")).unwrap();
+        let with_b = pieces
+            .iter()
+            .find(|p| p.1.iter().any(|c| c.1 == "B"))
+            .unwrap();
         let at = with_b.1.iter().find(|c| c.1 == "B").unwrap().0;
         assert!(with_b.0[at..].starts_with("four"));
-        let bars = wrap_bars("| E /// | B //// | C#m /// | A /// | E /// |", 60.0, &f, &rough_measure);
+        let bars = wrap_bars(
+            "| E /// | B //// | C#m /// | A /// | E /// |",
+            60.0,
+            &f,
+            &rough_measure,
+        );
         assert!(bars.len() >= 2 && bars.iter().all(|b| b.starts_with('|') && b.ends_with('|')));
     }
 
@@ -1462,11 +2050,19 @@ mod tests {
     fn diagrams_are_optional_and_copyright_kept() {
         let mut c = ChordChart::sample();
         c.look.show_diagrams = false;
-        assert!(!layout(&c, &rough_measure).iter().flatten().any(|l| matches!(l.item, Item::Diagrams { .. })));
+        assert!(
+            !layout(&c, &rough_measure)
+                .iter()
+                .flatten()
+                .any(|l| matches!(l.item, Item::Diagrams { .. }))
+        );
         let mut b = ChordChart::sample();
         b.sections[2].new_column = true;
         let lay = layout(&b, &rough_measure);
-        let head = lay[0].iter().find(|l| matches!(&l.item, Item::Heading { index: 2, .. })).unwrap();
+        let head = lay[0]
+            .iter()
+            .find(|l| matches!(&l.item, Item::Heading { index: 2, .. }))
+            .unwrap();
         assert_eq!(head.col, 1);
         assert!(!ChordChart::sample().copyright.is_empty());
     }
@@ -1490,8 +2086,14 @@ mod tests {
         assert_eq!(transpose_chord("A", 1, true), "Bb");
         assert_eq!(transpose_chord("Asus4", 12, false), "Asus4");
         assert_eq!(transpose_chord("N.C.", 3, false), "N.C.");
-        assert_eq!(transpose_text("[E]Out along the [B]river", 2, false), "[F#]Out along the [C#]river");
-        assert_eq!(transpose_text("| E /// | C#m //// |", -1, true), "| Eb /// | Cm //// |");
+        assert_eq!(
+            transpose_text("[E]Out along the [B]river", 2, false),
+            "[F#]Out along the [C#]river"
+        );
+        assert_eq!(
+            transpose_text("| E /// | C#m //// |", -1, true),
+            "| Eb /// | Cm //// |"
+        );
         // Words that look like notes are left alone in lyrics.
         assert_eq!(transpose_text("A [G]day", 2, false), "A [A]day");
         let mut c = ChordChart::sample();
@@ -1502,7 +2104,11 @@ mod tests {
         let mut up2 = ChordChart::sample();
         up2.transpose(2, Spelling::Auto, None);
         assert_eq!(up2.key, "F#");
-        assert!(c.sections[0].text.starts_with("| F /// | C ///"), "{}", c.sections[0].text);
+        assert!(
+            c.sections[0].text.starts_with("| F /// | C ///"),
+            "{}",
+            c.sections[0].text
+        );
         assert_eq!(c.diagrams[0], "F5");
         c.transpose(-1, Spelling::Sharps, None);
         assert_eq!(c.sections, before.sections);
@@ -1525,26 +2131,57 @@ mod tests {
     fn moving_sections_changes_the_map() {
         let mut c = ChordChart::sample();
         c.sync_sections();
-        let names = |c: &ChordChart| c.sections.iter().map(|s| s.name.clone()).collect::<Vec<_>>();
-        let map = |c: &ChordChart| c.map.iter().map(|e| c.section(e.section).unwrap().short()).collect::<Vec<_>>().join(",");
-        assert_eq!(map(&c), "Intro,V1,V2,Chorus,Interlude,V3,V4,Chorus,V5,Interlude 2,Bridge,Chorus,V5");
+        let names = |c: &ChordChart| {
+            c.sections
+                .iter()
+                .map(|s| s.name.clone())
+                .collect::<Vec<_>>()
+        };
+        let map = |c: &ChordChart| {
+            c.map
+                .iter()
+                .map(|e| c.section(e.section).unwrap().short())
+                .collect::<Vec<_>>()
+                .join(",")
+        };
+        assert_eq!(
+            map(&c),
+            "Intro,V1,V2,Chorus,Interlude,V3,V4,Chorus,V5,Interlude 2,Bridge,Chorus,V5"
+        );
         // Verse 2 one place earlier: it is played before Verse 1 now; repeats stay where they were.
         let v2 = c.sections.iter().position(|s| s.name == "Verse 2").unwrap();
         let at = c.move_section(v2, -1);
         assert_eq!(c.sections[at].name, "Verse 2");
-        assert_eq!(map(&c), "Intro,V2,V1,Chorus,Interlude,V3,V4,Chorus,V5,Interlude 2,Bridge,Chorus,V5");
+        assert_eq!(
+            map(&c),
+            "Intro,V2,V1,Chorus,Interlude,V3,V4,Chorus,V5,Interlude 2,Bridge,Chorus,V5"
+        );
         assert_eq!(&names(&c)[..3], &["Intro", "Verse 2", "Verse 1"]);
         // The printed chart follows: Verse 2's heading comes before Verse 1's.
         let lay = layout(&c, &rough_measure);
-        let heads: Vec<String> = lay.iter().flatten().filter_map(|l| match &l.item { Item::Heading { text, .. } => Some(text.clone()), _ => None }).collect();
+        let heads: Vec<String> = lay
+            .iter()
+            .flatten()
+            .filter_map(|l| match &l.item {
+                Item::Heading { text, .. } => Some(text.clone()),
+                _ => None,
+            })
+            .collect();
         assert_eq!(&heads[..3], &["Intro", "Verse 2", "Verse 1"]);
         // Chorus later: it changes places with Interlude.
         let ch = c.sections.iter().position(|s| s.name == "Chorus").unwrap();
         c.move_section(ch, 1);
-        assert_eq!(map(&c), "Intro,V2,V1,Interlude,Chorus,V3,V4,Chorus,V5,Interlude 2,Bridge,Chorus,V5");
+        assert_eq!(
+            map(&c),
+            "Intro,V2,V1,Interlude,Chorus,V3,V4,Chorus,V5,Interlude 2,Bridge,Chorus,V5"
+        );
         // Edges don't move; a section not in the map stays among those.
         assert_eq!(c.move_section(0, -1), 0);
-        c.sections.push(Section { id: 99, name: "Spare".into(), ..Default::default() });
+        c.sections.push(Section {
+            id: 99,
+            name: "Spare".into(),
+            ..Default::default()
+        });
         let last = c.sections.len() - 1;
         assert!(!c.can_move_section(last, -1));
         // Reordering the map reorders the list.
@@ -1559,7 +2196,13 @@ mod tests {
         let mut c = ChordChart::new_blank();
         // Text with stray brackets shows and transposes cleanly.
         assert_eq!(parse("| [E] /// |"), vec![Line::Bars("| E /// |".into())]);
-        assert_eq!(parse("[[E]]Out"), vec![Line::Lyric { text: "Out".into(), chords: vec![(0, "E".into())] }]);
+        assert_eq!(
+            parse("[[E]]Out"),
+            vec![Line::Lyric {
+                text: "Out".into(),
+                chords: vec![(0, "E".into())]
+            }]
+        );
         assert_eq!(transpose_text("| [E] /// |", 2, false), "| [F#] /// |");
         c.sections[0].text = "| [E] /// [[B]] |".into();
         assert_eq!(c.chords_used()[..2], ["E".to_string(), "B".to_string()]);
@@ -1592,7 +2235,10 @@ mod tests {
         c.set_tempo_points(&[(0, 63, false), (10, 72, true), (12, 80, false)]);
         assert_eq!(c.map[10].tempo, Some(72));
         assert!(c.map[10].tempo_ramp);
-        assert_eq!(c.tempo_points(), vec![(0, 63, false), (10, 72, true), (12, 80, false)]);
+        assert_eq!(
+            c.tempo_points(),
+            vec![(0, 63, false), (10, 72, true), (12, 80, false)]
+        );
         assert_eq!(c.tempo_note(10), " \u{2014} 72 \u{2192} 80 BPM");
         assert_eq!(c.tempo_note(12), " \u{2014} 80 BPM");
         assert_eq!(c.tempo_note(0), "");
@@ -1611,7 +2257,12 @@ mod tests {
         assert!(!ChordChart::new_blank().look.show_diagrams);
         assert!(!ChartLook::standard().show_diagrams && !ChartLook::stage().show_diagrams);
         let blank = ChordChart::new_blank();
-        assert!(!layout(&blank, &rough_measure).iter().flatten().any(|l| matches!(l.item, Item::Diagrams { .. })));
+        assert!(
+            !layout(&blank, &rough_measure)
+                .iter()
+                .flatten()
+                .any(|l| matches!(l.item, Item::Diagrams { .. }))
+        );
         // The sample, like the person's picture, has them on.
         assert!(ChordChart::sample().look.show_diagrams);
     }

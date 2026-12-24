@@ -11,28 +11,43 @@ pub const MAX_SECTIONS: usize = 4;
 /// Words too common to say what a question is about: small words, and verbs that fit almost any
 /// question ("change the tuning", "add a repeat": it is the tuning and the repeat that matter).
 const STOP: &[&str] = &[
-    "the", "and", "how", "can", "what", "does", "with", "for", "you", "this", "that", "into", "from", "are", "have",
-    "make", "use", "get", "not", "but", "why", "when", "where", "which", "who", "would", "could", "should", "will",
-    "there", "their", "them", "then", "than", "about", "your", "please", "want", "need", "like", "change", "add", "set",
-    "turn", "show", "put", "find", "way", "just", "work", "does", "did",
+    "the", "and", "how", "can", "what", "does", "with", "for", "you", "this", "that", "into",
+    "from", "are", "have", "make", "use", "get", "not", "but", "why", "when", "where", "which",
+    "who", "would", "could", "should", "will", "there", "their", "them", "then", "than", "about",
+    "your", "please", "want", "need", "like", "change", "add", "set", "turn", "show", "put",
+    "find", "way", "just", "work", "does", "did",
 ];
 
 /// A word reduced to its stem, crudely: "repeats" and "repeating" both give "repeat".
 fn stem(w: &str) -> String {
     let w = w.to_lowercase();
-    let w = if w.len() > 5 { w.trim_end_matches("ing").to_string() } else { w };
-    if w.len() > 3 { w.trim_end_matches('s').to_string() } else { w }
+    let w = if w.len() > 5 {
+        w.trim_end_matches("ing").to_string()
+    } else {
+        w
+    };
+    if w.len() > 3 {
+        w.trim_end_matches('s').to_string()
+    } else {
+        w
+    }
 }
 
 fn words(text: &str) -> Vec<String> {
-    text.split(|c: char| !c.is_alphanumeric()).filter(|w| w.len() >= 3).map(stem).collect()
+    text.split(|c: char| !c.is_alphanumeric())
+        .filter(|w| w.len() >= 3)
+        .map(stem)
+        .collect()
 }
 
 /// Which sections (by index) best match the question, best first, at most `max`. A section's
 /// title counts three times as much as its text. Sections that share no word with the question
 /// are left out, so a question about music theory brings none.
 pub fn pick(question: &str, sections: &[(String, String)], max: usize) -> Vec<usize> {
-    let wanted: Vec<String> = words(question).into_iter().filter(|w| !STOP.contains(&w.as_str())).collect();
+    let wanted: Vec<String> = words(question)
+        .into_iter()
+        .filter(|w| !STOP.contains(&w.as_str()))
+        .collect();
     if wanted.is_empty() {
         return vec![];
     }
@@ -44,7 +59,10 @@ pub fn pick(question: &str, sections: &[(String, String)], max: usize) -> Vec<us
             let in_body = words(body);
             let score: usize = wanted
                 .iter()
-                .map(|q| 3 * in_title.iter().filter(|w| *w == q).count() + in_body.iter().filter(|w| *w == q).count())
+                .map(|q| {
+                    3 * in_title.iter().filter(|w| *w == q).count()
+                        + in_body.iter().filter(|w| *w == q).count()
+                })
                 .sum();
             (i, score)
         })
@@ -62,7 +80,10 @@ pub fn guide_context(question: &str, sections: &[(String, String)]) -> Option<St
         return None;
     }
     picked.sort();
-    let text: Vec<String> = picked.iter().map(|i| format!("## {}\n{}", sections[*i].0, sections[*i].1)).collect();
+    let text: Vec<String> = picked
+        .iter()
+        .map(|i| format!("## {}\n{}", sections[*i].0, sections[*i].1))
+        .collect();
     Some(format!(
         "From the Adua user guide (answer questions about using Adua from this; if it doesn't cover the question, say so instead of guessing):\n\n{}",
         text.join("\n\n")
@@ -119,8 +140,14 @@ mod tests {
         let g = guide();
         let c = guide_context("repeats and tuning", &g).unwrap();
         assert!(c.starts_with("From the Adua user guide"));
-        let (a, b) = (c.find("## Bars, repeats").unwrap(), c.find("## Tracks and the mixer").unwrap());
-        assert!(a < b, "sections are in the guide's order, not the order of the match");
+        let (a, b) = (
+            c.find("## Bars, repeats").unwrap(),
+            c.find("## Tracks and the mixer").unwrap(),
+        );
+        assert!(
+            a < b,
+            "sections are in the guide's order, not the order of the match"
+        );
     }
 
     #[test]
@@ -133,20 +160,36 @@ mod tests {
     #[test]
     fn real_questions_find_their_section_in_the_real_guide() {
         let g = crate::app::tools::guide_sections();
-        let top = |q: &str| g[pick(q, &g, 1).first().copied().unwrap_or_else(|| panic!("nothing matched: {q}"))].0.clone();
-        assert_eq!(top("How do I add a repeat?"), "Bars, repeats and directions");
+        let top = |q: &str| {
+            g[pick(q, &g, 1)
+                .first()
+                .copied()
+                .unwrap_or_else(|| panic!("nothing matched: {q}"))]
+            .0
+            .clone()
+        };
+        assert_eq!(
+            top("How do I add a repeat?"),
+            "Bars, repeats and directions"
+        );
         assert_eq!(top("How do I add a new track?"), "Tracks and the mixer");
         assert_eq!(top("Where do I type the lyrics?"), "Lyrics and chords");
         assert_eq!(top("How do I split the score view?"), "Views");
         assert_eq!(top("How do I connect a MIDI keyboard?"), "MIDI");
         assert_eq!(top("How do I use the AI assistant?"), "The AI assistant");
         assert_eq!(top("How do I copy and paste bars?"), "Copy and paste");
-        assert_eq!(top("Where are the audio note settings?"), "Audio note settings");
+        assert_eq!(
+            top("Where are the audio note settings?"),
+            "Audio note settings"
+        );
         assert_eq!(top("How do I find a scale?"), "Chords and scales");
         assert_eq!(top("How do I make a chord chart?"), "Chord charts");
         assert_eq!(top("How do I export a PDF?"), "Import and export");
         assert_eq!(top("How do I change the tuning?"), "Tuning and the tuner");
-        assert_eq!(top("How do I print my song?"), "Printing and the stylesheet");
+        assert_eq!(
+            top("How do I print my song?"),
+            "Printing and the stylesheet"
+        );
         assert_eq!(top("How do I change the tempo?"), "Tempo and automations");
         assert_eq!(top("How do I move a panel?"), "Panels");
     }
@@ -157,8 +200,10 @@ mod tests {
     #[test]
     #[ignore]
     fn help_answers_live() {
-        let question = std::env::var("HELP_QUESTION").unwrap_or_else(|_| "How do I add a repeat?".into());
-        let guide = guide_context(&question, &crate::app::tools::guide_sections()).expect("the guide should match");
+        let question =
+            std::env::var("HELP_QUESTION").unwrap_or_else(|_| "How do I add a repeat?".into());
+        let guide = guide_context(&question, &crate::app::tools::guide_sections())
+            .expect("the guide should match");
         let a = crate::app::ai::Ask {
             provider: crate::app::ai::Provider::Ollama,
             ollama_url: String::new(),
@@ -167,7 +212,10 @@ mod tests {
             model: std::env::var("OLLAMA_MODEL").unwrap_or_else(|_| "qwen3:8b".into()),
             key: String::new(),
             system: crate::app::ai::SYSTEM.into(),
-            turns: vec![crate::app::ai::Turn { from_user: true, text: format!("{guide}\n\nQuestion: {question}") }],
+            turns: vec![crate::app::ai::Turn {
+                from_user: true,
+                text: format!("{guide}\n\nQuestion: {question}"),
+            }],
         };
         let answer = crate::app::ai::ask_now(&a).expect("Ollama should answer");
         println!("QUESTION: {question}\nANSWER: {answer}");

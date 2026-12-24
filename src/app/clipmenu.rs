@@ -73,11 +73,20 @@ impl App {
             self.refuse("Copy something first.");
             return;
         }
-        self.tools.special_paste = Some(SpecialPaste { times: 1, chords: true, texts: true, timers: true, sections: true, tempo: true });
+        self.tools.special_paste = Some(SpecialPaste {
+            times: 1,
+            chords: true,
+            texts: true,
+            timers: true,
+            sections: true,
+            tempo: true,
+        });
     }
 
     pub(super) fn special_paste_window(&mut self, ctx: &egui::Context) {
-        let Some(mut sp) = self.tools.special_paste.take() else { return };
+        let Some(mut sp) = self.tools.special_paste.take() else {
+            return;
+        };
         let all_track = self.clip.last_copy_all && !self.clip.bars.is_empty();
         let (mut ok, mut cancel) = (false, false);
         let mut open = true;
@@ -104,14 +113,23 @@ impl App {
                     ui.checkbox(&mut sp.tempo, "Tempo changes (master track automations)");
                 })
                 .response
-                .on_disabled_hover_text(format!("Sections and tempo changes need an all-track copy ({}).", super::shortcuts::sc(super::shortcuts::Act::AllTrackCopy)));
+                .on_disabled_hover_text(format!(
+                    "Sections and tempo changes need an all-track copy ({}).",
+                    super::shortcuts::sc(super::shortcuts::Act::AllTrackCopy)
+                ));
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         if ui.button("Cancel").clicked() {
                             cancel = true;
                         }
-                        if ui.add(egui::Button::new(RichText::new("OK").color(Color32::WHITE)).fill(super::panels::BLUE)).clicked() {
+                        if ui
+                            .add(
+                                egui::Button::new(RichText::new("OK").color(Color32::WHITE))
+                                    .fill(super::panels::BLUE),
+                            )
+                            .clicked()
+                        {
                             ok = true;
                         }
                     });

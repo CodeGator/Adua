@@ -13,7 +13,9 @@ use egui::{Key, Modifiers};
 fn native_key_down(key: egui::Key) -> bool {
     #[cfg(target_os = "windows")]
     {
-        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{GetAsyncKeyState, VK_DELETE, VK_INSERT};
+        use windows_sys::Win32::UI::Input::KeyboardAndMouse::{
+            GetAsyncKeyState, VK_DELETE, VK_INSERT,
+        };
         let vk = match key {
             egui::Key::Insert => VK_INSERT,
             egui::Key::Delete => VK_DELETE,
@@ -53,7 +55,13 @@ impl App {
     /// run its shortcut here, and say that this frame's copy, cut and paste
     /// events were really these keys.
     fn swallowed_keys(&mut self, ctx: &egui::Context, typing: bool) -> bool {
-        let (ctrl, shift, mods) = ctx.input(|i| (i.modifiers.ctrl || i.modifiers.command, i.modifiers.shift, i.modifiers));
+        let (ctrl, shift, mods) = ctx.input(|i| {
+            (
+                i.modifiers.ctrl || i.modifiers.command,
+                i.modifiers.shift,
+                i.modifiers,
+            )
+        });
         let (ins, del) = (native_key_down(Key::Insert), native_key_down(Key::Delete));
         let mut pressed = vec![];
         if ins && !self.ins_down && swallowed_by_clipboard(Key::Insert, ctrl, shift) {
@@ -88,7 +96,12 @@ impl App {
         let shift = ctx.input(|i| i.modifiers.shift);
         for ev in events {
             // Copy, cut and paste events that were really Insert or Delete shortcuts.
-            if swallowed && matches!(ev, egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)) {
+            if swallowed
+                && matches!(
+                    ev,
+                    egui::Event::Copy | egui::Event::Cut | egui::Event::Paste(_)
+                )
+            {
                 continue;
             }
             match ev {
@@ -105,7 +118,12 @@ impl App {
                         }
                     }
                 }
-                egui::Event::Key { key, pressed: true, modifiers, .. } => {
+                egui::Event::Key {
+                    key,
+                    pressed: true,
+                    modifiers,
+                    ..
+                } => {
                     if typing {
                         // In a text field only Ctrl, Alt and function keys for the
                         // file commands work (typing is never taken).
@@ -227,7 +245,9 @@ impl App {
             StringUp if self.cursor.std.is_some() => self.std_step(1),
             StringDown if self.cursor.std.is_some() => self.std_step(-1),
             StringUp => self.cursor.string = self.cursor.string.saturating_sub(1),
-            StringDown => self.cursor.string = (self.cursor.string + 1).min(self.tr().strings() - 1),
+            StringDown => {
+                self.cursor.string = (self.cursor.string + 1).min(self.tr().strings() - 1)
+            }
             BarStart => self.cursor.beat = 0,
             BarEnd => self.cursor.beat = self.last_beat(),
             NextBar => self.goto_bar(self.cursor.bar + 1),
@@ -297,7 +317,11 @@ impl App {
             TieNote => self.toggle_note_flag("Tie", |n| &mut n.tie),
             TieBeat => self.tie_beat(),
             GraceBefore => self.note_edit(|x| {
-                x.grace = if x.grace.is_some() { None } else { Some(x.fret.saturating_sub(2)) }
+                x.grace = if x.grace.is_some() {
+                    None
+                } else {
+                    Some(x.fret.saturating_sub(2))
+                }
             }),
             GraceOnBeat => {
                 // A grace note on the beat (G alone puts it before the beat).
@@ -334,8 +358,10 @@ impl App {
             Slide => self.toggle_note_flag("Slide", |n| &mut n.slide),
             Bend => self.open_popup(Popup::Bend),
             Vibrato => self.toggle_note_flag("Vibrato", |n| &mut n.vibrato),
-            WhammyVibrato => self.beat_edit(|b| b.fx.bridge_vibrato = if b.fx.bridge_vibrato == 1 { 0 } else { 1 }),
-            WideWhammyVibrato => self.beat_edit(|b| b.fx.bridge_vibrato = if b.fx.bridge_vibrato == 2 { 0 } else { 2 }),
+            WhammyVibrato => self
+                .beat_edit(|b| b.fx.bridge_vibrato = if b.fx.bridge_vibrato == 1 { 0 } else { 1 }),
+            WideWhammyVibrato => self
+                .beat_edit(|b| b.fx.bridge_vibrato = if b.fx.bridge_vibrato == 2 { 0 } else { 2 }),
             TremoloBar => self.beat_edit(|b| {
                 b.fx.whammy = !b.fx.whammy;
                 b.fx.whammy_points.clear();
@@ -354,13 +380,49 @@ impl App {
             LetRing => self.toggle_note_flag("Let ring", |n| &mut n.let_ring),
             NaturalHarmonic => self.toggle_note_flag("Natural harmonic", |n| &mut n.harmonic),
             ArtificialHarmonic => self.toggle_art_harmonic(1),
-            Tapping => self.beat_edit(|b| b.technique = if b.technique == Technique::Tap { Technique::None } else { Technique::Tap }),
+            Tapping => self.beat_edit(|b| {
+                b.technique = if b.technique == Technique::Tap {
+                    Technique::None
+                } else {
+                    Technique::Tap
+                }
+            }),
             LhTapping => self.toggle_note_flag("Left-hand tapping", |n| &mut n.fx.lh_tap),
-            Slap => self.beat_edit(|b| b.technique = if b.technique == Technique::Slap { Technique::None } else { Technique::Slap }),
-            PickDown => self.beat_edit(|b| b.pick = if b.pick == PickStroke::Down { PickStroke::None } else { PickStroke::Down }),
-            PickUp => self.beat_edit(|b| b.pick = if b.pick == PickStroke::Up { PickStroke::None } else { PickStroke::Up }),
-            BrushDown => self.beat_edit(|b| b.stroke = if b.stroke == Stroke::Down { Stroke::None } else { Stroke::Down }),
-            BrushUp => self.beat_edit(|b| b.stroke = if b.stroke == Stroke::Up { Stroke::None } else { Stroke::Up }),
+            Slap => self.beat_edit(|b| {
+                b.technique = if b.technique == Technique::Slap {
+                    Technique::None
+                } else {
+                    Technique::Slap
+                }
+            }),
+            PickDown => self.beat_edit(|b| {
+                b.pick = if b.pick == PickStroke::Down {
+                    PickStroke::None
+                } else {
+                    PickStroke::Down
+                }
+            }),
+            PickUp => self.beat_edit(|b| {
+                b.pick = if b.pick == PickStroke::Up {
+                    PickStroke::None
+                } else {
+                    PickStroke::Up
+                }
+            }),
+            BrushDown => self.beat_edit(|b| {
+                b.stroke = if b.stroke == Stroke::Down {
+                    Stroke::None
+                } else {
+                    Stroke::Down
+                }
+            }),
+            BrushUp => self.beat_edit(|b| {
+                b.stroke = if b.stroke == Stroke::Up {
+                    Stroke::None
+                } else {
+                    Stroke::Up
+                }
+            }),
             ArpeggioDown => self.open_popup(Popup::ArpeggioDown),
             ArpeggioUp => self.open_popup(Popup::ArpeggioUp),
             Barre => self.beat_edit(|b| {
@@ -368,7 +430,13 @@ impl App {
                 b.fx.barre = if b.fx.barre > 0 {
                     0
                 } else {
-                    b.notes.iter().map(|n| n.fret).filter(|f| *f > 0).min().unwrap_or(1).min(12)
+                    b.notes
+                        .iter()
+                        .map(|n| n.fret)
+                        .filter(|f| *f > 0)
+                        .min()
+                        .unwrap_or(1)
+                        .min(12)
                 };
             }),
             Rasgueado => self.beat_edit(|b| b.fx.rasgueado = !b.fx.rasgueado),
@@ -400,14 +468,24 @@ impl App {
             TripletFeel => self.bar_edit(|mb| mb.triplet_feel = !mb.triplet_feel),
             FreeTime => self.bar_edit(|mb| mb.free_time = !mb.free_time),
             RepeatOpen => self.bar_edit(|m| m.repeat_open = !m.repeat_open),
-            RepeatClose => self.bar_edit(|m| m.repeat_close = if m.repeat_close > 0 { 0 } else { 2 }),
+            RepeatClose => {
+                self.bar_edit(|m| m.repeat_close = if m.repeat_close > 0 { 0 } else { 2 })
+            }
             RepeatBar => self.edit(|s, t, b, _, _| {
                 let bar = &mut s.tracks[t].bars[b];
-                bar.simile = if bar.simile == Simile::One { Simile::None } else { Simile::One };
+                bar.simile = if bar.simile == Simile::One {
+                    Simile::None
+                } else {
+                    Simile::One
+                };
             }),
             RepeatTwoBars => self.edit(|s, t, b, _, _| {
                 let bar = &mut s.tracks[t].bars[b];
-                bar.simile = if bar.simile == Simile::Two { Simile::None } else { Simile::Two };
+                bar.simile = if bar.simile == Simile::Two {
+                    Simile::None
+                } else {
+                    Simile::Two
+                };
             }),
             ForceBreak => self.toggle_line_break(),
             Directions => self.tools.directions_open = true,
@@ -436,7 +514,9 @@ impl App {
             // ----- Tracks -----
             AddTrack => self.open_add_track(false),
             DeleteTrack => self.remove_track(),
-            NextTrack => self.cursor.track = (self.cursor.track + 1).min(self.file.song.tracks.len() - 1),
+            NextTrack => {
+                self.cursor.track = (self.cursor.track + 1).min(self.file.song.tracks.len() - 1)
+            }
             PrevTrack => self.cursor.track = self.cursor.track.saturating_sub(1),
             // ----- Playback -----
             PlayPause => self.toggle_play(),
@@ -472,7 +552,10 @@ impl App {
 
     /// The last beat of the current bar in the voice being edited.
     fn last_beat(&self) -> usize {
-        self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].voice(self.cursor.voice).len() - 1
+        self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
+            .voice(self.cursor.voice)
+            .len()
+            - 1
     }
 
     /// F5 / F6: shows the song or track settings, or hides them if they are showing.
@@ -487,11 +570,28 @@ impl App {
 }
 
 /// Actions whose keys work while a text field on the score has the keyboard.
-const WHILE_TYPING: [Act; 11] = [Act::Save, Act::SaveAs, Act::Open, Act::Browse, Act::New, Act::NewChart, Act::Close, Act::Prefs, Act::CommandPalette, Act::ActionList, Act::ExpressionText];
+const WHILE_TYPING: [Act; 11] = [
+    Act::Save,
+    Act::SaveAs,
+    Act::Open,
+    Act::Browse,
+    Act::New,
+    Act::NewChart,
+    Act::Close,
+    Act::Prefs,
+    Act::CommandPalette,
+    Act::ActionList,
+    Act::ExpressionText,
+];
 
 /// The modifiers of a copy, cut or paste event: Ctrl, and Shift if it is held.
 fn clip_mods(shift: bool) -> Modifiers {
-    Modifiers { ctrl: true, command: true, shift, ..Modifiers::NONE }
+    Modifiers {
+        ctrl: true,
+        command: true,
+        shift,
+        ..Modifiers::NONE
+    }
 }
 
 fn digit_of(key: Key) -> Option<u8> {
@@ -518,7 +618,15 @@ impl App {
             return;
         }
         for ev in ctx.input(|i| i.events.clone()) {
-            let egui::Event::Key { key, pressed: true, modifiers, .. } = ev else { continue };
+            let egui::Event::Key {
+                key,
+                pressed: true,
+                modifiers,
+                ..
+            } = ev
+            else {
+                continue;
+            };
             match (key, modifiers.command, modifiers.shift) {
                 (Key::Escape, false, _) => self.leave_markup(),
                 (Key::Z, true, false) => self.markup.undo(),
@@ -536,7 +644,17 @@ impl App {
 }
 
 /// What still works by key in markup mode: the file commands and play and pause.
-const MARKUP_KEYS: [Act; 9] = [Act::Save, Act::SaveAs, Act::Open, Act::Browse, Act::New, Act::NewChart, Act::Print, Act::Prefs, Act::PlayPause];
+const MARKUP_KEYS: [Act; 9] = [
+    Act::Save,
+    Act::SaveAs,
+    Act::Open,
+    Act::Browse,
+    Act::New,
+    Act::NewChart,
+    Act::Print,
+    Act::Prefs,
+    Act::PlayPause,
+];
 
 #[cfg(test)]
 mod swallow_tests {

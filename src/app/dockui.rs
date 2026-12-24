@@ -3,12 +3,12 @@
 //! View menu and the shortcuts use. The arrangement itself (`Pane`, where panels start, saving)
 //! is in `dock.rs`.
 
-use crate::model::Instrument;
+use super::App;
 use super::dock::{self, Pane};
 use super::float;
 use super::panels::PANEL_BG;
 use super::tour::Target;
-use super::App;
+use crate::model::Instrument;
 use egui::{Color32, Rect, Ui};
 use egui_dock::{DockArea, DockState, NodePath, TabViewer};
 
@@ -56,7 +56,11 @@ impl TabViewer for PaneViewer<'_> {
         if *tab == Pane::Score {
             return;
         }
-        if ui.button("Pop out").on_hover_text("A window of its own, which can leave the main window").clicked() {
+        if ui
+            .button("Pop out")
+            .on_hover_text("A window of its own, which can leave the main window")
+            .clicked()
+        {
             self.pop = Some(*tab);
             ui.close();
         }
@@ -128,16 +132,27 @@ fn dock_style(ui: &Ui) -> egui_dock::Style {
 
 /// A panel's background, filling all the room it has.
 fn filled(ui: &mut Ui, fill: Color32, margin: i8, body: impl FnOnce(&mut Ui)) {
-    egui::Frame::new().fill(fill).inner_margin(egui::Margin::same(margin)).show(ui, |ui| {
-        ui.set_min_size(ui.available_size());
-        body(ui);
-    });
+    egui::Frame::new()
+        .fill(fill)
+        .inner_margin(egui::Margin::same(margin))
+        .show(ui, |ui| {
+            ui.set_min_size(ui.available_size());
+            body(ui);
+        });
 }
 
 impl App {
     /// Whether the panel is showing, docked or in a window of its own.
     pub(super) fn panel_shown(&self, pane: Pane) -> bool {
-        dock::is_open(&self.layout.dock, pane) || self.layout.popped.contains(&pane) || self.layout.cmds.iter().rev().find(|c| c.0 == pane).is_some_and(|c| c.1)
+        dock::is_open(&self.layout.dock, pane)
+            || self.layout.popped.contains(&pane)
+            || self
+                .layout
+                .cmds
+                .iter()
+                .rev()
+                .find(|c| c.0 == pane)
+                .is_some_and(|c| c.1)
     }
 
     /// Shows the panel (where it was, or where it starts) and brings it to the front.
@@ -174,10 +189,18 @@ impl App {
             return None;
         }
         match pane {
-            Pane::Kit | Pane::Drums if !self.has_drum_track() => Some("Add a drum track to use this view"),
-            Pane::Bass if !self.has_track_of(Instrument::Bass) => Some("Add a bass track to use this view"),
-            Pane::Mandolin if !self.has_track_of(Instrument::Mandolin) => Some("Add a mandolin track to use this view"),
-            Pane::Banjo if !self.has_track_of(Instrument::Banjo) => Some("Add a banjo track to use this view"),
+            Pane::Kit | Pane::Drums if !self.has_drum_track() => {
+                Some("Add a drum track to use this view")
+            }
+            Pane::Bass if !self.has_track_of(Instrument::Bass) => {
+                Some("Add a bass track to use this view")
+            }
+            Pane::Mandolin if !self.has_track_of(Instrument::Mandolin) => {
+                Some("Add a mandolin track to use this view")
+            }
+            Pane::Banjo if !self.has_track_of(Instrument::Banjo) => {
+                Some("Add a banjo track to use this view")
+            }
             _ => None,
         }
     }
@@ -213,16 +236,25 @@ impl App {
             return;
         }
         match pane {
-            Pane::Score if self.falling_shown() => filled(ui, SCORE_BG, 0, |ui| self.falling_ui(ui)),
+            Pane::Score if self.falling_shown() => {
+                filled(ui, SCORE_BG, 0, |ui| self.falling_ui(ui))
+            }
             Pane::Score => filled(ui, SCORE_BG, 0, |ui| self.score(ui)),
             Pane::Palette => filled(ui, PANEL_BG, 8, |ui| {
-                egui::ScrollArea::vertical().id_salt("pal").auto_shrink([false, false]).show(ui, |ui| self.palette(ui));
+                egui::ScrollArea::vertical()
+                    .id_salt("pal")
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| self.palette(ui));
             }),
             Pane::Inspector => filled(ui, PANEL_BG, 0, |ui| self.inspector_ui(ui)),
-            Pane::Tracks => filled(ui, Color32::from_rgb(34, 36, 42), 0, |ui| self.tracks_panel(ui)),
+            Pane::Tracks => filled(ui, Color32::from_rgb(34, 36, 42), 0, |ui| {
+                self.tracks_panel(ui)
+            }),
             Pane::Fretboard => {
                 let sounding = std::mem::take(&mut self.play.sounding);
-                filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.fretboard_panel(ui, &sounding));
+                filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| {
+                    self.fretboard_panel(ui, &sounding)
+                });
                 self.play.sounding = sounding;
             }
             Pane::Bass | Pane::Mandolin | Pane::Banjo => {
@@ -232,18 +264,26 @@ impl App {
                     _ => Instrument::Mandolin,
                 };
                 let sounding = std::mem::take(&mut self.play.sounding);
-                filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| self.instrument_neck_panel(ui, instrument, &sounding));
+                filled(ui, Color32::from_rgb(28, 30, 34), 6, |ui| {
+                    self.instrument_neck_panel(ui, instrument, &sounding)
+                });
                 self.play.sounding = sounding;
             }
             Pane::Keyboard => {
                 let sounding = std::mem::take(&mut self.play.sounding);
-                filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| self.keyboard_panel(ui, &sounding));
+                filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| {
+                    self.keyboard_panel(ui, &sounding)
+                });
                 self.play.sounding = sounding;
             }
-            Pane::Kit => filled(ui, Color32::from_rgb(28, 30, 34), 4, |ui| self.kit_panel(ui)),
+            Pane::Kit => filled(ui, Color32::from_rgb(28, 30, 34), 4, |ui| {
+                self.kit_panel(ui)
+            }),
             Pane::Drums => {
                 let sounding = std::mem::take(&mut self.play.sounding);
-                filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| self.drum_panel(ui, &sounding));
+                filled(ui, Color32::from_rgb(28, 30, 34), 0, |ui| {
+                    self.drum_panel(ui, &sounding)
+                });
                 self.play.sounding = sounding;
             }
             Pane::Ai => filled(ui, PANEL_BG, 0, |ui| self.ai_panel(ui)),
@@ -259,7 +299,11 @@ impl App {
         self.layout.busy = true;
         self.view.tracks_rect = None;
         let style = dock_style(ui);
-        let mut viewer = PaneViewer { app: self, score_rect: ui.max_rect(), pop: None };
+        let mut viewer = PaneViewer {
+            app: self,
+            score_rect: ui.max_rect(),
+            pop: None,
+        };
         DockArea::new(&mut state)
             .style(style)
             .hidable_tab_bars(true)
@@ -292,15 +336,23 @@ impl App {
         if self.layout.live_frame + 1 != frame {
             self.layout.live.clear();
         }
-        let main = ctx.input(|i| i.viewport().outer_rect).map_or([0.0, 0.0], |r| [r.min.x, r.min.y]);
+        let main = ctx
+            .input(|i| i.viewport().outer_rect)
+            .map_or([0.0, 0.0], |r| [r.min.x, r.min.y]);
         for (n, pane) in self.layout.popped.clone().into_iter().enumerate() {
             // Markup mode hides the panels in windows of their own, except the Tracks panel.
             if marking && pane != Pane::Tracks {
                 continue;
             }
-            let saved = self.layout.places.iter().find(|(p, _)| *p == pane).map(|(_, r)| *r);
+            let saved = self
+                .layout
+                .places
+                .iter()
+                .find(|(p, _)| *p == pane)
+                .map(|(_, r)| *r);
             // Only a window that is opening is told where to go.
-            let start = (!self.layout.live.contains(&pane)).then(|| (saved, float::default_corner(main, n)));
+            let start = (!self.layout.live.contains(&pane))
+                .then(|| (saved, float::default_corner(main, n)));
             live.push(pane);
             let out = float::popped_window(ctx, pane, start, |ui| self.pane_ui(ui, pane));
             if let Some(place) = out.place {
@@ -322,7 +374,9 @@ impl App {
 
     /// Writes the layout to its file when it has changed (not while a drag is going on).
     fn save_layout(&mut self, ctx: &egui::Context) {
-        let Some(saved) = &self.layout.saved else { return };
+        let Some(saved) = &self.layout.saved else {
+            return;
+        };
         if ctx.input(|i| i.pointer.any_down()) {
             return;
         }

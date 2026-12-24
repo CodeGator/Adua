@@ -1,8 +1,8 @@
 //! The sequencer: turns a song into timed notes and plays them with the built-in
 //! instruments (see synth.rs), so songs can be heard without any sound bank.
 
-use crate::num;
 use crate::model::*;
+use crate::num;
 use crate::synth::{Pool, TrackEq, Voice};
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::cell::Cell;
@@ -171,7 +171,11 @@ pub struct NoteEvent {
 impl NoteEvent {
     /// Its pitch moves while it sounds (bend, slide or vibrato).
     fn moves(&self) -> bool {
-        self.bend != 0.0 || self.whammy.is_some() || self.slide != 0.0 || self.slide_in != 0.0 || self.vibrato
+        self.bend != 0.0
+            || self.whammy.is_some()
+            || self.slide != 0.0
+            || self.slide_in != 0.0
+            || self.vibrato
     }
 }
 
@@ -251,7 +255,10 @@ pub fn levels(tracks: &[Track]) -> Vec<Level> {
         .iter()
         .map(|t| {
             let heard = !t.mute && (!any_solo || t.solo);
-            Level { volume: if heard { t.volume } else { 0.0 }, pan: t.pan }
+            Level {
+                volume: if heard { t.volume } else { 0.0 },
+                pan: t.pan,
+            }
         })
         .collect()
 }
@@ -269,7 +276,12 @@ pub fn for_live_play(song: &Song) -> (Song, Vec<f32>) {
             t.volume = 1.0;
         }
     }
-    let at = song.tracks.iter().map(|t| t.volume).chain(song.tracks.iter().map(|t| t.pan)).collect();
+    let at = song
+        .tracks
+        .iter()
+        .map(|t| t.volume)
+        .chain(song.tracks.iter().map(|t| t.pan))
+        .collect();
     (song, at)
 }
 
@@ -302,7 +314,9 @@ pub struct Program {
 impl Program {
     /// `events` are in order of start.
     pub fn new(events: Vec<NoteEvent>, sr: f32) -> Program {
-        let bends = (0..events.len()).map(|i| midi_bend(&events, i, sr)).collect();
+        let bends = (0..events.len())
+            .map(|i| midi_bend(&events, i, sr))
+            .collect();
         Program { events, bends }
     }
 }
@@ -321,7 +335,11 @@ impl Mix {
     pub fn new(eqs: &[Equalizer], gains: &[f32], sr: f32) -> Mix {
         let any_eq = eqs.iter().any(|e| e.audible());
         let any_gain = gains.iter().any(|g| (g - 1.0).abs() > 1e-4);
-        let n = if any_eq || any_gain { eqs.len().max(gains.len()) } else { 0 };
+        let n = if any_eq || any_gain {
+            eqs.len().max(gains.len())
+        } else {
+            0
+        };
         let mut eq = vec![];
         if any_eq {
             eq.resize_with(eqs.len(), TrackEq::default);
@@ -342,7 +360,9 @@ fn level_of(levels: &[Level], scheduled_at: &[f32], track: usize) -> (f32, Optio
     match (levels.get(track), scheduled_at.get(track)) {
         (Some(l), Some(&at)) if at > 0.0 => {
             // The pan only takes over when the mixer has moved it from the track's own.
-            let unmoved = scheduled_at.get(levels.len() + track).is_some_and(|&p| (p - l.pan).abs() < 1e-4);
+            let unmoved = scheduled_at
+                .get(levels.len() + track)
+                .is_some_and(|&p| (p - l.pan).abs() < 1e-4);
             (l.volume / at, if unmoved { None } else { Some(l.pan) })
         }
         _ => (1.0, None),
@@ -493,9 +513,12 @@ impl PlayerState {
                     // "Stringed" off, of the same pitch.
                     if e.timbre != Timbre::ClickHigh && e.timbre != Timbre::ClickLow {
                         for v in &mut self.voices {
-                            let same = if e.rings_over { v.pitch() == e.freq } else { v.string == e.string };
-                            if v.track == e.track && same && !v.click && v.t < v.len
-                            {
+                            let same = if e.rings_over {
+                                v.pitch() == e.freq
+                            } else {
+                                v.string == e.string
+                            };
+                            if v.track == e.track && same && !v.click && v.t < v.len {
                                 v.len = v.t;
                             }
                         }
@@ -625,7 +648,11 @@ const QUEUE: usize = 256;
 /// What the window asks of the player.
 enum Command {
     /// `what.events` are in `program`.
-    Play { program: Program, what: Playback, run: u16 },
+    Play {
+        program: Program,
+        what: Playback,
+        run: u16,
+    },
     Stop,
     Master(f32),
     Midi(MidiLink),
@@ -727,8 +754,12 @@ impl Feed {
             let v = ((track as u64) << 16) | (u64::from(string) << 8) | u64::from(fret);
             slot.store(v, Ordering::Relaxed);
         }
-        self.shared.count.store(s.sounding.len().min(SHOWN), Ordering::Release);
-        self.shared.status.store(pack(self.run, s.playing, s.pos), Ordering::Release);
+        self.shared
+            .count
+            .store(s.sounding.len().min(SHOWN), Ordering::Release);
+        self.shared
+            .status
+            .store(pack(self.run, s.playing, s.pos), Ordering::Release);
     }
 
     /// The next stretch of sound.
@@ -891,7 +922,9 @@ impl Audio {
     ) -> Result<cpal::Stream, String> {
         let host = cpal::default_host();
         let chosen = name.and_then(|n| {
-            host.output_devices().ok()?.find(|d| d.name().map(|x| x == n).unwrap_or(false))
+            host.output_devices()
+                .ok()?
+                .find(|d| d.name().map(|x| x == n).unwrap_or(false))
         });
         let device = chosen
             .or_else(|| host.default_output_device())
@@ -900,7 +933,9 @@ impl Audio {
         let channels = cfg.channels() as usize;
         let sr = cfg.sample_rate().0 as f32;
         feed.state = PlayerState::new(sr);
-        self.shared.sample_rate.store(sr.to_bits(), Ordering::Relaxed);
+        self.shared
+            .sample_rate
+            .store(sr.to_bits(), Ordering::Relaxed);
         let mut config: cpal::StreamConfig = cfg.config();
         if let Some(b) = buffer {
             config.buffer_size = cpal::BufferSize::Fixed(b);
@@ -983,7 +1018,10 @@ pub struct TimelineBar {
 impl TimelineBar {
     /// The sample a tick of the bar falls on, counting the fermata pauses before it.
     pub fn sample_of(&self, tick: u32) -> u64 {
-        self.start + num::whole::<u64>((f64::from(tick) + paused_before(&self.pauses, tick)) * self.samples_per_tick)
+        self.start
+            + num::whole::<u64>(
+                (f64::from(tick) + paused_before(&self.pauses, tick)) * self.samples_per_tick,
+            )
     }
 
     /// The tick of the bar a sample falls on. While the music waits at a fermata it stays inside the
@@ -1037,7 +1075,11 @@ fn freq_of(midi: f32) -> f32 {
 
 /// A short note for hearing what has just been entered on track `ti`.
 pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
-    let p = if n.harmonic { track.natural_harmonic_sound(n) } else { track.sound(n) } as f32;
+    let p = if n.harmonic {
+        track.natural_harmonic_sound(n)
+    } else {
+        track.sound(n)
+    } as f32;
     NoteEvent {
         start: 0,
         len: num::whole::<u64>(sr * 0.6),
@@ -1068,7 +1110,14 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
 }
 
 /// A note held for `secs` seconds to hear how its bend and the beat's whammy bar sound.
-pub fn curve_preview(track: &Track, ti: usize, n: &Note, whammy: Option<BendCurve>, sr: f32, secs: f32) -> NoteEvent {
+pub fn curve_preview(
+    track: &Track,
+    ti: usize,
+    n: &Note,
+    whammy: Option<BendCurve>,
+    sr: f32,
+    secs: f32,
+) -> NoteEvent {
     NoteEvent {
         len: num::whole::<u64>(sr * secs),
         bend: n.bend as f32 / 2.0,
@@ -1133,7 +1182,10 @@ pub fn build_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
 fn end_at_the_next_on_the_string(song: &Song, events: &mut [NoteEvent]) {
     let mut next = std::collections::HashMap::new();
     for e in events.iter_mut().rev() {
-        let held = song.tracks.get(e.track).is_some_and(|t| t.kind() == crate::model::InstrumentType::Stringed && t.stringed);
+        let held = song
+            .tracks
+            .get(e.track)
+            .is_some_and(|t| t.kind() == crate::model::InstrumentType::Stringed && t.stringed);
         // The metronome's clicks are on no string.
         if !held || matches!(e.timbre, Timbre::ClickHigh | Timbre::ClickLow) {
             continue;
@@ -1186,7 +1238,11 @@ fn fermata_pauses(bar: &Bar) -> Vec<(u32, f64)> {
 
 /// The ticks the pauses before `tick` have put in.
 pub(crate) fn paused_before(pauses: &[(u32, f64)], tick: u32) -> f64 {
-    pauses.iter().filter(|(end, _)| *end <= tick).map(|(_, extra)| extra).sum()
+    pauses
+        .iter()
+        .filter(|(end, _)| *end <= tick)
+        .map(|(_, extra)| extra)
+        .sum()
 }
 
 fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule {
@@ -1226,7 +1282,11 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
         let mb = &song.master[bi];
         let spt = sr as f64 * 60.0 / (tempos.at(bi) as f64 * speed) / QUARTER as f64;
         let bar_ticks = mb.ticks();
-        let pauses = song.tracks.first().map(|tr| fermata_pauses(tr.played_bar(bi))).unwrap_or_default();
+        let pauses = song
+            .tracks
+            .first()
+            .map(|tr| fermata_pauses(tr.played_bar(bi)))
+            .unwrap_or_default();
         let first_of_bar = events.len();
         timeline.push(TimelineBar {
             start: t,
@@ -1257,7 +1317,8 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
             for (bj, beat) in bar.beats.iter().enumerate() {
                 let bt = beat.ticks();
                 // Swing (triplet feel) for plain eighth notes.
-                let (mut on_tick, mut swing_len) = (tick as f64 + paused_before(&pauses, tick), 0.0f64);
+                let (mut on_tick, mut swing_len) =
+                    (tick as f64 + paused_before(&pauses, tick), 0.0f64);
                 if mb.triplet_feel && beat.dur == Dur::Eighth && beat.tuplet == 0 && !beat.dotted {
                     if tick % QUARTER == QUARTER / 2 {
                         on_tick += 160.0;
@@ -1268,14 +1329,33 @@ fn build_voice_schedule(song: &Song, sr: f32, opt: &ScheduleOptions) -> Schedule
                 }
                 // Crescendo / decrescendo across a run of beats.
                 let hair = hairpin_gain(bar, bj);
-                let at = BeatAt { ti, bi, bj, tick, bt, on_tick, swing_len, hair, bar_start: t, spt, sr };
+                let at = BeatAt {
+                    ti,
+                    bi,
+                    bj,
+                    tick,
+                    bt,
+                    on_tick,
+                    swing_len,
+                    hair,
+                    bar_start: t,
+                    spt,
+                    sr,
+                };
                 for (k, n) in beat.notes.iter().enumerate() {
                     note_events(song, &at, k, n, &mut events);
                 }
                 tick += bt;
             }
         }
-        crate::sound_changes::apply_to_events(song, bi, t, spt, &pauses, &mut events[first_of_bar..]);
+        crate::sound_changes::apply_to_events(
+            song,
+            bi,
+            t,
+            spt,
+            &pauses,
+            &mut events[first_of_bar..],
+        );
         t += num::whole::<u64>((f64::from(bar_ticks) + paused_before(&pauses, bar_ticks)) * spt);
     }
     events.sort_by_key(|e| e.start);
@@ -1314,7 +1394,19 @@ fn hairpin_gain(bar: &Bar, bj: usize) -> f32 {
 }
 
 fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<NoteEvent>) {
-    let &BeatAt { ti, bi, bj, tick, bt, on_tick, swing_len, hair, bar_start: t, spt, sr } = at;
+    let &BeatAt {
+        ti,
+        bi,
+        bj,
+        tick,
+        bt,
+        on_tick,
+        swing_len,
+        hair,
+        bar_start: t,
+        spt,
+        sr,
+    } = at;
     let track = &song.tracks[ti];
     let beat = &track.played_bar(bi).beats[bj];
     let nstr = beat.notes.len();
@@ -1364,18 +1456,24 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         // The music waits for it (see `fermata_pauses`), so the note rings through the wait.
         len_ticks *= fermata_factor(beat);
     }
-    let stroke = if beat.stroke == Stroke::None
-        && track.auto_brush
-        && beat.notes.len() > 2
-    {
+    let stroke = if beat.stroke == Stroke::None && track.auto_brush && beat.notes.len() > 2 {
         Stroke::Down
     } else {
         beat.stroke
     };
     // An arpeggio spreads the notes over its duration (480 to the
     // quarter note), starting on the beat or ending on it.
-    let arp_total = if beat.fx.arp_len == 0 { 480.0 } else { beat.fx.arp_len as f64 } * 2.0 * spt;
-    let arp_step = if nstr > 1 { arp_total / (nstr - 1) as f64 } else { 0.0 };
+    let arp_total = if beat.fx.arp_len == 0 {
+        480.0
+    } else {
+        beat.fx.arp_len as f64
+    } * 2.0
+        * spt;
+    let arp_step = if nstr > 1 {
+        arp_total / (nstr - 1) as f64
+    } else {
+        0.0
+    };
     let arp_shift = -(beat.fx.arp_falls as f64) * arp_total;
     let stroke_off = match beat.fx.arpeggio {
         1 => (nstr - 1 - k.min(nstr - 1)) as f64 * arp_step + arp_shift,
@@ -1389,7 +1487,11 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
                 * 0.012
         }
     };
-    let mut p = if n.harmonic { track.natural_harmonic_sound(n) } else { track.sound(n) } as f32;
+    let mut p = if n.harmonic {
+        track.natural_harmonic_sound(n)
+    } else {
+        track.sound(n)
+    } as f32;
     if n.pinch_harmonic {
         p += 19.0;
     } else if n.fx.art_harmonic != 0 {
@@ -1419,11 +1521,17 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
     }
     // The note's own playback settings (not on an arpeggio's notes). Grace notes
     // go where their note goes.
-    let own = if beat.fx.arpeggio == 0 { n.playback } else { NotePlayback::default() };
+    let own = if beat.fx.arpeggio == 0 {
+        n.playback
+    } else {
+        NotePlayback::default()
+    };
     if own.db != 0 {
         vel = (vel * own.gain()).min(2.0);
     }
-    let start = num::whole::<u64>((t as f64 + (on_tick + own.offset_ticks() as f64) * spt + stroke_off).max(0.0));
+    let start = num::whole::<u64>(
+        (t as f64 + (on_tick + own.offset_ticks() as f64) * spt + stroke_off).max(0.0),
+    );
     let base = NoteEvent {
         start,
         len: 1,
@@ -1444,7 +1552,13 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         rings_over: track.rings_over(),
         bend_shape: n.bend_kind,
         bend_curve: n.bend_curve(),
-        whammy: beat.fx.whammy_curve().map(|c| WhammyBar::new(c, 0.0, num::single((bt as f64 + swing_len) * spt / sr as f64))),
+        whammy: beat.fx.whammy_curve().map(|c| {
+            WhammyBar::new(
+                c,
+                0.0,
+                num::single((bt as f64 + swing_len) * spt / sr as f64),
+            )
+        }),
         slide_in: if n.slide_in {
             -4.0
         } else if n.fx.slide_in_above {
@@ -1466,7 +1580,10 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
             _ => 8.0,
         };
         let gl = num::whole::<u64>(QUARTER as f64 / share * spt);
-        let gp = track.sound(&Note { fret: g, ..n.clone() }) as f32;
+        let gp = track.sound(&Note {
+            fret: g,
+            ..n.clone()
+        }) as f32;
         events.push(NoteEvent {
             start: start.saturating_sub(gl),
             len: gl.max(1),
@@ -1479,7 +1596,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
             fade_in: false,
             bend_shape: 0,
             bend_curve: None,
-        whammy: None,
+            whammy: None,
             fret: g,
             vel: vel * 0.8,
             midi: MidiNote::of(track, gp),
@@ -1496,16 +1613,21 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         // Repeated notes (tremolo picking) or alternating notes (trill).
         let step_ticks = if n.trill > 0 {
             // Quarter, eighth, sixteenth, thirty-second (the usual) or sixty-fourth notes.
-            QUARTER as f64 / match n.trill_period { 5 => 1.0, 4 => 2.0, 1 => 4.0, 3 => 16.0, _ => 8.0 }
+            QUARTER as f64
+                / match n.trill_period {
+                    5 => 1.0,
+                    4 => 2.0,
+                    1 => 4.0,
+                    3 => 16.0,
+                    _ => 8.0,
+                }
         } else {
             QUARTER as f64 / 4.0
         };
         let step = num::whole::<u64>(step_ticks * spt).max(1);
-        let trill_p = (track.tuning.get(n.string as usize).copied().unwrap_or(40)
-            as i32
+        let trill_p = (track.tuning.get(n.string as usize).copied().unwrap_or(40) as i32
             + n.trill as i32
-            + track.capo_at(n.string as usize) as i32)
-            as f32;
+            + track.capo_at(n.string as usize) as i32) as f32;
         let total = total.max(1);
         let mut at = 0u64;
         let mut i = 0;
@@ -1516,9 +1638,16 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
                 len: step.min(total - at).max(1),
                 freq: if alt { freq_of(trill_p) } else { base.freq },
                 fret: if alt { n.trill } else { n.fret },
-                midi: if alt { MidiNote::of(track, trill_p) } else { base.midi },
+                midi: if alt {
+                    MidiNote::of(track, trill_p)
+                } else {
+                    base.midi
+                },
                 soft_attack: n.trill > 0 && i > 0,
-                whammy: base.whammy.map(|w| WhammyBar { from: at as f32 / sr, ..w }),
+                whammy: base.whammy.map(|w| WhammyBar {
+                    from: at as f32 / sr,
+                    ..w
+                }),
                 vel: if n.trill > 0 && i > 0 {
                     vel * 0.85
                 } else {
@@ -1727,7 +1856,10 @@ mod tests {
         let sounds = |fret: u8, harmonic: bool| {
             let mut n = Note::new(1, fret);
             n.harmonic = harmonic;
-            note_preview(track, 0, &n, 44100.0).midi.map(|m| m.pitch).unwrap()
+            note_preview(track, 0, &n, 44100.0)
+                .midi
+                .map(|m| m.pitch)
+                .unwrap()
         };
         let open = track.pitch(&Note::new(1, 0));
         // Fret 12 is the octave: the very pitch of the fretted note, not an octave above it.
@@ -1742,17 +1874,30 @@ mod tests {
 
     #[test]
     fn an_artificial_harmonic_sounds_where_it_is_touched() {
-        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        let opt = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: Some((0, 1)),
+        };
         let pitch = |place: u8| {
             let mut song = Song::demo();
             let mut n = Note::new(0, 5);
             n.fx.art_harmonic = 1;
             n.fx.harmonic_fret = place;
             song.tracks[0].bars[0].pad_voices();
-            song.tracks[0].bars[0].voices[0] = vec![Beat { notes: vec![n], ..Beat::rest(Dur::Whole) }];
+            song.tracks[0].bars[0].voices[0] = vec![Beat {
+                notes: vec![n],
+                ..Beat::rest(Dur::Whole)
+            }];
             let fretted = song.tracks[0].pitch(&Note::new(0, 5));
             let sch = build_schedule(&song, 44100.0, &opt);
-            let e = sch.events.iter().find(|e| e.track == 0 && e.fret == 5).unwrap();
+            let e = sch
+                .events
+                .iter()
+                .find(|e| e.track == 0 && e.fret == 5)
+                .unwrap();
             (e.midi.unwrap().pitch, fretted)
         };
         // Unset is the usual 12 frets above: an octave over the fretted note.
@@ -1781,7 +1926,11 @@ mod tests {
                 ..Beat::rest(Dur::Whole)
             }];
             let sch = build_schedule(&song, 44100.0, &opt);
-            sch.events.iter().find(|e| e.track == 0 && e.fret == 5).map(|e| (e.slide, e.slide_in)).unwrap()
+            sch.events
+                .iter()
+                .find(|e| e.track == 0 && e.fret == 5)
+                .map(|e| (e.slide, e.slide_in))
+                .unwrap()
         };
         assert_eq!(first(&|_| {}), (0.0, 0.0));
         assert_eq!(first(&|n| n.fx.slide_out_up = true).0, 5.0);
@@ -1792,33 +1941,79 @@ mod tests {
 
     #[test]
     fn a_longer_fermata_holds_the_note_longer() {
-        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        let opt = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: Some((0, 1)),
+        };
         let held = |fermata: bool, len: f32| {
             let mut song = Song::demo();
             song.tracks[0].bars[0].pad_voices();
-            song.tracks[0].bars[0].voices[0] = vec![Beat { notes: vec![Note::new(0, 5)], fermata, fermata_len: len, ..Beat::rest(Dur::Quarter) }];
+            song.tracks[0].bars[0].voices[0] = vec![Beat {
+                notes: vec![Note::new(0, 5)],
+                fermata,
+                fermata_len: len,
+                ..Beat::rest(Dur::Quarter)
+            }];
             let sch = build_schedule(&song, 44100.0, &opt);
-            sch.events.iter().find(|e| e.track == 0 && e.fret == 5).map(|e| e.len).unwrap()
+            sch.events
+                .iter()
+                .find(|e| e.track == 0 && e.fret == 5)
+                .map(|e| e.len)
+                .unwrap()
         };
-        let (plain, short, medium, long) = (held(false, 0.5), held(true, 0.0), held(true, 0.5), held(true, 1.0));
-        assert!(plain < short && short < medium && medium < long, "{plain} {short} {medium} {long}");
+        let (plain, short, medium, long) = (
+            held(false, 0.5),
+            held(true, 0.0),
+            held(true, 0.5),
+            held(true, 1.0),
+        );
+        assert!(
+            plain < short && short < medium && medium < long,
+            "{plain} {short} {medium} {long}"
+        );
     }
 
     #[test]
     fn a_fermata_makes_the_music_wait() {
-        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        let opt = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: Some((0, 1)),
+        };
         // The start of the note in the second bar, with the first bar's note held or not.
         let second = |fermata: bool, len: f32| {
             let mut song = Song::demo();
             for (bi, fret) in [(0, 5), (1, 7)] {
                 song.tracks[0].bars[bi].pad_voices();
-                song.tracks[0].bars[bi].voices[0] = vec![Beat { notes: vec![Note::new(0, fret)], fermata: fermata && bi == 0, fermata_len: len, ..Beat::rest(Dur::Whole) }];
+                song.tracks[0].bars[bi].voices[0] = vec![Beat {
+                    notes: vec![Note::new(0, fret)],
+                    fermata: fermata && bi == 0,
+                    fermata_len: len,
+                    ..Beat::rest(Dur::Whole)
+                }];
             }
             let sch = build_schedule(&song, 44100.0, &opt);
-            sch.events.iter().find(|e| e.track == 0 && e.fret == 7).map(|e| e.start).unwrap()
+            sch.events
+                .iter()
+                .find(|e| e.track == 0 && e.fret == 7)
+                .map(|e| e.start)
+                .unwrap()
         };
-        let (plain, short, medium, long) = (second(false, 0.5), second(true, 0.0), second(true, 0.5), second(true, 1.0));
-        assert!(plain < short && short < medium && medium < long, "{plain} {short} {medium} {long}");
+        let (plain, short, medium, long) = (
+            second(false, 0.5),
+            second(true, 0.0),
+            second(true, 0.5),
+            second(true, 1.0),
+        );
+        assert!(
+            plain < short && short < medium && medium < long,
+            "{plain} {short} {medium} {long}"
+        );
         // A medium one makes a whole note last 1.6 times as long.
         assert!(medium.abs_diff(plain * 16 / 10) < 100, "{plain} {medium}");
     }
@@ -1826,7 +2021,13 @@ mod tests {
     #[test]
     fn the_playing_position_waits_inside_a_fermatas_beat() {
         // A bar of four quarters with a long fermata on the second (a wait of 0.9 of a quarter).
-        let bar = TimelineBar { start: 1000, bar: 0, ticks: 1920, samples_per_tick: 2.0, pauses: vec![(960, 0.9 * 480.0)] };
+        let bar = TimelineBar {
+            start: 1000,
+            bar: 0,
+            ticks: 1920,
+            samples_per_tick: 2.0,
+            pauses: vec![(960, 0.9 * 480.0)],
+        };
         // Before it the position is as ever; during the wait it stays in the second beat.
         assert!((bar.tick_at(1000 + 2 * 700) - 700.0).abs() < 0.01);
         let waiting = bar.tick_at(1000 + 2 * (960 + 200));
@@ -1906,7 +2107,13 @@ mod midi_schedule_tests {
     use super::*;
 
     fn opts() -> ScheduleOptions {
-        ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None }
+        ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: None,
+        }
     }
 
     fn song_with(tracks: Vec<Track>, fret: u8) -> Song {
@@ -1929,7 +2136,12 @@ mod midi_schedule_tests {
         let bass = Track::of_instrument(Instrument::Bass, "Bass");
         let s = song_with(vec![guitar, drums, bass], 5);
         let ev = build_schedule(&s, 44100.0, &opts()).events;
-        let of = |t: usize| ev.iter().find(|e| e.track == t).and_then(|e| e.midi).unwrap();
+        let of = |t: usize| {
+            ev.iter()
+                .find(|e| e.track == t)
+                .and_then(|e| e.midi)
+                .unwrap()
+        };
         // The guitar's first string at fret 5.
         assert_eq!(of(0).pitch, strings[0] + 5);
         assert_eq!(of(0).channel, 0);
@@ -1939,7 +2151,10 @@ mod midi_schedule_tests {
         assert_eq!(of(1).channel, 9);
         // The guitar has channels 1 and 2, so the bass starts on 3.
         assert_eq!(of(2).channel, 2);
-        assert!(ev.iter().all(|e| e.midi.is_some()), "every note has a MIDI form");
+        assert!(
+            ev.iter().all(|e| e.midi.is_some()),
+            "every note has a MIDI form"
+        );
     }
 
     #[test]
@@ -1949,7 +2164,10 @@ mod midi_schedule_tests {
         let note = |string: u8, fret: u8| {
             let mut n = Note::new(string, fret);
             n.let_ring = true;
-            Beat { notes: vec![n], ..Beat::rest(Dur::Eighth) }
+            Beat {
+                notes: vec![n],
+                ..Beat::rest(Dur::Eighth)
+            }
         };
         t.bars = vec![Bar::new(vec![note(0, 1), note(0, 3), note(1, 1)])];
         let mut s = Song::new_blank();
@@ -1957,10 +2175,18 @@ mod midi_schedule_tests {
         s.tracks = vec![t];
         let lengths = |s: &Song| {
             let ev = build_schedule(s, 44100.0, &opts()).events;
-            (ev[1].start - ev[0].start, ev[0].len, ev[1].len, ev[0].rings_over)
+            (
+                ev[1].start - ev[0].start,
+                ev[0].len,
+                ev[1].len,
+                ev[0].rings_over,
+            )
         };
         let (apart, first, second, over) = lengths(&s);
-        assert!(!over && first == apart && second > apart, "{apart} {first} {second}");
+        assert!(
+            !over && first == apart && second > apart,
+            "{apart} {first} {second}"
+        );
         s.tracks[0].stringed = false;
         let (apart, first, _, over) = lengths(&s);
         assert!(over && first > apart * 4, "{apart} {first}");
@@ -1984,17 +2210,34 @@ mod note_playback_tests {
     #[test]
     fn a_notes_own_settings_move_stretch_and_soften_it() {
         let mut song = Song::new_blank();
-        let beat = Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) };
+        let beat = Beat {
+            notes: vec![Note::new(0, 3)],
+            ..Beat::rest(Dur::Quarter)
+        };
         song.master.truncate(1);
         for t in &mut song.tracks {
             t.bars = vec![Bar::new(vec![beat.clone(), beat.clone()])];
         }
-        let options = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None };
+        let options = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: None,
+        };
         let events = |song: &Song| build_schedule(song, 48000.0, &options).events;
         let plain = events(&song);
-        song.tracks[0].bars[0].beats[1].notes[0].playback = NotePlayback { percent: 50, offset: 480, db: -6 };
+        song.tracks[0].bars[0].beats[1].notes[0].playback = NotePlayback {
+            percent: 50,
+            offset: 480,
+            db: -6,
+        };
         let changed = events(&song);
-        assert_eq!((changed[0].start, changed[0].len), (plain[0].start, plain[0].len), "the other note as before");
+        assert_eq!(
+            (changed[0].start, changed[0].len),
+            (plain[0].start, plain[0].len),
+            "the other note as before"
+        );
         // A quarter note later, half as long, about half as loud.
         let quarter = plain[1].start - plain[0].start;
         assert!((changed[1].start as i64 - (plain[1].start + quarter) as i64).abs() <= 1);
@@ -2003,7 +2246,10 @@ mod note_playback_tests {
         // MIDI export says the same.
         let midi = adua_formats::fileio::export_midi(&song);
         let soft = num::whole::<u8>((plain_velocity() as f32 * 0.501).round());
-        assert!(midi.windows(3).any(|w| w[0] == 0x90 && w[2] == soft), "{soft}");
+        assert!(
+            midi.windows(3).any(|w| w[0] == 0x90 && w[2] == soft),
+            "{soft}"
+        );
     }
 
     fn plain_velocity() -> u8 {
@@ -2019,7 +2265,10 @@ mod silence_tests {
     fn tests_never_open_a_sound_device_or_a_microphone() {
         let audio = Audio::with_output(None, None);
         assert!(audio._stream.is_none(), "no output stream");
-        assert!(audio.error.is_none(), "and the app carries on as if there were one");
+        assert!(
+            audio.error.is_none(),
+            "and the app carries on as if there were one"
+        );
         assert!(crate::tuner::Tuner::start(None).is_err(), "no microphone");
     }
 }
@@ -2033,15 +2282,33 @@ mod simile_tests {
     fn a_long_run_of_bar_repeats_plays_and_exports_the_notes() {
         let mut song = Song::new_blank();
         let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
-        let first = Bar::new(vec![Beat { notes: vec![Note::new(0, 36)], ..Beat::rest(Dur::Whole) }]);
+        let first = Bar::new(vec![Beat {
+            notes: vec![Note::new(0, 36)],
+            ..Beat::rest(Dur::Whole)
+        }]);
         let mut again = Bar::new(vec![Beat::rest(Dur::Whole)]);
         again.simile = Simile::One;
-        drums.bars = std::iter::once(first).chain(std::iter::repeat_n(again, 39)).collect();
+        drums.bars = std::iter::once(first)
+            .chain(std::iter::repeat_n(again, 39))
+            .collect();
         song.master = vec![MasterBar::default(); 40];
         song.tracks = vec![drums];
-        let kicks = adua_formats::fileio::export_midi(&song).windows(2).filter(|w| w == &[0x99, 36]).count();
+        let kicks = adua_formats::fileio::export_midi(&song)
+            .windows(2)
+            .filter(|w| w == &[0x99, 36])
+            .count();
         assert_eq!(kicks, 40, "MIDI");
-        let sound = build_schedule(&song, 8000.0, &ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None });
+        let sound = build_schedule(
+            &song,
+            8000.0,
+            &ScheduleOptions {
+                from_bar: 0,
+                metronome: false,
+                count_in: false,
+                speed: 1.0,
+                only_bars: None,
+            },
+        );
         assert_eq!(sound.events.len(), 40, "playback");
     }
 }
@@ -2051,20 +2318,37 @@ mod feed_tests {
     use super::*;
 
     fn demo_events(sr: f32) -> (Vec<NoteEvent>, u64) {
-        let options = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: Some((0, 1)) };
+        let options = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: Some((0, 1)),
+        };
         let sch = build_schedule(&Song::demo(), sr, &options);
         (sch.events, sch.end)
     }
 
     fn plain(events: Vec<NoteEvent>, pos: u64, end: u64, midi: MidiLink) -> Playback {
-        Playback { events, pos, end, loop_range: None, master: 0.9, midi, scheduled_at: vec![], levels: vec![] }
+        Playback {
+            events,
+            pos,
+            end,
+            loop_range: None,
+            master: 0.9,
+            midi,
+            scheduled_at: vec![],
+            levels: vec![],
+        }
     }
 
     /// The loudest sample in each ear over the next stretch.
     fn ears(feed: &mut Feed) -> (f32, f32) {
         let mut buf = vec![0.0f32; 4096];
         feed.fill(&mut buf, 2);
-        buf.chunks(2).fold((0.0, 0.0), |(l, r), s| (f32::max(l, s[0].abs()), f32::max(r, s[1].abs())))
+        buf.chunks(2).fold((0.0, 0.0), |(l, r), s| {
+            (f32::max(l, s[0].abs()), f32::max(r, s[1].abs()))
+        })
     }
 
     /// Volume, pan, mute and solo moved while the song plays are heard without starting again.
@@ -2074,12 +2358,25 @@ mod feed_tests {
         song.tracks.truncate(1);
         song.tracks[0].mute = true;
         let (live, scheduled_at) = for_live_play(&song);
-        let options = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None };
+        let options = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: None,
+        };
         let sch = build_schedule(&live, 44100.0, &options);
         let (audio, mut feed) = Audio::unconnected();
-        audio.play(Playback { scheduled_at, levels: levels(&song.tracks), ..plain(sch.events, 0, sch.end, MidiLink::default()) });
+        audio.play(Playback {
+            scheduled_at,
+            levels: levels(&song.tracks),
+            ..plain(sch.events, 0, sch.end, MidiLink::default())
+        });
         assert_eq!(ears(&mut feed), (0.0, 0.0), "muted from the start");
-        assert!(audio.sounding().is_empty(), "nothing on the fretboard either");
+        assert!(
+            audio.sounding().is_empty(),
+            "nothing on the fretboard either"
+        );
         let set = |song: &Song, feed: &mut Feed| {
             audio.set_levels(levels(&song.tracks));
             ears(feed); // The glide.
@@ -2099,7 +2396,12 @@ mod feed_tests {
     #[test]
     fn solo_and_mute_decide_the_levels() {
         let mut song = Song::demo();
-        let volumes = |s: &Song| levels(&s.tracks).iter().map(|l| l.volume > 0.0).collect::<Vec<_>>();
+        let volumes = |s: &Song| {
+            levels(&s.tracks)
+                .iter()
+                .map(|l| l.volume > 0.0)
+                .collect::<Vec<_>>()
+        };
         song.tracks[1].solo = true;
         assert_eq!(volumes(&song)[..2], [false, true]);
         song.tracks[1].mute = true;
@@ -2136,7 +2438,10 @@ mod feed_tests {
         let mut buf = vec![0.0f32; 4096];
         let loud = |buf: &[f32]| buf.iter().any(|x| x.abs() > 0.01);
         let (events, end) = demo_events(44100.0);
-        let muting = MidiLink { tx: None, mute_builtin: true };
+        let muting = MidiLink {
+            tx: None,
+            mute_builtin: true,
+        };
         audio.play(plain(events, 0, end, muting));
         feed.fill(&mut buf, 2);
         assert!(!loud(&buf), "the device plays the song");
@@ -2144,7 +2449,10 @@ mod feed_tests {
         feed.fill(&mut buf, 2);
         assert!(loud(&buf), "the song again");
         audio.stop();
-        audio.set_midi(MidiLink { tx: None, mute_builtin: true });
+        audio.set_midi(MidiLink {
+            tx: None,
+            mute_builtin: true,
+        });
         for _ in 0..100 {
             feed.fill(&mut buf, 2);
         }
@@ -2164,7 +2472,11 @@ mod feed_tests {
         feed.fill(&mut buf, 2);
         assert!(buf.iter().any(|x| x.abs() > 0.01));
         assert_eq!(audio.sounding(), vec![(0, 0, 3)]);
-        assert_eq!(audio.used.try_iter().count(), 2, "the preview's list and the old mix");
+        assert_eq!(
+            audio.used.try_iter().count(),
+            2,
+            "the preview's list and the old mix"
+        );
     }
 }
 
@@ -2191,13 +2503,22 @@ mod whammy_heard_tests {
             }
             sum / (a * b).sqrt().max(1e-9)
         };
-        let lags = (num::whole::<usize>(SR / 700.0)..num::whole::<usize>(SR / 150.0)).collect::<Vec<_>>();
+        let lags =
+            (num::whole::<usize>(SR / 700.0)..num::whole::<usize>(SR / 150.0)).collect::<Vec<_>>();
         let scores: Vec<f32> = lags.iter().map(|&l| r(l)).collect();
         let best = scores.iter().copied().fold(f32::MIN, f32::max);
         let i = scores.iter().position(|&x| x >= best * 0.93).unwrap();
         // Refine around the peak with a parabola.
-        let (y0, y1, y2) = (scores[i.saturating_sub(1)], scores[i], scores[(i + 1).min(scores.len() - 1)]);
-        let off = if (y0 - 2.0 * y1 + y2).abs() > 1e-9 { 0.5 * (y0 - y2) / (y0 - 2.0 * y1 + y2) } else { 0.0 };
+        let (y0, y1, y2) = (
+            scores[i.saturating_sub(1)],
+            scores[i],
+            scores[(i + 1).min(scores.len() - 1)],
+        );
+        let off = if (y0 - 2.0 * y1 + y2).abs() > 1e-9 {
+            0.5 * (y0 - y2) / (y0 - 2.0 * y1 + y2)
+        } else {
+            0.0
+        };
         let lag = lags[i] as f32 + off;
         12.0 * (SR / lag / 440.0).log2()
     }
@@ -2217,7 +2538,13 @@ mod whammy_heard_tests {
         t.bars = vec![Bar::new(vec![beat])];
         song.tracks = vec![t];
         song.master = vec![MasterBar::default()];
-        let opt = ScheduleOptions { from_bar: 0, metronome: false, count_in: false, speed: 1.0, only_bars: None };
+        let opt = ScheduleOptions {
+            from_bar: 0,
+            metronome: false,
+            count_in: false,
+            speed: 1.0,
+            only_bars: None,
+        };
         // The beat's length, whether the note is one event or many repeats.
         let events = build_schedule(&song, SR, &opt).events;
         let beat_len = events.iter().map(|e| e.start + e.len).max().unwrap_or(0) - events[0].start;
@@ -2237,7 +2564,10 @@ mod whammy_heard_tests {
             let centre = (from as f32 + 2048.0) / SR;
             let got = semitones(&out, from);
             let want = expect(centre, beat);
-            assert!((got - want).abs() < 0.7, "at {at}: heard {got}, wanted {want}");
+            assert!(
+                (got - want).abs() < 0.7,
+                "at {at}: heard {got}, wanted {want}"
+            );
         }
     }
 
@@ -2281,11 +2611,18 @@ mod whammy_heard_tests {
             let from = num::whole::<usize>(at * ev.len as f32);
             let want = -8.0 * (from as f32 + 2048.0) / SR / secs;
             let got = semitones(&out, from);
-            assert!((got - want).abs() < 0.7, "at {at}: heard {got}, wanted {want}");
+            assert!(
+                (got - want).abs() < 0.7,
+                "at {at}: heard {got}, wanted {want}"
+            );
         }
         // A bend is heard too: up a whole tone and held.
         let mut bent = Note::new(0, 5);
         bent.set_bend_points(&[(0, 0), (6, 100), (60, 100)]);
-        assert!(curve_preview(&track, 0, &bent, None, SR, secs).bend_curve.is_some());
+        assert!(
+            curve_preview(&track, 0, &bent, None, SR, secs)
+                .bend_curve
+                .is_some()
+        );
     }
 }

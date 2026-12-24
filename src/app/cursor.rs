@@ -1,9 +1,9 @@
 //! The editing cursor in the standard-notation staff (as opposed to the tab).
 //! In the notation the cursor sits on a line or space; in the tab on a string.
 
-use crate::num;
 use super::App;
 use crate::model::*;
+use crate::num;
 use crate::score;
 
 impl App {
@@ -117,7 +117,12 @@ impl App {
         }
         let mut after = self.tr().clone();
         after.set_clef(self.cursor.bar, clef);
-        if after.bars.iter().zip(&self.tr().bars).all(|(a, b)| a.clef == b.clef) {
+        if after
+            .bars
+            .iter()
+            .zip(&self.tr().bars)
+            .all(|(a, b)| a.clef == b.clef)
+        {
             return;
         }
         let mut stuck = 0;
@@ -141,17 +146,35 @@ impl App {
                             // The note's line or space, and its sharp or flat against the key.
                             let place = score::note_staff_pos(before, old, beat, key, n, capo_std);
                             let letter = (place + old.bottom()).rem_euclid(7);
-                            let sign = score::written_alter(before, old, beat, key, n).unwrap_or(0) - score::key_alter(written_key(key, old.shift()), letter);
-                            let capo = if capo_std { 0 } else { before.capo_at(n.string as usize) as i32 };
-                            let pitch = score::staff_pos_pitch(new, key, beat.ottava, place) + sign as i32 + capo;
+                            let sign = score::written_alter(before, old, beat, key, n).unwrap_or(0)
+                                - score::key_alter(written_key(key, old.shift()), letter);
+                            let capo = if capo_std {
+                                0
+                            } else {
+                                before.capo_at(n.string as usize) as i32
+                            };
+                            let pitch = score::staff_pos_pitch(new, key, beat.ottava, place)
+                                + sign as i32
+                                + capo;
                             // On its own string if it can be, otherwise the free one with the
                             // lowest fret.
-                            let fret = |s: usize| pitch - before.tuning[s] as i32 - before.capo_at(s) as i32;
+                            let fret = |s: usize| {
+                                pitch - before.tuning[s] as i32 - before.capo_at(s) as i32
+                            };
                             let fits = |s: usize| (0..=before.frets as i32).contains(&fret(s));
-                            let free = |s: usize| notes.iter().enumerate().all(|(i, o)| i == k || o.string as usize != s);
+                            let free = |s: usize| {
+                                notes
+                                    .iter()
+                                    .enumerate()
+                                    .all(|(i, o)| i == k || o.string as usize != s)
+                            };
                             let string = Some(n.string as usize)
                                 .filter(|&s| fits(s) && free(s))
-                                .or_else(|| (0..before.strings()).filter(|&s| fits(s) && free(s)).min_by_key(|&s| fret(s)));
+                                .or_else(|| {
+                                    (0..before.strings())
+                                        .filter(|&s| fits(s) && free(s))
+                                        .min_by_key(|&s| fret(s))
+                                });
                             match string {
                                 Some(s) => {
                                     notes[k].string = num::fit::<u8>(s);
@@ -172,7 +195,9 @@ impl App {
         self.clamp_cursor();
         self.cursor.std = None;
         if stuck > 0 {
-            self.refuse(format!("{stuck} note(s) couldn't be played in the new clef and were left as they were."));
+            self.refuse(format!(
+                "{stuck} note(s) couldn't be played in the new clef and were left as they were."
+            ));
         }
     }
 
@@ -209,26 +234,43 @@ impl App {
         let before = || {
             (0..=self.cursor.bar).rev().find_map(|bi| {
                 let beats = track.bars[bi].voice(self.cursor.voice);
-                let end = if bi == self.cursor.bar { self.cursor.beat.min(beats.len()) } else { beats.len() };
-                beats[..end].iter().rev().find_map(|b| shown(b).map(|n| (n, bi)))
+                let end = if bi == self.cursor.bar {
+                    self.cursor.beat.min(beats.len())
+                } else {
+                    beats.len()
+                };
+                beats[..end]
+                    .iter()
+                    .rev()
+                    .find_map(|b| shown(b).map(|n| (n, bi)))
             })
         };
         // Numbers and their octaves are of the written note, in the written key.
         let shift = track.written_shift();
-        let octave_of = |n: &Note, bi: usize| score::jianpu_degree(track.pitch(n) as i32 + shift, n.spell, written_key(self.file.song.master[bi].key, shift)).2;
+        let octave_of = |n: &Note, bi: usize| {
+            score::jianpu_degree(
+                track.pitch(n) as i32 + shift,
+                n.spell,
+                written_key(self.file.song.master[bi].key, shift),
+            )
+            .2
+        };
         let kept = match &old {
             Some(n) => Some(octave_of(n, self.cursor.bar)),
             None => before().map(|(n, bi)| octave_of(&n, bi)),
         };
         // Then the octave written without dots, then the octaves further from it.
         let key = written_key(self.key_here(), shift);
-        let found = kept.into_iter().chain([0, -1, 1, -2, 2, -3, 3, -4, 4]).find_map(|octave| {
-            let pitch = score::jianpu_pitch(d, key, octave) - shift;
-            (0..track.strings())
-                .map(|s| (s, pitch - track.tuning[s] as i32 - track.capo_at(s) as i32))
-                .filter(|&(_, fret)| (0..=track.frets as i32).contains(&fret))
-                .min_by_key(|&(_, fret)| fret)
-        });
+        let found = kept
+            .into_iter()
+            .chain([0, -1, 1, -2, 2, -3, 3, -4, 4])
+            .find_map(|octave| {
+                let pitch = score::jianpu_pitch(d, key, octave) - shift;
+                (0..track.strings())
+                    .map(|s| (s, pitch - track.tuning[s] as i32 - track.capo_at(s) as i32))
+                    .filter(|&(_, fret)| (0..=track.frets as i32).contains(&fret))
+                    .min_by_key(|&(_, fret)| fret)
+            });
         let Some((string, fret)) = found else {
             self.refuse("That note can't be played on this instrument.".to_string());
             return;
@@ -258,7 +300,12 @@ impl App {
             .as_ref()
             .map(|n| track.pitch(n) as i32)
             .unwrap_or_else(|| {
-                score::staff_pos_pitch(track.clef_at(self.cursor.bar), self.key_here(), self.cur_beat().ottava, pos)
+                score::staff_pos_pitch(
+                    track.clef_at(self.cursor.bar),
+                    self.key_here(),
+                    self.cur_beat().ottava,
+                    pos,
+                )
             });
         let fret_on = |s: usize| pitch - track.tuning[s] as i32 - track.capo_at(s) as i32;
         let fits = |s: usize| (0..=track.frets as i32).contains(&fret_on(s));
@@ -329,7 +376,12 @@ impl App {
             });
             return;
         };
-        if !self.cur_beat().notes.iter().any(|n| self.tr().pitch(n) == sound) {
+        if !self
+            .cur_beat()
+            .notes
+            .iter()
+            .any(|n| self.tr().pitch(n) == sound)
+        {
             let replace = self.note_at_std().map(|n| n.string);
             self.put_drum(sound, replace);
         }
@@ -368,7 +420,9 @@ impl App {
         let key = self.key_here();
         match self.cursor.std {
             Some(pos) => Some(match self.note_at_std() {
-                Some(n) => score::written_name(track, track.clef_at(self.cursor.bar), beat, key, &n),
+                Some(n) => {
+                    score::written_name(track, track.clef_at(self.cursor.bar), beat, key, &n)
+                }
                 None => score::staff_pos_name(track.clef_at(self.cursor.bar), key, pos),
             }),
             None => beat

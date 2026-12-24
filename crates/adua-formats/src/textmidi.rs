@@ -1,8 +1,8 @@
 //! Plain-text (ASCII) tablature export and import, and MIDI file import.
 
-use crate::num;
 use crate::error::FormatError;
 use crate::model::*;
+use crate::num;
 
 // ---------------------------------------------------------------- ASCII export
 
@@ -261,7 +261,13 @@ fn plain_line(line: &str, em: &str) -> String {
     for c in text.chars() {
         match c {
             '\u{2014}' | '\u{2015}' => out.push_str(em),
-            '\u{2010}'..='\u{2013}' | '\u{2212}' | '\u{2500}' | '\u{2501}' | '\u{FE58}' | '\u{FE63}' | '\u{FF0D}' => out.push('-'),
+            '\u{2010}'..='\u{2013}'
+            | '\u{2212}'
+            | '\u{2500}'
+            | '\u{2501}'
+            | '\u{FE58}'
+            | '\u{FE63}'
+            | '\u{FF0D}' => out.push('-'),
             '\u{2502}' | '\u{2503}' | '\u{00A6}' | '\u{FF5C}' => out.push('|'),
             '\u{00A0}' | '\t' => out.push(' '),
             _ => out.push(c),
@@ -280,7 +286,12 @@ fn dashes_for_spaces(line: &str) -> Option<String> {
     let label = label.trim();
     let named = label.is_empty() || (label.len() <= 2 && label_pitch(label).is_some());
     let signs = |c: char| c.is_ascii_digit() || " -|hpbrs/\\~xXtWLg<>().^=".contains(c);
-    if !named || body.len() < 6 || !body.ends_with('|') || !body.contains(' ') || !body.chars().all(signs) {
+    if !named
+        || body.len() < 6
+        || !body.ends_with('|')
+        || !body.contains(' ')
+        || !body.chars().all(signs)
+    {
         return None;
     }
     Some(format!("{label}{}", body.replace(' ', "-")))
@@ -327,7 +338,11 @@ fn tab_systems(lines: &[String]) -> Vec<Vec<usize>> {
                 n if STRINGS.contains(&n) => n,
                 _ => 6,
             };
-            systems.extend(all.chunks(each).filter(|c| STRINGS.contains(&c.len())).map(<[_]>::to_vec));
+            systems.extend(
+                all.chunks(each)
+                    .filter(|c| STRINGS.contains(&c.len()))
+                    .map(<[_]>::to_vec),
+            );
         }
     }
     systems
@@ -346,7 +361,11 @@ fn tab_blocks(text: &str) -> Vec<Vec<String>> {
     tab_systems(&one)
         .into_iter()
         .map(|system| {
-            let lines = if ragged(&two, &system) < ragged(&one, &system) { &two } else { &one };
+            let lines = if ragged(&two, &system) < ragged(&one, &system) {
+                &two
+            } else {
+                &one
+            };
             system.iter().map(|&i| lines[i].clone()).collect()
         })
         .collect()
@@ -364,7 +383,9 @@ fn tab_blocks(text: &str) -> Vec<Vec<String>> {
 pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
     let blocks = tab_blocks(text);
     if blocks.is_empty() {
-        return Err(FormatError::Empty("No tablature was found in this text file.".into()));
+        return Err(FormatError::Empty(
+            "No tablature was found in this text file.".into(),
+        ));
     }
     let nstr = blocks[0].len();
     let mut track = Track {
@@ -508,7 +529,9 @@ pub fn import_ascii(text: &str) -> Result<Track, FormatError> {
         }
     }
     if bars.is_empty() {
-        return Err(FormatError::Empty("No bars were found in this text file.".into()));
+        return Err(FormatError::Empty(
+            "No bars were found in this text file.".into(),
+        ));
     }
     track.bars = bars;
     Ok(track)
@@ -566,11 +589,14 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
     let ntracks = u16::from_be_bytes([data[10], data[11]]) as usize;
     let division = i16::from_be_bytes([data[12], data[13]]);
     if division <= 0 {
-        return Err(FormatError::Unsupported("MIDI files timed in SMPTE frames aren't supported.".into()));
+        return Err(FormatError::Unsupported(
+            "MIDI files timed in SMPTE frames aren't supported.".into(),
+        ));
     }
     let div = division as u32;
     // Held well inside u32, so that sums of times stay in range.
-    let to_ticks = |t: u32| num::fit::<u32>((t as u64 * QUARTER as u64 / div as u64).min(u32::MAX as u64 / 2));
+    let to_ticks =
+        |t: u32| num::fit::<u32>((t as u64 * QUARTER as u64 / div as u64).min(u32::MAX as u64 / 2));
     let mut p = 8 + u32::from_be_bytes([data[4], data[5], data[6], data[7]]) as usize;
     let mut tempos: Vec<(u32, u32)> = vec![];
     let mut sigs: Vec<(u32, u8, u8)> = vec![];
@@ -613,7 +639,10 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
                         let us =
                             ((body[0] as u32) << 16) | ((body[1] as u32) << 8) | body[2] as u32;
                         if us > 0 {
-                            tempos.push((to_ticks(t), num::whole::<u32>((60_000_000.0 / us as f32).round())));
+                            tempos.push((
+                                to_ticks(t),
+                                num::whole::<u32>((60_000_000.0 / us as f32).round()),
+                            ));
                         }
                     }
                     0x58 if body.len() >= 2 => {
@@ -761,13 +790,22 @@ pub fn import_midi(data: &[u8], title: &str) -> Result<Song, FormatError> {
     song.master = master;
     song.tracks.clear();
     for (k, ((_, ch), (notes, prog, name))) in parts.into_iter().enumerate() {
-        song.tracks.push(midi_track(&song, &bar_starts, k, ch, notes, prog, name));
+        song.tracks
+            .push(midi_track(&song, &bar_starts, k, ch, notes, prog, name));
     }
     song.normalize();
     Ok(song)
 }
 
-fn midi_track(song: &Song, bar_starts: &[u32], k: usize, ch: u8, notes: Vec<MidiNote>, prog: u8, name: String) -> Track {
+fn midi_track(
+    song: &Song,
+    bar_starts: &[u32],
+    k: usize,
+    ch: u8,
+    notes: Vec<MidiNote>,
+    prog: u8,
+    name: String,
+) -> Track {
     const GRID: u32 = QUARTER / 4;
     let avg = notes.iter().map(|n| n.pitch as u32).sum::<u32>() / num::fit::<u32>(notes.len());
     let drum = ch == 9;
@@ -886,9 +924,14 @@ mod tests {
         let mut t: Vec<u8> = vec![];
         // A delta of 960 ticks is 0x87 0x40.
         if running {
-            t.extend([0, 0x90, 60, 100, 0x87, 0x40, 60, 0, 0, 64, 100, 0x87, 0x40, 64, 0]);
+            t.extend([
+                0, 0x90, 60, 100, 0x87, 0x40, 60, 0, 0, 64, 100, 0x87, 0x40, 64, 0,
+            ]);
         } else {
-            t.extend([0, 0x90, 60, 100, 0x87, 0x40, 0x90, 60, 0, 0, 0x90, 64, 100, 0x87, 0x40, 0x90, 64, 0]);
+            t.extend([
+                0, 0x90, 60, 100, 0x87, 0x40, 0x90, 60, 0, 0, 0x90, 64, 100, 0x87, 0x40, 0x90, 64,
+                0,
+            ]);
         }
         t.extend([0, 0xff, 0x2f, 0]);
         let mut f = b"MThd\0\0\0\x06\0\0\0\x01\x03\xc0MTrk".to_vec();
@@ -902,7 +945,11 @@ mod tests {
         let pitches = |data: &[u8]| -> Vec<u8> {
             let s = import_midi(data, "x").unwrap();
             let t = &s.tracks[0];
-            t.bars.iter().flat_map(|b| &b.beats).flat_map(|b| b.notes.iter().filter(|n| !n.tie).map(|n| t.pitch(n))).collect()
+            t.bars
+                .iter()
+                .flat_map(|b| &b.beats)
+                .flat_map(|b| b.notes.iter().filter(|n| !n.tie).map(|n| t.pitch(n)))
+                .collect()
         };
         assert_eq!(pitches(&two_notes(false)), [60, 64]);
         assert_eq!(pitches(&two_notes(true)), [60, 64]);
@@ -918,27 +965,59 @@ mod tests {
 
     fn notes_of(text: &str) -> Vec<Vec<(u8, u8)>> {
         let track = import_ascii(text).expect("tab");
-        track.bars.iter().flat_map(|b| &b.beats).map(|b| b.notes.iter().map(|n| (n.string, n.fret)).collect()).collect()
+        track
+            .bars
+            .iter()
+            .flat_map(|b| &b.beats)
+            .map(|b| b.notes.iter().map(|n| (n.string, n.fret)).collect())
+            .collect()
     }
 
     /// Applies `damage` to every line of tab (those with bar lines).
     fn damaged(text: &str, damage: impl Fn(&str) -> String) -> String {
-        text.lines().map(|l| if l.contains('|') { damage(l) } else { l.to_string() }).collect::<Vec<_>>().join("\n")
+        text.lines()
+            .map(|l| {
+                if l.contains('|') {
+                    damage(l)
+                } else {
+                    l.to_string()
+                }
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     #[test]
     fn tab_damaged_in_the_ordinary_ways_reads_as_the_clean_tab_does() {
         let (text, clean) = demo_tab();
         assert!(clean.len() > 40, "{} beats", clean.len());
-        let quoted = text.lines().map(|l| format!("> {l}")).collect::<Vec<_>>().join("\n");
-        let twice = text.lines().map(|l| format!(">> {l}")).collect::<Vec<_>>().join("\n");
+        let quoted = text
+            .lines()
+            .map(|l| format!("> {l}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let twice = text
+            .lines()
+            .map(|l| format!(">> {l}"))
+            .collect::<Vec<_>>()
+            .join("\n");
         let spaced = damaged(&text, |l| l.replace('-', " "));
         let blank = damaged(&text, |l| format!("{l}\n"));
         // A word processor's dashes: each hyphen a dash, or each pair of them one long dash.
         let short = damaged(&text, |l| l.replace('-', "\u{2013}"));
         let long = damaged(&text, |l| l.replace("--", "\u{2014}"));
-        let boxed = damaged(&text, |l| l.replace('-', "\u{2500}").replace('|', "\u{2502}"));
-        for (name, bad) in [("quoted", quoted), ("quoted twice", twice), ("spaces", spaced), ("blank lines", blank), ("short dashes", short), ("long dashes", long), ("box drawing", boxed)] {
+        let boxed = damaged(&text, |l| {
+            l.replace('-', "\u{2500}").replace('|', "\u{2502}")
+        });
+        for (name, bad) in [
+            ("quoted", quoted),
+            ("quoted twice", twice),
+            ("spaces", spaced),
+            ("blank lines", blank),
+            ("short dashes", short),
+            ("long dashes", long),
+            ("box drawing", boxed),
+        ] {
             assert_eq!(notes_of(&bad), clean, "{name}");
         }
         // All of it at once.
@@ -948,25 +1027,55 @@ mod tests {
 
     #[test]
     fn files_fail_for_the_reason_they_fail() {
-        assert!(matches!(import_midi(b"not a midi file at all", "x"), Err(FormatError::Damaged(_))));
-        assert!(matches!(import_ascii("nothing like tab"), Err(FormatError::Empty(_))));
+        assert!(matches!(
+            import_midi(b"not a midi file at all", "x"),
+            Err(FormatError::Damaged(_))
+        ));
+        assert!(matches!(
+            import_ascii("nothing like tab"),
+            Err(FormatError::Empty(_))
+        ));
         // SMPTE timing: a division with its top bit set.
         let mut smpte = b"MThd\0\0\0\x06\0\0\0\x01\xe7\x28MTrk\0\0\0\x04\0\xff\x2f\0".to_vec();
-        assert!(matches!(import_midi(&smpte, "x"), Err(FormatError::Unsupported(_))));
+        assert!(matches!(
+            import_midi(&smpte, "x"),
+            Err(FormatError::Unsupported(_))
+        ));
         // The usual division, but nothing played.
         smpte[12..14].copy_from_slice(&[0x03, 0xc0]);
-        assert!(matches!(import_midi(&smpte, "x"), Err(FormatError::Empty(_))));
+        assert!(matches!(
+            import_midi(&smpte, "x"),
+            Err(FormatError::Empty(_))
+        ));
     }
 
     #[test]
     fn systems_are_told_apart_whatever_stands_between_them() {
-        let system = |names: &[&str]| names.iter().map(|n| format!("{n}|--0--2--|--3--0--|")).collect::<Vec<_>>().join("\n");
+        let system = |names: &[&str]| {
+            names
+                .iter()
+                .map(|n| format!("{n}|--0--2--|--3--0--|"))
+                .collect::<Vec<_>>()
+                .join("\n")
+        };
         let guitar = system(&["e", "B", "G", "D", "A", "E"]);
         let bass = system(&["G", "D", "A", "E"]);
-        let bars = |text: String| import_ascii(&text).map(|t| (t.tuning.len(), t.bars.len())).map_err(|e| e.to_string());
+        let bars = |text: String| {
+            import_ascii(&text)
+                .map(|t| (t.tuning.len(), t.bars.len()))
+                .map_err(|e| e.to_string())
+        };
         assert_eq!(bars(format!("{guitar}\n\n{guitar}")), Ok((6, 4)));
-        assert_eq!(bars(format!("{guitar}\n{guitar}")), Ok((6, 4)), "nothing between them");
-        assert_eq!(bars(format!("{bass}\n\n{bass}")), Ok((4, 4)), "two bass systems, not eight strings");
+        assert_eq!(
+            bars(format!("{guitar}\n{guitar}")),
+            Ok((6, 4)),
+            "nothing between them"
+        );
+        assert_eq!(
+            bars(format!("{bass}\n\n{bass}")),
+            Ok((4, 4)),
+            "two bass systems, not eight strings"
+        );
         // A rule of dashes above a system is not a string of it.
         assert_eq!(bars(format!("Intro\n----------\n\n{guitar}")), Ok((6, 2)));
         // A blank line part of the way down.
@@ -976,10 +1085,17 @@ mod tests {
 
     #[test]
     fn text_that_is_not_tab_is_left_alone() {
-        for text in ["| G  | C  | D  | G  |\n| Em | C  | D  | G  |", "> Thanks for the tab!\n> It sounds great.", "e.g. | one | two |"] {
+        for text in [
+            "| G  | C  | D  | G  |\n| Em | C  | D  | G  |",
+            "> Thanks for the tab!\n> It sounds great.",
+            "e.g. | one | two |",
+        ] {
             assert!(import_ascii(text).is_err(), "{text}");
         }
-        assert_eq!(dashes_for_spaces("e|  3   5  |").as_deref(), Some("e|--3---5--|"));
+        assert_eq!(
+            dashes_for_spaces("e|  3   5  |").as_deref(),
+            Some("e|--3---5--|")
+        );
         assert_eq!(dashes_for_spaces("Verse |  3  |"), None);
     }
 

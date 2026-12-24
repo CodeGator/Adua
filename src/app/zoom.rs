@@ -1,14 +1,16 @@
 //! The score's zoom, with Guitar Pro 8's choices: fit to the width or to the whole page, a list
 //! of sizes, or a size typed in.
 
-use crate::num;
 use super::App;
+use crate::num;
 use crate::score;
 use crate::style::{MM, Stylesheet};
 use egui::{Align2, Key, Ui, Vec2};
 
 /// The sizes in the zoom list, as in Guitar Pro 8.
-pub const ZOOMS: [f32; 12] = [0.25, 0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0, 3.0, 4.0, 8.0];
+pub const ZOOMS: [f32; 12] = [
+    0.25, 0.5, 0.75, 0.9, 1.0, 1.1, 1.25, 1.5, 2.0, 3.0, 4.0, 8.0,
+];
 pub const ZOOM_MIN: f32 = ZOOMS[0];
 pub const ZOOM_MAX: f32 = ZOOMS[ZOOMS.len() - 1];
 
@@ -44,9 +46,18 @@ pub fn fit_zoom(fit: ZoomFit, style: &Stylesheet, view: Vec2) -> f32 {
 /// The next size in the list above (`dir` 1) or below (-1) a zoom.
 fn next_zoom(zoom: f32, dir: i32) -> f32 {
     if dir > 0 {
-        ZOOMS.iter().copied().find(|&z| z > zoom + 0.001).unwrap_or(ZOOM_MAX)
+        ZOOMS
+            .iter()
+            .copied()
+            .find(|&z| z > zoom + 0.001)
+            .unwrap_or(ZOOM_MAX)
     } else {
-        ZOOMS.iter().rev().copied().find(|&z| z < zoom - 0.001).unwrap_or(ZOOM_MIN)
+        ZOOMS
+            .iter()
+            .rev()
+            .copied()
+            .find(|&z| z < zoom - 0.001)
+            .unwrap_or(ZOOM_MIN)
     }
 }
 
@@ -70,10 +81,16 @@ impl App {
         egui::ComboBox::from_id_salt("zoom")
             .width(84.0)
             .height(600.0)
-            .selected_text(format!("{}  {}%", egui_phosphor::regular::MAGNIFYING_GLASS, percent(self.view.zoom)))
+            .selected_text(format!(
+                "{}  {}%",
+                egui_phosphor::regular::MAGNIFYING_GLASS,
+                percent(self.view.zoom)
+            ))
             .show_ui(ui, |ui| {
                 ui.set_min_width(120.0);
-                let tick = |on: bool, name: &str| format!("{}  {name}", if on { "\u{2714}" } else { "     " });
+                let tick = |on: bool, name: &str| {
+                    format!("{}  {name}", if on { "\u{2714}" } else { "     " })
+                };
                 for fit in [ZoomFit::Width, ZoomFit::Page] {
                     let on = self.view.zoom_fit == Some(fit);
                     if ui.selectable_label(on, tick(on, fit.name())).clicked() {
@@ -83,12 +100,18 @@ impl App {
                 ui.separator();
                 for z in ZOOMS {
                     let on = self.view.zoom_fit.is_none() && percent(self.view.zoom) == percent(z);
-                    if ui.selectable_label(on, tick(on, &format!("{}%", percent(z)))).clicked() {
+                    if ui
+                        .selectable_label(on, tick(on, &format!("{}%", percent(z))))
+                        .clicked()
+                    {
                         self.set_zoom(z);
                     }
                 }
                 ui.separator();
-                if ui.selectable_label(false, tick(false, "Custom\u{2026}")).clicked() {
+                if ui
+                    .selectable_label(false, tick(false, "Custom\u{2026}"))
+                    .clicked()
+                {
                     self.view.zoom_custom = Some(percent(self.view.zoom));
                 }
             });
@@ -96,7 +119,9 @@ impl App {
 
     /// Zoom > Custom: a size in a box with up and down arrows, which can also be typed.
     pub(super) fn zoom_custom_window(&mut self, ctx: &egui::Context) {
-        let Some(mut value) = self.view.zoom_custom else { return };
+        let Some(mut value) = self.view.zoom_custom else {
+            return;
+        };
         let (mut ok, mut cancel) = (false, false);
         egui::Window::new("Zoom")
             .collapsible(false)
@@ -107,7 +132,13 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.label("Zoom:");
                     let range = percent(ZOOM_MIN) as i32..=percent(ZOOM_MAX) as i32;
-                    let (new, _, _) = super::audionotes::spin_box(ui, "Zoom:", value as i32, range, format!("{value}%"));
+                    let (new, _, _) = super::audionotes::spin_box(
+                        ui,
+                        "Zoom:",
+                        value as i32,
+                        range,
+                        format!("{value}%"),
+                    );
                     if let Some(new) = new {
                         value = new as u32;
                     }
@@ -153,7 +184,10 @@ mod tests {
         let view = Vec2::new(900.0, 600.0);
         let wide = fit_zoom(ZoomFit::Width, &style, view);
         let whole = fit_zoom(ZoomFit::Page, &style, view);
-        assert!(w * MM * wide < view.x && w * MM * wide >= view.x - 2.0 * score::PAGE_GAP - 17.0, "fills the width");
+        assert!(
+            w * MM * wide < view.x && w * MM * wide >= view.x - 2.0 * score::PAGE_GAP - 17.0,
+            "fills the width"
+        );
         assert!(whole < wide && h * MM * whole < view.y && w * MM * whole < view.x);
     }
 }

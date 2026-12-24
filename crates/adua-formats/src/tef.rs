@@ -39,11 +39,17 @@ impl F<'_> {
         self.0.get(o).copied().ok_or_else(short)
     }
     fn u16(&self, o: usize) -> Res<u16> {
-        let b = self.0.get(o..o.checked_add(2).ok_or_else(short)?).ok_or_else(short)?;
+        let b = self
+            .0
+            .get(o..o.checked_add(2).ok_or_else(short)?)
+            .ok_or_else(short)?;
         Ok(u16::from_le_bytes([b[0], b[1]]))
     }
     fn u32(&self, o: usize) -> Res<u32> {
-        let b = self.0.get(o..o.checked_add(4).ok_or_else(short)?).ok_or_else(short)?;
+        let b = self
+            .0
+            .get(o..o.checked_add(4).ok_or_else(short)?)
+            .ok_or_else(short)?;
         Ok(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
     }
     /// A string as the file keeps it: a length counting the closing zero, the characters, a zero.
@@ -54,7 +60,11 @@ impl F<'_> {
         }
         let start = at + 2;
         let bytes = self.0.get(start..start + n - 1).ok_or_else(short)?;
-        Ok(bytes.iter().take_while(|&&b| b != 0).map(|&b| char::from(b)).collect())
+        Ok(bytes
+            .iter()
+            .take_while(|&&b| b != 0)
+            .map(|&b| char::from(b))
+            .collect())
     }
     /// A string behind a pointer kept at `at` (a zero pointer is no string).
     fn indirect(&self, at: usize) -> Res<String> {
@@ -187,7 +197,9 @@ fn read_header(f: &F) -> Res<THeader> {
         ));
     }
     if format > 10 {
-        return Err(FormatError::Unsupported("This TablEdit file is in a layout newer than Adua reads.".into()));
+        return Err(FormatError::Unsupported(
+            "This TablEdit file is in a layout newer than Adua reads.".into(),
+        ));
     }
     if f.u32(0x10)? != 0 {
         return Err(FormatError::Unsupported(
@@ -222,7 +234,9 @@ fn read_texts(f: &F) -> Res<Vec<String>> {
 fn read_bars(f: &F) -> Res<Vec<TBar>> {
     let p = us(f.u32(MEASURES)?);
     if p == 0 {
-        return Err(FormatError::Damaged("This TablEdit file has no bars.".into()));
+        return Err(FormatError::Damaged(
+            "This TablEdit file has no bars.".into(),
+        ));
     }
     let n = usize::from(f.u16(p + 2)?);
     let mut out = Vec::with_capacity(n);
@@ -236,7 +250,12 @@ fn read_bars(f: &F) -> Res<Vec<TBar>> {
         if num < 1 || den < 1 || !den.is_power_of_two() || den > 64 {
             continue;
         }
-        out.push(TBar { pickup: flag & 0x08 != 0, key: key.clamp(-7, 7), num, den });
+        out.push(TBar {
+            pickup: flag & 0x08 != 0,
+            key: key.clamp(-7, 7),
+            num,
+            den,
+        });
     }
     Ok(out)
 }
@@ -244,19 +263,25 @@ fn read_bars(f: &F) -> Res<Vec<TBar>> {
 fn read_instruments(f: &F) -> Res<Vec<TIns>> {
     let p = us(f.u32(INSTRUMENTS)?);
     if p == 0 {
-        return Err(FormatError::Damaged("This TablEdit file has no instruments.".into()));
+        return Err(FormatError::Damaged(
+            "This TablEdit file has no instruments.".into(),
+        ));
     }
     let size = usize::from(f.u16(p)?);
     let n = usize::from(f.u16(p + 2)?);
     if size < 68 {
-        return Err(FormatError::Damaged("This TablEdit file's instruments are in a layout Adua doesn't know.".into()));
+        return Err(FormatError::Damaged(
+            "This TablEdit file's instruments are in a layout Adua doesn't know.".into(),
+        ));
     }
     let mut out = vec![];
     for i in 0..n.min(64) {
         let o = p + 4 + size * i;
         let strings = usize::from(f.u16(o)?);
         if strings > 12 {
-            return Err(FormatError::Damaged("This TablEdit file has an instrument with too many strings.".into()));
+            return Err(FormatError::Damaged(
+                "This TablEdit file has an instrument with too many strings.".into(),
+            ));
         }
         let capo = num::fit::<u8>(f.u16(o + 12)?).min(24);
         let mut tuning = vec![];
@@ -345,7 +370,11 @@ fn read_contents(f: &F, strings: usize) -> Res<(Vec<TNote>, Vec<TMarker>)> {
                     });
                 }
             }
-            0x39 => markers.push(TMarker { pos, string, index: (usize::from(b[2]) << 8) + usize::from(b[1]) }),
+            0x39 => markers.push(TMarker {
+                pos,
+                string,
+                index: (usize::from(b[2]) << 8) + usize::from(b[1]),
+            }),
             _ => {}
         }
         slot = f.u32(at)?;
@@ -377,8 +406,16 @@ impl Geo {
             at += s;
         }
         let mut g = Geo {
-            left: bars.iter().zip(&size).map(|(b, &s)| if b.pickup { s } else { 0 }).collect(),
-            right: bars.iter().zip(&size).map(|(b, &s)| if b.pickup { s } else { 0 }).collect(),
+            left: bars
+                .iter()
+                .zip(&size)
+                .map(|(b, &s)| if b.pickup { s } else { 0 })
+                .collect(),
+            right: bars
+                .iter()
+                .zip(&size)
+                .map(|(b, &s)| if b.pickup { s } else { 0 })
+                .collect(),
             start,
             size,
         };
@@ -409,7 +446,12 @@ impl Geo {
     }
     /// How much of the grid before a bar's notes is cut.
     fn cut_before(&self, i: usize) -> i64 {
-        self.left[..i].iter().zip(&self.right[..i]).map(|(l, r)| l + r).sum::<i64>() + self.left[i]
+        self.left[..i]
+            .iter()
+            .zip(&self.right[..i])
+            .map(|(l, r)| l + r)
+            .sum::<i64>()
+            + self.left[i]
     }
     /// The bar's length in 64ths.
     fn actual(&self, i: usize) -> i64 {
@@ -542,7 +584,9 @@ fn allocate(notes: &[TNote], mine: &[usize]) -> [Vec<Group>; 4] {
                 None => true,
                 Some(p) => {
                     let p = &notes[p];
-                    let free = i64::try_from(p.pos).unwrap_or(i64::MAX).saturating_add(p.step)
+                    let free = i64::try_from(p.pos)
+                        .unwrap_or(i64::MAX)
+                        .saturating_add(p.step)
                         <= i64::try_from(n.pos).unwrap_or(0);
                     free || (!p.rest && !n.rest && p.pos == n.pos && p.code == n.code)
                 }
@@ -551,7 +595,10 @@ fn allocate(notes: &[TNote], mine: &[usize]) -> [Vec<Group>; 4] {
                 playing[v] = Some(i);
                 match voices[v].last_mut() {
                     Some(c) if c.pos == n.pos => c.notes.push(i),
-                    _ => voices[v].push(Group { pos: n.pos, notes: vec![i] }),
+                    _ => voices[v].push(Group {
+                        pos: n.pos,
+                        notes: vec![i],
+                    }),
                 }
             }
         }
@@ -560,7 +607,13 @@ fn allocate(notes: &[TNote], mine: &[usize]) -> [Vec<Group>; 4] {
 }
 
 fn convert_note(n: &TNote, string: u8, beat: &mut Beat) -> Note {
-    let mut note = Note { string, fret: n.fret, tie: n.tie, grace: n.grace, ..Note::default() };
+    let mut note = Note {
+        string,
+        fret: n.fret,
+        tie: n.tie,
+        grace: n.grace,
+        ..Note::default()
+    };
     let low = n.complex & 0x0f;
     let high = n.complex >> 4;
     match n.simple {
@@ -644,7 +697,12 @@ fn voice_events(notes: &[TNote], chords: &[Group], base: usize, geo: &Geo) -> Ve
         };
         // Where it plays: the grid place less the gaps cut, and less where its bar starts.
         let tick = (pos - geo.cut_before(bar)) * SIXTY_FOURTH + shift - geo.shortened_start(bar);
-        out.push(Ev { bar, tick, pos: c.pos, beat });
+        out.push(Ev {
+            bar,
+            tick,
+            pos: c.pos,
+            beat,
+        });
     }
     out
 }
@@ -698,7 +756,11 @@ fn fill_bars(events: Vec<Ev>, lengths: &[i64]) -> Vec<Vec<Beat>> {
 }
 
 fn greatest_divisor(a: i64, b: i64) -> i64 {
-    if b == 0 { a.max(1) } else { greatest_divisor(b, a % b) }
+    if b == 0 {
+        a.max(1)
+    } else {
+        greatest_divisor(b, a % b)
+    }
 }
 
 /// Reads a TablEdit file of the third layout (TablEdit 2.x and later).
@@ -718,18 +780,28 @@ pub fn import_tef(data: &[u8]) -> Res<Song> {
         return Err(FormatError::Empty("This TablEdit file has no bars.".into()));
     }
     if strings == 0 {
-        return Err(FormatError::Empty("This TablEdit file has no instrument with strings.".into()));
+        return Err(FormatError::Empty(
+            "This TablEdit file has no instrument with strings.".into(),
+        ));
     }
     crate::limits::check_size(instruments.len(), bars.len())?;
     let (notes, markers) = read_contents(&f, strings)?;
     let geo = Geo::new(&bars, &notes);
-    let lengths: Vec<i64> = (0..bars.len()).map(|i| geo.actual(i) * SIXTY_FOURTH).collect();
+    let lengths: Vec<i64> = (0..bars.len())
+        .map(|i| geo.actual(i) * SIXTY_FOURTH)
+        .collect();
 
     // Bars every instrument shares.
     let status = repeats(bars.len(), &items);
     let mut master: Vec<MasterBar> = vec![];
     for (i, b) in bars.iter().enumerate() {
-        let mut mb = MasterBar { num: b.num, den: b.den, key: b.key, key_minor: false, ..MasterBar::default() };
+        let mut mb = MasterBar {
+            num: b.num,
+            den: b.den,
+            key: b.key,
+            key_minor: false,
+            ..MasterBar::default()
+        };
         let actual = geo.actual(i);
         if b.pickup && actual < geo.size[i] {
             if i == 0 {
@@ -764,10 +836,16 @@ pub fn import_tef(data: &[u8]) -> Res<Song> {
     let mut tracks = vec![];
     let mut base = 0;
     for (n, ins) in instruments.iter().enumerate() {
-        let mine: Vec<usize> = (0..notes.len()).filter(|&i| (base..base + ins.strings).contains(&notes[i].string)).collect();
-        let mut voices = allocate(&notes, &mine).map(|chords| voice_events(&notes, &chords, base, &geo));
+        let mine: Vec<usize> = (0..notes.len())
+            .filter(|&i| (base..base + ins.strings).contains(&notes[i].string))
+            .collect();
+        let mut voices =
+            allocate(&notes, &mine).map(|chords| voice_events(&notes, &chords, base, &geo));
         // Texts go over the first beat at or after their place in the bar.
-        for m in markers.iter().filter(|m| (base..base + ins.strings).contains(&m.string)) {
+        for m in markers
+            .iter()
+            .filter(|m| (base..base + ins.strings).contains(&m.string))
+        {
             let Some(text) = texts.get(m.index) else {
                 continue;
             };
@@ -785,13 +863,20 @@ pub fn import_tef(data: &[u8]) -> Res<Song> {
         }
         let mut per_voice = voices.map(|v| fill_bars(v, &lengths));
         let mut t = Track {
-            name: if ins.name.is_empty() { format!("Track {}", n + 1) } else { ins.name.clone() },
+            name: if ins.name.is_empty() {
+                format!("Track {}", n + 1)
+            } else {
+                ins.name.clone()
+            },
             instrument: Instrument::from_midi_program(ins.midi.min(127)),
             tuning: ins.tuning.clone(),
             capo: ins.capo,
             ..Track::default()
         };
-        if t.tuning.len() == 4 && t.instrument != Instrument::Bass && t.tuning.iter().all(|&n| n < 50) {
+        if t.tuning.len() == 4
+            && t.instrument != Instrument::Bass
+            && t.tuning.iter().all(|&n| n < 50)
+        {
             t.instrument = Instrument::Bass;
         }
         for i in 0..bars.len() {
@@ -799,7 +884,9 @@ pub fn import_tef(data: &[u8]) -> Res<Song> {
             if bar.beats.is_empty() {
                 bar.beats = rests_for(num::fit::<u32>(lengths[i]));
             }
-            bar.voices = (1..4).map(|v| std::mem::take(&mut per_voice[v][i])).collect();
+            bar.voices = (1..4)
+                .map(|v| std::mem::take(&mut per_voice[v][i]))
+                .collect();
             t.bars.push(bar);
         }
         tracks.push(t);
@@ -828,7 +915,13 @@ mod tests {
     /// A file of one six-string guitar. Bars are (flag, key, den, num), notes (place, string from
     /// zero, code, duration, third byte), the reading list pairs of bars from one, text markers
     /// (place, string, text number).
-    fn made(bars: &[(u8, i8, u8, u8)], notes: &[(usize, usize, u8, u8, u8)], reading: &[(u16, u16)], texts: &[&str], marks: &[(usize, usize, u16)]) -> Vec<u8> {
+    fn made(
+        bars: &[(u8, i8, u8, u8)],
+        notes: &[(usize, usize, u8, u8, u8)],
+        reading: &[(u16, u16)],
+        texts: &[&str],
+        marks: &[(usize, usize, u16)],
+    ) -> Vec<u8> {
         fn put16(d: &mut [u8], at: usize, v: u16) {
             d[at..at + 2].copy_from_slice(&v.to_le_bytes());
         }
@@ -885,11 +978,17 @@ mod tests {
         put32(&mut d, CONTENTS, p);
         let mut records: Vec<(u32, [u8; 8])> = vec![];
         for &(pos, string, code, dur, third) in notes {
-            records.push((u32::try_from((pos * 6 + string) << 3).unwrap(), [code, dur, third, 0, 0, 0, 0, 0]));
+            records.push((
+                u32::try_from((pos * 6 + string) << 3).unwrap(),
+                [code, dur, third, 0, 0, 0, 0, 0],
+            ));
         }
         for &(pos, string, index) in marks {
             let [lo, hi] = index.to_le_bytes();
-            records.push((u32::try_from((pos * 6 + string) << 3).unwrap(), [0x39, lo, hi, 0, 0, 0, 0, 0]));
+            records.push((
+                u32::try_from((pos * 6 + string) << 3).unwrap(),
+                [0x39, lo, hi, 0, 0, 0, 0, 0],
+            ));
         }
         records.sort_by_key(|r| r.0);
         for (slot, body) in records {
@@ -911,7 +1010,12 @@ mod tests {
         // A quarter note on the fifth string, a two-note chord of eighths, an eighth rest.
         let data = made(
             &[BAR],
-            &[(0, 4, 4, 6, 0), (16, 2, 3, 9, 0), (16, 4, 2, 9, 0), (24, 0, 0x33, 9, 0)],
+            &[
+                (0, 4, 4, 6, 0),
+                (16, 2, 3, 9, 0),
+                (16, 4, 2, 9, 0),
+                (24, 0, 0x33, 9, 0),
+            ],
             &[],
             &[],
             &[],
@@ -925,9 +1029,23 @@ mod tests {
         assert_eq!(t.tuning, vec![64, 59, 55, 50, 45, 40]);
         let bar = &t.bars[0];
         assert_eq!(bar.ticks(), 3840);
-        assert_eq!((bar.beats[0].dur, bar.beats[0].notes[0].string, bar.beats[0].notes[0].fret), (Dur::Quarter, 4, 3));
+        assert_eq!(
+            (
+                bar.beats[0].dur,
+                bar.beats[0].notes[0].string,
+                bar.beats[0].notes[0].fret
+            ),
+            (Dur::Quarter, 4, 3)
+        );
         assert_eq!(bar.beats[1].dur, Dur::Eighth);
-        assert_eq!(bar.beats[1].notes.iter().map(|n| (n.string, n.fret)).collect::<Vec<_>>(), vec![(2, 2), (4, 1)]);
+        assert_eq!(
+            bar.beats[1]
+                .notes
+                .iter()
+                .map(|n| (n.string, n.fret))
+                .collect::<Vec<_>>(),
+            vec![(2, 2), (4, 1)]
+        );
         assert!(bar.beats[2].notes.is_empty());
         assert_eq!(bar.beats[2].dur, Dur::Eighth);
     }
@@ -937,7 +1055,14 @@ mod tests {
         // A quarter, three triplet eighths on the grid's 16, 20 and 24, then two quarters.
         let data = made(
             &[BAR],
-            &[(0, 0, 1, 6, 0), (16, 0, 1, 11, 0), (20, 0, 2, 11, 0), (24, 0, 3, 11, 0), (32, 0, 1, 6, 0), (48, 0, 1, 6, 0)],
+            &[
+                (0, 0, 1, 6, 0),
+                (16, 0, 1, 11, 0),
+                (20, 0, 2, 11, 0),
+                (24, 0, 3, 11, 0),
+                (32, 0, 1, 6, 0),
+                (48, 0, 1, 6, 0),
+            ],
             &[],
             &[],
             &[],
@@ -945,7 +1070,10 @@ mod tests {
         let song = import_tef(&data).unwrap();
         let beats = &first(&song).bars[0].beats;
         assert_eq!(beats.len(), 6);
-        assert_eq!(beats.iter().map(|b| b.tuplet).collect::<Vec<_>>(), vec![0, 3, 3, 3, 0, 0]);
+        assert_eq!(
+            beats.iter().map(|b| b.tuplet).collect::<Vec<_>>(),
+            vec![0, 3, 3, 3, 0, 0]
+        );
         assert_eq!(beats.iter().map(Beat::ticks).sum::<u32>(), 3840);
         assert_eq!(beats[2].notes[0].fret, 1);
     }
@@ -953,18 +1081,33 @@ mod tests {
     #[test]
     fn notes_of_other_lengths_go_to_other_voices() {
         // A half note with two quarters over it, which must be told apart.
-        let data = made(&[BAR], &[(0, 0, 1, 3, 0), (0, 3, 2, 6, 0), (16, 3, 3, 6, 0)], &[], &[], &[]);
+        let data = made(
+            &[BAR],
+            &[(0, 0, 1, 3, 0), (0, 3, 2, 6, 0), (16, 3, 3, 6, 0)],
+            &[],
+            &[],
+            &[],
+        );
         let song = import_tef(&data).unwrap();
         let bar = &first(&song).bars[0];
         assert_eq!(bar.beats[0].dur, Dur::Half);
-        assert_eq!(bar.voices[0].iter().filter(|b| !b.notes.is_empty()).count(), 2);
+        assert_eq!(
+            bar.voices[0].iter().filter(|b| !b.notes.is_empty()).count(),
+            2
+        );
         assert_eq!(bar.voices[0].iter().map(Beat::ticks).sum::<u32>(), 3840);
     }
 
     #[test]
     fn a_short_first_bar_is_a_pickup() {
         // A quarter note on the fourth beat, then a whole bar.
-        let data = made(&[(8, 0, 4, 4), BAR], &[(48, 0, 1, 6, 0), (64, 0, 2, 0, 0)], &[], &[], &[]);
+        let data = made(
+            &[(8, 0, 4, 4), BAR],
+            &[(48, 0, 1, 6, 0), (64, 0, 2, 0, 0)],
+            &[],
+            &[],
+            &[],
+        );
         let song = import_tef(&data).unwrap();
         assert!(song.master[0].pickup);
         let t = first(&song);
@@ -974,7 +1117,13 @@ mod tests {
 
     #[test]
     fn the_reading_list_makes_repeats() {
-        let data = made(&[BAR, BAR, BAR], &[(0, 0, 1, 0, 0)], &[(1, 2), (1, 2), (3, 3)], &[], &[]);
+        let data = made(
+            &[BAR, BAR, BAR],
+            &[(0, 0, 1, 0, 0)],
+            &[(1, 2), (1, 2), (3, 3)],
+            &[],
+            &[],
+        );
         let song = import_tef(&data).unwrap();
         assert!(song.master[0].repeat_open);
         assert_eq!(song.master[1].repeat_close, 2);
@@ -983,7 +1132,13 @@ mod tests {
 
     #[test]
     fn texts_and_the_key_come_along() {
-        let data = made(&[(0, -2, 4, 4)], &[(0, 0, 1, 6, 0)], &[], &["Verse"], &[(0, 0, 0)]);
+        let data = made(
+            &[(0, -2, 4, 4)],
+            &[(0, 0, 1, 6, 0)],
+            &[],
+            &["Verse"],
+            &[(0, 0, 0)],
+        );
         let song = import_tef(&data).unwrap();
         assert_eq!(song.master[0].key, -2);
         assert_eq!(first(&song).bars[0].beats[0].text.as_deref(), Some("Verse"));
@@ -992,7 +1147,13 @@ mod tests {
     #[test]
     fn effects_and_ties_are_read() {
         // A hammer-on (simple effect 1), then a tied note (the duration byte's top three bits set).
-        let data = made(&[BAR], &[(0, 0, 3, 6, 1), (16, 0, 3, 6 | 0xe0, 0)], &[], &[], &[]);
+        let data = made(
+            &[BAR],
+            &[(0, 0, 3, 6, 1), (16, 0, 3, 6 | 0xe0, 0)],
+            &[],
+            &[],
+            &[],
+        );
         let song = import_tef(&data).unwrap();
         let beats = &first(&song).bars[0].beats;
         assert!(beats[0].notes[0].hammer);
@@ -1004,16 +1165,29 @@ mod tests {
         let good = made(&[BAR], &[(0, 0, 1, 6, 0)], &[], &[], &[]);
         let mut locked = good.clone();
         locked[0x10] = 1;
-        assert!(matches!(import_tef(&locked), Err(FormatError::Unsupported(m)) if m.contains("protected")));
+        assert!(
+            matches!(import_tef(&locked), Err(FormatError::Unsupported(m)) if m.contains("protected"))
+        );
         let mut old = good;
         old[0xcd] = 9;
-        assert!(matches!(import_tef(&old), Err(FormatError::Unsupported(m)) if m.contains("older")));
-        assert!(matches!(import_tef(b"not a tablature file"), Err(FormatError::Damaged(_))));
+        assert!(
+            matches!(import_tef(&old), Err(FormatError::Unsupported(m)) if m.contains("older"))
+        );
+        assert!(matches!(
+            import_tef(b"not a tablature file"),
+            Err(FormatError::Damaged(_))
+        ));
     }
 
     #[test]
     fn a_cut_short_file_never_panics() {
-        let data = made(&[BAR, BAR], &[(0, 0, 1, 6, 0), (16, 3, 2, 6, 0)], &[(1, 2)], &["x"], &[(0, 0, 0)]);
+        let data = made(
+            &[BAR, BAR],
+            &[(0, 0, 1, 6, 0), (16, 3, 2, 6, 0)],
+            &[(1, 2)],
+            &["x"],
+            &[(0, 0, 0)],
+        );
         assert!(import_tef(&data).is_ok());
         for n in 0..data.len() {
             let _ = import_tef(&data[..n]);
@@ -1022,7 +1196,13 @@ mod tests {
 
     #[test]
     fn a_damaged_file_never_panics() {
-        let data = made(&[BAR, BAR], &[(0, 0, 1, 6, 0), (16, 3, 2, 11, 0), (20, 3, 2, 11, 0)], &[(1, 2), (1, 2)], &["x"], &[(0, 0, 0)]);
+        let data = made(
+            &[BAR, BAR],
+            &[(0, 0, 1, 6, 0), (16, 3, 2, 11, 0), (20, 3, 2, 11, 0)],
+            &[(1, 2), (1, 2)],
+            &["x"],
+            &[(0, 0, 0)],
+        );
         let mut seed = 0x9e37_79b9u32;
         for _ in 0..6000 {
             let mut d = data.clone();
@@ -1041,7 +1221,9 @@ mod tests {
     // repository). Each passes without its file, so a fresh checkout isn't left failing.
 
     fn sample(name: &str) -> Option<Song> {
-        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/tef").join(format!("{name}.tef"));
+        let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../shots/tef")
+            .join(format!("{name}.tef"));
         import_tef(&std::fs::read(p).ok()?).ok()
     }
 
@@ -1049,7 +1231,10 @@ mod tests {
     fn the_samples_triplets_and_pickups_come_out() {
         if let Some(song) = sample("triplets_mixed") {
             let beats = &first(&song).bars[0].beats;
-            assert_eq!(beats.iter().map(|b| b.tuplet).collect::<Vec<_>>(), vec![3, 3, 0, 3, 3, 0]);
+            assert_eq!(
+                beats.iter().map(|b| b.tuplet).collect::<Vec<_>>(),
+                vec![3, 3, 0, 3, 3, 0]
+            );
             assert_eq!(beats.iter().map(Beat::ticks).sum::<u32>(), 3840);
         }
         if let Some(song) = sample("guitar_drop_D") {
@@ -1068,7 +1253,9 @@ mod tests {
     #[test]
     fn every_sample_opens_or_is_refused() {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../shots/tef");
-        let Ok(files) = std::fs::read_dir(dir) else { return };
+        let Ok(files) = std::fs::read_dir(dir) else {
+            return;
+        };
         for e in files {
             let p = e.unwrap().path();
             if p.extension().is_some_and(|x| x == "tef") {

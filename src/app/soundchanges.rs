@@ -34,18 +34,27 @@ impl App {
             self.tools.sound_changes_open = false;
             return;
         };
-        let names: Vec<String> = (0..t.sound_count()).map(|k| format!("{}. {}", k + 1, t.sound_name(k))).collect();
+        let names: Vec<String> = (0..t.sound_count())
+            .map(|k| format!("{}. {}", k + 1, t.sound_name(k)))
+            .collect();
         let bars = t.bars.len();
         let lengths: Vec<u32> = (0..bars).map(|b| t.bar_ticks(b).max(2)).collect();
         // Where the cursor is. At the song's very start, which is the starting sound, the next beat.
-        let mut cursor = (self.cursor.bar, t.beat_start(self.cursor.bar, self.cursor.beat));
+        let mut cursor = (
+            self.cursor.bar,
+            t.beat_start(self.cursor.bar, self.cursor.beat),
+        );
         if cursor == (0, 0) {
             cursor.1 = t.beat_start(0, 1).clamp(PER_SHOWN, lengths[0] - 1);
         }
         let (was_start, was_rows) = (t.first_sound(), t.change_list());
         let mut draft = match self.tools.sound_draft.take() {
             Some(d) if d.track == ti => d,
-            _ => Draft { track: ti, start: was_start, rows: was_rows.clone() },
+            _ => Draft {
+                track: ti,
+                start: was_start,
+                rows: was_rows.clone(),
+            },
         };
         let (mut open, mut done) = (true, None);
         egui::Window::new(TITLE)

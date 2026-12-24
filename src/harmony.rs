@@ -11,8 +11,10 @@
 //! in the chord, longer than a quarter, or on a strong beat. Short notes
 //! passing between keep to the key.
 
+use crate::model::{
+    Bar, Beat, Note, QUARTER, STORED_VOICES, Simile, Song, TRACK_COLORS, Track, split_ticks,
+};
 use crate::num;
-use crate::model::{split_ticks, Bar, Beat, Note, Simile, Song, Track, QUARTER, TRACK_COLORS, STORED_VOICES};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -97,7 +99,10 @@ pub fn harmony_pitch(pitch: i32, key: i8, spell: u8, interval: Interval) -> i32 
     if choices.contains(&natural) {
         natural
     } else {
-        choices.into_iter().find(|&p| in_key(p)).unwrap_or(choices[0])
+        choices
+            .into_iter()
+            .find(|&p| in_key(p))
+            .unwrap_or(choices[0])
     }
 }
 
@@ -106,7 +111,13 @@ fn chord_notes(name: &str) -> Option<Vec<i32>> {
     let name = name.replace('\u{266F}', "#").replace('\u{266D}', "b");
     let (root, rest, _) = crate::chart::split_chord(&name)?;
     let formula = crate::chordshape::formula(&rest)?;
-    Some(formula.tones.iter().map(|t| (root + t.0).rem_euclid(12)).collect())
+    Some(
+        formula
+            .tones
+            .iter()
+            .map(|t| (root + t.0).rem_euclid(12))
+            .collect(),
+    )
 }
 
 /// How far a chord's name is from what sounds: on a track with a capo it may name
@@ -116,8 +127,17 @@ fn name_shift(t: &Track, beat: &Beat, notes: &[i32]) -> i32 {
     if capo == 0 {
         return 0;
     }
-    let matching = |shift: i32| beat.notes.iter().filter(|n| !n.dead && notes.contains(&(t.pitch(n) as i32 - shift).rem_euclid(12))).count();
-    if matching(capo) > matching(0) { capo } else { 0 }
+    let matching = |shift: i32| {
+        beat.notes
+            .iter()
+            .filter(|n| !n.dead && notes.contains(&(t.pitch(n) as i32 - shift).rem_euclid(12)))
+            .count()
+    };
+    if matching(capo) > matching(0) {
+        capo
+    } else {
+        0
+    }
 }
 
 /// The chords named in a score, by where each begins. None: a name that can't be
@@ -168,7 +188,11 @@ fn onto_chord(melody: i32, note: i32, chord: &[i32], interval: Interval) -> i32 
     if has(note) {
         return note;
     }
-    reach.map(|d| melody + d * steps.signum()).filter(|&p| has(p)).min_by_key(|&p| ((p - note).abs(), (p - melody).abs())).unwrap_or(note)
+    reach
+        .map(|d| melody + d * steps.signum())
+        .filter(|&p| has(p))
+        .min_by_key(|&p| ((p - note).abs(), (p - melody).abs()))
+        .unwrap_or(note)
 }
 
 /// What a beat's harmony goes by.
@@ -221,12 +245,15 @@ fn place(t: &Track, pitch: i32, wanted: Option<u8>, taken: &[Note]) -> Option<(u
     let mut strings: Vec<usize> = (0..t.strings()).collect();
     match wanted {
         Some(w) => strings.sort_by_key(|&s| (num::fit::<i32>(s) - w as i32).abs()),
-        None => strings.sort_by_key(|&s| (pitch - t.tuning[s] as i32 - t.capo_at(s) as i32).max(-1)),
+        None => {
+            strings.sort_by_key(|&s| (pitch - t.tuning[s] as i32 - t.capo_at(s) as i32).max(-1))
+        }
     }
     strings.into_iter().find_map(|s| {
         let fret = pitch - t.tuning[s] as i32 - t.capo_at(s) as i32;
         let free = !taken.iter().any(|n| n.string as usize == s);
-        (free && (0..=t.frets as i32).contains(&fret)).then_some((num::fit::<u8>(s), num::fit::<u8>(fret)))
+        (free && (0..=t.frets as i32).contains(&fret))
+            .then_some((num::fit::<u8>(s), num::fit::<u8>(fret)))
     })
 }
 
@@ -236,7 +263,15 @@ type Held = HashMap<u8, (u8, i32)>;
 
 /// Turns one beat of the source's track `from` into its harmony, on the strings
 /// of `t`.
-fn harmonize(from: &Track, t: &Track, beat: &mut Beat, moment: Moment, interval: Interval, held: &mut Held, count: &mut Count) {
+fn harmonize(
+    from: &Track,
+    t: &Track,
+    beat: &mut Beat,
+    moment: Moment,
+    interval: Interval,
+    held: &mut Held,
+    count: &mut Count,
+) {
     // Chord names and text stay with the part they were written on.
     beat.chord = None;
     beat.chord_diagram = false;
@@ -255,7 +290,9 @@ fn harmonize(from: &Track, t: &Track, beat: &mut Beat, moment: Moment, interval:
         let pitch = before.map(|h| h.1).unwrap_or_else(|| {
             let melody = from.pitch(&n) as i32;
             let plain = harmony_pitch(melody, key, n.spell, interval);
-            let Some(chord) = moment.chord else { return plain };
+            let Some(chord) = moment.chord else {
+                return plain;
+            };
             if !(long || moment.strong || chord.contains(&melody.rem_euclid(12))) {
                 return plain;
             }
@@ -280,11 +317,19 @@ fn harmonize(from: &Track, t: &Track, beat: &mut Beat, moment: Moment, interval:
         // A grace note or trill fret moves with the note, where it fits the new string.
         let other = |f: u8| {
             let played = from.pitch(&Note::new(source, f)) as i32;
-            let to = harmony_pitch(played, key, 0, interval) - t.tuning[string as usize] as i32 - t.capo_at(string as usize) as i32;
-            (0..=t.frets as i32).contains(&to).then_some(num::fit::<u8>(to))
+            let to = harmony_pitch(played, key, 0, interval)
+                - t.tuning[string as usize] as i32
+                - t.capo_at(string as usize) as i32;
+            (0..=t.frets as i32)
+                .contains(&to)
+                .then_some(num::fit::<u8>(to))
         };
         let grace = n.grace.and_then(other);
-        let trill = if n.trill > 0 { other(n.trill).unwrap_or(0) } else { 0 };
+        let trill = if n.trill > 0 {
+            other(n.trill).unwrap_or(0)
+        } else {
+            0
+        };
         let mut m = n;
         (m.string, m.fret, m.grace, m.trill) = (string, fret, grace, trill);
         m.tie = before.is_some();
@@ -346,7 +391,11 @@ fn set_lyrics(song: &Song, ti: usize, new: &mut Track) {
     let source = &song.tracks[ti];
     for bi in source.lyrics_bar.min(new.bars.len())..new.bars.len() {
         let (was, is) = (&source.bars[bi].beats, &new.bars[bi].beats);
-        same &= was.len() == is.len() && was.iter().zip(is).all(|(a, b)| takes_syllable(a) == takes_syllable(b));
+        same &= was.len() == is.len()
+            && was
+                .iter()
+                .zip(is)
+                .all(|(a, b)| takes_syllable(a) == takes_syllable(b));
         for (bj, b) in is.iter().enumerate() {
             if takes_syllable(b) {
                 first.get_or_insert(bi);
@@ -367,10 +416,22 @@ fn set_lyrics(song: &Song, ti: usize, new: &mut Track) {
 
 /// The source track with its bars turned into the harmony, placed on the
 /// strings of `on`. With `only`, just that voice is turned.
-fn build(song: &Song, ti: usize, on: &Track, only: Option<usize>, interval: Interval, span: Option<Span>, follow_chords: bool) -> (Track, Count) {
+fn build(
+    song: &Song,
+    ti: usize,
+    on: &Track,
+    only: Option<usize>,
+    interval: Interval,
+    span: Option<Span>,
+    follow_chords: bool,
+) -> (Track, Count) {
     let source = &song.tracks[ti];
     let mut t = source.clone();
-    let chords = if follow_chords { chords(song, ti) } else { Chords::new() };
+    let chords = if follow_chords {
+        chords(song, ti)
+    } else {
+        Chords::new()
+    };
     let mut count = Count::default();
     let mut held: [Held; STORED_VOICES] = Default::default();
     for (bi, master) in song.master.iter().enumerate().take(t.bars.len()) {
@@ -388,7 +449,12 @@ fn build(song: &Song, ti: usize, on: &Track, only: Option<usize>, interval: Inte
         let (done, rest) = t.bars.split_at_mut(bi);
         let bar = &mut rest[0];
         if !touched {
-            *bar = Bar { clef: bar.clef, sound: bar.sound, kept: bar.kept.take(), ..Bar::empty() };
+            *bar = Bar {
+                clef: bar.clef,
+                sound: bar.sound,
+                kept: bar.kept.take(),
+                ..Bar::empty()
+            };
             held = Default::default();
             continue;
         }
@@ -413,12 +479,23 @@ fn build(song: &Song, ti: usize, on: &Track, only: Option<usize>, interval: Inte
                 if wanted(at) {
                     let moment = Moment {
                         key: master.key,
-                        chord: chords.range(..=(bi, at)).next_back().and_then(|c| c.1.as_deref()),
-                        strong: at == 0 || (master.num >= 4 && master.num.is_multiple_of(2) && at * 2 == master.ticks()),
+                        chord: chords
+                            .range(..=(bi, at))
+                            .next_back()
+                            .and_then(|c| c.1.as_deref()),
+                        strong: at == 0
+                            || (master.num >= 4
+                                && master.num.is_multiple_of(2)
+                                && at * 2 == master.ticks()),
                     };
                     harmonize(source, on, beat, moment, interval, held, &mut here);
                 } else {
-                    *beat = Beat { dotted: beat.dotted, double_dot: beat.double_dot, tuplet: beat.tuplet, ..Beat::rest(beat.dur) };
+                    *beat = Beat {
+                        dotted: beat.dotted,
+                        double_dot: beat.double_dot,
+                        tuplet: beat.tuplet,
+                        ..Beat::rest(beat.dur)
+                    };
                     held.clear();
                 }
                 at += length;
@@ -426,7 +503,13 @@ fn build(song: &Song, ti: usize, on: &Track, only: Option<usize>, interval: Inte
         }
         // The sign stays when it would play the very same harmony.
         match sign {
-            Some(sign) if span.is_none() && done[from].beats == bar.beats && done[from].voices == bar.voices => *bar = sign,
+            Some(sign)
+                if span.is_none()
+                    && done[from].beats == bar.beats
+                    && done[from].voices == bar.voices =>
+            {
+                *bar = sign
+            }
             _ => {
                 count.left_out += here.left_out;
                 count.moved += here.moved;
@@ -443,7 +526,13 @@ fn note_count(beats: &[Beat]) -> usize {
 /// A harmony track for track `ti`: the whole of it, or the beats starting in
 /// `span` (the rest are rests). It follows the key, and the score's chord names
 /// as well when `follow_chords` is set.
-pub fn make(song: &Song, ti: usize, interval: Interval, span: Option<Span>, follow_chords: bool) -> Harmony {
+pub fn make(
+    song: &Song,
+    ti: usize,
+    interval: Interval,
+    span: Option<Span>,
+    follow_chords: bool,
+) -> Harmony {
     let source = &song.tracks[ti];
     let (mut t, count) = build(song, ti, source, None, interval, span, follow_chords);
     t.id = Default::default();
@@ -456,8 +545,22 @@ pub fn make(song: &Song, ti: usize, interval: Interval, span: Option<Span>, foll
     // It gets channels of its own.
     t.midi = None;
     set_lyrics(song, ti, &mut t);
-    let notes = t.bars.iter().map(|b| (0..STORED_VOICES).map(|v| note_count(b.voice(v))).sum::<usize>()).sum();
-    Harmony { track: t, notes, left_out: count.left_out, moved: count.moved, replaced: 0 }
+    let notes = t
+        .bars
+        .iter()
+        .map(|b| {
+            (0..STORED_VOICES)
+                .map(|v| note_count(b.voice(v)))
+                .sum::<usize>()
+        })
+        .sum();
+    Harmony {
+        track: t,
+        notes,
+        left_out: count.left_out,
+        moved: count.moved,
+        replaced: 0,
+    }
 }
 
 /// Where a harmony goes in a track that exists, and which voice it comes from.
@@ -482,7 +585,10 @@ fn onsets(beats: &[Beat]) -> Vec<u32> {
 }
 
 fn rests(ticks: u32) -> impl Iterator<Item = Beat> {
-    split_ticks(ticks).into_iter().map(|(dur, dotted)| Beat { dotted, ..Beat::rest(dur) })
+    split_ticks(ticks).into_iter().map(|(dur, dotted)| Beat {
+        dotted,
+        ..Beat::rest(dur)
+    })
 }
 
 /// A bar's voice with the harmony written into it.
@@ -502,7 +608,9 @@ struct Splice {
 fn splice(old: &[Beat], new: &[Beat], window: (u32, u32)) -> Splice {
     let new_at = onsets(new);
     let old_at = onsets(old);
-    let inside: Vec<usize> = (0..new.len()).filter(|&i| new_at[i] >= window.0 && new_at[i] < window.1).collect();
+    let inside: Vec<usize> = (0..new.len())
+        .filter(|&i| new_at[i] >= window.0 && new_at[i] < window.1)
+        .collect();
     let sung: Vec<u32> = inside.iter().map(|&i| new_at[i]).collect();
     let notes = inside.iter().map(|&i| new[i].notes.len()).sum();
     let empty = old.iter().all(|b| b.is_rest());
@@ -511,10 +619,15 @@ fn splice(old: &[Beat], new: &[Beat], window: (u32, u32)) -> Splice {
         // Part of a bar that has notes: the others stay where they are.
         (Some(&first), Some(&last)) if !empty && window != (0, u32::MAX) => {
             let (from, to) = (new_at[first], new_at[last] + new[last].ticks());
-            let before: Vec<usize> = (0..old.len()).filter(|&i| old_at[i] + old[i].ticks() <= from).collect();
+            let before: Vec<usize> = (0..old.len())
+                .filter(|&i| old_at[i] + old[i].ticks() <= from)
+                .collect();
             let after: Vec<usize> = (0..old.len()).filter(|&i| old_at[i] >= to).collect();
             gone.retain(|i| !before.contains(i) && !after.contains(i));
-            let kept = before.last().map(|&i| old_at[i] + old[i].ticks()).unwrap_or(0);
+            let kept = before
+                .last()
+                .map(|&i| old_at[i] + old[i].ticks())
+                .unwrap_or(0);
             let end = old.iter().map(|b| b.ticks()).sum::<u32>();
             let resume = after.first().map(|&i| old_at[i]).unwrap_or(end);
             let mut out: Vec<Beat> = before.iter().map(|&i| old[i].clone()).collect();
@@ -526,7 +639,12 @@ fn splice(old: &[Beat], new: &[Beat], window: (u32, u32)) -> Splice {
         }
         _ => new.to_vec(),
     };
-    let mut out = Splice { beats, sung, notes, replaced: 0 };
+    let mut out = Splice {
+        beats,
+        sung,
+        notes,
+        replaced: 0,
+    };
     let at = onsets(&out.beats);
     for i in gone {
         let was = &old[i];
@@ -534,11 +652,14 @@ fn splice(old: &[Beat], new: &[Beat], window: (u32, u32)) -> Splice {
         if was.chord.is_none() && was.text.is_none() {
             continue;
         }
-        let Some(j) = at.iter().rposition(|&t| t <= old_at[i]) else { continue };
+        let Some(j) = at.iter().rposition(|&t| t <= old_at[i]) else {
+            continue;
+        };
         let now = &mut out.beats[j];
         if now.chord.is_none() && was.chord.is_some() {
             now.chord = was.chord.clone();
-            (now.chord_diagram, now.chord_frets, now.chord_name_hidden) = (was.chord_diagram, was.chord_frets, was.chord_name_hidden);
+            (now.chord_diagram, now.chord_frets, now.chord_name_hidden) =
+                (was.chord_diagram, was.chord_frets, was.chord_name_hidden);
         }
         if now.text.is_none() {
             now.text = was.text.clone();
@@ -550,13 +671,20 @@ fn splice(old: &[Beat], new: &[Beat], window: (u32, u32)) -> Splice {
 /// A track's syllables by bar and the tick where their beat begins.
 fn syllables_at(song: &Song, ti: usize) -> HashMap<(usize, u32), String> {
     let bars = &song.tracks[ti].bars;
-    song.lyric_map(ti).into_iter().map(|((bi, bj), word)| ((bi, bars[bi].beat_start(0, bj)), word)).collect()
+    song.lyric_map(ti)
+        .into_iter()
+        .map(|((bi, bj), word)| ((bi, bars[bi].beat_start(0, bj)), word))
+        .collect()
 }
 
 /// After a harmony went into voice 1, the track's lyrics: its own words where
 /// its own notes are, and the source's on the harmony's.
 fn merged_lyrics(song: &Song, ti: usize, to: Place, new: &mut Track, sung: &HashSet<(usize, u32)>) {
-    let theirs = if to.from_voice == 0 { syllables_at(song, ti) } else { HashMap::new() };
+    let theirs = if to.from_voice == 0 {
+        syllables_at(song, ti)
+    } else {
+        HashMap::new()
+    };
     let ours = syllables_at(song, to.track);
     if theirs.is_empty() && ours.is_empty() {
         return;
@@ -567,14 +695,22 @@ fn merged_lyrics(song: &Song, ti: usize, to: Place, new: &mut Track, sung: &Hash
         for (j, b) in bar.beats.iter().enumerate() {
             if takes_syllable(b) {
                 let place = (bi, at[j]);
-                let from = if sung.contains(&place) { &theirs } else { &ours };
+                let from = if sung.contains(&place) {
+                    &theirs
+                } else {
+                    &ours
+                };
                 words.push((bi, from.get(&place).cloned().unwrap_or_default()));
             }
         }
     }
     // The text starts at the bar of the first word.
     let first = words.iter().find(|w| !w.1.is_empty()).map(|w| w.0);
-    let mut syllables: Vec<String> = words.into_iter().filter(|w| first.is_some_and(|f| w.0 >= f)).map(|w| w.1).collect();
+    let mut syllables: Vec<String> = words
+        .into_iter()
+        .filter(|w| first.is_some_and(|f| w.0 >= f))
+        .map(|w| w.1)
+        .collect();
     while syllables.last().is_some_and(|s| s.is_empty()) {
         syllables.pop();
     }
@@ -584,14 +720,35 @@ fn merged_lyrics(song: &Song, ti: usize, to: Place, new: &mut Track, sung: &Hash
 
 /// The track `to` names, with a harmony to one voice of track `ti` written into
 /// one of its voices. Bars where there is nothing to harmonize stay as they are.
-pub fn add(song: &Song, ti: usize, to: Place, interval: Interval, span: Option<Span>, follow_chords: bool) -> Harmony {
+pub fn add(
+    song: &Song,
+    ti: usize,
+    to: Place,
+    interval: Interval,
+    span: Option<Span>,
+    follow_chords: bool,
+) -> Harmony {
     let dest = &song.tracks[to.track];
-    let mut done = Harmony { track: dest.clone(), notes: 0, left_out: 0, moved: 0, replaced: 0 };
+    let mut done = Harmony {
+        track: dest.clone(),
+        notes: 0,
+        left_out: 0,
+        moved: 0,
+        replaced: 0,
+    };
     // A voice can't be harmonized into itself.
     if to.track == ti && to.voice == to.from_voice {
         return done;
     }
-    let (part, count) = build(song, ti, dest, Some(to.from_voice), interval, span, follow_chords);
+    let (part, count) = build(
+        song,
+        ti,
+        dest,
+        Some(to.from_voice),
+        interval,
+        span,
+        follow_chords,
+    );
     let parts: Vec<Option<&[Beat]>> = (0..part.bars.len())
         .map(|bi| {
             let beats: &[Beat] = part.bars[played(&part, bi)].voice(to.from_voice);
@@ -602,7 +759,8 @@ pub fn add(song: &Song, ti: usize, to: Place, interval: Interval, span: Option<S
     // A bar under a repeat sign is written out when it, or a bar it repeats, changes.
     for bi in 0..out.bars.len() {
         let origin = played(dest, bi);
-        let changes = (origin..=bi).any(|b| parts[b].is_some() && (b == bi || played(dest, b) == origin));
+        let changes =
+            (origin..=bi).any(|b| parts[b].is_some() && (b == bi || played(dest, b) == origin));
         if origin != bi && changes {
             out.bars[bi].beats = dest.bars[origin].beats.clone();
             out.bars[bi].voices = dest.bars[origin].voices.clone();
@@ -613,7 +771,10 @@ pub fn add(song: &Song, ti: usize, to: Place, interval: Interval, span: Option<S
     for (bi, part) in parts.iter().enumerate() {
         let Some(part) = part else { continue };
         let window = match span {
-            Some(s) => (if bi == s.from.0 { s.from.1 } else { 0 }, if bi == s.to.0 { s.to.1 } else { u32::MAX }),
+            Some(s) => (
+                if bi == s.from.0 { s.from.1 } else { 0 },
+                if bi == s.to.0 { s.to.1 } else { u32::MAX },
+            ),
             None => (0, u32::MAX),
         };
         let bar = &mut out.bars[bi];
@@ -635,7 +796,7 @@ pub fn add(song: &Song, ti: usize, to: Place, interval: Interval, span: Option<S
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::model::{split_lyrics, Dur, Instrument, MasterBar};
+    use crate::model::{Dur, Instrument, MasterBar, split_lyrics};
 
     /// A vocal track in C major with one bar of quarter notes for each list of pitches.
     fn song(bars: &[&[u8]]) -> Song {
@@ -643,7 +804,16 @@ mod tests {
         let mut t = Track::of_instrument(Instrument::LeadVocals, "Voice");
         t.bars = bars
             .iter()
-            .map(|b| Bar::new(b.iter().map(|&p| Beat { notes: vec![Note::new(0, p)], ..Beat::rest(Dur::Quarter) }).collect()))
+            .map(|b| {
+                Bar::new(
+                    b.iter()
+                        .map(|&p| Beat {
+                            notes: vec![Note::new(0, p)],
+                            ..Beat::rest(Dur::Quarter)
+                        })
+                        .collect(),
+                )
+            })
             .collect();
         s.master = bars.iter().map(|_| MasterBar::default()).collect();
         s.tracks = vec![t];
@@ -652,7 +822,11 @@ mod tests {
     }
 
     fn pitches(t: &Track, bar: usize) -> Vec<Option<u8>> {
-        t.bars[bar].beats.iter().map(|b| b.notes.first().map(|n| t.pitch(n))).collect()
+        t.bars[bar]
+            .beats
+            .iter()
+            .map(|b| b.notes.first().map(|n| t.pitch(n)))
+            .collect()
     }
 
     #[test]
@@ -660,13 +834,22 @@ mod tests {
         use Interval::*;
         let up = |p, i| harmony_pitch(p, 0, 0, i);
         // C D E G: E F G B.
-        assert_eq!([60, 62, 64, 67].map(|p| up(p, ThirdAbove)), [64, 65, 67, 71]);
-        assert_eq!([60, 62, 64, 67].map(|p| up(p, ThirdBelow)), [57, 59, 60, 64]);
+        assert_eq!(
+            [60, 62, 64, 67].map(|p| up(p, ThirdAbove)),
+            [64, 65, 67, 71]
+        );
+        assert_eq!(
+            [60, 62, 64, 67].map(|p| up(p, ThirdBelow)),
+            [57, 59, 60, 64]
+        );
         assert_eq!([60, 71].map(|p| up(p, SixthAbove)), [69, 79]);
         assert_eq!([60, 71].map(|p| up(p, SixthBelow)), [52, 62]);
         assert_eq!([up(60, OctaveAbove), up(60, OctaveBelow)], [72, 48]);
         // D major: F sharp up a third is A, and C sharp is E.
-        assert_eq!([66, 61].map(|p| harmony_pitch(p, 2, 0, ThirdAbove)), [69, 64]);
+        assert_eq!(
+            [66, 61].map(|p| harmony_pitch(p, 2, 0, ThirdAbove)),
+            [69, 64]
+        );
         // B flat major: D down a third is B flat.
         assert_eq!(harmony_pitch(62, -2, 0, ThirdBelow), 58);
     }
@@ -689,7 +872,12 @@ mod tests {
         // Whatever the note, key and interval, the move is the right size.
         for key in -7i8..=7 {
             for pitch in 48..72 {
-                for (i, sizes) in [(ThirdAbove, 2..=5), (ThirdBelow, -5..=-2), (SixthAbove, 7..=10), (SixthBelow, -10..=-7)] {
+                for (i, sizes) in [
+                    (ThirdAbove, 2..=5),
+                    (ThirdBelow, -5..=-2),
+                    (SixthAbove, 7..=10),
+                    (SixthBelow, -10..=-7),
+                ] {
                     let moved = harmony_pitch(pitch, key, 0, i) - pitch;
                     assert!(sizes.contains(&moved), "{pitch} {key} {i:?}: {moved}");
                 }
@@ -718,7 +906,16 @@ mod tests {
         s.tracks[0].lyrics = "one two three four five six se-ven".into();
         // From the third beat of bar 1 up to the third beat of bar 2.
         let q = Dur::Quarter.ticks();
-        let h = make(&s, 0, Interval::ThirdAbove, Some(Span { from: (0, 2 * q), to: (1, 2 * q) }), false);
+        let h = make(
+            &s,
+            0,
+            Interval::ThirdAbove,
+            Some(Span {
+                from: (0, 2 * q),
+                to: (1, 2 * q),
+            }),
+            false,
+        );
         assert_eq!(pitches(&h.track, 0), [None, None, Some(67), Some(71)]);
         assert_eq!(pitches(&h.track, 1), [Some(69), Some(67), None, None]);
         assert!(h.track.bars[2].is_empty());
@@ -734,7 +931,11 @@ mod tests {
     fn joined_syllables_split_back() {
         for text in ["Hel-lo my+friend  la", "one two", "a-   b"] {
             let syllables = split_lyrics(text);
-            assert_eq!(split_lyrics(&join_syllables(&syllables)), syllables, "{text}");
+            assert_eq!(
+                split_lyrics(&join_syllables(&syllables)),
+                syllables,
+                "{text}"
+            );
         }
         // A skipped first syllable becomes a blank one.
         let blank = split_lyrics(&join_syllables(&["".into(), "two".into()]));
@@ -750,18 +951,36 @@ mod tests {
         assert_eq!(pitches(&h.track, 1)[0], pitches(&h.track, 0)[3]);
         assert!(h.track.bars[1].beats[0].notes[0].tie);
         // Cut off from the note it held, a tie is an ordinary note.
-        let part = make(&s, 0, Interval::ThirdAbove, Some(Span { from: (1, 0), to: (2, 0) }), false);
+        let part = make(
+            &s,
+            0,
+            Interval::ThirdAbove,
+            Some(Span {
+                from: (1, 0),
+                to: (2, 0),
+            }),
+            false,
+        );
         assert!(!part.track.bars[1].beats[0].notes[0].tie);
     }
 
     #[test]
     fn a_repeat_sign_is_written_out_when_the_key_changes() {
         let mut s = song(&[&[60, 62, 64, 65], &[60]]);
-        s.tracks[0].bars[1] = Bar { simile: Simile::One, ..Bar::empty() };
-        assert_eq!(make(&s, 0, Interval::ThirdAbove, None, false).track.bars[1].simile, Simile::One);
+        s.tracks[0].bars[1] = Bar {
+            simile: Simile::One,
+            ..Bar::empty()
+        };
+        assert_eq!(
+            make(&s, 0, Interval::ThirdAbove, None, false).track.bars[1].simile,
+            Simile::One
+        );
         // A change of key that makes no difference to these notes leaves the sign.
         s.master[1].key = -1;
-        assert_eq!(make(&s, 0, Interval::ThirdAbove, None, false).track.bars[1].simile, Simile::One);
+        assert_eq!(
+            make(&s, 0, Interval::ThirdAbove, None, false).track.bars[1].simile,
+            Simile::One
+        );
         // G major's F sharp does.
         s.master[1].key = 1;
         let h = make(&s, 0, Interval::ThirdAbove, None, false);
@@ -790,7 +1009,10 @@ mod tests {
     fn chords_come_from_any_track_and_last_until_the_next() {
         // A third above B is D in the key; E major has no D, so the harmony goes up to E.
         let mut s = song(&[&[71, 71], &[71, 71], &[71, 71]]);
-        let mut band = Track { bars: vec![Bar::empty(), Bar::empty(), Bar::empty()], ..Track::default() };
+        let mut band = Track {
+            bars: vec![Bar::empty(), Bar::empty(), Bar::empty()],
+            ..Track::default()
+        };
         band.bars[0].beats[0].chord = Some("E".into());
         band.bars[2].beats[0].chord = Some("N.C.".into());
         s.tracks.push(band);
@@ -807,8 +1029,15 @@ mod tests {
     #[test]
     fn a_chord_on_a_capo_track_is_read_by_its_notes() {
         // With the capo on 2, a shape called C sounds D.
-        let mut t = Track { capo: 2, ..Track::default() };
-        t.bars = vec![Bar::new(vec![Beat { notes: vec![Note::new(4, 3), Note::new(3, 2), Note::new(2, 0)], chord: Some("C".into()), ..Beat::rest(Dur::Whole) }])];
+        let mut t = Track {
+            capo: 2,
+            ..Track::default()
+        };
+        t.bars = vec![Bar::new(vec![Beat {
+            notes: vec![Note::new(4, 3), Note::new(3, 2), Note::new(2, 0)],
+            chord: Some("C".into()),
+            ..Beat::rest(Dur::Whole)
+        }])];
         let mut s = song(&[&[69]]);
         s.tracks.push(t);
         s.normalize();
@@ -821,9 +1050,15 @@ mod tests {
     #[test]
     fn a_repeat_sign_is_written_out_when_the_chord_changes() {
         let mut s = song(&[&[60, 62, 64, 67], &[60]]);
-        s.tracks[0].bars[1] = Bar { simile: Simile::One, ..Bar::empty() };
+        s.tracks[0].bars[1] = Bar {
+            simile: Simile::One,
+            ..Bar::empty()
+        };
         s.tracks[0].bars[0].beats[0].chord = Some("C".into());
-        assert_eq!(make(&s, 0, Interval::ThirdAbove, None, true).track.bars[1].simile, Simile::One);
+        assert_eq!(
+            make(&s, 0, Interval::ThirdAbove, None, true).track.bars[1].simile,
+            Simile::One
+        );
         s.tracks[0].bars[1].beats[0].chord = Some("G".into());
         let h = make(&s, 0, Interval::ThirdAbove, None, true);
         assert_eq!(h.track.bars[1].simile, Simile::None);
@@ -839,7 +1074,11 @@ mod tests {
     }
 
     fn into(track: usize, voice: usize) -> Place {
-        Place { from_voice: 0, track, voice }
+        Place {
+            from_voice: 0,
+            track,
+            voice,
+        }
     }
 
     #[test]
@@ -852,7 +1091,11 @@ mod tests {
         // The melody and its words stay; voice 2 has the harmony.
         assert_eq!(h.track.bars[0].beats, s.tracks[0].bars[0].beats);
         assert_eq!(h.track.lyrics, s.tracks[0].lyrics);
-        let second: Vec<u8> = h.track.bars[0].voice(1).iter().map(|b| h.track.pitch(&b.notes[0])).collect();
+        let second: Vec<u8> = h.track.bars[0]
+            .voice(1)
+            .iter()
+            .map(|b| h.track.pitch(&b.notes[0]))
+            .collect();
         assert_eq!(second, [64, 65, 67, 71]);
         // A voice can't be written over by its own harmony.
         assert!(add(&s, 0, into(0, 0), Interval::ThirdAbove, None, false).track == s.tracks[0]);
@@ -865,7 +1108,10 @@ mod tests {
         s.tracks[1].bars[0].beats[2].chord = Some("C".into());
         // The third and fourth beats of the first bar.
         let q = Dur::Quarter.ticks();
-        let span = Some(Span { from: (0, 2 * q), to: (0, 4 * q) });
+        let span = Some(Span {
+            from: (0, 2 * q),
+            to: (0, 4 * q),
+        });
         let h = add(&s, 0, into(1, 0), Interval::ThirdAbove, span, false);
         assert_eq!((h.notes, h.replaced), (2, 2));
         assert_eq!(pitches(&h.track, 0), [48, 48, 67, 71].map(Some));
@@ -891,7 +1137,17 @@ mod tests {
         add_track(&mut s, "Pad", &[&[48]]);
         s.tracks[1].bars[0].beats[0].dur = Dur::Whole;
         let q = Dur::Quarter.ticks();
-        let h = add(&s, 0, into(1, 0), Interval::ThirdAbove, Some(Span { from: (0, q), to: (0, 2 * q) }), false);
+        let h = add(
+            &s,
+            0,
+            into(1, 0),
+            Interval::ThirdAbove,
+            Some(Span {
+                from: (0, q),
+                to: (0, 2 * q),
+            }),
+            false,
+        );
         let bar = &h.track.bars[0];
         assert_eq!(bar.ticks(), 4 * q);
         assert_eq!(pitches(&h.track, 0)[..2], [None, Some(65)]);
@@ -904,7 +1160,10 @@ mod tests {
         let mut s = song(&[&[60], &[60]]);
         s.tracks[0].bars[1] = Bar::empty();
         add_track(&mut s, "Other", &[&[48], &[48]]);
-        s.tracks[1].bars[1] = Bar { simile: Simile::One, ..Bar::empty() };
+        s.tracks[1].bars[1] = Bar {
+            simile: Simile::One,
+            ..Bar::empty()
+        };
         let h = add(&s, 0, into(1, 0), Interval::ThirdAbove, None, false);
         // The second bar still plays what it did before.
         assert_eq!(h.track.bars[1].simile, Simile::None);
@@ -919,7 +1178,17 @@ mod tests {
         s.tracks[1].lyrics = "oh ah ee oo".into();
         let q = Dur::Quarter.ticks();
         // Only the second bar's second beat.
-        let h = add(&s, 0, into(1, 0), Interval::ThirdAbove, Some(Span { from: (1, q), to: (1, 2 * q) }), false);
+        let h = add(
+            &s,
+            0,
+            into(1, 0),
+            Interval::ThirdAbove,
+            Some(Span {
+                from: (1, q),
+                to: (1, 2 * q),
+            }),
+            false,
+        );
         assert_eq!(split_lyrics(&h.track.lyrics), ["oh", "ah", "ee", "lo"]);
     }
 
@@ -938,8 +1207,14 @@ mod tests {
     fn notes_off_the_instrument_are_left_out() {
         let mut s = Song::new_blank();
         let mut t = Track::default();
-        let low = Beat { notes: vec![Note::new(5, 0)], ..Beat::rest(Dur::Whole) };
-        let high = Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Whole) };
+        let low = Beat {
+            notes: vec![Note::new(5, 0)],
+            ..Beat::rest(Dur::Whole)
+        };
+        let high = Beat {
+            notes: vec![Note::new(0, 3)],
+            ..Beat::rest(Dur::Whole)
+        };
         t.bars = vec![Bar::new(vec![low]), Bar::new(vec![high])];
         s.master = vec![MasterBar::default(), MasterBar::default()];
         s.tracks = vec![t];

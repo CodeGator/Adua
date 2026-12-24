@@ -2,8 +2,8 @@
 //! community-documented layout of the format (the same one the reader uses).
 //! Guitar Pro 5 keeps two voices per bar and up to seven strings per track.
 
-use crate::num;
 use crate::model::*;
+use crate::num;
 
 struct W {
     b: Vec<u8>,
@@ -28,9 +28,7 @@ impl W {
     /// Text as single bytes (Latin-1); other characters become '?'.
     fn latin(s: &str) -> Vec<u8> {
         s.chars()
-            .map(|c| {
-                u8::try_from(u32::from(c)).unwrap_or(b'?')
-            })
+            .map(|c| u8::try_from(u32::from(c)).unwrap_or(b'?'))
             .collect()
     }
     /// Byte length, then a block of fixed size.
@@ -172,9 +170,11 @@ fn write_settings(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
     let mut table = vec![(25i32, 13u8, 8u8); 64];
     for (k, t) in song.tracks.iter().enumerate() {
         let vol = num::whole::<u8>((t.volume.clamp(0.0, 1.0) * 16.0).round());
-        let bal = num::whole::<u8>(((t.pan.clamp(-1.0, 1.0) * 8.0) + 8.0)
-            .round()
-            .clamp(0.0, 16.0));
+        let bal = num::whole::<u8>(
+            ((t.pan.clamp(-1.0, 1.0) * 8.0) + 8.0)
+                .round()
+                .clamp(0.0, 16.0),
+        );
         let prog = if t.instrument == Instrument::Drums {
             0
         } else {
@@ -345,7 +345,9 @@ fn write_tracks(w: &mut W, song: &Song, chans: &[(usize, usize)]) {
             f2 |= 0x0200;
         }
         w.i16(f2);
-        w.u8(num::whole::<u8>((t.accentuation.clamp(0.0, 1.0) * 5.0).round()));
+        w.u8(num::whole::<u8>(
+            (t.accentuation.clamp(0.0, 1.0) * 5.0).round(),
+        ));
         w.u8(0); // bank
         // Sound engine settings: humanize, unused values, instrument, equalizer, effect.
         w.u8(0);
@@ -391,7 +393,11 @@ fn write_bars(w: &mut W, song: &Song, nbars: usize) {
                 for (j, beat) in beats.iter().enumerate() {
                     let first = v == 0 && j == 0 && bi > 0;
                     let first_of_voice = v == 0 && (bi > 0 || j > 0);
-                    let tempo = if ti == 0 && first { song.master[bi].tempo } else { None };
+                    let tempo = if ti == 0 && first {
+                        song.master[bi].tempo
+                    } else {
+                        None
+                    };
                     // A track that changes sound says so on the beat where it does.
                     let now = t.sound_in(bi, j);
                     let before = match (j, bi) {
@@ -399,15 +405,22 @@ fn write_bars(w: &mut W, song: &Song, nbars: usize) {
                         (0, _) => t.sound_in(bi - 1, usize::MAX),
                         _ => t.sound_in(bi, j - 1),
                     };
-                    let program = (first_of_voice && t.instrument != Instrument::Drums && now != before)
-                        .then(|| t.sound_patch(now).program);
+                    let program =
+                        (first_of_voice && t.instrument != Instrument::Drums && now != before)
+                            .then(|| t.sound_patch(now).program);
                     write_beat(w, t, beat, tempo, program);
                 }
             }
             // The line break flag. Guitar Pro leaves it off the last bar of the file.
             if bi + 1 < nbars || ti + 1 < song.tracks.len() {
                 let m = &song.master[bi];
-                w.u8(if m.line_break { 1 } else if m.line_join { 2 } else { 0 });
+                w.u8(if m.line_break {
+                    1
+                } else if m.line_join {
+                    2
+                } else {
+                    0
+                });
             }
         }
     }
@@ -467,7 +480,14 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
             w.zeros(4);
             w.i32(first as i32);
             for s in 0..6usize {
-                w.i32(shown.get(s).copied().flatten().map(|f| f as i32).unwrap_or(-1));
+                w.i32(
+                    shown
+                        .get(s)
+                        .copied()
+                        .flatten()
+                        .map(|f| f as i32)
+                        .unwrap_or(-1),
+                );
             }
             w.i32(0);
             let barres: Vec<&ChordBarre> = look.barres.iter().take(5).collect();
@@ -484,7 +504,11 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
             w.zeros(8);
             for k in 0..7usize {
                 // The file counts from the highest string; the look from the lowest.
-                w.i8(if k < 6 { look.fingers.get(5 - k).copied().unwrap_or(-1) } else { -1 });
+                w.i8(if k < 6 {
+                    look.fingers.get(5 - k).copied().unwrap_or(-1)
+                } else {
+                    -1
+                });
             }
             w.u8(u8::from(look.show_fingers));
         } else if beat.chord_diagram && t.has_strings() && t.strings() <= 6 {
@@ -492,7 +516,14 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
             w.int_byte_str(name);
             w.i32(first as i32);
             for s in 0..6usize {
-                w.i32(shown.get(s).copied().flatten().map(|f| f as i32).unwrap_or(-1));
+                w.i32(
+                    shown
+                        .get(s)
+                        .copied()
+                        .flatten()
+                        .map(|f| f as i32)
+                        .unwrap_or(-1),
+                );
             }
         } else {
             w.u8(0);
@@ -558,7 +589,14 @@ fn write_beat(w: &mut W, t: &Track, beat: &Beat, tempo: Option<u32>, program: Op
         for _ in 0..4 {
             w.i32(-1);
         }
-        let set = [mix.volume, mix.pan, mix.chorus, mix.reverb, mix.phaser, mix.tremolo];
+        let set = [
+            mix.volume,
+            mix.pan,
+            mix.chorus,
+            mix.reverb,
+            mix.phaser,
+            mix.tremolo,
+        ];
         for x in set {
             w.i8(x.map_or(-1, |x| num::fit::<i8>(x.min(16))));
         }
@@ -655,14 +693,19 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
     } else {
         1
     });
-    let dynv = num::fit::<i8>(Dynamic::ALL
-        .iter()
-        .position(|d| *d == beat.dynamic)
-        .unwrap_or(4))
-        + 1;
+    let dynv = num::fit::<i8>(
+        Dynamic::ALL
+            .iter()
+            .position(|d| *d == beat.dynamic)
+            .unwrap_or(4),
+    ) + 1;
     w.i8(dynv);
     // Drum sounds above Guitar Pro 5's range are written as their General MIDI sound.
-    let fret = if drum && !(27..=87).contains(&n.fret) { drum_sound(n.fret) } else { n.fret };
+    let fret = if drum && !(27..=87).contains(&n.fret) {
+        drum_sound(n.fret)
+    } else {
+        n.fret
+    };
     w.i8(fret.min(127) as i8);
     if fingered {
         // The thumb is 0 and the little finger 4; -1 is none.
@@ -738,7 +781,11 @@ fn write_note(w: &mut W, beat: &Beat, n: &Note, drum: bool, pitch_class: u8) {
     }
     if let Some(g) = n.grace {
         w.u8(g);
-        w.u8(if n.fx.grace_dyn == 0 { 5 } else { n.fx.grace_dyn });
+        w.u8(if n.fx.grace_dyn == 0 {
+            5
+        } else {
+            n.fx.grace_dyn
+        });
         w.u8(n.fx.grace_move);
         w.u8(n.fx.grace_len.max(1));
         w.u8(u8::from(n.fx.grace_dead) | if beat.fx.grace_on_beat { 2 } else { 0 });
@@ -826,7 +873,14 @@ mod tests {
     fn where_a_harmonic_is_touched_round_trips_through_gp5_and_gp() {
         // An artificial harmonic touched 12, 7, 5 and 24 frets above a note on the B string (the
         // tuning's second string, fretted at 3 and 8), and a tapped one touched at 7.
-        let cases: [(u8, u8, u8); 6] = [(1, 12, 3), (1, 7, 3), (1, 5, 8), (1, 24, 3), (2, 7, 3), (2, 12, 8)];
+        let cases: [(u8, u8, u8); 6] = [
+            (1, 12, 3),
+            (1, 7, 3),
+            (1, 5, 8),
+            (1, 24, 3),
+            (2, 7, 3),
+            (2, 12, 8),
+        ];
         for (kind, place, fret) in cases {
             let mut song = Song::new_blank();
             let mut n = Note::new(1, fret);
@@ -840,7 +894,11 @@ mod tests {
                 let got = &back.tracks[0].bars[0].beats[0].notes[0];
                 assert_eq!(got.fx.art_harmonic, kind, "kind {kind} place {place}");
                 // 19 may come back as 7 (the same sound).
-                assert_eq!(natural_harmonic_semitones(got.harmonic_frets()), up, "kind {kind} place {place} fret {fret}");
+                assert_eq!(
+                    natural_harmonic_semitones(got.harmonic_frets()),
+                    up,
+                    "kind {kind} place {place} fret {fret}"
+                );
             }
         }
     }
@@ -902,7 +960,9 @@ mod tests {
         assert_eq!(back2.master[9].direction_target, DirTarget::Coda);
         let mut song3 = song.clone();
         song3.tracks[0].equalizer.on = true;
-        song3.tracks[0].equalizer.set_gains_db([3.5, 0.0, -12.0, 0.0, 6.0]);
+        song3.tracks[0]
+            .equalizer
+            .set_gains_db([3.5, 0.0, -12.0, 0.0, 6.0]);
         let back3 = crate::gpimport::import(&export_gp5(&song3)).expect("reads back");
         let g = back3.tracks[0].equalizer.gains_db();
         assert!(back3.tracks[0].equalizer.on);
@@ -953,13 +1013,35 @@ mod tests {
             beats[i].notes.push(n);
         }
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
-        let got: Vec<Note> = back.tracks[0].bars[0].beats.iter().flat_map(|b| b.notes.clone()).collect();
-        let want: Vec<Note> = song.tracks[0].bars[0].beats.iter().flat_map(|b| b.notes.clone()).collect();
+        let got: Vec<Note> = back.tracks[0].bars[0]
+            .beats
+            .iter()
+            .flat_map(|b| b.notes.clone())
+            .collect();
+        let want: Vec<Note> = song.tracks[0].bars[0]
+            .beats
+            .iter()
+            .flat_map(|b| b.notes.clone())
+            .collect();
         assert_eq!(got.len(), want.len());
         for (g, w) in got.iter().zip(&want) {
             assert_eq!(
-                (g.slide, g.slide_in, g.slide_out, g.fx.shift_slide, g.fx.slide_in_above, g.fx.slide_out_up),
-                (w.slide, w.slide_in, w.slide_out, w.fx.shift_slide, w.fx.slide_in_above, w.fx.slide_out_up)
+                (
+                    g.slide,
+                    g.slide_in,
+                    g.slide_out,
+                    g.fx.shift_slide,
+                    g.fx.slide_in_above,
+                    g.fx.slide_out_up
+                ),
+                (
+                    w.slide,
+                    w.slide_in,
+                    w.slide_out,
+                    w.fx.shift_slide,
+                    w.fx.slide_in_above,
+                    w.fx.slide_out_up
+                )
             );
         }
     }
@@ -985,7 +1067,13 @@ mod tests {
     fn a_trills_speed_round_trips_through_gp5() {
         let mut song = Song::new_blank();
         let beat = &mut song.tracks[0].bars[0].beats[0];
-        beat.notes.push(crate::model::Note { string: 2, fret: 5, trill: 7, trill_period: 3, ..Default::default() });
+        beat.notes.push(crate::model::Note {
+            string: 2,
+            fret: 5,
+            trill: 7,
+            trill_period: 3,
+            ..Default::default()
+        });
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let n = &back.tracks[0].bars[0].beats[0].notes[0];
         assert_eq!((n.trill, n.trill_period), (7, 3));
@@ -999,7 +1087,8 @@ mod tests {
     fn a_chords_diagram_round_trips_through_gp5() {
         let mut song = Song::new_blank();
         let beat = &mut song.tracks[0].bars[0].beats[0];
-        (beat.chord, beat.chord_diagram, beat.chord_frets) = (Some("G".into()), true, Some([3, 2, 0, 0, 0, 3]));
+        (beat.chord, beat.chord_diagram, beat.chord_frets) =
+            (Some("G".into()), true, Some([3, 2, 0, 0, 0, 3]));
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let b = &back.tracks[0].bars[0].beats[0];
         assert!(b.chord_diagram);
@@ -1011,8 +1100,27 @@ mod tests {
         let mut song = Song::new_blank();
         let beat = &mut song.tracks[0].bars[0].beats[0];
         // An F-shaped barre chord on the fifth fret: A minor at the fifth fret, lowest string first.
-        let look = ChordLook { first_fret: 5, barres: vec![ChordBarre { fret: 5, from: 0, to: 5 }], fingers: vec![1, 3, 4, 1, 1, 1], show_fingers: true };
-        (beat.chord, beat.chord_diagram, beat.chord_frets, beat.chord_look) = (Some("Am".into()), true, Some([5, 7, 7, 5, 5, 5]), look.clone());
+        let look = ChordLook {
+            first_fret: 5,
+            barres: vec![ChordBarre {
+                fret: 5,
+                from: 0,
+                to: 5,
+            }],
+            fingers: vec![1, 3, 4, 1, 1, 1],
+            show_fingers: true,
+        };
+        (
+            beat.chord,
+            beat.chord_diagram,
+            beat.chord_frets,
+            beat.chord_look,
+        ) = (
+            Some("Am".into()),
+            true,
+            Some([5, 7, 7, 5, 5, 5]),
+            look.clone(),
+        );
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let b = &back.tracks[0].bars[0].beats[0];
         assert_eq!(b.chord_frets, Some([5, 7, 7, 5, 5, 5]));
@@ -1029,7 +1137,13 @@ mod tests {
         song.tracks.push(second);
         song.tracks[1].tuning_label_visible = false;
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
-        assert_eq!((back.tracks[0].tuning_label_visible, back.tracks[1].tuning_label_visible), (true, false));
+        assert_eq!(
+            (
+                back.tracks[0].tuning_label_visible,
+                back.tracks[1].tuning_label_visible
+            ),
+            (true, false)
+        );
     }
 
     #[test]
@@ -1049,9 +1163,17 @@ mod tests {
         let mut second = song.tracks[0].clone();
         second.name = "Second".into();
         song.tracks.push(second);
-        (song.tracks[0].mute, song.tracks[1].solo, song.tracks[1].visible) = (true, true, false);
+        (
+            song.tracks[0].mute,
+            song.tracks[1].solo,
+            song.tracks[1].visible,
+        ) = (true, true, false);
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
-        let flags: Vec<_> = back.tracks.iter().map(|t| (t.mute, t.solo, t.visible)).collect();
+        let flags: Vec<_> = back
+            .tracks
+            .iter()
+            .map(|t| (t.mute, t.solo, t.visible))
+            .collect();
         assert_eq!(flags, [(true, false, true), (false, true, false)]);
     }
 
@@ -1059,7 +1181,10 @@ mod tests {
     fn a_grace_note_on_the_beat_round_trips_through_gp5() {
         let mut song = Song::new_blank();
         let beats = &mut song.tracks[0].bars[0].beats;
-        beats[0].notes.push(Note { grace: Some(3), ..Note::new(0, 5) });
+        beats[0].notes.push(Note {
+            grace: Some(3),
+            ..Note::new(0, 5)
+        });
         beats[0].fx.grace_on_beat = true;
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let b = &back.tracks[0].bars[0].beats[0];
@@ -1072,7 +1197,10 @@ mod tests {
     #[test]
     fn a_grace_notes_length_move_dynamic_and_dead_flag_round_trip_through_gp5() {
         let mut song = Song::new_blank();
-        let mut n = Note { grace: Some(3), ..Note::new(0, 5) };
+        let mut n = Note {
+            grace: Some(3),
+            ..Note::new(0, 5)
+        };
         n.fx.grace_move = 1;
         n.fx.grace_len = 3;
         n.fx.grace_dyn = 7;
@@ -1080,13 +1208,22 @@ mod tests {
         song.tracks[0].bars[0].beats[0].notes.push(n);
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let g = &back.tracks[0].bars[0].beats[0].notes[0].fx;
-        assert_eq!((g.grace_move, g.grace_len, g.grace_dyn, g.grace_dead), (1, 3, 7, true));
+        assert_eq!(
+            (g.grace_move, g.grace_len, g.grace_dyn, g.grace_dead),
+            (1, 3, 7, true)
+        );
     }
 
     #[test]
     fn a_mix_change_round_trips_through_gp5_and_sets_what_is_heard() {
         let mut song = Song::new_blank();
-        song.tracks[0].bars[0].beats[0].fx.mix = Some(MixChange { volume: Some(4), pan: Some(16), reverb: Some(9), over: 2, ..MixChange::default() });
+        song.tracks[0].bars[0].beats[0].fx.mix = Some(MixChange {
+            volume: Some(4),
+            pan: Some(16),
+            reverb: Some(9),
+            over: 2,
+            ..MixChange::default()
+        });
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let b = &back.tracks[0].bars[0];
         assert_eq!(b.beats[0].fx.mix, song.tracks[0].bars[0].beats[0].fx.mix);
@@ -1104,7 +1241,10 @@ mod tests {
         song.tracks[0].bars[2].beats[1].fx.sound = Some(0);
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let t = &back.tracks[0];
-        let heard: Vec<usize> = (0..3).flat_map(|b| (0..4).map(move |j| (b, j))).map(|(b, j)| t.sound_in(b, j)).collect();
+        let heard: Vec<usize> = (0..3)
+            .flat_map(|b| (0..4).map(move |j| (b, j)))
+            .map(|(b, j)| t.sound_in(b, j))
+            .collect();
         assert_eq!(heard, [0, 0, 0, 0, 0, 0, 1, 1, 1, 0, 0, 0]);
     }
 
@@ -1123,7 +1263,10 @@ mod tests {
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let beats = &back.tracks[0].bars[0].beats;
         assert_eq!(beats[0].notes[0].bend_points, custom.bend_points);
-        assert_eq!((beats[1].notes[0].bend, beats[1].notes[0].bend_kind), (4, 3));
+        assert_eq!(
+            (beats[1].notes[0].bend, beats[1].notes[0].bend_kind),
+            (4, 3)
+        );
         assert!(beats[1].notes[0].bend_points.is_empty());
     }
 
@@ -1133,7 +1276,9 @@ mod tests {
         let beats = &mut song.tracks[0].bars[0].beats;
         beats.extend([Beat::rest(Dur::Quarter), Beat::rest(Dur::Quarter)]);
         beats[0].fx.whammy = true;
-        beats[1].fx.set_whammy_points(&[(0, -100), (20, -300), (60, 0)]);
+        beats[1]
+            .fx
+            .set_whammy_points(&[(0, -100), (20, -300), (60, 0)]);
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
         let fx = |i: usize| back.tracks[0].bars[0].beats[i].fx.clone();
         assert!(fx(0).whammy && fx(0).whammy_points.is_empty());
@@ -1145,7 +1290,13 @@ mod tests {
     fn each_kind_of_harmonic_round_trips_through_gp5() {
         let mut song = Song::new_blank();
         let mut beats = vec![];
-        let marks: [fn(&mut Note); 5] = [|n| n.harmonic = true, |n| n.fx.art_harmonic = 1, |n| n.fx.art_harmonic = 2, |n| n.pinch_harmonic = true, |n| n.fx.art_harmonic = 3];
+        let marks: [fn(&mut Note); 5] = [
+            |n| n.harmonic = true,
+            |n| n.fx.art_harmonic = 1,
+            |n| n.fx.art_harmonic = 2,
+            |n| n.pinch_harmonic = true,
+            |n| n.fx.art_harmonic = 3,
+        ];
         for (i, mark) in marks.iter().enumerate() {
             let mut note = Note::new(0, num::fit::<u8>(3 + i));
             mark(&mut note);
@@ -1158,11 +1309,25 @@ mod tests {
         beats.push(Beat::rest(Dur::Quarter));
         song.tracks[0].bars[0].beats = beats;
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
-        let got: Vec<_> = back.tracks[0].bars[0].beats.iter().take(5).map(|b| {
-            let n = &b.notes[0];
-            (n.harmonic, n.pinch_harmonic, n.fx.art_harmonic)
-        }).collect();
-        assert_eq!(got, [(true, false, 0), (false, false, 1), (false, false, 2), (false, true, 0), (false, false, 3)]);
+        let got: Vec<_> = back.tracks[0].bars[0]
+            .beats
+            .iter()
+            .take(5)
+            .map(|b| {
+                let n = &b.notes[0];
+                (n.harmonic, n.pinch_harmonic, n.fx.art_harmonic)
+            })
+            .collect();
+        assert_eq!(
+            got,
+            [
+                (true, false, 0),
+                (false, false, 1),
+                (false, false, 2),
+                (false, true, 0),
+                (false, false, 3)
+            ]
+        );
     }
 
     #[test]
@@ -1213,11 +1378,18 @@ mod tests {
         let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
         // A rim shot, a half-open hi-hat and a ride edge Guitar Pro 5 has.
         let notes = vec![Note::new(0, 91), Note::new(1, 92), Note::new(2, 59)];
-        drums.bars = vec![Bar::new(vec![Beat { notes, ..Beat::rest(Dur::Whole) }])];
+        drums.bars = vec![Bar::new(vec![Beat {
+            notes,
+            ..Beat::rest(Dur::Whole)
+        }])];
         song.master = vec![MasterBar::default()];
         song.tracks = vec![drums];
         let back = crate::gpimport::import(&export_gp5(&song)).expect("reads back");
-        let mut read: Vec<u8> = back.tracks[0].bars[0].beats[0].notes.iter().map(|n| back.tracks[0].pitch(n)).collect();
+        let mut read: Vec<u8> = back.tracks[0].bars[0].beats[0]
+            .notes
+            .iter()
+            .map(|n| back.tracks[0].pitch(n))
+            .collect();
         read.sort();
         assert_eq!(read, vec![38, 46, 59]);
     }

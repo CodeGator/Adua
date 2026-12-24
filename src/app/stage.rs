@@ -32,7 +32,13 @@ pub struct Stage {
 
 /// Where a page turn from (`song`, `page`) goes, in a song of `pages` pages out of `songs`.
 /// None at either end of the set.
-pub fn turn(song: usize, page: usize, pages: usize, songs: usize, forward: bool) -> Option<(usize, usize)> {
+pub fn turn(
+    song: usize,
+    page: usize,
+    pages: usize,
+    songs: usize,
+    forward: bool,
+) -> Option<(usize, usize)> {
     match forward {
         true if page + 1 < pages => Some((song, page + 1)),
         true if song + 1 < songs => Some((song + 1, 0)),
@@ -45,7 +51,11 @@ pub fn turn(song: usize, page: usize, pages: usize, songs: usize, forward: bool)
 
 /// How many columns a width (page points) takes, and how wide each is.
 fn columns(width: f32) -> (usize, f32) {
-    if width >= 2.0 * MIN_COLUMN + GAP { (2, (width - GAP) * 0.5) } else { (1, width.min(MAX_COLUMN)) }
+    if width >= 2.0 * MIN_COLUMN + GAP {
+        (2, (width - GAP) * 0.5)
+    } else {
+        (1, width.min(MAX_COLUMN))
+    }
 }
 
 impl App {
@@ -55,8 +65,15 @@ impl App {
             return;
         }
         self.stop();
-        let awake = (crate::surroundings::is_the_persons_app() && self.demo.screenshot.is_none()).then(Awake::new);
-        self.stage = Some(Stage { songs, song: 0, page: 0, ended: false, _awake: awake });
+        let awake = (crate::surroundings::is_the_persons_app() && self.demo.screenshot.is_none())
+            .then(Awake::new);
+        self.stage = Some(Stage {
+            songs,
+            song: 0,
+            page: 0,
+            ended: false,
+            _awake: awake,
+        });
         if self.demo.screenshot.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::Fullscreen(true));
         }
@@ -64,7 +81,9 @@ impl App {
 
     /// View > Stage Mode: the open chart as it is now, saved or not.
     pub(super) fn stage_open_chart(&mut self, ctx: &Context) {
-        let Some(doc) = self.chart.as_ref().map(|c| c.doc.clone()) else { return };
+        let Some(doc) = self.chart.as_ref().map(|c| c.doc.clone()) else {
+            return;
+        };
         self.start_stage(ctx, vec![doc]);
     }
 
@@ -81,13 +100,26 @@ impl App {
         let screen = ui.max_rect();
         let click = ui.interact(screen, ui.id().with("stage"), Sense::click());
         // What the MIDI switches and the keys ask for. A key held down turns one page only.
-        let (mut turns, mut size, mut first, mut leave) = (std::mem::take(&mut self.midi_in.turns), 0.0, false, false);
+        let (mut turns, mut size, mut first, mut leave) =
+            (std::mem::take(&mut self.midi_in.turns), 0.0, false, false);
         ctx.input(|i| {
             for e in &i.events {
-                if let egui::Event::Key { key, pressed: true, repeat: false, .. } = e {
+                if let egui::Event::Key {
+                    key,
+                    pressed: true,
+                    repeat: false,
+                    ..
+                } = e
+                {
                     match key {
-                        Key::ArrowRight | Key::ArrowDown | Key::PageDown | Key::Space | Key::Enter => turns.push(true),
-                        Key::ArrowLeft | Key::ArrowUp | Key::PageUp | Key::Backspace => turns.push(false),
+                        Key::ArrowRight
+                        | Key::ArrowDown
+                        | Key::PageDown
+                        | Key::Space
+                        | Key::Enter => turns.push(true),
+                        Key::ArrowLeft | Key::ArrowUp | Key::PageUp | Key::Backspace => {
+                            turns.push(false)
+                        }
                         Key::Plus | Key::Equals => size += TEXT_STEP,
                         Key::Minus => size -= TEXT_STEP,
                         Key::Home => first = true,
@@ -109,12 +141,16 @@ impl App {
             return;
         }
         if size != 0.0 {
-            self.prefs.stage_text = (self.prefs.stage_text + size).clamp(*TEXT_RANGE.start(), *TEXT_RANGE.end());
+            self.prefs.stage_text =
+                (self.prefs.stage_text + size).clamp(*TEXT_RANGE.start(), *TEXT_RANGE.end());
             if self.demo.screenshot.is_none() {
                 self.prefs.save();
             }
         }
-        let text = self.prefs.stage_text.clamp(*TEXT_RANGE.start(), *TEXT_RANGE.end());
+        let text = self
+            .prefs
+            .stage_text
+            .clamp(*TEXT_RANGE.start(), *TEXT_RANGE.end());
         let Some(stage) = &mut self.stage else { return };
         if first {
             stage.page = 0;
@@ -124,13 +160,17 @@ impl App {
         let p = ui.painter();
         p.rect_filled(screen, 0.0, Color32::from_rgb(12, 13, 16));
         let (margin, head, foot) = (40.0, 76.0, 44.0);
-        let body = egui::Rect::from_min_max(screen.min + Vec2::new(margin, head), screen.max - Vec2::new(margin, foot));
+        let body = egui::Rect::from_min_max(
+            screen.min + Vec2::new(margin, head),
+            screen.max - Vec2::new(margin, foot),
+        );
         let look = chart::ChartLook::on_stage();
         // Screen points per page point.
         let z = (screen.height() / LINES).max(16.0) * text / look.lyrics.size;
         let (cols, col_w) = columns(body.width() / z);
         let measure = chart::painter_measure(p);
-        let lay = |c: &ChordChart| chart::stage_pages(c, col_w, GAP, body.height() / z, cols, &measure);
+        let lay =
+            |c: &ChordChart| chart::stage_pages(c, col_w, GAP, body.height() / z, cols, &measure);
         let shown: Vec<ChordChart> = stage.songs.iter().map(|c| c.on_stage()).collect();
         let mut pages = lay(&shown[stage.song]);
         stage.page = stage.page.min(pages.len() - 1);
@@ -155,7 +195,13 @@ impl App {
         let title = p.layout_no_wrap(c.title.clone(), bold(30.0), Color32::from_gray(245));
         let title_w = title.size().x;
         p.galley(screen.min + Vec2::new(margin, 18.0), title, Color32::WHITE);
-        p.text(screen.min + Vec2::new(margin + title_w + 18.0, 30.0), Align2::LEFT_TOP, &c.artist, FontId::proportional(18.0), dim);
+        p.text(
+            screen.min + Vec2::new(margin + title_w + 18.0, 30.0),
+            Align2::LEFT_TOP,
+            &c.artist,
+            FontId::proportional(18.0),
+            dim,
+        );
         let mut facts = vec![];
         if !c.key.trim().is_empty() {
             facts.push(format!("Key {}", c.key.trim()));
@@ -168,8 +214,18 @@ impl App {
         }
         facts.push(format!("{} BPM", c.bpm));
         facts.push(c.time.clone());
-        p.text(Pos2::new(screen.right() - margin, screen.top() + 24.0), Align2::RIGHT_TOP, facts.join("   \u{00B7}   "), FontId::proportional(20.0), Color32::from_gray(200));
-        p.hline(body.x_range(), body.top() - 10.0, egui::Stroke::new(1.0, Color32::from_gray(60)));
+        p.text(
+            Pos2::new(screen.right() - margin, screen.top() + 24.0),
+            Align2::RIGHT_TOP,
+            facts.join("   \u{00B7}   "),
+            FontId::proportional(20.0),
+            Color32::from_gray(200),
+        );
+        p.hline(
+            body.x_range(),
+            body.top() - 10.0,
+            egui::Stroke::new(1.0, Color32::from_gray(60)),
+        );
 
         // Centred when one column doesn't fill the width.
         let used = cols as f32 * col_w + (cols - 1) as f32 * GAP;
@@ -183,7 +239,9 @@ impl App {
             match &pl.item {
                 Item::Heading { text, .. } => line(x, text, &look.heading),
                 Item::Repeat { text, .. } => line(x, text, &look.repeat),
-                Item::Chords { chords, .. } => chords.iter().for_each(|(dx, name)| line(x + dx, name, &look.chords)),
+                Item::Chords { chords, .. } => chords
+                    .iter()
+                    .for_each(|(dx, name)| line(x + dx, name, &look.chords)),
                 Item::Lyric { text, .. } => line(x, text, &look.lyrics),
                 Item::Bars { text, .. } => line(x, text, &look.bars),
                 Item::Diagrams { .. } => {}
@@ -201,12 +259,22 @@ impl App {
         };
         let mut place = format!("Page {} of {}", stage.page + 1, pages.len());
         if shown.len() > 1 {
-            place = format!("Song {} of {}   \u{00B7}   {place}", stage.song + 1, shown.len());
+            place = format!(
+                "Song {} of {}   \u{00B7}   {place}",
+                stage.song + 1,
+                shown.len()
+            );
         }
         if !next.is_empty() {
             place = format!("{place}   \u{00B7}   {next}");
         }
-        p.text(Pos2::new(screen.right() - margin, y), Align2::RIGHT_CENTER, place, FontId::proportional(18.0), Color32::from_gray(210));
+        p.text(
+            Pos2::new(screen.right() - margin, y),
+            Align2::RIGHT_CENTER,
+            place,
+            FontId::proportional(18.0),
+            Color32::from_gray(210),
+        );
     }
 }
 

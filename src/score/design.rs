@@ -124,7 +124,14 @@ pub fn any_changed(song: &Song) -> bool {
 /// (negative: left). `at` are the places the columns' notes are drawn at now, `start` where the
 /// first would be if it hadn't been moved and `end` where the bar's beats end. A beat stays clear
 /// of its neighbours (and the first of the start of the bar). Returns the move made.
-pub fn drag_beat(song: &mut Song, bar: usize, ticks: &[u32], at: &[f32], (start, end): (f32, f32), (col, dx): (usize, f32)) -> f32 {
+pub fn drag_beat(
+    song: &mut Song,
+    bar: usize,
+    ticks: &[u32],
+    at: &[f32],
+    (start, end): (f32, f32),
+    (col, dx): (usize, f32),
+) -> f32 {
     const GAP: f32 = 6.0;
     if end - start <= 1.0 {
         return 0.0;
@@ -145,13 +152,21 @@ pub type Drawn = (usize, f32, f32);
 /// other way), the pair keeping their total. Every bar of the line is given its width in
 /// millimetres, `mm` of them to a pixel. Returns false when either bar would be too small.
 pub fn drag_boundary(song: &mut Song, line: &[Drawn], i: usize, dx: f32, mm: f32) -> bool {
-    let (Some(&a), Some(&b)) = (line.get(i), line.get(i + 1)) else { return false };
+    let (Some(&a), Some(&b)) = (line.get(i), line.get(i + 1)) else {
+        return false;
+    };
     let dx = dx.clamp((a.2 - a.1).min(0.0), (b.1 - b.2).max(0.0));
     if dx == 0.0 || mm <= 0.0 {
         return false;
     }
     for (k, &(bar, w, _)) in line.iter().enumerate() {
-        let w = if k == i { w + dx } else if k == i + 1 { w - dx } else { w };
+        let w = if k == i {
+            w + dx
+        } else if k == i + 1 {
+            w - dx
+        } else {
+            w
+        };
         let m = &mut song.master[bar];
         m.width_mm = w * mm;
         m.stretch = 1.0;
@@ -166,7 +181,10 @@ mod tests {
     use crate::model::MasterBar;
 
     fn song(n: usize) -> Song {
-        Song { master: vec![MasterBar::default(); n], ..Song::default() }
+        Song {
+            master: vec![MasterBar::default(); n],
+            ..Song::default()
+        }
     }
 
     fn lines(sizes: &[usize]) -> Vec<Line> {
@@ -255,13 +273,22 @@ mod tests {
     fn a_dragged_beat_stays_between_its_neighbours_and_resets() {
         let mut s = song(1);
         let (ticks, at) = ([0u32, 960, 1920], [100.0f32, 150.0, 200.0]);
-        assert_eq!(drag_beat(&mut s, 0, &ticks, &at, (100.0, 250.0), (1, 20.0)), 20.0);
+        assert_eq!(
+            drag_beat(&mut s, 0, &ticks, &at, (100.0, 250.0), (1, 20.0)),
+            20.0
+        );
         // 170 of the way from 100 to 250.
         assert!((s.master[0].place_at(960).unwrap() - 70.0 / 150.0).abs() < 1e-5);
         // It can't go onto the next beat.
-        assert_eq!(drag_beat(&mut s, 0, &ticks, &at, (100.0, 250.0), (1, 100.0)), 44.0);
+        assert_eq!(
+            drag_beat(&mut s, 0, &ticks, &at, (100.0, 250.0), (1, 100.0)),
+            44.0
+        );
         // The first beat can't go left of the bar's start.
-        assert_eq!(drag_beat(&mut s, 0, &ticks, &at, (100.0, 250.0), (0, -30.0)), 0.0);
+        assert_eq!(
+            drag_beat(&mut s, 0, &ticks, &at, (100.0, 250.0), (0, -30.0)),
+            0.0
+        );
         assert!(s.master[0].place_at(0).is_none() && bar_changed(&s, 0));
         reset_all_spacing(&mut s);
         assert!(!bar_changed(&s, 0));

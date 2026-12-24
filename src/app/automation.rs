@@ -4,8 +4,8 @@
 //! Automations, or by clicking a tempo); a chord chart uses the same editor
 //! with its sections in playing order (opened by clicking its BPM).
 
-use crate::num;
 use super::App;
+use crate::num;
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke, Ui, Vec2};
 
 /// A tempo point: (place along the song, bpm, gradual change to the next point).
@@ -52,7 +52,12 @@ fn remove_point(pts: &mut Vec<Point>, at: usize) {
 
 /// The tempo editor: the selected point's settings on the left and the graph
 /// on the right. Returns the new points when something changed.
-pub fn tempo_editor(ui: &mut Ui, ed: &mut TempoEdit, pts: &[Point], axis: &TempoAxis) -> Option<Vec<Point>> {
+pub fn tempo_editor(
+    ui: &mut Ui,
+    ed: &mut TempoEdit,
+    pts: &[Point],
+    axis: &TempoAxis,
+) -> Option<Vec<Point>> {
     let n = axis.n.max(1);
     let mut new = pts.to_vec();
     let mut changed = false;
@@ -123,7 +128,11 @@ pub fn tempo_editor(ui: &mut Ui, ed: &mut TempoEdit, pts: &[Point], axis: &Tempo
         }
     });
     // Delete removes the selected point (not while typing).
-    if ui.ctx().input(|i| i.key_pressed(egui::Key::Delete)) && !ui.ctx().egui_wants_keyboard_input() && ed.sel > 0 && new.iter().any(|p| p.0 == ed.sel) {
+    if ui.ctx().input(|i| i.key_pressed(egui::Key::Delete))
+        && !ui.ctx().egui_wants_keyboard_input()
+        && ed.sel > 0
+        && new.iter().any(|p| p.0 == ed.sel)
+    {
         remove_point(&mut new, ed.sel);
         changed = true;
     }
@@ -133,7 +142,9 @@ pub fn tempo_editor(ui: &mut Ui, ed: &mut TempoEdit, pts: &[Point], axis: &Tempo
 /// The tempo at a place, following gradual changes between points.
 pub fn tempo_at(pts: &[Point], at: usize) -> u32 {
     let k = pts.iter().rposition(|p| p.0 <= at).unwrap_or(0);
-    let Some(&(b0, v0, ramp)) = pts.get(k) else { return 120 };
+    let Some(&(b0, v0, ramp)) = pts.get(k) else {
+        return 120;
+    };
     match pts.get(k + 1) {
         Some(&(b1, v1, _)) if ramp && b1 > b0 => {
             let f = (at - b0) as f32 / (b1 - b0) as f32;
@@ -150,7 +161,10 @@ fn tempo_graph(ui: &mut Ui, ed: &mut TempoEdit, pts: &mut Vec<Point>, axis: &Tem
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click_and_drag());
     let p = ui.painter().clone();
     p.rect_filled(rect, 4.0, Color32::from_rgb(24, 26, 31));
-    let area = Rect::from_min_max(rect.min + Vec2::new(40.0, 10.0), rect.max - Vec2::new(10.0, 22.0));
+    let area = Rect::from_min_max(
+        rect.min + Vec2::new(40.0, 10.0),
+        rect.max - Vec2::new(10.0, 22.0),
+    );
     let lo_v = pts.iter().map(|p| p.1).min().unwrap_or(120);
     let hi_v = pts.iter().map(|p| p.1).max().unwrap_or(120);
     let mut lo = (lo_v.saturating_sub(30) / 10 * 10).max(20) as f32;
@@ -161,19 +175,42 @@ fn tempo_graph(ui: &mut Ui, ed: &mut TempoEdit, pts: &mut Vec<Point>, axis: &Tem
     }
     let x_of = |b: f32| area.left() + b / n as f32 * area.width();
     let y_of = |v: f32| area.bottom() - (v - lo) / (hi - lo) * area.height();
-    let bar_of = |x: f32| num::whole::<i32>(((x - area.left()) / area.width() * n as f32).round()).clamp(0, num::fit::<i32>(n) - 1) as usize;
-    let val_of = |y: f32| num::whole::<u32>((lo + (area.bottom() - y) / area.height() * (hi - lo)).round().clamp(20.0, 400.0));
+    let bar_of = |x: f32| {
+        num::whole::<i32>(((x - area.left()) / area.width() * n as f32).round())
+            .clamp(0, num::fit::<i32>(n) - 1) as usize
+    };
+    let val_of = |y: f32| {
+        num::whole::<u32>(
+            (lo + (area.bottom() - y) / area.height() * (hi - lo))
+                .round()
+                .clamp(20.0, 400.0),
+        )
+    };
     // Grid.
     let mut v = (lo / 20.0).ceil() * 20.0;
     while v <= hi {
         let y = y_of(v);
-        p.line_segment([Pos2::new(area.left(), y), Pos2::new(area.right(), y)], Stroke::new(1.0, Color32::from_gray(45)));
-        p.text(Pos2::new(area.left() - 6.0, y), Align2::RIGHT_CENTER, format!("{}", num::whole::<i32>(v)), FontId::proportional(10.0), Color32::from_gray(140));
+        p.line_segment(
+            [Pos2::new(area.left(), y), Pos2::new(area.right(), y)],
+            Stroke::new(1.0, Color32::from_gray(45)),
+        );
+        p.text(
+            Pos2::new(area.left() - 6.0, y),
+            Align2::RIGHT_CENTER,
+            format!("{}", num::whole::<i32>(v)),
+            FontId::proportional(10.0),
+            Color32::from_gray(140),
+        );
         v += 20.0;
     }
     // Names under the graph: every place when there's room, otherwise every 2nd, 4th ...
     let per = area.width() / n as f32;
-    let widest = (0..n).map(|b| (axis.label)(b).chars().count()).max().unwrap_or(1) as f32 * 6.0 + 6.0;
+    let widest = (0..n)
+        .map(|b| (axis.label)(b).chars().count())
+        .max()
+        .unwrap_or(1) as f32
+        * 6.0
+        + 6.0;
     let mut step = 1;
     while (step as f32) * per < widest && step < n {
         step *= 2;
@@ -183,15 +220,27 @@ fn tempo_graph(ui: &mut Ui, ed: &mut TempoEdit, pts: &mut Vec<Point>, axis: &Tem
     }
     for b in 0..=n {
         let x = x_of(b as f32);
-        p.line_segment([Pos2::new(x, area.top()), Pos2::new(x, area.bottom())], Stroke::new(1.0, Color32::from_gray(if b % 4 == 0 { 52 } else { 36 })));
+        p.line_segment(
+            [Pos2::new(x, area.top()), Pos2::new(x, area.bottom())],
+            Stroke::new(1.0, Color32::from_gray(if b % 4 == 0 { 52 } else { 36 })),
+        );
         if b < n && b % step == 0 {
-            p.text(Pos2::new(x + 3.0, area.bottom() + 10.0), Align2::LEFT_CENTER, (axis.label)(b), FontId::proportional(10.0), Color32::from_gray(140));
+            p.text(
+                Pos2::new(x + 3.0, area.bottom() + 10.0),
+                Align2::LEFT_CENTER,
+                (axis.label)(b),
+                FontId::proportional(10.0),
+                Color32::from_gray(140),
+            );
         }
     }
     // The cursor's place.
     if let Some(c) = axis.cursor {
         p.rect_filled(
-            Rect::from_min_max(Pos2::new(x_of(c as f32), area.top()), Pos2::new(x_of(c as f32 + 1.0), area.bottom())),
+            Rect::from_min_max(
+                Pos2::new(x_of(c as f32), area.top()),
+                Pos2::new(x_of(c as f32 + 1.0), area.bottom()),
+            ),
             0.0,
             Color32::from_rgba_unmultiplied(80, 140, 240, 30),
         );
@@ -218,14 +267,33 @@ fn tempo_graph(ui: &mut Ui, ed: &mut TempoEdit, pts: &mut Vec<Point>, axis: &Tem
     for &(b, val, _) in pts.iter() {
         let c = Pos2::new(x_of(b as f32), y_of(val as f32));
         let sel = b == ed.sel;
-        p.circle_filled(c, if sel { 6.0 } else { 5.0 }, if sel { Color32::from_rgb(245, 165, 50) } else { Color32::from_rgb(110, 200, 120) });
+        p.circle_filled(
+            c,
+            if sel { 6.0 } else { 5.0 },
+            if sel {
+                Color32::from_rgb(245, 165, 50)
+            } else {
+                Color32::from_rgb(110, 200, 120)
+            },
+        );
         if sel {
-            p.text(c + Vec2::new(8.0, -10.0), Align2::LEFT_BOTTOM, format!("{val} bpm"), FontId::proportional(11.0), Color32::WHITE);
+            p.text(
+                c + Vec2::new(8.0, -10.0),
+                Align2::LEFT_BOTTOM,
+                format!("{val} bpm"),
+                FontId::proportional(11.0),
+                Color32::WHITE,
+            );
         }
     }
     // Interaction.
     let snapshot = pts.clone();
-    let near = |pos: Pos2| snapshot.iter().find(|&&(b, v, _)| (Pos2::new(x_of(b as f32), y_of(v as f32)) - pos).length() < 9.0).map(|p| p.0);
+    let near = |pos: Pos2| {
+        snapshot
+            .iter()
+            .find(|&&(b, v, _)| (Pos2::new(x_of(b as f32), y_of(v as f32)) - pos).length() < 9.0)
+            .map(|p| p.0)
+    };
     if resp.drag_started()
         && let Some(pos) = resp.interact_pointer_pos()
     {
@@ -242,7 +310,11 @@ fn tempo_graph(ui: &mut Ui, ed: &mut TempoEdit, pts: &mut Vec<Point>, axis: &Tem
         && let Some(pos) = resp.interact_pointer_pos()
     {
         let cur = ed.sel;
-        let ramp = snapshot.iter().find(|p| p.0 == cur).map(|p| p.2).unwrap_or(false);
+        let ramp = snapshot
+            .iter()
+            .find(|p| p.0 == cur)
+            .map(|p| p.2)
+            .unwrap_or(false);
         let val = val_of(pos.y);
         let mut to = bar_of(pos.x);
         if cur == 0 || (to != cur && (to == 0 || snapshot.iter().any(|p| p.0 == to))) {
@@ -303,9 +375,17 @@ impl App {
         let mut open = true;
         let n = self.file.song.bar_count();
         let pts = self.file.song.tempo_points();
-        let mut ed = TempoEdit { sel: self.autom.sel, drag: self.autom.drag };
+        let mut ed = TempoEdit {
+            sel: self.autom.sel,
+            drag: self.autom.drag,
+        };
         let label = |b: usize| (b + 1).to_string();
-        let axis = TempoAxis { unit: "Bar", n, label: &label, cursor: Some(self.cursor.bar) };
+        let axis = TempoAxis {
+            unit: "Bar",
+            n,
+            label: &label,
+            cursor: Some(self.cursor.bar),
+        };
         let mut result = None;
         egui::Window::new("Automations")
             .open(&mut open)
@@ -320,7 +400,10 @@ impl App {
         self.autom.drag = ed.drag;
         if let Some(new) = result {
             self.auto_begin();
-            let first = new.first().copied().unwrap_or((0, self.file.song.tempo, false));
+            let first = new
+                .first()
+                .copied()
+                .unwrap_or((0, self.file.song.tempo, false));
             self.file.song.tempo = first.1;
             if let Some(m) = self.file.song.master.first_mut() {
                 m.tempo = None;

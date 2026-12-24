@@ -40,6 +40,11 @@ git history if a detail is missed.
   install was never run (it needs an administrator). Three SYSTEM-owned `*.rbf` files are left in the
   owner's install folder from old failed updates. A write-up of the problem for the owner's other
   repositories: https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
+- **Signed updates** (built on 0.34.0, **not yet used by a release**): the updater installs only if
+  `SHA256SUMS.txt` has a minisign signature from the key in `src/update-key.pub` (made 2026-12-24,
+  public key id B5B454C43A4B108B; the secret key is `~/.minisign/adua.key`, the owner's passphrase,
+  which I never ask for or type). Each release needs the signing stop in `CLAUDE.md` step 7. Not
+  tried end to end: only updating from a signed release to the next proves it.
 - **Updating from inside Adua** (`src/updater.rs`, Help > Check for Updates > Update now): works
   for an installer copy; portable and development copies keep "Open the download page". Not tried:
   an everyone-on-this-computer install, and the restart message and reopened files (they show from

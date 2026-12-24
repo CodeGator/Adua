@@ -234,7 +234,23 @@ into `main` by a pull request, `main` is pushed to the `release` branch, and aft
 publishing. Publishing creates the tag `vX.Y.Z` on the commit you pushed. A version with a
 pre-release part is marked as a pre-release.
 
+**Signing.** The updater installs a release only if `SHA256SUMS.txt` carries a valid minisign
+signature (`SHA256SUMS.txt.minisig`) from the key in `src/update-key.pub`. The private key,
+`%USERPROFILE%\.minisign\adua.key`, is the owner's, protected by their passphrase; it is never
+committed or put in CI, since anyone who can edit the workflow could read it there. After the
+workflow has made the draft, the owner runs `./tools/sign-release.ps1` (minisign and `gh` needed;
+winget's minisign isn't put on PATH, so add its folder for the session). It downloads the draft,
+checks each file against the sums, signs, verifies against the key in the repo and uploads the
+`.minisig`. It refuses a release already published. Without the `.minisig` among the assets an
+installed copy only offers "Open the download page". A lost key cannot be replaced for installed
+copies. First time: `./tools/sign-release.ps1 -Init` makes the pair and writes the public key
+into `src/update-key.pub` (a placeholder holding `REPLACE_ME` until then, which the workflow
+refuses on the `release` branch); commit it and back the secret key up. The signature is about
+10 KB (SLH-DSA), hence the 32 KiB limit in `updater.rs`. Copies older than the first signed
+release have no check; the chain is proven only by updating from a signed release to the next.
+
 Pushing to `release` again before publishing updates the same draft: it replaces the files,
+removes the signature (it would no longer match),
 moves it to the new commit and generates the notes again (so edit them last). If that version is
 already published, or its tag is on another commit, the run fails: raise the version.
 
@@ -242,7 +258,7 @@ The app's update check reads the latest published release and expects a tag like
 GitHub never counts a draft or a pre-release as the latest.
 
 From 0.24.0 an installed copy updates itself (`src/updater.rs`). It needs the release to hold
-`adua-X.Y.Z-windows-x64.msi` and `SHA256SUMS.txt` naming it, as `package.ps1` makes them: renaming
+`adua-X.Y.Z-windows-x64.msi`, `SHA256SUMS.txt` naming it and its signature `SHA256SUMS.txt.minisig`, as `package.ps1` makes them: renaming
 either leaves only "Open the download page". To try it, install a build given a version lower than
 the latest release and click **Update now**.
 

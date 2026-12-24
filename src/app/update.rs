@@ -95,10 +95,12 @@ fn package_of(release: &serde_json::Value, latest: &str) -> Option<Package> {
     let name = format!("adua-{latest}-windows-x64.msi");
     let (url, size) = find(&name)?;
     let (sums_url, _) = find(updater::SUMS)?;
+    let (signature_url, _) = find(updater::SIGNATURE)?;
     Some(Package {
         name,
         url,
         sums_url,
+        signature_url,
         size,
     })
 }
@@ -579,11 +581,17 @@ mod tests {
                 other => panic!("{other:?}"),
             }
         };
-        let both = ["adua-0.5.0-windows-x64.msi", updater::SUMS];
+        let both = [
+            "adua-0.5.0-windows-x64.msi",
+            updater::SUMS,
+            updater::SIGNATURE,
+        ];
         let found = answer(updater::DOWNLOADS, &both).expect("a package");
         assert_eq!((found.name.as_str(), found.size), (both[0], 7));
         assert!(found.sums_url.ends_with(updater::SUMS));
+        assert!(found.signature_url.ends_with(updater::SIGNATURE));
         assert_eq!(answer(updater::DOWNLOADS, &both[..1]), None, "no checksums");
+        assert_eq!(answer(updater::DOWNLOADS, &both[..2]), None, "not signed");
         assert_eq!(answer("https://example.com/", &both), None, "elsewhere");
     }
 

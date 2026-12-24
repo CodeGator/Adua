@@ -1,11 +1,13 @@
 //! Getting and installing a newer Adua (the window is in `app/update.rs`). Only a copy put there
 //! by the Windows installer updates itself.
 //!
-//! The installer can't replace a running program, so Adua downloads it, checks it against the
-//! release's `SHA256SUMS.txt`, copies itself to a folder of its own under the temporary files and
+//! The installer can't replace a running program, so Adua first checks that the release's
+//! `SHA256SUMS.txt` is signed with the owner's minisign key (`update-key.pub`, signed by hand with
+//! `tools/sign-release.ps1`), downloads the installer, checks it against those sums, copies itself to a folder of its own under the temporary files and
 //! starts that copy as a helper (`--finish-update`). Adua then closes; the helper waits for that,
 //! runs the installer and starts Adua again with `--after-update=<the installer's exit code>`.
 
+use minisign_verify::{PublicKey, Signature};
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::io::Read;
@@ -18,6 +20,14 @@ use std::time::Duration;
 pub const DOWNLOADS: &str = "https://github.com/CodeGator/Adua/releases/download/";
 /// The name of a release's list of checksums.
 pub const SUMS: &str = "SHA256SUMS.txt";
+/// The release file holding the owner's signature of [`SUMS`].
+pub const SIGNATURE: &str = "SHA256SUMS.txt.minisig";
+/// The key that signs releases (minisign's `.pub` file). Only sums it signed are believed.
+const UPDATE_KEY: &str = include_str!("update-key.pub");
+/// The longest list of sums that is read. An SLH-DSA signature, which `minisign` 2 makes, is
+/// about 10 000 bytes written out as text, so that file's limit is larger.
+const MOST_SUMS: u64 = 64 * 1024;
+const MOST_SIGNATURE: u64 = 32 * 1024;
 /// The first argument of a run that is the helper.
 pub const FINISH: &str = "--finish-update";
 /// Starts the argument that tells a restarted Adua how the installer ended.
@@ -34,6 +44,7 @@ pub struct Package {
     pub name: String,
     pub url: String,
     pub sums_url: String,
+    pub signature_url: String,
     /// In bytes, for showing how far the download is.
     pub size: u64,
 }
@@ -98,6 +109,21 @@ fn sha256_of(path: &Path) -> std::io::Result<String> {
     }
 }
 
+/// Checks that `signature` is `key`'s signature of exactly `sums`. Only sums that pass are
+/// believed.
+fn verify_sums(sums: &str, signature: &str, key: &str) -> Result<(), String> {
+    let key = PublicKey::decode(key).map_err(|_| {
+        "This copy of Adua has no valid key to check updates with, so none was installed."
+            .to_string()
+    })?;
+    let signature = Signature::decode(signature)
+        .map_err(|_| "The release's signature couldn't be read, so it wasn't installed.")?;
+    // Not `allow_legacy`: only the signatures `minisign` makes today.
+    key.verify(sums.as_bytes(), &signature, false).map_err(|_| {
+        "The release's checksums aren't signed with Adua's key, so it wasn't installed.".to_string()
+    })
+}
+
 /// Whether the file at `path` is the one the list of sums names `name`.
 fn check(path: &Path, sums: &str, name: &str) -> Result<(), String> {
     let Some(want) = expected_sum(sums, name) else {
@@ -119,6 +145,7 @@ fn check(path: &Path, sums: &str, name: &str) -> Result<(), String> {
 fn fetch_file(
     url: &str,
     to: &Path,
+    most: u64,
     cancel: &AtomicBool,
     progress: &dyn Fn(u64),
 ) -> Result<(), String> {
@@ -135,7 +162,7 @@ fn fetch_file(
         "=https",
         "--max-filesize",
     ])
-    .arg(LARGEST.to_string())
+    .arg(most.to_string())
     .args([
         "--silent",
         "--location",
@@ -225,11 +252,30 @@ fn prepare(
     progress: &dyn Fn(u64),
 ) -> Result<Ready, String> {
     let sums = folder.join(SUMS);
-    fetch_file(&package.sums_url, &sums, cancel, &|_| {})?;
-    let msi = folder.join(&package.name);
-    fetch_file(&package.url, &msi, cancel, progress)?;
+    fetch_file(&package.sums_url, &sums, MOST_SUMS, cancel, &|_| {})?;
+    let signature = folder.join(SIGNATURE);
+    fetch_file(
+        &package.signature_url,
+        &signature,
+        MOST_SIGNATURE,
+        cancel,
+        &|_| {},
+    )
+    .map_err(|e| {
+        if e == "Cancelled." {
+            e
+        } else {
+            "The release isn't signed, so it wasn't installed.".into()
+        }
+    })?;
     let sums = std::fs::read_to_string(&sums)
         .map_err(|e| format!("The checksums couldn't be read: {e}"))?;
+    let signature = std::fs::read_to_string(&signature)
+        .map_err(|e| format!("The signature couldn't be read: {e}"))?;
+    // Before the installer is fetched: unsigned sums are not believed.
+    verify_sums(&sums, &signature, UPDATE_KEY)?;
+    let msi = folder.join(&package.name);
+    fetch_file(&package.url, &msi, LARGEST, cancel, progress)?;
     check(&msi, &sums, &package.name)?;
     let helper = folder.join("adua-update.exe");
     std::env::current_exe()
@@ -505,11 +551,40 @@ mod tests {
         let _ = std::fs::remove_file(&file);
     }
 
+    /// The test vector of the `minisign-verify` crate: a key, and its signature of the bytes `test`.
+    const TEST_KEY: &str = "untrusted comment: minisign public key E7620F1842B4E81F\n\
+RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+    const TEST_SIGNATURE: &str = "untrusted comment: signature from minisign secret key\n\
+RUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\n\
+trusted comment: timestamp:1556193335\tfile:test\n\
+y/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==";
+
+    #[test]
+    fn only_the_keys_own_signature_of_the_exact_sums_is_believed() {
+        assert!(verify_sums("test", TEST_SIGNATURE, TEST_KEY).is_ok());
+        let flipped = TEST_SIGNATURE.replace("y/rUw2y8", "y/rUw2y9");
+        for (sums, signature, key, why) in [
+            ("Test", TEST_SIGNATURE, TEST_KEY, "aren't signed"),
+            ("test", flipped.as_str(), TEST_KEY, "aren't signed"),
+            ("test", "nonsense", TEST_KEY, "couldn't be read"),
+            ("test", TEST_SIGNATURE, "REPLACE_ME", "no valid key"),
+        ] {
+            let problem = verify_sums(sums, signature, key).unwrap_err();
+            assert!(problem.contains(why), "{why}: {problem}");
+        }
+        // The key that ships is a key, once `tools/sign-release.ps1 -Init` has made it (this
+        // signature isn't its, so only the signature is refused).
+        if !UPDATE_KEY.contains("REPLACE_ME") {
+            let shipped = verify_sums("test", TEST_SIGNATURE, UPDATE_KEY).unwrap_err();
+            assert!(!shipped.contains("no valid key"), "{shipped}");
+        }
+    }
+
     #[test]
     fn only_adua_s_own_releases_are_downloaded_from() {
         let nowhere = std::env::temp_dir().join("adua-never-written");
         let no = AtomicBool::new(false);
-        assert!(fetch_file("https://example.com/adua.msi", &nowhere, &no, &|_| {}).is_err());
+        assert!(fetch_file("https://example.com/adua.msi", &nowhere, 1, &no, &|_| {}).is_err());
         assert!(!nowhere.exists());
     }
 

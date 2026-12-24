@@ -9,23 +9,18 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.33.0, 2026-12-20 (https://github.com/CodeGator/Adua/releases/tag/v0.33.0): a
-  **Markup** ribbon tab (pens in four colours and widths, a highlighter, an eraser; never saved;
-  prints while it shows; markup mode hides the panels and keeps the keyboard off the score, but
-  playing and the Tracks panel work; see "The markup layer" in `docs/development.md`); Chords &
-  Scales follows the selected track's instrument and tuning, Put on beat (and the circle's)
-  refuses a fingering made for another tuning, and Play on the Scales and Arpeggios tabs sounds the
-  chosen position. The owner tried the markup in the app and said it looks good, and printed a score with markup. After
-  0.34.0's change (markup mode now hides the panels, floating ones too, but not Tracks; floating
-  windows reopen where they were left) the owner tried it with floating panels. Not tried, and not
-  wanted: a pen tablet or a touch screen (the owner uses a mouse). The
+- **Released:** v0.34.0, 2026-12-24 (https://github.com/CodeGator/Adua/releases/tag/v0.34.0):
+  **signed updates** (an installed copy updates only if the release's `SHA256SUMS.txt` carries a
+  minisign signature from `src/update-key.pub`; copies from 0.24.0 to 0.33.0 have no check, so the
+  chain is proven only by updating from 0.34.0 to the next release); markup mode hides the panels,
+  floating windows reopen where they were left; the code is formatted with rustfmt again, checked in
+  CI. 0.33.0 added the **Markup** ribbon tab (see "The markup layer" in `docs/development.md`); the
   companion-file format for lyric colour is written in `docs/development.md` but not built. None of
   the chords on the other instruments was tried by a player; the `.gp` diagrams for them were not
-  opened in Guitar Pro 8. 0.32.0 had the CAGED tab and chords for any number of strings. Releases
-  0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and
-  portable zip, unsigned, with GitHub's generated notes; the downloads were not installed by hand
-  (checksums checked). The ribbon and the backstage were not clicked through by hand. The per-view
-  Design layout has not been opened in Guitar Pro 8.
+  opened in Guitar Pro 8. Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished
+  drafts (tags kept). MSI and portable zip, not Authenticode-signed, with GitHub's generated notes;
+  the downloads were not installed by hand (checksums checked). The ribbon and the backstage were
+  not clicked through by hand. The per-view Design layout has not been opened in Guitar Pro 8.
 - **Working branch:** `0.34.0`, made from `main` after 0.33.0; version bumped to 0.34.0.
   **Branches on GitHub:** `main`, `release`, `0.34.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints

@@ -2,11 +2,11 @@
 //! large buttons or, for an interval, by clicking its second note on the fretboard. Its
 //! third tab, Pitch, names single notes (`pitchui`).
 
-use crate::num;
 use super::App;
 use crate::ear::{self, Dice, Direction, Kind, Question};
 use crate::fretboard::{FretAction, fretboard_sized};
 use crate::model::{Instrument, Note, STANDARD_GUITAR, Track};
+use crate::num;
 use egui::{Align2, Color32, Context, RichText, Ui, Vec2};
 
 pub(super) const RIGHT: Color32 = Color32::from_rgb(52, 140, 80);
@@ -73,13 +73,19 @@ impl Ear {
 
     /// A note clicked on the fretboard, as the answer to an interval.
     pub fn answer_note(&mut self, pitch: u8) {
-        let Some(q) = self.question.filter(|q| q.kind == Kind::Intervals) else { return };
+        let Some(q) = self.question.filter(|q| q.kind == Kind::Intervals) else {
+            return;
+        };
         if pitch == q.second() {
             self.answer(Given::Choice(q.answer));
             return;
         }
         // The interval that note would make, in the direction asked.
-        let steps = if q.direction == Direction::Down { q.root as i32 - pitch as i32 } else { pitch as i32 - q.root as i32 };
+        let steps = if q.direction == Direction::Down {
+            q.root as i32 - pitch as i32
+        } else {
+            pitch as i32 - q.root as i32
+        };
         match steps {
             // The first note again is no answer.
             0 => {}
@@ -115,21 +121,35 @@ impl App {
     }
 
     fn ear_direction(&self) -> Direction {
-        Direction::ALL.get(self.prefs.ear_direction as usize).copied().unwrap_or(Direction::Up)
+        Direction::ALL
+            .get(self.prefs.ear_direction as usize)
+            .copied()
+            .unwrap_or(Direction::Up)
     }
 
     pub(super) fn ear_next(&mut self) {
         let (kind, bits, direction) = (self.tools.ear.kind, self.ear_bits(), self.ear_direction());
-        let seed = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| num::fit::<u64>(d.as_nanos())).unwrap_or(1);
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| num::fit::<u64>(d.as_nanos()))
+            .unwrap_or(1);
         let last = self.tools.ear.question;
-        let q = ear::ask(kind, bits, direction, last, self.tools.ear.dice.get_or_insert_with(|| Dice::new(seed)));
+        let q = ear::ask(
+            kind,
+            bits,
+            direction,
+            last,
+            self.tools.ear.dice.get_or_insert_with(|| Dice::new(seed)),
+        );
         self.tools.ear.question = q;
         self.tools.ear.given = None;
         self.ear_play(false);
     }
 
     fn ear_play(&mut self, apart: bool) {
-        let Some(q) = self.tools.ear.question else { return };
+        let Some(q) = self.tools.ear.question else {
+            return;
+        };
         self.play_training_notes(&q.notes(apart));
     }
 
@@ -152,7 +172,8 @@ impl App {
         piano.capo = 0;
         let ti = self.cursor.track;
         let events = notes.iter().enumerate().map(|(string, &(at, secs, _))| {
-            let mut ev = crate::audio::note_preview(&piano, ti, &Note::new(num::fit::<u8>(string), 0), sr);
+            let mut ev =
+                crate::audio::note_preview(&piano, ti, &Note::new(num::fit::<u8>(string), 0), sr);
             ev.start = num::whole::<u64>(at * sr);
             ev.len = num::whole::<u64>(sr * secs);
             ev
@@ -164,7 +185,11 @@ impl App {
         if !self.tools.ear.open {
             return;
         }
-        let before = (self.tools.ear.kind, self.ear_bits(), self.prefs.ear_direction);
+        let before = (
+            self.tools.ear.kind,
+            self.ear_bits(),
+            self.prefs.ear_direction,
+        );
         let notes_before = self.prefs.pitch_notes;
         let (mut open, mut act, mut pitch_act) = (true, None, None);
         let screen = ctx.content_rect();
@@ -172,7 +197,9 @@ impl App {
             .open(&mut open)
             .collapsible(false)
             .resizable(true)
-            .default_size(Vec2::new(BASE.x + 20.0, BASE.y + 40.0).min(screen.size() - Vec2::splat(60.0)))
+            .default_size(
+                Vec2::new(BASE.x + 20.0, BASE.y + 40.0).min(screen.size() - Vec2::splat(60.0)),
+            )
             .min_width(BASE.x + 20.0)
             .min_height(300.0)
             .pivot(Align2::CENTER_CENTER)
@@ -181,19 +208,26 @@ impl App {
             .show(ctx, |ui| {
                 // The contents grow with the window.
                 let k = zoom(ui.available_size(), BASE);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    enlarge(ui.style_mut(), k);
-                    self.ear_tabs(ui, k);
-                    ui.separator();
-                    if self.tools.ear.pitch_tab {
-                        self.pitch_ui(ui, k, &mut pitch_act);
-                    } else {
-                        self.ear_ui(ui, k, &mut act);
-                    }
-                });
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        enlarge(ui.style_mut(), k);
+                        self.ear_tabs(ui, k);
+                        ui.separator();
+                        if self.tools.ear.pitch_tab {
+                            self.pitch_ui(ui, k, &mut pitch_act);
+                        } else {
+                            self.ear_ui(ui, k, &mut act);
+                        }
+                    });
             });
         // Changing what is practised starts a new question.
-        if (self.tools.ear.kind, self.ear_bits(), self.prefs.ear_direction) != before {
+        if (
+            self.tools.ear.kind,
+            self.ear_bits(),
+            self.prefs.ear_direction,
+        ) != before
+        {
             self.tools.ear.question = None;
             self.tools.ear.given = None;
             if (self.tools.ear.kind == before.0) && self.demo.screenshot.is_none() {
@@ -217,19 +251,40 @@ impl App {
         ui.horizontal(|ui| {
             let size = Vec2::new(130.0, 32.0);
             for (kind, label) in [(Kind::Intervals, "Intervals"), (Kind::Chords, "Chords")] {
-                if ui.add(big(label, size, k).selected(!self.tools.ear.pitch_tab && self.tools.ear.kind == kind)).clicked() {
+                if ui
+                    .add(
+                        big(label, size, k)
+                            .selected(!self.tools.ear.pitch_tab && self.tools.ear.kind == kind),
+                    )
+                    .clicked()
+                {
                     (self.tools.ear.pitch_tab, self.tools.ear.kind) = (false, kind);
                 }
             }
-            if ui.add(big("Pitch", size, k).selected(self.tools.ear.pitch_tab)).clicked() {
+            if ui
+                .add(big("Pitch", size, k).selected(self.tools.ear.pitch_tab))
+                .clicked()
+            {
                 self.tools.ear.pitch_tab = true;
             }
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                let (right, asked) = if self.tools.ear.pitch_tab { (&mut self.tools.pitch.right, &mut self.tools.pitch.asked) } else { (&mut self.tools.ear.right, &mut self.tools.ear.asked) };
-                if ui.add_enabled(*asked > 0, egui::Button::new("Start Over")).on_hover_text("Set the score back to nothing").clicked() {
+                let (right, asked) = if self.tools.ear.pitch_tab {
+                    (&mut self.tools.pitch.right, &mut self.tools.pitch.asked)
+                } else {
+                    (&mut self.tools.ear.right, &mut self.tools.ear.asked)
+                };
+                if ui
+                    .add_enabled(*asked > 0, egui::Button::new("Start Over"))
+                    .on_hover_text("Set the score back to nothing")
+                    .clicked()
+                {
                     (*right, *asked) = (0, 0);
                 }
-                ui.label(RichText::new(format!("{right} right of {asked}")).size(18.0 * k).strong());
+                ui.label(
+                    RichText::new(format!("{right} right of {asked}"))
+                        .size(18.0 * k)
+                        .strong(),
+                );
             });
         });
     }
@@ -240,7 +295,11 @@ impl App {
             Kind::Intervals => ear::INTERVALS.len(),
             Kind::Chords => ear::CHORDS.len(),
         };
-        ui.label(RichText::new("Practise (at least two):").size(13.0 * k).color(Color32::from_gray(175)));
+        ui.label(
+            RichText::new("Practise (at least two):")
+                .size(13.0 * k)
+                .color(Color32::from_gray(175)),
+        );
         let bits = match kind {
             Kind::Intervals => &mut self.prefs.ear_intervals,
             Kind::Chords => &mut self.prefs.ear_chords,
@@ -248,14 +307,21 @@ impl App {
         ui.horizontal_wrapped(|ui| {
             for i in 0..count {
                 let on = *bits & (1 << i) != 0;
-                if ui.selectable_label(on, RichText::new(ear::choice_name(kind, i)).size(14.0 * k)).clicked() {
+                if ui
+                    .selectable_label(on, RichText::new(ear::choice_name(kind, i)).size(14.0 * k))
+                    .clicked()
+                {
                     *bits ^= 1 << i;
                 }
             }
         });
         if kind == Kind::Intervals {
             ui.horizontal(|ui| {
-                ui.label(RichText::new("Notes played:").size(13.0 * k).color(Color32::from_gray(175)));
+                ui.label(
+                    RichText::new("Notes played:")
+                        .size(13.0 * k)
+                        .color(Color32::from_gray(175)),
+                );
                 for (i, d) in Direction::ALL.iter().enumerate() {
                     ui.radio_value(&mut self.prefs.ear_direction, num::fit::<u8>(i), d.label());
                 }
@@ -269,7 +335,13 @@ impl App {
             let size = Vec2::new(190.0, 40.0);
             match question {
                 None => {
-                    if ui.add_enabled(enough, big("\u{25B6}  Start", size, k).fill(super::panels::BLUE)).clicked() {
+                    if ui
+                        .add_enabled(
+                            enough,
+                            big("\u{25B6}  Start", size, k).fill(super::panels::BLUE),
+                        )
+                        .clicked()
+                    {
                         *act = Some(Act::Next);
                     }
                 }
@@ -277,10 +349,15 @@ impl App {
                     if ui.add(big("\u{25B6}  Play Again", size, k)).clicked() {
                         *act = Some(Act::Play { apart: false });
                     }
-                    if kind == Kind::Chords && ui.add(big("One Note at a Time", size, k)).clicked() {
+                    if kind == Kind::Chords && ui.add(big("One Note at a Time", size, k)).clicked()
+                    {
                         *act = Some(Act::Play { apart: true });
                     }
-                    if given.is_some() && ui.add(big("Next  \u{25B6}", size, k).fill(super::panels::BLUE)).clicked() {
+                    if given.is_some()
+                        && ui
+                            .add(big("Next  \u{25B6}", size, k).fill(super::panels::BLUE))
+                            .clicked()
+                    {
                         *act = Some(Act::Next);
                     }
                 }
@@ -290,22 +367,36 @@ impl App {
         // How the answer went.
         ui.add_space(4.0);
         let (words, colour) = match (question, given) {
-            (None, _) if !enough => ("Choose at least two to practise.".to_string(), Color32::from_rgb(240, 180, 90)),
-            (None, _) => ("Press Start to hear the first one.".to_string(), Color32::from_gray(200)),
+            (None, _) if !enough => (
+                "Choose at least two to practise.".to_string(),
+                Color32::from_rgb(240, 180, 90),
+            ),
+            (None, _) => (
+                "Press Start to hear the first one.".to_string(),
+                Color32::from_gray(200),
+            ),
             (Some(q), None) => {
                 let ask = match q.kind {
-                    Kind::Intervals => "Which interval is it? Name it, or click the second note on the fretboard.",
+                    Kind::Intervals => {
+                        "Which interval is it? Name it, or click the second note on the fretboard."
+                    }
                     Kind::Chords => "Which chord is it?",
                 };
                 (ask.to_string(), Color32::from_gray(235))
             }
-            (Some(q), Some(g)) if g == Given::Choice(q.answer) => (format!("Right: {}.", q.name()), Color32::from_rgb(120, 220, 140)),
+            (Some(q), Some(g)) if g == Given::Choice(q.answer) => (
+                format!("Right: {}.", q.name()),
+                Color32::from_rgb(120, 220, 140),
+            ),
             (Some(q), Some(g)) => {
                 let yours = match g {
                     Given::Choice(i) => format!(" You answered {}.", ear::choice_name(q.kind, i)),
                     Given::OtherNote => String::new(),
                 };
-                (format!("It was a {}.{yours}", q.name()), Color32::from_rgb(255, 140, 130))
+                (
+                    format!("It was a {}.{yours}", q.name()),
+                    Color32::from_rgb(255, 140, 130),
+                )
             }
         };
         ui.label(RichText::new(words).size(18.0 * k).color(colour));
@@ -313,24 +404,26 @@ impl App {
 
         // The answers, four to a row.
         let choices = ear::chosen(self.ear_bits(), count);
-        egui::Grid::new("ear-answers").spacing(Vec2::splat(8.0 * k)).show(ui, |ui| {
-            for (n, &i) in choices.iter().enumerate() {
-                let mut button = big(ear::choice_name(kind, i), Vec2::new(180.0, 38.0), k);
-                if let (Some(q), Some(g)) = (question, given) {
-                    if i == q.answer {
-                        button = button.fill(RIGHT);
-                    } else if g == Given::Choice(i) {
-                        button = button.fill(WRONG);
+        egui::Grid::new("ear-answers")
+            .spacing(Vec2::splat(8.0 * k))
+            .show(ui, |ui| {
+                for (n, &i) in choices.iter().enumerate() {
+                    let mut button = big(ear::choice_name(kind, i), Vec2::new(180.0, 38.0), k);
+                    if let (Some(q), Some(g)) = (question, given) {
+                        if i == q.answer {
+                            button = button.fill(RIGHT);
+                        } else if g == Given::Choice(i) {
+                            button = button.fill(WRONG);
+                        }
+                    }
+                    if ui.add_enabled(question.is_some(), button).clicked() && given.is_none() {
+                        *act = Some(Act::Answer(i));
+                    }
+                    if n % 4 == 3 {
+                        ui.end_row();
                     }
                 }
-                if ui.add_enabled(question.is_some(), button).clicked() && given.is_none() {
-                    *act = Some(Act::Answer(i));
-                }
-                if n % 4 == 3 {
-                    ui.end_row();
-                }
-            }
-        });
+            });
 
         // The neck, for intervals: the first note, and after the answer the second.
         if kind == Kind::Intervals {
@@ -340,14 +433,25 @@ impl App {
             let mut marks = vec![];
             if let Some(q) = question {
                 // Every place a note can be played.
-                let places = |pitch: u8| STANDARD_GUITAR.iter().enumerate().filter_map(move |(s, &open)| pitch.checked_sub(open).filter(|&f| f <= guitar.frets).map(|f| (num::fit::<u8>(s), f)));
+                let places = |pitch: u8| {
+                    STANDARD_GUITAR
+                        .iter()
+                        .enumerate()
+                        .filter_map(move |(s, &open)| {
+                            pitch
+                                .checked_sub(open)
+                                .filter(|&f| f <= guitar.frets)
+                                .map(|f| (num::fit::<u8>(s), f))
+                        })
+                };
                 marks.extend(places(q.root).map(|(s, f)| (s, f, FIRST_NOTE)));
                 if given.is_some() {
                     marks.extend(places(q.second()).map(|(s, f)| (s, f, RIGHT)));
                 }
             }
             // No string is the cursor's.
-            if let FretAction::Toggle(s, f) = fretboard_sized(ui, &guitar, &marks, usize::MAX, 190.0 * k, k)
+            if let FretAction::Toggle(s, f) =
+                fretboard_sized(ui, &guitar, &marks, usize::MAX, 190.0 * k, k)
                 && let Some(&open) = STANDARD_GUITAR.get(s as usize)
             {
                 *act = Some(Act::Note(open + f));

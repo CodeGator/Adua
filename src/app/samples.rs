@@ -20,11 +20,31 @@ pub struct Sample {
 
 /// Every sample song.
 pub const ALL: [Sample; 5] = [
-    Sample { label: "Hollow Road Breakdown (bluegrass)", key: "bluegrass", build: bluegrass },
-    Sample { label: "Midnight Highway (rock)", key: "rock", build: rock },
-    Sample { label: "Little Minuet (classical)", key: "classical", build: classical },
-    Sample { label: "Slow Burn Shuffle (blues)", key: "blues", build: blues },
-    Sample { label: "Golden Tonight (pop)", key: "pop", build: pop },
+    Sample {
+        label: "Hollow Road Breakdown (bluegrass)",
+        key: "bluegrass",
+        build: bluegrass,
+    },
+    Sample {
+        label: "Midnight Highway (rock)",
+        key: "rock",
+        build: rock,
+    },
+    Sample {
+        label: "Little Minuet (classical)",
+        key: "classical",
+        build: classical,
+    },
+    Sample {
+        label: "Slow Burn Shuffle (blues)",
+        key: "blues",
+        build: blues,
+    },
+    Sample {
+        label: "Golden Tonight (pop)",
+        key: "pop",
+        build: pop,
+    },
 ];
 
 /// The sample song with this `--convert` name.
@@ -89,7 +109,9 @@ fn bar_of(track: &Track, text: &str) -> Bar {
                 Some((t, c)) => (t, Some(c.to_string())),
                 None => (tok, None),
             };
-            let (notes, len) = tok.split_once('/').unwrap_or_else(|| panic!("no length in {tok}"));
+            let (notes, len) = tok
+                .split_once('/')
+                .unwrap_or_else(|| panic!("no length in {tok}"));
             let dotted = len.ends_with('.');
             let dur = match len.trim_end_matches('.') {
                 "w" => Dur::Whole,
@@ -111,10 +133,24 @@ fn bar_of(track: &Track, text: &str) -> Bar {
                 on_strings(track, &pitches)
             } else {
                 // Without strings a note's fret is its pitch, one string for each note.
-                pitches.iter().enumerate().map(|(k, &p)| Note::new(num::fit::<u8>(k), p)).collect()
+                pitches
+                    .iter()
+                    .enumerate()
+                    .map(|(k, &p)| Note::new(num::fit::<u8>(k), p))
+                    .collect()
             };
-            assert_eq!(notes.len(), pitches.len(), "{} has no strings for all of {tok}", track.name);
-            Beat { notes, chord, dotted, ..Beat::rest(dur) }
+            assert_eq!(
+                notes.len(),
+                pitches.len(),
+                "{} has no strings for all of {tok}",
+                track.name
+            );
+            Beat {
+                notes,
+                chord,
+                dotted,
+                ..Beat::rest(dur)
+            }
         })
         .collect();
     Bar::new(beats)
@@ -171,7 +207,12 @@ fn assemble(setup: Setup, parts: Vec<(Track, Vec<String>)>) -> Song {
     s.tracks = parts
         .into_iter()
         .map(|(mut t, texts)| {
-            assert_eq!(texts.len(), bars, "{} has a different number of bars", t.name);
+            assert_eq!(
+                texts.len(),
+                bars,
+                "{} has a different number of bars",
+                t.name
+            );
             t.bars = texts.iter().map(|x| bar_of(&t, x)).collect();
             t
         })
@@ -214,8 +255,9 @@ fn drum_bar(crash: bool, fill: bool) -> String {
 /// An up-tempo bluegrass tune in G: fiddle on the tune, banjo rolls, the guitar's boom-chuck and
 /// the bass on the beat.
 fn bluegrass() -> Song {
-    let chords =
-        ["G", "G", "C", "G", "G", "D", "G", "G", "C", "C", "G", "G", "D", "D", "G", "G"];
+    let chords = [
+        "G", "G", "C", "G", "G", "D", "G", "G", "C", "C", "G", "G", "D", "D", "G", "G",
+    ];
     let fiddle = bars(&[
         "G4/e B4/e D5/e B4/e G4/e B4/e D5/q",
         "E5/e D5/e B4/e G4/e A4/e B4/e G4/q",
@@ -240,7 +282,9 @@ fn bluegrass() -> Song {
             "C" => ["G4", "E4", "C4"],
             _ => ["F#4", "D4", "A3"],
         };
-        [0, 2, 1, 0, 2, 1, 0, 2].map(|i| format!("{}/e", n[i])).join(" ")
+        [0, 2, 1, 0, 2, 1, 0, 2]
+            .map(|i| format!("{}/e", n[i]))
+            .join(" ")
     });
     let guitar = each(&chords, |c| {
         let (root, fifth, chord) = match c {
@@ -363,7 +407,10 @@ fn rock() -> Song {
         },
         vec![
             (part("Lead Guitar", Instrument::DistortionGuitar, 0), lead),
-            (part("Rhythm Guitar", Instrument::OverdriveGuitar, 2), rhythm),
+            (
+                part("Rhythm Guitar", Instrument::OverdriveGuitar, 2),
+                rhythm,
+            ),
             (part("Bass", Instrument::Bass, 1), bass),
             (part("Drums", Instrument::Drums, 6), drums),
         ],
@@ -427,7 +474,9 @@ fn classical() -> Song {
 /// A twelve-bar blues in A, played twice with a shuffle feel: guitar trading licks over a
 /// shuffling rhythm guitar, a walking bass and drums.
 fn blues() -> Song {
-    let one: [&str; 12] = ["A7", "A7", "A7", "A7", "D7", "D7", "A7", "A7", "E7", "D7", "A7", "E7"];
+    let one: [&str; 12] = [
+        "A7", "A7", "A7", "A7", "D7", "D7", "A7", "A7", "E7", "D7", "A7", "E7",
+    ];
     let chords: Vec<&str> = one.iter().chain(&one).copied().collect();
     let lead = bars(&[
         // First chorus.
@@ -473,7 +522,9 @@ fn blues() -> Song {
         }
         .to_string()
     });
-    let drums = (0..24).map(|i| drum_bar(i % 12 == 0, i % 12 == 11)).collect();
+    let drums = (0..24)
+        .map(|i| drum_bar(i % 12 == 0, i % 12 == 11))
+        .collect();
     assemble(
         Setup {
             title: "Slow Burn Shuffle",
@@ -624,7 +675,10 @@ mod tests {
         for s in &ALL {
             let song = (s.build)();
             for t in &song.tracks {
-                let any = t.bars.iter().any(|b| b.beats.iter().any(|x| !x.notes.is_empty()));
+                let any = t
+                    .bars
+                    .iter()
+                    .any(|b| b.beats.iter().any(|x| !x.notes.is_empty()));
                 assert!(any, "{} {} has no notes", s.key, t.name);
             }
             assert!(song.play_order().len() >= song.master.len());
@@ -634,8 +688,16 @@ mod tests {
     #[test]
     fn the_pop_tune_has_a_syllable_for_every_sung_note() {
         let song = pop();
-        let notes: usize = song.tracks[0].bars.iter().flat_map(|b| &b.beats).filter(|b| !b.notes.is_empty()).count();
-        let syllables = song.tracks[0].lyrics.split(|c: char| c.is_whitespace() || c == '-').count();
+        let notes: usize = song.tracks[0]
+            .bars
+            .iter()
+            .flat_map(|b| &b.beats)
+            .filter(|b| !b.notes.is_empty())
+            .count();
+        let syllables = song.tracks[0]
+            .lyrics
+            .split(|c: char| c.is_whitespace() || c == '-')
+            .count();
         assert_eq!(notes, syllables);
     }
 

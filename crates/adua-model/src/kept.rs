@@ -26,7 +26,10 @@ impl<T: Any + Send + Sync + Debug + PartialEq> KeptData for T {
     }
 
     fn same(&self, other: &dyn KeptData) -> bool {
-        other.as_any().downcast_ref::<T>().is_some_and(|o| o == self)
+        other
+            .as_any()
+            .downcast_ref::<T>()
+            .is_some_and(|o| o == self)
     }
 }
 
@@ -94,7 +97,11 @@ mod tests {
         let two = one.clone();
         one.make_mut::<Notes>().unwrap().0.push(2);
         assert_eq!(one.get::<Notes>().unwrap().0, [1, 2]);
-        assert_eq!(two.get::<Notes>().unwrap().0, [1], "the other copy is as it was");
+        assert_eq!(
+            two.get::<Notes>().unwrap().0,
+            [1],
+            "the other copy is as it was"
+        );
         // Changed in place once it is alone, and not as the wrong type.
         one.make_mut::<Notes>().unwrap().0.push(3);
         assert!(one.make_mut::<Other>().is_none());

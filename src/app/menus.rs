@@ -1,10 +1,10 @@
 //! The menu bar, laid out like the original's menus.
 
-use crate::num;
-use super::popups::Popup;
 use super::App;
-use crate::model::*;
+use super::popups::Popup;
 use super::shortcuts::{Act, sc};
+use crate::model::*;
+use crate::num;
 use egui::{Key, Modifiers, Response, Ui};
 
 fn item(ui: &mut Ui, label: &str, sc: &str) -> Response {
@@ -13,7 +13,8 @@ fn item(ui: &mut Ui, label: &str, sc: &str) -> Response {
 
 /// A menu item that can be greyed out; true when clicked.
 pub(super) fn item_if(ui: &mut Ui, on: bool, label: &str, sc: &str) -> bool {
-    ui.add_enabled(on, egui::Button::new(label).shortcut_text(sc)).clicked()
+    ui.add_enabled(on, egui::Button::new(label).shortcut_text(sc))
+        .clicked()
 }
 
 /// The left margin of a menu with on/off items, where their ticks go.
@@ -31,7 +32,13 @@ fn check(ui: &mut Ui, on: bool, label: &str, sc: &str) -> Response {
     if on {
         let at = egui::pos2(resp.rect.left() + TICK_COLUMN * 0.5, resp.rect.center().y);
         let font = egui::TextStyle::Button.resolve(ui.style());
-        ui.painter().text(at, egui::Align2::CENTER_CENTER, "\u{2714}", font, ui.style().interact(&resp).text_color());
+        ui.painter().text(
+            at,
+            egui::Align2::CENTER_CENTER,
+            "\u{2714}",
+            font,
+            ui.style().interact(&resp).text_color(),
+        );
     }
     resp
 }
@@ -39,7 +46,11 @@ fn check(ui: &mut Ui, on: bool, label: &str, sc: &str) -> Response {
 impl App {
     /// File > Import: song files from other programs, as in Guitar Pro 8.
     pub(super) fn import_menu(&mut self, ui: &mut Ui) {
-        if ui.button("ChordPro...").on_hover_text("A song as words and chords, opened as a chord chart").clicked() {
+        if ui
+            .button("ChordPro...")
+            .on_hover_text("A song as words and chords, opened as a chord chart")
+            .clicked()
+        {
             self.import_chordpro_dialog();
             ui.close();
         }
@@ -47,19 +58,35 @@ impl App {
             self.import_midi_dialog();
             ui.close();
         }
-        if ui.button("MusicXML...").on_hover_text(".musicxml, .xml or compressed .mxl").clicked() {
+        if ui
+            .button("MusicXML...")
+            .on_hover_text(".musicxml, .xml or compressed .mxl")
+            .clicked()
+        {
             self.import_musicxml_dialog();
             ui.close();
         }
-        if ui.button("ASCII...").on_hover_text("Text tab, added to the song as a new track").clicked() {
+        if ui
+            .button("ASCII...")
+            .on_hover_text("Text tab, added to the song as a new track")
+            .clicked()
+        {
             self.import_ascii_dialog();
             ui.close();
         }
-        if ui.button("PowerTab...").on_hover_text("Power Tab 1.5 and 1.7 files (.ptb)").clicked() {
+        if ui
+            .button("PowerTab...")
+            .on_hover_text("Power Tab 1.5 and 1.7 files (.ptb)")
+            .clicked()
+        {
             self.import_powertab_dialog();
             ui.close();
         }
-        if ui.button("TablEdit...").on_hover_text("TablEdit files (.tef), version 3 (TablEdit 2.x and later)").clicked() {
+        if ui
+            .button("TablEdit...")
+            .on_hover_text("TablEdit files (.tef), version 3 (TablEdit 2.x and later)")
+            .clicked()
+        {
             self.import_tabledit_dialog();
             ui.close();
         }
@@ -79,7 +106,11 @@ impl App {
             self.export_midi();
             ui.close();
         }
-        if ui.button("ASCII...").on_hover_text("Text tab of the selected track").clicked() {
+        if ui
+            .button("ASCII...")
+            .on_hover_text("Text tab of the selected track")
+            .clicked()
+        {
             self.export_ascii();
             ui.close();
         }
@@ -99,7 +130,11 @@ impl App {
             self.open_export(super::printing::ExportKind::Png);
             ui.close();
         }
-        if ui.button("Audio...").on_hover_text("A WAV recording of the song, played by Adua").clicked() {
+        if ui
+            .button("Audio...")
+            .on_hover_text("A WAV recording of the song, played by Adua")
+            .clicked()
+        {
             self.export_wav();
             ui.close();
         }
@@ -112,7 +147,12 @@ impl App {
             self.insert_bar(self.cursor.bar);
             ui.close();
         }
-        if item_if(ui, self.file.song.bar_count() > 1, "Delete Bar", &sc(Act::DeleteBar)) {
+        if item_if(
+            ui,
+            self.file.song.bar_count() > 1,
+            "Delete Bar",
+            &sc(Act::DeleteBar),
+        ) {
             self.delete_bar(self.cursor.bar);
             ui.close();
         }
@@ -150,7 +190,14 @@ impl App {
             self.open_popup(Popup::Endings);
             ui.close();
         }
-        if check(ui, mb.repeat_close > 0, "Repeat Close...", &sc(Act::RepeatClose)).clicked() {
+        if check(
+            ui,
+            mb.repeat_close > 0,
+            "Repeat Close...",
+            &sc(Act::RepeatClose),
+        )
+        .clicked()
+        {
             self.open_popup(Popup::Repeat);
             ui.close();
         }
@@ -242,7 +289,14 @@ impl App {
                 self.toggle_note_flag("Accent", |n| &mut n.accent);
                 ui.close();
             }
-            if check(ui, n.heavy_accent, "Heavily Accented Note", &sc(Act::HeavyAccent)).clicked() {
+            if check(
+                ui,
+                n.heavy_accent,
+                "Heavily Accented Note",
+                &sc(Act::HeavyAccent),
+            )
+            .clicked()
+            {
                 self.toggle_note_flag("Heavy accent", |n| &mut n.heavy_accent);
                 ui.close();
             }
@@ -268,7 +322,11 @@ impl App {
         ui.add_enabled_ui(cur.fermata, |ui| {
             ui.menu_button("Fermata Length", |ui| {
                 tick_column(ui);
-                for (label, kind, len) in [("Short", 1u8, 0.0f32), ("Medium", 0, Beat::FERMATA_MEDIUM), ("Long", 2, 1.0)] {
+                for (label, kind, len) in [
+                    ("Short", 1u8, 0.0f32),
+                    ("Medium", 0, Beat::FERMATA_MEDIUM),
+                    ("Long", 2, 1.0),
+                ] {
                     if check(ui, cur.fermata_kind() == kind, label, "").clicked() {
                         self.beat_edit(|b| b.fermata_len = len);
                         ui.close();
@@ -309,12 +367,38 @@ impl App {
             }
         });
         ui.separator();
-        if check(ui, cur.pick == PickStroke::Down, "Pickstroke Down", &sc(Act::PickDown)).clicked() {
-            self.beat_edit(|b| b.pick = if b.pick == PickStroke::Down { PickStroke::None } else { PickStroke::Down });
+        if check(
+            ui,
+            cur.pick == PickStroke::Down,
+            "Pickstroke Down",
+            &sc(Act::PickDown),
+        )
+        .clicked()
+        {
+            self.beat_edit(|b| {
+                b.pick = if b.pick == PickStroke::Down {
+                    PickStroke::None
+                } else {
+                    PickStroke::Down
+                }
+            });
             ui.close();
         }
-        if check(ui, cur.pick == PickStroke::Up, "Pickstroke Up", &sc(Act::PickUp)).clicked() {
-            self.beat_edit(|b| b.pick = if b.pick == PickStroke::Up { PickStroke::None } else { PickStroke::Up });
+        if check(
+            ui,
+            cur.pick == PickStroke::Up,
+            "Pickstroke Up",
+            &sc(Act::PickUp),
+        )
+        .clicked()
+        {
+            self.beat_edit(|b| {
+                b.pick = if b.pick == PickStroke::Up {
+                    PickStroke::None
+                } else {
+                    PickStroke::Up
+                }
+            });
             ui.close();
         }
         ui.separator();
@@ -392,17 +476,42 @@ impl App {
                 ui.close();
             }
         });
-        if check(ui, cur.technique == Technique::Tap, "Tapping", &sc(Act::Tapping)).clicked() {
-            self.beat_edit(|b| b.technique = if b.technique == Technique::Tap { Technique::None } else { Technique::Tap });
+        if check(
+            ui,
+            cur.technique == Technique::Tap,
+            "Tapping",
+            &sc(Act::Tapping),
+        )
+        .clicked()
+        {
+            self.beat_edit(|b| {
+                b.technique = if b.technique == Technique::Tap {
+                    Technique::None
+                } else {
+                    Technique::Tap
+                }
+            });
             ui.close();
         }
         ui.separator();
         if check(ui, cur.technique == Technique::Slap, "Slap", &sc(Act::Slap)).clicked() {
-            self.beat_edit(|b| b.technique = if b.technique == Technique::Slap { Technique::None } else { Technique::Slap });
+            self.beat_edit(|b| {
+                b.technique = if b.technique == Technique::Slap {
+                    Technique::None
+                } else {
+                    Technique::Slap
+                }
+            });
             ui.close();
         }
         if check(ui, cur.technique == Technique::Pop, "Pop", "").clicked() {
-            self.beat_edit(|b| b.technique = if b.technique == Technique::Pop { Technique::None } else { Technique::Pop });
+            self.beat_edit(|b| {
+                b.technique = if b.technique == Technique::Pop {
+                    Technique::None
+                } else {
+                    Technique::Pop
+                }
+            });
             ui.close();
         }
         ui.separator();
@@ -451,7 +560,14 @@ impl App {
                 }
             });
             ui.separator();
-            if check(ui, n.harmonic, "Natural Harmonic", &sc(Act::NaturalHarmonic)).clicked() {
+            if check(
+                ui,
+                n.harmonic,
+                "Natural Harmonic",
+                &sc(Act::NaturalHarmonic),
+            )
+            .clicked()
+            {
                 self.toggle_note_flag("Natural harmonic", |n| &mut n.harmonic);
                 ui.close();
             }
@@ -461,7 +577,11 @@ impl App {
                 (9, "Pinch Harmonic", String::new()),
                 (3, "Semi Harmonic", String::new()),
             ] {
-                let on = if kind == 9 { n.pinch_harmonic } else { n.fx.art_harmonic == kind };
+                let on = if kind == 9 {
+                    n.pinch_harmonic
+                } else {
+                    n.fx.art_harmonic == kind
+                };
                 if check(ui, on, name, &shortcut).clicked() {
                     self.toggle_art_harmonic(kind);
                     ui.close();
@@ -469,7 +589,14 @@ impl App {
             }
         });
         ui.separator();
-        if check(ui, cur.stroke == Stroke::Down, "Brush Downstroke", &sc(Act::BrushDown)).clicked() {
+        if check(
+            ui,
+            cur.stroke == Stroke::Down,
+            "Brush Downstroke",
+            &sc(Act::BrushDown),
+        )
+        .clicked()
+        {
             self.beat_edit(|b| {
                 b.stroke = if b.stroke == Stroke::Down {
                     Stroke::None
@@ -479,7 +606,14 @@ impl App {
             });
             ui.close();
         }
-        if check(ui, cur.stroke == Stroke::Up, "Brush Upstroke", &sc(Act::BrushUp)).clicked() {
+        if check(
+            ui,
+            cur.stroke == Stroke::Up,
+            "Brush Upstroke",
+            &sc(Act::BrushUp),
+        )
+        .clicked()
+        {
             self.beat_edit(|b| {
                 b.stroke = if b.stroke == Stroke::Up {
                     Stroke::None
@@ -495,5 +629,4 @@ impl App {
             ui.close();
         }
     }
-
 }

@@ -1,10 +1,10 @@
 //! The start screen: new/open, recent files, templates and examples with a preview.
 
-use crate::num;
 use super::{App, Pending};
 use crate::chart::{self, ChordChart};
 use crate::fileio;
 use crate::model::*;
+use crate::num;
 use crate::score::{self, Notation};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke as PStroke, Ui, Vec2};
 use std::path::{Path, PathBuf};
@@ -15,7 +15,10 @@ pub(super) use crate::surroundings::settings_dir as app_dir;
 pub fn bring_old_settings() {
     let Some(new) = app_dir() else { return };
     if let Err(e) = copy_old_settings(&new.with_file_name(crate::OLD_NAME), &new) {
-        eprintln!("The settings saved as {} couldn't be copied: {e}", crate::OLD_NAME);
+        eprintln!(
+            "The settings saved as {} couldn't be copied: {e}",
+            crate::OLD_NAME
+        );
     }
 }
 
@@ -50,7 +53,11 @@ fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
 pub(super) fn files_with_ext(dir: Option<PathBuf>, ext: &str) -> Vec<PathBuf> {
     let Some(d) = dir else { return vec![] };
     let mut v: Vec<PathBuf> = std::fs::read_dir(d)
-        .map(|r| r.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.extension().map(|e| e == ext).unwrap_or(false)).collect())
+        .map(|r| {
+            r.filter_map(|e| e.ok().map(|e| e.path()))
+                .filter(|p| p.extension().map(|e| e == ext).unwrap_or(false))
+                .collect()
+        })
         .unwrap_or_default();
     v.sort();
     v
@@ -207,7 +214,10 @@ pub fn band_song() -> Song {
     for (bi, shape) in shapes.iter().enumerate() {
         let sh: Vec<Note> = shape.iter().map(|&(st, f)| Note::new(st, f)).collect();
         s.tracks[2].bars[bi] = Bar::new(vec![
-            Beat { chord: Some(names[bi].into()), ..beat(Dur::Quarter, sh.clone()) },
+            Beat {
+                chord: Some(names[bi].into()),
+                ..beat(Dur::Quarter, sh.clone())
+            },
             beat(Dur::Eighth, sh.clone()),
             beat(Dur::Eighth, sh.clone()),
             beat(Dur::Half, sh),
@@ -258,7 +268,11 @@ fn template_tracks(k: usize) -> Vec<Track> {
     match k {
         1 => vec![bass("Acoustic Bass")],
         2 => vec![inst("Acoustic Piano", Instrument::Piano, 4)],
-        3 => vec![guitar("Guitar", Instrument::OverdriveGuitar, STD), bass("Bass"), drums()],
+        3 => vec![
+            guitar("Guitar", Instrument::OverdriveGuitar, STD),
+            bass("Bass"),
+            drums(),
+        ],
         4 => vec![
             guitar("Guitar 1", Instrument::DistortionGuitar, STD),
             guitar("Guitar 2", Instrument::DistortionGuitar, STD),
@@ -269,9 +283,21 @@ fn template_tracks(k: usize) -> Vec<Track> {
         5 => vec![guitar("Classical Guitar", Instrument::NylonGuitar, STD)],
         6 => vec![drums()],
         7 => vec![bass("Electric Bass")],
-        8 => vec![guitar("Electric Guitar Clean", Instrument::CleanGuitar, STD)],
-        9 => vec![guitar("Electric Guitar Distortion", Instrument::DistortionGuitar, STD)],
-        10 => vec![guitar("Electric Guitar Overdrive", Instrument::OverdriveGuitar, STD)],
+        8 => vec![guitar(
+            "Electric Guitar Clean",
+            Instrument::CleanGuitar,
+            STD,
+        )],
+        9 => vec![guitar(
+            "Electric Guitar Distortion",
+            Instrument::DistortionGuitar,
+            STD,
+        )],
+        10 => vec![guitar(
+            "Electric Guitar Overdrive",
+            Instrument::OverdriveGuitar,
+            STD,
+        )],
         11 => vec![
             guitar("Rhythm Guitar", Instrument::CleanGuitar, STD),
             bass("Bass"),
@@ -280,7 +306,10 @@ fn template_tracks(k: usize) -> Vec<Track> {
             inst("Saxophone", Instrument::Saxophone, 3),
             drums(),
         ],
-        12 => vec![vocals(), guitar("Steel Guitar", Instrument::SteelGuitar, STD)],
+        12 => vec![
+            vocals(),
+            guitar("Steel Guitar", Instrument::SteelGuitar, STD),
+        ],
         13 => vec![guitar("Jazz Guitar", Instrument::CleanGuitar, STD)],
         14 => vec![
             inst("Saxophone", Instrument::Saxophone, 3),
@@ -312,7 +341,12 @@ fn template_tracks(k: usize) -> Vec<Track> {
             bass("Bass"),
             drums(),
         ],
-        20 => vec![vocals(), guitar("Guitar", Instrument::OverdriveGuitar, STD), bass("Bass"), drums()],
+        20 => vec![
+            vocals(),
+            guitar("Guitar", Instrument::OverdriveGuitar, STD),
+            bass("Bass"),
+            drums(),
+        ],
         21 => vec![guitar("Steel Guitar", Instrument::SteelGuitar, STD)],
         22 => vec![
             guitar("Guitar 1", Instrument::DistortionGuitar, &D_STD),
@@ -349,23 +383,45 @@ pub fn template(k: usize) -> Song {
 /// folder they are in, so each can be told from the other.
 pub(super) fn recent_labels(files: &[PathBuf]) -> Vec<String> {
     let lower = |s: String| s.to_lowercase();
-    let stem = |p: &PathBuf| p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-    let full = |p: &PathBuf| p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let stem = |p: &PathBuf| {
+        p.file_stem()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default()
+    };
+    let full = |p: &PathBuf| {
+        p.file_name()
+            .map(|s| s.to_string_lossy().to_string())
+            .unwrap_or_default()
+    };
     let stems: Vec<String> = files.iter().map(stem).collect();
     let fulls: Vec<String> = files.iter().map(full).collect();
     files
         .iter()
         .enumerate()
         .map(|(i, p)| {
-            let same = |names: &[String]| names.iter().filter(|n| lower((*n).clone()) == lower(names[i].clone())).count() > 1;
+            let same = |names: &[String]| {
+                names
+                    .iter()
+                    .filter(|n| lower((*n).clone()) == lower(names[i].clone()))
+                    .count()
+                    > 1
+            };
             if !same(&stems) {
                 return stems[i].clone();
             }
             if !same(&fulls) {
                 return fulls[i].clone();
             }
-            let folder = p.parent().and_then(|d| d.file_name()).map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-            if folder.is_empty() { fulls[i].clone() } else { format!("{}  ({folder})", fulls[i]) }
+            let folder = p
+                .parent()
+                .and_then(|d| d.file_name())
+                .map(|s| s.to_string_lossy().to_string())
+                .unwrap_or_default();
+            if folder.is_empty() {
+                fulls[i].clone()
+            } else {
+                format!("{}  ({folder})", fulls[i])
+            }
         })
         .collect()
 }
@@ -412,7 +468,10 @@ fn icon_texture(ctx: &egui::Context, px: u32) -> egui::TextureHandle {
     }
     let png: &[u8] = include_bytes!("../../assets/app-icon/adua-256.png");
     let img = image::load_from_memory(png)
-        .map(|i| i.resize_exact(px, px, image::imageops::FilterType::Lanczos3).to_rgba8())
+        .map(|i| {
+            i.resize_exact(px, px, image::imageops::FilterType::Lanczos3)
+                .to_rgba8()
+        })
         .unwrap_or_else(|_| image::RgbaImage::new(px, px));
     let pixels = egui::ColorImage::from_rgba_unmultiplied([px as usize; 2], img.as_raw());
     let t = ctx.load_texture("home-icon", pixels, egui::TextureOptions::LINEAR);
@@ -424,10 +483,18 @@ fn icon_texture(ctx: &egui::Context, px: u32) -> egui::TextureHandle {
 /// shortcut. Says whether it was clicked.
 fn back_link(ui: &Ui, at: Pos2) -> bool {
     let font = FontId::proportional(15.0);
-    let word = ui.painter().layout_no_wrap("Back".into(), font.clone(), Color32::from_gray(235));
+    let word = ui
+        .painter()
+        .layout_no_wrap("Back".into(), font.clone(), Color32::from_gray(235));
     let keys = super::shortcuts::sc(super::shortcuts::Act::Browse);
-    let keys = if keys.is_empty() { keys } else { format!("({keys})") };
-    let keys = ui.painter().layout_no_wrap(keys, font, Color32::from_gray(150));
+    let keys = if keys.is_empty() {
+        keys
+    } else {
+        format!("({keys})")
+    };
+    let keys = ui
+        .painter()
+        .layout_no_wrap(keys, font, Color32::from_gray(150));
     let (word_x, gap) = (36.0, 10.0);
     let keys_x = word_x + word.size().x + gap;
     let r = Rect::from_min_size(at, Vec2::new(keys_x + keys.size().x + 8.0, 30.0));
@@ -453,13 +520,20 @@ impl App {
     fn home_items(&self) -> Vec<(String, Item)> {
         let q = self.browse.search.to_lowercase();
         let mut v: Vec<(String, Item)> = match self.browse.tab {
-            0 => recent_labels(&self.recent).into_iter().zip(self.recent.iter()).map(|(name, p)| (name, Item::Recent(p.clone()))).collect(),
+            0 => recent_labels(&self.recent)
+                .into_iter()
+                .zip(self.recent.iter())
+                .map(|(name, p)| (name, Item::Recent(p.clone())))
+                .collect(),
             1 => TEMPLATES
                 .iter()
                 .enumerate()
                 .map(|(i, n)| (n.to_string(), Item::Template(i)))
                 .chain(Self::user_templates().into_iter().map(|p| {
-                    let name = p.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+                    let name = p
+                        .file_stem()
+                        .map(|s| s.to_string_lossy().to_string())
+                        .unwrap_or_default();
                     (format!("{name}  (my template)"), Item::UserTemplate(p))
                 }))
                 .collect(),
@@ -508,12 +582,19 @@ impl App {
         let scale = ui.ctx().pixels_per_point();
         let icon = icon_texture(ui.ctx(), num::whole::<u32>((side * scale).round()));
         let x0 = full.center().x - (side + gap + name.size().x) * 0.5;
-        let ir = Rect::from_min_size(Pos2::new(x0, y + (name.size().y - side) * 0.5), Vec2::splat(side));
+        let ir = Rect::from_min_size(
+            Pos2::new(x0, y + (name.size().y - side) * 0.5),
+            Vec2::splat(side),
+        );
         // On whole pixels, so the picture isn't blurred.
-        let ir = Rect::from_min_size(((ir.min.to_vec2() * scale).round() / scale).to_pos2(), ir.size());
+        let ir = Rect::from_min_size(
+            ((ir.min.to_vec2() * scale).round() / scale).to_pos2(),
+            ir.size(),
+        );
         let uv = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
         ui.painter().image(icon.id(), ir, uv, Color32::WHITE);
-        ui.painter().galley(Pos2::new(x0 + side + gap, y), name, Color32::WHITE);
+        ui.painter()
+            .galley(Pos2::new(x0 + side + gap, y), name, Color32::WHITE);
         y += 92.0;
         let mut open_new = false;
         let mut open_file = false;
@@ -523,8 +604,12 @@ impl App {
             Rect::from_center_size(Pos2::new(full.center().x, y + 36.0), Vec2::new(220.0, 26.0));
         let r_chart =
             Rect::from_center_size(Pos2::new(full.center().x, y + 72.0), Vec2::new(220.0, 26.0));
-        self.tour.anchor(super::tour::Target::StartScreen, r_new.union(r_chart));
-        let (k_new, k_open) = (format!("({})", super::shortcuts::sc(super::shortcuts::Act::New)), format!("({})", super::shortcuts::sc(super::shortcuts::Act::Open)));
+        self.tour
+            .anchor(super::tour::Target::StartScreen, r_new.union(r_chart));
+        let (k_new, k_open) = (
+            format!("({})", super::shortcuts::sc(super::shortcuts::Act::New)),
+            format!("({})", super::shortcuts::sc(super::shortcuts::Act::Open)),
+        );
         for (r, label, key, which) in [
             (r_new, "New File", k_new.as_str(), 0),
             (r_open, "Open File…", k_open.as_str(), 1),
@@ -543,7 +628,13 @@ impl App {
                 p.rect_stroke(ic, 1.0, egui::Stroke::new(1.2, c), egui::StrokeKind::Inside);
                 for k in 0..3 {
                     let yy = ic.top() + 4.0 + k as f32 * 3.0;
-                    p.line_segment([Pos2::new(ic.left() + 3.0, yy), Pos2::new(ic.right() - 3.0, yy)], egui::Stroke::new(1.0, c));
+                    p.line_segment(
+                        [
+                            Pos2::new(ic.left() + 3.0, yy),
+                            Pos2::new(ic.right() - 3.0, yy),
+                        ],
+                        egui::Stroke::new(1.0, c),
+                    );
                 }
             } else if which == 0 {
                 super::widgets::icon_new(p, ic, Color32::from_gray(220));
@@ -712,9 +803,9 @@ impl App {
                 Color32::from_gray(140),
             );
         }
- if let Some(i) = self.home_preview(ui, prev_r, &items) {
-     open_idx = Some(i);
- }
+        if let Some(i) = self.home_preview(ui, prev_r, &items) {
+            open_idx = Some(i);
+        }
         if self.browse.tab == 0 && !self.recent.is_empty() {
             let r = Rect::from_min_size(Pos2::new(left, bottom + 8.0), Vec2::new(150.0, 26.0));
             if ui.put(r, egui::Button::new("Clear recent files")).clicked() {
@@ -768,15 +859,25 @@ impl App {
     /// The play button over the preview, and under it the choice of what to hear: the whole song
     /// or one of its tracks. `right` is where the choice has to end.
     fn listen_controls(&mut self, ui: &mut Ui, prev_r: Rect, right: f32) {
-        let Some((_, Preview::Song(song))) = &self.browse.preview else { return };
-        let names: Vec<String> = song.tracks.iter().enumerate().map(|(i, t)| format!("{}. {}", i + 1, t.name)).collect();
+        let Some((_, Preview::Song(song))) = &self.browse.preview else {
+            return;
+        };
+        let names: Vec<String> = song
+            .tracks
+            .iter()
+            .enumerate()
+            .map(|(i, t)| format!("{}. {}", i + 1, t.name))
+            .collect();
         let count = names.len();
         let at = prev_r.center();
         let playing = self.browse.listening;
         let (icon, tip) = if playing {
             (egui_phosphor::regular::STOP, "Stop")
         } else {
-            (egui_phosphor::regular::PLAY, "Listen without opening the song")
+            (
+                egui_phosphor::regular::PLAY,
+                "Listen without opening the song",
+            )
         };
         let play = ui
             .put(
@@ -801,7 +902,11 @@ impl App {
         let mut pick = self.browse.track.map_or(0, |t| t + 1).min(count);
         let before = pick;
         let cell = |x: f32, w: f32| Rect::from_min_size(Pos2::new(x, y - 14.0), Vec2::new(w, 28.0));
-        let label = if pick == 0 { "Full score".to_string() } else { names[pick - 1].clone() };
+        let label = if pick == 0 {
+            "Full score".to_string()
+        } else {
+            names[pick - 1].clone()
+        };
         ui.scope_builder(egui::UiBuilder::new().max_rect(cell(left, width)), |ui| {
             egui::ComboBox::from_id_salt("listen-track")
                 .selected_text(label)
@@ -822,7 +927,8 @@ impl App {
             self.listen();
         }
         if self.browse.listening {
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(200));
         }
     }
 
@@ -832,7 +938,9 @@ impl App {
             self.stop();
         }
         self.ensure_audio();
-        let Some((_, Preview::Song(song))) = &self.browse.preview else { return };
+        let Some((_, Preview::Song(song))) = &self.browse.preview else {
+            return;
+        };
         let Some(a) = &self.play.audio else { return };
         if let Some(e) = &a.error {
             self.status = super::notice::failed(format!("Sound unavailable: {e}"));
@@ -882,97 +990,111 @@ impl App {
         }
     }
 
-    fn home_preview(&mut self, ui: &mut Ui, prev_r: Rect, items: &[(String, Item)]) -> Option<usize> {
+    fn home_preview(
+        &mut self,
+        ui: &mut Ui,
+        prev_r: Rect,
+        items: &[(String, Item)],
+    ) -> Option<usize> {
         let mut open_idx = None;
-               // Preview of the selected file's first page.
-               if let Some((_, it)) = items.get(self.browse.sel) {
-                   let key = match it {
-                       Item::Recent(p) => p.display().to_string(),
-                       Item::Template(k) => format!("template-{k}"),
-                       Item::UserTemplate(p) => format!("my-template-{}", p.display()),
-                       Item::Example => "example".into(),
-                       Item::Sample(k) => format!("sample-{k}"),
-                   };
-                   if self
-                       .browse
-                       .preview
-                       .as_ref()
-                       .map(|(k, _)| k != &key)
-                       .unwrap_or(true)
-                   {
-                       let shown = match it {
-                           Item::Recent(p) | Item::UserTemplate(p) => preview_of(p),
-                           Item::Template(k) => Preview::Song(Box::new(template(*k))),
-                           Item::Example => Preview::Song(Box::new(Song::demo())),
-                           Item::Sample(k) => Preview::Song(Box::new(
-                               super::samples::ALL.get(*k).map_or_else(Song::new_blank, |s| (s.build)()),
-                           )),
-                       };
-                       self.browse.preview = Some((key, shown));
-                       self.browse.track = None;
-                       self.stop_listening();
-                   }
-                   let avail = prev_r.shrink(14.0);
-                   let painter = ui.painter().with_clip_rect(prev_r);
-                   if let Some((_, Preview::Chart(doc))) = &self.browse.preview {
-                       let zoom = (avail.height() / chart::PAGE_H).min(avail.width() / chart::PAGE_W);
-                       let pages = chart::layout(doc, &chart::painter_measure(&painter));
-                       let o = Pos2::new(avail.center().x - chart::PAGE_W * zoom * 0.5, avail.top());
-                       chart::draw_page(&painter, doc, &pages, 0, o, zoom, None, false);
-                   }
-                   if let Some((_, Preview::Unreadable)) = &self.browse.preview {
-                       painter.text(prev_r.center(), Align2::CENTER_CENTER, "This file can't be previewed.", FontId::proportional(15.0), Color32::from_gray(170));
-                   }
-                   if let Some((_, Preview::Song(song))) = &self.browse.preview {
-                       let (pw, ph) = song.style.page_mm();
-                       let zoom = (avail.height() / (ph * crate::style::MM)).min(avail.width() / (pw * crate::style::MM));
-                       let shown: Vec<usize> = (0..song.tracks.len()).collect();
-                       let lay = score::layout(song, &shown, 0, zoom, Notation::Both);
-                       let o = Pos2::new(
-                           avail.center().x - lay.page_w() * 0.5,
-                           avail.top() - score::PAGE_GAP,
-                       );
-                       let dc = score::DrawCtx {
-                           song,
-                           ti: 0,
-                           cursor: (0, 0, 0),
-                           selection: None,
-                           play_tick: None,
-                           music_font: self.music_font,
-                           show_cursor: false,
-                           voice: 0,
-                           cursor_std: None,
-                           ring_playback: false,
-                           printing: false,
-                           transparent: false,
-                           play_cursor: crate::score::PlayCursor::Smooth,
-                           play_bar: true,
-                           play_note: Default::default(),
-                           play_color: crate::score::PLAY,
-                           bar_errors: 0,
-        unreached: &[],
-                       };
-                       score::draw_page(&painter, &lay, &dc, 0, lay.page_origin(0, o.x, o.y));
-                   }
-                   let is_song = matches!(&self.browse.preview, Some((_, Preview::Song(_))));
-                   let mut open_x = prev_r.center().x;
-                   if is_song {
-                       open_x = prev_r.right() - 14.0 - 75.0;
-                       self.listen_controls(ui, prev_r, open_x - 75.0 - 10.0);
-                   }
-                   let br = Rect::from_center_size(
-                       Pos2::new(open_x, prev_r.bottom() + 22.0),
-                       Vec2::new(150.0, 28.0),
-                   );
-                   let resp = ui.put(
-                       br,
-                       egui::Button::new(RichText::new("Open").strong())
-                           .fill(Color32::from_rgb(70, 130, 230)),
-                   );
-                   if resp.clicked() {
-                       open_idx = Some(self.browse.sel);
-                   }
-               }
+        // Preview of the selected file's first page.
+        if let Some((_, it)) = items.get(self.browse.sel) {
+            let key = match it {
+                Item::Recent(p) => p.display().to_string(),
+                Item::Template(k) => format!("template-{k}"),
+                Item::UserTemplate(p) => format!("my-template-{}", p.display()),
+                Item::Example => "example".into(),
+                Item::Sample(k) => format!("sample-{k}"),
+            };
+            if self
+                .browse
+                .preview
+                .as_ref()
+                .map(|(k, _)| k != &key)
+                .unwrap_or(true)
+            {
+                let shown = match it {
+                    Item::Recent(p) | Item::UserTemplate(p) => preview_of(p),
+                    Item::Template(k) => Preview::Song(Box::new(template(*k))),
+                    Item::Example => Preview::Song(Box::new(Song::demo())),
+                    Item::Sample(k) => Preview::Song(Box::new(
+                        super::samples::ALL
+                            .get(*k)
+                            .map_or_else(Song::new_blank, |s| (s.build)()),
+                    )),
+                };
+                self.browse.preview = Some((key, shown));
+                self.browse.track = None;
+                self.stop_listening();
+            }
+            let avail = prev_r.shrink(14.0);
+            let painter = ui.painter().with_clip_rect(prev_r);
+            if let Some((_, Preview::Chart(doc))) = &self.browse.preview {
+                let zoom = (avail.height() / chart::PAGE_H).min(avail.width() / chart::PAGE_W);
+                let pages = chart::layout(doc, &chart::painter_measure(&painter));
+                let o = Pos2::new(avail.center().x - chart::PAGE_W * zoom * 0.5, avail.top());
+                chart::draw_page(&painter, doc, &pages, 0, o, zoom, None, false);
+            }
+            if let Some((_, Preview::Unreadable)) = &self.browse.preview {
+                painter.text(
+                    prev_r.center(),
+                    Align2::CENTER_CENTER,
+                    "This file can't be previewed.",
+                    FontId::proportional(15.0),
+                    Color32::from_gray(170),
+                );
+            }
+            if let Some((_, Preview::Song(song))) = &self.browse.preview {
+                let (pw, ph) = song.style.page_mm();
+                let zoom = (avail.height() / (ph * crate::style::MM))
+                    .min(avail.width() / (pw * crate::style::MM));
+                let shown: Vec<usize> = (0..song.tracks.len()).collect();
+                let lay = score::layout(song, &shown, 0, zoom, Notation::Both);
+                let o = Pos2::new(
+                    avail.center().x - lay.page_w() * 0.5,
+                    avail.top() - score::PAGE_GAP,
+                );
+                let dc = score::DrawCtx {
+                    song,
+                    ti: 0,
+                    cursor: (0, 0, 0),
+                    selection: None,
+                    play_tick: None,
+                    music_font: self.music_font,
+                    show_cursor: false,
+                    voice: 0,
+                    cursor_std: None,
+                    ring_playback: false,
+                    printing: false,
+                    transparent: false,
+                    play_cursor: crate::score::PlayCursor::Smooth,
+                    play_bar: true,
+                    play_note: Default::default(),
+                    play_color: crate::score::PLAY,
+                    bar_errors: 0,
+                    unreached: &[],
+                };
+                score::draw_page(&painter, &lay, &dc, 0, lay.page_origin(0, o.x, o.y));
+            }
+            let is_song = matches!(&self.browse.preview, Some((_, Preview::Song(_))));
+            let mut open_x = prev_r.center().x;
+            if is_song {
+                open_x = prev_r.right() - 14.0 - 75.0;
+                self.listen_controls(ui, prev_r, open_x - 75.0 - 10.0);
+            }
+            let br = Rect::from_center_size(
+                Pos2::new(open_x, prev_r.bottom() + 22.0),
+                Vec2::new(150.0, 28.0),
+            );
+            let resp = ui.put(
+                br,
+                egui::Button::new(RichText::new("Open").strong())
+                    .fill(Color32::from_rgb(70, 130, 230)),
+            );
+            if resp.clicked() {
+                open_idx = Some(self.browse.sel);
+            }
+        }
         open_idx
     }
 }
@@ -989,26 +1111,53 @@ mod tests {
     fn a_chord_chart_is_previewed_as_a_chart_and_a_song_as_a_score() {
         let chart = preview_of(Path::new("samples/Morning Walk chart.gcx"));
         assert!(matches!(&chart, Preview::Chart(c) if c.title == "Morning Walk"));
-        assert!(matches!(preview_of(Path::new("samples/Morning Walk.gp")), Preview::Song(_)));
-        assert!(matches!(preview_of(Path::new("no such chart.gcx")), Preview::Unreadable));
-        assert!(matches!(preview_of(Path::new("no such song.gp")), Preview::Unreadable));
+        assert!(matches!(
+            preview_of(Path::new("samples/Morning Walk.gp")),
+            Preview::Song(_)
+        ));
+        assert!(matches!(
+            preview_of(Path::new("no such chart.gcx")),
+            Preview::Unreadable
+        ));
+        assert!(matches!(
+            preview_of(Path::new("no such song.gp")),
+            Preview::Unreadable
+        ));
     }
 
     #[test]
     fn names_that_differ_are_listed_as_before() {
-        assert_eq!(recent_labels(&paths(&["a/One.gp", "b/Two.gp"])), vec!["One", "Two"]);
+        assert_eq!(
+            recent_labels(&paths(&["a/One.gp", "b/Two.gp"])),
+            vec!["One", "Two"]
+        );
     }
 
     #[test]
     fn the_same_name_in_two_formats_gets_its_extension() {
-        let l = recent_labels(&paths(&["s/Morning Walk.gp", "s/Morning Walk.musicxml", "s/Other.gp"]));
+        let l = recent_labels(&paths(&[
+            "s/Morning Walk.gp",
+            "s/Morning Walk.musicxml",
+            "s/Other.gp",
+        ]));
         assert_eq!(l, vec!["Morning Walk.gp", "Morning Walk.musicxml", "Other"]);
     }
 
     #[test]
     fn the_same_file_name_in_two_folders_gets_its_folder() {
-        let l = recent_labels(&paths(&["samples/Morning Walk.gp", "Desktop/Morning Walk.gp", "samples/Morning Walk.musicxml"]));
-        assert_eq!(l, vec!["Morning Walk.gp  (samples)", "Morning Walk.gp  (Desktop)", "Morning Walk.musicxml"]);
+        let l = recent_labels(&paths(&[
+            "samples/Morning Walk.gp",
+            "Desktop/Morning Walk.gp",
+            "samples/Morning Walk.musicxml",
+        ]));
+        assert_eq!(
+            l,
+            vec![
+                "Morning Walk.gp  (samples)",
+                "Morning Walk.gp  (Desktop)",
+                "Morning Walk.musicxml"
+            ]
+        );
     }
 
     #[test]
@@ -1024,7 +1173,10 @@ mod tests {
         let there = dir.join("Here.gp");
         std::fs::write(&there, b"x").unwrap();
         let gone = dir.join("Gone.gp");
-        assert_eq!(only_existing(vec![gone.clone(), there.clone()]), vec![there]);
+        assert_eq!(
+            only_existing(vec![gone.clone(), there.clone()]),
+            vec![there]
+        );
         assert!(only_existing(vec![gone]).is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -1041,13 +1193,25 @@ mod tests {
         std::fs::write(old.join("preferences.json"), "old").unwrap();
         std::fs::write(old.join("My Templates").join("Band.gpt"), "band").unwrap();
         copy_old_settings(&old, &new).unwrap();
-        assert_eq!(std::fs::read_to_string(new.join("preferences.json")).unwrap(), "old");
-        assert_eq!(std::fs::read_to_string(new.join("My Templates").join("Band.gpt")).unwrap(), "band");
-        assert!(old.join("preferences.json").exists(), "the old folder is left as it was");
+        assert_eq!(
+            std::fs::read_to_string(new.join("preferences.json")).unwrap(),
+            "old"
+        );
+        assert_eq!(
+            std::fs::read_to_string(new.join("My Templates").join("Band.gpt")).unwrap(),
+            "band"
+        );
+        assert!(
+            old.join("preferences.json").exists(),
+            "the old folder is left as it was"
+        );
         // What has been saved since is not written over.
         std::fs::write(new.join("preferences.json"), "new").unwrap();
         copy_old_settings(&old, &new).unwrap();
-        assert_eq!(std::fs::read_to_string(new.join("preferences.json")).unwrap(), "new");
+        assert_eq!(
+            std::fs::read_to_string(new.join("preferences.json")).unwrap(),
+            "new"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

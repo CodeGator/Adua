@@ -44,28 +44,59 @@ fn spots(v: &SystemView<'_>, bl: &BarLay, k: usize, tick: f32) -> Vec<Spot> {
 
     // A repeat sign, or a multirest, stands for the notes: mark it.
     if bar.simile != Simile::None || bl.run > 1 {
-        let first_note = bl.beats_x.get(k).and_then(|x| x.first()).copied().unwrap_or(bl.x + 20.0 * z);
+        let first_note = bl
+            .beats_x
+            .get(k)
+            .and_then(|x| x.first())
+            .copied()
+            .unwrap_or(bl.x + 20.0 * z);
         // The one sign of a two-bar repeat is on the bar line between its bars.
-        let second = bar.simile == Simile::Two && track.bars[..bl.bar].iter().rev().take_while(|b| b.simile == Simile::Two).count() % 2 == 1;
+        let second = bar.simile == Simile::Two
+            && track.bars[..bl.bar]
+                .iter()
+                .rev()
+                .take_while(|b| b.simile == Simile::Two)
+                .count()
+                % 2
+                == 1;
         let kbar = v.sys.bars.iter().position(|b| b.bar == bl.bar).unwrap_or(0);
         let x = if bl.run > 1 {
             o.x + bl.x + bl.w * 0.5
         } else if second && kbar > 0 {
             o.x + bl.x
-        } else if bar.simile == Simile::Two && !second && v.sys.bars.get(kbar + 1).is_some() && track.bars.get(bl.bar + 1).is_some_and(|b| b.simile == Simile::Two) {
+        } else if bar.simile == Simile::Two
+            && !second
+            && v.sys.bars.get(kbar + 1).is_some()
+            && track
+                .bars
+                .get(bl.bar + 1)
+                .is_some_and(|b| b.simile == Simile::Two)
+        {
             o.x + bl.x + bl.w
         } else {
             o.x + (first_note + bl.x + bl.w) * 0.5 - 4.0 * z
         };
         let r = Vec2::new(13.0 * z, g.ls * 1.7);
         for (sy, _) in g.std_staves() {
-            out.push(Spot { at: Pos2::new(x, y0 + sy + 2.0 * g.ls), r, staff: STD });
+            out.push(Spot {
+                at: Pos2::new(x, y0 + sy + 2.0 * g.ls),
+                r,
+                staff: STD,
+            });
         }
         if g.tab {
-            out.push(Spot { at: Pos2::new(x, y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5), r, staff: TAB });
+            out.push(Spot {
+                at: Pos2::new(x, y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5),
+                r,
+                staff: TAB,
+            });
         }
         if g.num {
-            out.push(Spot { at: Pos2::new(x, y0 + g.num_y()), r: num_r, staff: NUM });
+            out.push(Spot {
+                at: Pos2::new(x, y0 + g.num_y()),
+                r: num_r,
+                staff: NUM,
+            });
         }
         return out;
     }
@@ -78,9 +109,15 @@ fn spots(v: &SystemView<'_>, bl: &BarLay, k: usize, tick: f32) -> Vec<Spot> {
             continue;
         }
         let beats = bar.voice(voice);
-        let Some(j) = beat_at(beats, tick) else { continue };
+        let Some(j) = beat_at(beats, tick) else {
+            continue;
+        };
         let beat = &beats[j];
-        let xs = if voice == 0 { bl.beats_x[k].clone() } else { bl.voice_xs(beats).0 };
+        let xs = if voice == 0 {
+            bl.beats_x[k].clone()
+        } else {
+            bl.voice_xs(beats).0
+        };
         let Some(&bx) = xs.get(j) else { continue };
         let x = o.x + bx;
         if beat.is_rest() {
@@ -91,25 +128,52 @@ fn spots(v: &SystemView<'_>, bl: &BarLay, k: usize, tick: f32) -> Vec<Spot> {
                     (true, false) => 2.0 * g.ls,
                 };
                 for (sy, _) in g.std_staves() {
-                    out.push(Spot { at: Pos2::new(x, y0 + sy + 2.0 * g.ls + shift), r: rest_r, staff: STD });
+                    out.push(Spot {
+                        at: Pos2::new(x, y0 + sy + 2.0 * g.ls + shift),
+                        r: rest_r,
+                        staff: STD,
+                    });
                 }
             } else if g.tab && !(multi && voice > 0) {
-                out.push(Spot { at: Pos2::new(x, y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5), r: rest_r, staff: TAB });
+                out.push(Spot {
+                    at: Pos2::new(x, y0 + g.tab_top + (g.strings as f32 - 1.0) * g.ts * 0.5),
+                    r: rest_r,
+                    staff: TAB,
+                });
             }
         } else {
             for n in &beat.notes {
                 if g.std {
-                    let pos = draw::note_staff_pos(track, track.clef_at(bl.bar), beat, key, n, st.capo_affects_std);
-                    out.push(Spot { at: Pos2::new(x, y0 + g.pos_y(pos)), r: std_r, staff: STD });
+                    let pos = draw::note_staff_pos(
+                        track,
+                        track.clef_at(bl.bar),
+                        beat,
+                        key,
+                        n,
+                        st.capo_affects_std,
+                    );
+                    out.push(Spot {
+                        at: Pos2::new(x, y0 + g.pos_y(pos)),
+                        r: std_r,
+                        staff: STD,
+                    });
                 }
                 if g.tab && g.tab_row(track, n) < g.strings && (!n.tie || st.tied_in_tab) {
-                    out.push(Spot { at: Pos2::new(x, y0 + g.string_y(g.tab_row(track, n))), r: tab_r, staff: TAB });
+                    out.push(Spot {
+                        at: Pos2::new(x, y0 + g.string_y(g.tab_row(track, n))),
+                        r: tab_r,
+                        staff: TAB,
+                    });
                 }
             }
         }
         // The numbered lane shows voice 1.
         if g.num && voice == 0 {
-            out.push(Spot { at: Pos2::new(x, y0 + g.num_y()), r: num_r, staff: NUM });
+            out.push(Spot {
+                at: Pos2::new(x, y0 + g.num_y()),
+                r: num_r,
+                staff: NUM,
+            });
         }
     }
     out
@@ -119,26 +183,51 @@ fn spots(v: &SystemView<'_>, bl: &BarLay, k: usize, tick: f32) -> Vec<Spot> {
 fn glow(p: &Painter, spot: &Spot, color: Color32) {
     for (size, alpha) in [(1.7, 22), (1.4, 32), (1.1, 44), (0.8, 52)] {
         let r = spot.r * size;
-        p.rect_filled(Rect::from_center_size(spot.at, r * 2.0), r.x.min(r.y), tinted(color, alpha));
+        p.rect_filled(
+            Rect::from_center_size(spot.at, r * 2.0),
+            r.x.min(r.y),
+            tinted(color, alpha),
+        );
     }
 }
 
 /// Marks what is playing in this line of music, over the notes.
 pub(super) fn draw_system_playing(v: &SystemView<'_>) {
     let (p, dc, o, z, sys) = (v.p, v.dc, v.o, v.z, v.sys);
-    let Some((pb, tick)) = dc.play_tick else { return };
+    let Some((pb, tick)) = dc.play_tick else {
+        return;
+    };
     if matches!(dc.play_note, PlayNote::Column | PlayNote::None) {
         return;
     }
-    let Some(bl) = sys.bars.iter().find(|b| (b.bar..b.bar + b.run.max(1)).contains(&pb)) else { return };
+    let Some(bl) = sys
+        .bars
+        .iter()
+        .find(|b| (b.bar..b.bar + b.run.max(1)).contains(&pb))
+    else {
+        return;
+    };
     if dc.play_note == PlayNote::Arrows {
-        let k = bl.cols_t.partition_point(|&t| t as f32 <= tick).saturating_sub(1);
-        let (Some(&cx), Some(&cw)) = (bl.cols_x.get(k), bl.cols_w.get(k)) else { return };
+        let k = bl
+            .cols_t
+            .partition_point(|&t| t as f32 <= tick)
+            .saturating_sub(1);
+        let (Some(&cx), Some(&cw)) = (bl.cols_x.get(k), bl.cols_w.get(k)) else {
+            return;
+        };
         let x = o.x + cx + cw * 0.35;
         let (w, h) = (6.0 * z, 10.0 * z);
         for (tip, back) in [(v.y0 + 20.0 * z, -h), (v.y0 + sys.h - 18.0 * z, h)] {
-            let points = vec![Pos2::new(x, tip), Pos2::new(x - w, tip + back), Pos2::new(x + w, tip + back)];
-            p.add(egui::Shape::convex_polygon(points, dc.play_color, PStroke::NONE));
+            let points = vec![
+                Pos2::new(x, tip),
+                Pos2::new(x - w, tip + back),
+                Pos2::new(x + w, tip + back),
+            ];
+            p.add(egui::Shape::convex_polygon(
+                points,
+                dc.play_color,
+                PStroke::NONE,
+            ));
         }
         return;
     }
@@ -158,7 +247,12 @@ pub(super) fn draw_system_playing(v: &SystemView<'_>) {
                 .map(|s| Rect::from_center_size(s.at, s.r * 2.0))
                 .reduce(|a, b| a.union(b));
             if let Some(area) = area {
-                p.rect_stroke(area.expand(1.5 * z), 3.0 * z, PStroke::new(1.8 * z, dc.play_color), egui::StrokeKind::Outside);
+                p.rect_stroke(
+                    area.expand(1.5 * z),
+                    3.0 * z,
+                    PStroke::new(1.8 * z, dc.play_color),
+                    egui::StrokeKind::Outside,
+                );
             }
         }
     }

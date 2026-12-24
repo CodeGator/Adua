@@ -3,9 +3,9 @@
 //! under the cursor; the add button opens the chord editor, the remove button
 //! takes the selected chord off every beat of the track.
 
-use crate::num;
 use super::App;
 use crate::model::*;
+use crate::num;
 use egui::{Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Vec2};
 
 const CELL: Vec2 = Vec2::new(70.0, 92.0);
@@ -21,7 +21,8 @@ impl App {
                 {
                     let mut sample = b.clone();
                     // A chord with no fingering of its own is drawn the way the Chord window would.
-                    if sample.chord_frets.is_none() && sample.is_rest() && self.tr().strings() == 6 {
+                    if sample.chord_frets.is_none() && sample.is_rest() && self.tr().strings() == 6
+                    {
                         sample.chord_frets = crate::chart::shape(name);
                     }
                     out.push((name.clone(), sample));
@@ -50,47 +51,101 @@ impl App {
             .default_pos(Pos2::new(250.0, 140.0))
             .show(ctx, |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new("CHORD DIAGRAM LIBRARY").size(15.0).family(FontFamily::Name("bold".into())).color(Color32::from_gray(235)));
+                    ui.label(
+                        RichText::new("CHORD DIAGRAM LIBRARY")
+                            .size(15.0)
+                            .family(FontFamily::Name("bold".into()))
+                            .color(Color32::from_gray(235)),
+                    );
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                        if ui.add_enabled(selected.is_some(), egui::Button::new(RichText::new("\u{2715}").size(14.0))).on_hover_text("Remove this chord from every beat of the track").on_disabled_hover_text("Put the cursor on a beat with a chord to remove it").clicked() {
+                        if ui
+                            .add_enabled(
+                                selected.is_some(),
+                                egui::Button::new(RichText::new("\u{2715}").size(14.0)),
+                            )
+                            .on_hover_text("Remove this chord from every beat of the track")
+                            .on_disabled_hover_text(
+                                "Put the cursor on a beat with a chord to remove it",
+                            )
+                            .clicked()
+                        {
                             remove = true;
                         }
-                        if ui.button(RichText::new("\u{25A6}+").size(14.0)).on_hover_text("Add a chord\u{2026}").clicked() {
+                        if ui
+                            .button(RichText::new("\u{25A6}+").size(14.0))
+                            .on_hover_text("Add a chord\u{2026}")
+                            .clicked()
+                        {
                             add = true;
                         }
                     });
                 });
                 ui.add_space(4.0);
-                egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-                    let w = ui.available_width().max(CELL.x);
-                    let cols = num::whole::<usize>(((w - 8.0) / CELL.x).floor().max(1.0));
-                    let rows = chords.len().div_ceil(cols).max(1);
-                    let h = (rows as f32 * CELL.y + 12.0).max(ui.available_height());
-                    let (area, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
-                    ui.painter().rect_filled(area, 2.0, Color32::WHITE);
-                    if chords.is_empty() {
-                        ui.painter().text(area.center_top() + Vec2::new(0.0, 30.0), Align2::CENTER_CENTER, "No chords yet: press + to add one.", FontId::proportional(12.0), Color32::from_gray(120));
-                    }
-                    let tr = self.tr().clone();
-                    for (k, (name, beat)) in chords.iter().enumerate() {
-                        let cell = Rect::from_min_size(area.min + Vec2::new(6.0 + (k % cols) as f32 * CELL.x, 6.0 + (k / cols) as f32 * CELL.y), CELL - Vec2::splat(4.0));
-                        let resp = ui.interact(cell, ui.id().with(("chord", k)), Sense::click());
-                        let p = ui.painter();
-                        if selected.as_deref() == Some(name.as_str()) {
-                            p.rect_filled(cell, 3.0, Color32::from_rgb(200, 220, 250));
-                        } else if resp.hovered() {
-                            p.rect_filled(cell, 3.0, Color32::from_gray(235));
+                egui::ScrollArea::vertical()
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        let w = ui.available_width().max(CELL.x);
+                        let cols = num::whole::<usize>(((w - 8.0) / CELL.x).floor().max(1.0));
+                        let rows = chords.len().div_ceil(cols).max(1);
+                        let h = (rows as f32 * CELL.y + 12.0).max(ui.available_height());
+                        let (area, _) = ui.allocate_exact_size(Vec2::new(w, h), Sense::hover());
+                        ui.painter().rect_filled(area, 2.0, Color32::WHITE);
+                        if chords.is_empty() {
+                            ui.painter().text(
+                                area.center_top() + Vec2::new(0.0, 30.0),
+                                Align2::CENTER_CENTER,
+                                "No chords yet: press + to add one.",
+                                FontId::proportional(12.0),
+                                Color32::from_gray(120),
+                            );
                         }
-                        p.text(Pos2::new(cell.center().x, cell.top() + 4.0), Align2::CENTER_TOP, name, FontId::new(13.0, FontFamily::Name("serif-bold".into())), Color32::BLACK);
-                        crate::score::draw_diagram(p, &tr, beat, Pos2::new(cell.center().x, cell.top() + 22.0), 1.15, self.file.song.style.chord_style, Color32::BLACK);
-                        if resp.double_clicked() {
-                            edit = true;
+                        let tr = self.tr().clone();
+                        for (k, (name, beat)) in chords.iter().enumerate() {
+                            let cell = Rect::from_min_size(
+                                area.min
+                                    + Vec2::new(
+                                        6.0 + (k % cols) as f32 * CELL.x,
+                                        6.0 + (k / cols) as f32 * CELL.y,
+                                    ),
+                                CELL - Vec2::splat(4.0),
+                            );
+                            let resp =
+                                ui.interact(cell, ui.id().with(("chord", k)), Sense::click());
+                            let p = ui.painter();
+                            if selected.as_deref() == Some(name.as_str()) {
+                                p.rect_filled(cell, 3.0, Color32::from_rgb(200, 220, 250));
+                            } else if resp.hovered() {
+                                p.rect_filled(cell, 3.0, Color32::from_gray(235));
+                            }
+                            p.text(
+                                Pos2::new(cell.center().x, cell.top() + 4.0),
+                                Align2::CENTER_TOP,
+                                name,
+                                FontId::new(13.0, FontFamily::Name("serif-bold".into())),
+                                Color32::BLACK,
+                            );
+                            crate::score::draw_diagram(
+                                p,
+                                &tr,
+                                beat,
+                                Pos2::new(cell.center().x, cell.top() + 22.0),
+                                1.15,
+                                self.file.song.style.chord_style,
+                                Color32::BLACK,
+                            );
+                            if resp.double_clicked() {
+                                edit = true;
+                            }
+                            if resp
+                                .on_hover_text(format!(
+                                    "Click to put {name} on this beat; double-click to change it"
+                                ))
+                                .clicked()
+                            {
+                                put = Some((name.clone(), beat.clone()));
+                            }
                         }
-                        if resp.on_hover_text(format!("Click to put {name} on this beat; double-click to change it")).clicked() {
-                            put = Some((name.clone(), beat.clone()));
-                        }
-                    }
-                });
+                    });
             });
         if let Some((name, sample)) = put {
             let notes_empty = self.cur_beat().is_rest();

@@ -5,9 +5,9 @@
 //! changes nothing in the song or the program.
 //! See "Decisions to keep" in `docs/handoff.md`.
 
+use super::App;
 use super::ai::{self, Ask, Pending, Provider, Turn};
 use super::aitext;
-use super::App;
 use crate::model::*;
 use egui::{Frame, Margin, RichText, Ui};
 
@@ -44,7 +44,10 @@ impl AiPanel {
         };
         self.pending = None;
         match answer {
-            Ok(text) => self.turns.push(Turn { from_user: false, text }),
+            Ok(text) => self.turns.push(Turn {
+                from_user: false,
+                text,
+            }),
             Err(e) => {
                 self.take_back();
                 self.error = Some(e.to_string());
@@ -120,7 +123,11 @@ impl App {
             mb.den
         );
         let facts = super::aifacts::passage_facts(&beat_notes(track, a, b));
-        let text = if facts.is_empty() { format!("{head}\n\n{}", tab.trim()) } else { format!("{head}\n\n{}\n\n{facts}", tab.trim()) };
+        let text = if facts.is_empty() {
+            format!("{head}\n\n{}", tab.trim())
+        } else {
+            format!("{head}\n\n{}\n\n{facts}", tab.trim())
+        };
         Some((a, b, text))
     }
 
@@ -137,7 +144,13 @@ impl App {
         if facts.is_empty() {
             return None;
         }
-        let key = self.file.song.master.first().map(|m| super::popups::key_label(m.key, m.key_minor)).unwrap_or_default();
+        let key = self
+            .file
+            .song
+            .master
+            .first()
+            .map(|m| super::popups::key_label(m.key, m.key_minor))
+            .unwrap_or_default();
         Some(format!("{facts}\nThe key signature at the start is {key}."))
     }
 
@@ -163,14 +176,29 @@ impl App {
     /// question doesn't wait for the load. Once per model and context size, and again only after
     /// it has had time to unload. Nothing of the person's is sent.
     fn ai_warm(&self, ctx: &egui::Context, p: &mut AiPanel, current: Option<&(Provider, String)>) {
-        let Some((Provider::Ollama, model)) = current else { return };
+        let Some((Provider::Ollama, model)) = current else {
+            return;
+        };
         if !self.prefs.ollama_warm || model.trim().is_empty() {
             return;
         }
-        let key = format!("{}|{}|{}", self.prefs.ollama_url.trim(), model.trim(), self.prefs.ollama_context);
-        let fresh = p.warmed.as_ref().is_some_and(|(k, at)| *k == key && at.elapsed() < ai::OLLAMA_REWARM);
+        let key = format!(
+            "{}|{}|{}",
+            self.prefs.ollama_url.trim(),
+            model.trim(),
+            self.prefs.ollama_context
+        );
+        let fresh = p
+            .warmed
+            .as_ref()
+            .is_some_and(|(k, at)| *k == key && at.elapsed() < ai::OLLAMA_REWARM);
         if !fresh {
-            ai::warm_ollama(ctx, &self.prefs.ollama_url, model.trim(), self.prefs.ollama_context);
+            ai::warm_ollama(
+                ctx,
+                &self.prefs.ollama_url,
+                model.trim(),
+                self.prefs.ollama_context,
+            );
             p.warmed = Some((key, std::time::Instant::now()));
         }
     }
@@ -182,8 +210,14 @@ impl App {
             return;
         }
         let providers = self.ai_providers();
-        let Some((provider, model)) = providers.iter().find(|(p, _)| Some(*p) == panel.choice).or(providers.first()).cloned() else {
-            panel.error = Some("No AI provider is switched on. Turn one on in Preferences > AI.".into());
+        let Some((provider, model)) = providers
+            .iter()
+            .find(|(p, _)| Some(*p) == panel.choice)
+            .or(providers.first())
+            .cloned()
+        else {
+            panel.error =
+                Some("No AI provider is switched on. Turn one on in Preferences > AI.".into());
             return;
         };
         // Claude Code has a default of its own; the others must be told.
@@ -200,7 +234,10 @@ impl App {
         if let Some(context) = self.ai_context() {
             extra.push(context);
         }
-        panel.turns.push(Turn { from_user: true, text: question.clone() });
+        panel.turns.push(Turn {
+            from_user: true,
+            text: question.clone(),
+        });
         let mut turns = panel.turns.clone();
         if !extra.is_empty()
             && let Some(last) = turns.last_mut()
@@ -213,7 +250,11 @@ impl App {
             ollama_context: self.prefs.ollama_context,
             ollama_keep: self.prefs.ollama_warm,
             model,
-            key: if provider == Provider::Claude { ai::key::get().unwrap_or_default() } else { String::new() },
+            key: if provider == Provider::Claude {
+                ai::key::get().unwrap_or_default()
+            } else {
+                String::new()
+            },
             system: ai::SYSTEM.into(),
             turns,
         };
@@ -232,37 +273,54 @@ impl App {
         let mut p = std::mem::take(&mut self.ai);
         p.poll();
         let providers = self.ai_providers();
-        let current = providers.iter().find(|(q, _)| Some(*q) == p.choice).or(providers.first()).cloned();
+        let current = providers
+            .iter()
+            .find(|(q, _)| Some(*q) == p.choice)
+            .or(providers.first())
+            .cloned();
         self.ai_warm(&ctx, &mut p, current.as_ref());
 
         // "New chat" lives at the top, where a small panel can't push it out of view.
         let can_clear = !p.turns.is_empty() && !p.busy();
         let mut new_chat = false;
-        egui::Panel::top("ai-top").frame(Frame::new().inner_margin(Margin::symmetric(10, 6))).resizable(false).show(ui, |ui| {
-            match &current {
-                None => {
-                    ui.label(RichText::new("No AI provider is switched on.").color(egui::Color32::from_rgb(235, 170, 90)));
-                    ui.horizontal_wrapped(|ui| {
-                        // A model that is set up but switched off: one click to switch it on.
-                        let model = self.prefs.ollama_model.trim().to_string();
-                        if !model.is_empty()
-                            && ui.button("Switch on Ollama").on_hover_text("Use the model you chose in AI Preferences").clicked()
-                        {
-                            self.prefs.ollama_on = true;
-                            self.prefs.save();
-                        }
-                        if ui.button("AI Preferences").clicked() {
-                            self.open_prefs_ai();
-                        }
-                        new_chat |= ui.add_enabled(can_clear, egui::Button::new("New chat")).clicked();
-                    });
+        egui::Panel::top("ai-top")
+            .frame(Frame::new().inner_margin(Margin::symmetric(10, 6)))
+            .resizable(false)
+            .show(ui, |ui| {
+                match &current {
+                    None => {
+                        ui.label(
+                            RichText::new("No AI provider is switched on.")
+                                .color(egui::Color32::from_rgb(235, 170, 90)),
+                        );
+                        ui.horizontal_wrapped(|ui| {
+                            // A model that is set up but switched off: one click to switch it on.
+                            let model = self.prefs.ollama_model.trim().to_string();
+                            if !model.is_empty()
+                                && ui
+                                    .button("Switch on Ollama")
+                                    .on_hover_text("Use the model you chose in AI Preferences")
+                                    .clicked()
+                            {
+                                self.prefs.ollama_on = true;
+                                self.prefs.save();
+                            }
+                            if ui.button("AI Preferences").clicked() {
+                                self.open_prefs_ai();
+                            }
+                            new_chat |= ui
+                                .add_enabled(can_clear, egui::Button::new("New chat"))
+                                .clicked();
+                        });
+                    }
+                    Some(_) => {
+                        // Nothing about the provider or model here: that is in AI Preferences.
+                        new_chat |= ui
+                            .add_enabled(can_clear, egui::Button::new("New chat"))
+                            .clicked();
+                    }
                 }
-                Some(_) => {
-                    // Nothing about the provider or model here: that is in AI Preferences.
-                    new_chat |= ui.add_enabled(can_clear, egui::Button::new("New chat")).clicked();
-                }
-            }
-        });
+            });
 
         if new_chat {
             p.turns.clear();
@@ -361,11 +419,21 @@ fn beat_notes(track: &Track, from: usize, to: usize) -> Vec<super::aifacts::Beat
     track.bars[from..=to]
         .iter()
         .enumerate()
-        .flat_map(|(i, bar)| bar.beats.iter().enumerate().map(move |(j, beat)| (from + i + 1, j + 1, beat)))
+        .flat_map(|(i, bar)| {
+            bar.beats
+                .iter()
+                .enumerate()
+                .map(move |(j, beat)| (from + i + 1, j + 1, beat))
+        })
         .map(|(bar, beat, bt)| super::aifacts::BeatNotes {
             bar,
             beat,
-            pitches: bt.notes.iter().filter(|n| !n.dead).map(|n| track.pitch(n)).collect(),
+            pitches: bt
+                .notes
+                .iter()
+                .filter(|n| !n.dead)
+                .map(|n| track.pitch(n))
+                .collect(),
         })
         .collect()
 }
@@ -380,10 +448,18 @@ mod tests {
     #[test]
     #[ignore]
     fn summary_live() {
-        let song = crate::fileio::load_song(std::path::Path::new("samples/Morning Walk.gp")).expect("sample song");
-        let track = song.tracks.iter().find(|t| t.has_strings()).expect("a string track");
+        let song = crate::fileio::load_song(std::path::Path::new("samples/Morning Walk.gp"))
+            .expect("sample song");
+        let track = song
+            .tracks
+            .iter()
+            .find(|t| t.has_strings())
+            .expect("a string track");
         let bars = super::super::aifacts::passage_facts(&beat_notes(track, 0, 1));
-        let whole = super::super::aifacts::track_facts(&beat_notes(track, 0, track.bars.len() - 1), track.bars.len());
+        let whole = super::super::aifacts::track_facts(
+            &beat_notes(track, 0, track.bars.len() - 1),
+            track.bars.len(),
+        );
         println!("BARS 1-2:\n{bars}\n\nWHOLE TRACK:\n{whole}\n");
         let question = "What scale fits these bars?";
         let a = Ask {
@@ -394,7 +470,12 @@ mod tests {
             model: std::env::var("OLLAMA_MODEL").unwrap_or_else(|_| "qwen3:8b".into()),
             key: String::new(),
             system: ai::SYSTEM.into(),
-            turns: vec![Turn { from_user: true, text: format!("Bars 1 to 2 of the track:\n{bars}\n\n{whole}\n\nQuestion: {question}") }],
+            turns: vec![Turn {
+                from_user: true,
+                text: format!(
+                    "Bars 1 to 2 of the track:\n{bars}\n\n{whole}\n\nQuestion: {question}"
+                ),
+            }],
         };
         let answer = ai::ask_now(&a).expect("Ollama should answer");
         println!("ANSWER: {answer}");

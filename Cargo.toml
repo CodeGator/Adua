@@ -7,7 +7,7 @@ members = [".", "xtask", "crates/*"]
 name = "adua"
 # The one place the version lives. Change it with `cargo xtask version set X.Y.Z`; the app,
 # the .exe's version info and the installer all read it from here.
-version = "0.33.0"
+version = "0.34.0"
 edition = "2024"
 rust-version = "1.95"
 license = "GPL-3.0-or-later"
@@ -59,7 +59,9 @@ egui-phosphor = "0.14"
 egui_dock = { version = "0.21", features = ["serde"] }
 image = { version = "0.25", default-features = false, features = ["png"] }
 flate2 = "1"
-# Checks a downloaded update against the release's checksum.
+# Checks a downloaded update against the release's checksum, and the checksums against the
+# owner's signature.
+minisign-verify = "0.3"
 sha2 = "0.10"
 
 [dev-dependencies]

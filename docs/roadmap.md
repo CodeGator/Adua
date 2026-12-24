@@ -174,13 +174,15 @@ saved at all, so it needs no file format.
   a red, blue, green and orange pen (four widths), a highlighter (five colours) and an eraser that
   need no selecting, Show/Hide, Clear, and undo and redo of their own; it prints and exports while
   it shows; with the markup shown and a tool in hand the app is in markup mode (the mouse draws, the
-  panels and the other ribbon tabs are dimmed and shut, the score has a border and a note with Done,
-  the keyboard doesn't edit; playing, zoom, layout and the Tracks panel still work; Esc leaves it; floating panels and windows aren't dimmed); it never touches the file,
+  panels are hidden and the other ribbon tabs shut, the score has a border and a note with Done,
+  the keyboard doesn't edit; playing, zoom, layout and the Tracks panel still work; Esc leaves it); it never touches the file,
   the music's undo or the "modified" mark, stays with its tab and is gone when the score closes.
   Ink belongs to a page and a place on it, so it doesn't move when the score is changed. Not built:
   text notes, straight lines and shapes, a warning on closing a score that has markup (only a
-  status line when a tool is picked), shortcuts, a stylus's pressure; not tried by the owner, nor
-  printed on paper, nor with a pen tablet or a touch screen. Chord charts have no markup.
+  status line when a tool is picked), shortcuts, a stylus's pressure. Tried by the owner with a
+  mouse, printed on paper with a score, and with floating panels (0.34.0 hides them in markup
+  mode); a pen tablet and a touch screen are not wanted (the owner uses a mouse). Chord charts have
+  no markup.
 - [ ] Colour in the lyrics (a word, a syllable or a line), kept in the custom file. Open points: that
   the colour follows the lyric if the lyrics are edited, and what the Lyrics tool and any export
   (ChordPro, text) do with it: the text stays as it is, the colour is dropped, and the save says so.

@@ -1,5 +1,5 @@
 # Builds Adua's installer and portable zip. On the release branch it also drafts the GitHub
-# release; publishing it is done by hand (docs/development.md).
+# release; signing its checksums and publishing it are done by hand (docs/development.md).
 name: Release
 
 on:
@@ -59,6 +59,16 @@ jobs:
           fi
           version=$(cargo xtask version)
           echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      # The checksums of a release are signed by hand with the owner's key, which installed copies
+      # check. A build still holding the placeholder could never be updated from.
+      - name: Check that the update key is made
+        if: github.ref == 'refs/heads/release'
+        run: |
+          if grep -q REPLACE_ME src/update-key.pub; then
+            echo "::error::No update key: run tools/sign-release.ps1 -Init and commit src/update-key.pub."
+            exit 1
+          fi
 
       - name: Install WiX
         run: dotnet tool install --global wix --version 5.0.2
@@ -127,6 +137,9 @@ jobs:
           else
             notes=$(gh api "repos/$GH_REPO/releases/generate-notes" \
               -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" --jq .body)
+            # The signature belongs to the checksum file being replaced, so it goes: it is made
+            # again by hand (tools/sign-release.ps1).
+            gh release delete-asset "$tag" SHA256SUMS.txt.minisig --yes 2> /dev/null || true
             gh release upload "$tag" "${files[@]}" --clobber
             gh release edit "$tag" --target "$GITHUB_SHA" --title "$title" \
               --prerelease="$prerelease" --notes "$notes"

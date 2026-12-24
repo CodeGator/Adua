@@ -4,8 +4,8 @@
 //! The output belongs to a thread of its own. The audio thread (which must never wait) and the
 //! screen only drop `MidiCmd`s into a bounded channel; the MIDI thread sends them when due.
 
-use crate::num;
 use crate::model::{Patch, Track};
+use crate::num;
 use midir::{MidiInput, MidiInputConnection, MidiOutput, MidiOutputConnection};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -26,7 +26,11 @@ pub use adua_model::midimap::*;
 /// The names of the MIDI output ports connected now.
 pub fn output_port_names() -> Vec<String> {
     match MidiOutput::new(CLIENT) {
-        Ok(m) => m.ports().iter().filter_map(|p| m.port_name(p).ok()).collect(),
+        Ok(m) => m
+            .ports()
+            .iter()
+            .filter_map(|p| m.port_name(p).ok())
+            .collect(),
         Err(_) => vec![],
     }
 }
@@ -34,7 +38,11 @@ pub fn output_port_names() -> Vec<String> {
 /// The names of the MIDI input ports connected now.
 pub fn input_port_names() -> Vec<String> {
     match MidiInput::new(CLIENT) {
-        Ok(m) => m.ports().iter().filter_map(|p| m.port_name(p).ok()).collect(),
+        Ok(m) => m
+            .ports()
+            .iter()
+            .filter_map(|p| m.port_name(p).ok())
+            .collect(),
         Err(_) => vec![],
     }
 }
@@ -75,16 +83,31 @@ fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
     let mut sounds: [Option<(u8, u8, u8)>; 16] = [None; 16];
     loop {
         let wait = match due.iter().map(|d| d.at).min() {
-            Some(t) => t.saturating_duration_since(Instant::now()).min(Duration::from_millis(20)),
+            Some(t) => t
+                .saturating_duration_since(Instant::now())
+                .min(Duration::from_millis(20)),
             None => Duration::from_millis(100),
         };
         match rx.recv_timeout(wait) {
-            Ok(MidiCmd::Note { ch, pitch, vel, delay, dur, bend, sound }) => {
+            Ok(MidiCmd::Note {
+                ch,
+                pitch,
+                vel,
+                delay,
+                dur,
+                bend,
+                sound,
+            }) => {
                 if let Some(new) = sound.filter(|_| ch != DRUM_CHANNEL)
                     && sounds[(ch & 15) as usize] != Some(new)
                 {
                     sounds[(ch & 15) as usize] = Some(new);
-                    let patch = Patch { msb: new.0, lsb: new.1, program: new.2, label: String::new() };
+                    let patch = Patch {
+                        msb: new.0,
+                        lsb: new.1,
+                        program: new.2,
+                        label: String::new(),
+                    };
                     for message in sound_messages(ch, &patch) {
                         send(&mut out, &message);
                     }
@@ -92,7 +115,10 @@ fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
                 let on = Instant::now() + Duration::from_secs_f32(delay.max(0.0));
                 let dur = dur.max(0.01);
                 // The same note still sounding stops just before this one starts.
-                for d in due.iter_mut().filter(|d| d.rank == Rank::Off && d.bytes[0] & 15 == ch && d.bytes[1] == pitch) {
+                for d in due
+                    .iter_mut()
+                    .filter(|d| d.rank == Rank::Off && d.bytes[0] & 15 == ch && d.bytes[1] == pitch)
+                {
                     d.at = d.at.min(on);
                 }
                 if let Some(bend) = bend.filter(|b| !b.is_empty()) {
@@ -101,16 +127,32 @@ fn run(rx: Receiver<MidiCmd>, mut out: MidiOutputConnection) {
                     let mut t = 0.0f32;
                     loop {
                         let v = bend_value(curve_at(&bend, t));
-                        due.push(Due { at: on + Duration::from_secs_f32(t), bytes: [0xE0 | ch, (v & 127) as u8, ((v >> 7) & 127) as u8], rank: Rank::Bend });
+                        due.push(Due {
+                            at: on + Duration::from_secs_f32(t),
+                            bytes: [0xE0 | ch, (v & 127) as u8, ((v >> 7) & 127) as u8],
+                            rank: Rank::Bend,
+                        });
                         if t >= end {
                             break;
                         }
                         t = (t + 0.01).min(end);
                     }
-                    due.push(Due { at: on + Duration::from_secs_f32(dur), bytes: [0xE0 | ch, 0, 0x40], rank: Rank::Reset });
+                    due.push(Due {
+                        at: on + Duration::from_secs_f32(dur),
+                        bytes: [0xE0 | ch, 0, 0x40],
+                        rank: Rank::Reset,
+                    });
                 }
-                due.push(Due { at: on, bytes: [0x90 | ch, pitch, vel], rank: Rank::On });
-                due.push(Due { at: on + Duration::from_secs_f32(dur), bytes: [0x80 | ch, pitch, 0], rank: Rank::Off });
+                due.push(Due {
+                    at: on,
+                    bytes: [0x90 | ch, pitch, vel],
+                    rank: Rank::On,
+                });
+                due.push(Due {
+                    at: on + Duration::from_secs_f32(dur),
+                    bytes: [0x80 | ch, pitch, 0],
+                    rank: Rank::Off,
+                });
             }
             Ok(MidiCmd::Raw(b)) => {
                 // A sound set another way: the next note that names one sends it again.
@@ -228,7 +270,11 @@ impl Midi {
                     // The screen picks them up on its next frame.
                     if let Some((control, value)) = control_message(bytes) {
                         // Dropped when the screen has stopped taking them.
-                        let _ = tx.try_send(Heard { control, value, at: Instant::now() });
+                        let _ = tx.try_send(Heard {
+                            control,
+                            value,
+                            at: Instant::now(),
+                        });
                     }
                 },
                 (),
@@ -261,7 +307,10 @@ impl Midi {
 
     /// The notes and controls received since last asked, in the order they arrived.
     pub fn take_heard(&self) -> Vec<Heard> {
-        self.heard.as_ref().map(|r| r.try_iter().collect()).unwrap_or_default()
+        self.heard
+            .as_ref()
+            .map(|r| r.try_iter().collect())
+            .unwrap_or_default()
     }
 
     /// A message as if a device had sent it.
@@ -272,7 +321,11 @@ impl Midi {
             (self.pretend, self.heard) = (Some(tx), Some(rx));
         }
         if let (Some(tx), Some((control, value))) = (&self.pretend, control_message(bytes)) {
-            let _ = tx.send(Heard { control, value, at: Instant::now() });
+            let _ = tx.send(Heard {
+                control,
+                value,
+                at: Instant::now(),
+            });
         }
     }
 
@@ -288,7 +341,15 @@ impl Midi {
     }
 
     /// Like `preview_note`, with the pitch moving along `bend` ((seconds, semitones) points).
-    pub fn preview_bent(&self, channel: u8, patch: &Patch, pitch: u8, velocity: u8, ms: u64, bend: Option<std::sync::Arc<[(f32, f32)]>>) {
+    pub fn preview_bent(
+        &self,
+        channel: u8,
+        patch: &Patch,
+        pitch: u8,
+        velocity: u8,
+        ms: u64,
+        bend: Option<std::sync::Arc<[(f32, f32)]>>,
+    ) {
         let Some(tx) = &self.output else {
             return;
         };
@@ -343,21 +404,28 @@ impl Midi {
         };
         let channels = playing(tracks);
         for (t, p) in tracks.iter().zip(&channels) {
-          for ch in p.all(t.tuning.len()) {
-            if ch != DRUM_CHANNEL {
-                for message in sound_messages(ch, &t.patch()) {
-                    let _ = tx.try_send(MidiCmd::Raw(message));
+            for ch in p.all(t.tuning.len()) {
+                if ch != DRUM_CHANNEL {
+                    for message in sound_messages(ch, &t.patch()) {
+                        let _ = tx.try_send(MidiCmd::Raw(message));
+                    }
+                }
+                // Each track's volume is in its note velocities; this is the master volume.
+                let _ = tx.try_send(MidiCmd::Raw(volume_message(ch, self.channel_volume())));
+                let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, t.pan)));
+                // The pitch wheel reaches BEND_RANGE semitones each way (RPN 0), so a bend of any
+                // size fits.
+                for b in [
+                    [101u8, 0],
+                    [100, 0],
+                    [6, num::whole::<u8>(BEND_RANGE)],
+                    [38, 0],
+                    [101, 127],
+                    [100, 127],
+                ] {
+                    let _ = tx.try_send(MidiCmd::Raw(vec![0xB0 | ch, b[0], b[1]]));
                 }
             }
-            // Each track's volume is in its note velocities; this is the master volume.
-            let _ = tx.try_send(MidiCmd::Raw(volume_message(ch, self.channel_volume())));
-            let _ = tx.try_send(MidiCmd::Raw(pan_message(ch, t.pan)));
-            // The pitch wheel reaches BEND_RANGE semitones each way (RPN 0), so a bend of any
-            // size fits.
-            for b in [[101u8, 0], [100, 0], [6, num::whole::<u8>(BEND_RANGE)], [38, 0], [101, 127], [100, 127]] {
-                let _ = tx.try_send(MidiCmd::Raw(vec![0xB0 | ch, b[0], b[1]]));
-            }
-          }
         }
     }
 }
@@ -383,7 +451,11 @@ fn send_volume(tx: &SyncSender<MidiCmd>, volume: u8) {
 
 /// The controller that places a channel between left and right (`pan` -1 to 1).
 fn pan_message(channel: u8, pan: f32) -> Vec<u8> {
-    vec![0xB0 | channel, 10, num::whole::<u8>(((pan.clamp(-1.0, 1.0) + 1.0) * 63.5).round())]
+    vec![
+        0xB0 | channel,
+        10,
+        num::whole::<u8>(((pan.clamp(-1.0, 1.0) + 1.0) * 63.5).round()),
+    ]
 }
 
 #[cfg(test)]
@@ -408,7 +480,10 @@ mod tests {
     #[test]
     fn master_volume_reaches_every_channel() {
         let (tx, rx) = sync_channel(64);
-        let mut m = Midi { output: Some(tx), ..Midi::default() };
+        let mut m = Midi {
+            output: Some(tx),
+            ..Midi::default()
+        };
         let sent = || -> Vec<Vec<u8>> {
             rx.try_iter()
                 .filter_map(|c| match c {
@@ -429,7 +504,15 @@ mod tests {
         m.setup_tracks(&[Track::default()]);
         let setup = sent();
         assert!(setup.iter().any(|b| b[0] & 0xF0 == 0xB0 && b[1] == 7));
-        assert!(setup.iter().filter(|b| b[0] & 0xF0 == 0xB0 && b[1] == 7).all(|b| b[2] == 0));
-        assert_eq!([volume_for(0.225), volume_for(USUAL_MASTER), volume_for(1.5)], [50, 100, 127]);
+        assert!(
+            setup
+                .iter()
+                .filter(|b| b[0] & 0xF0 == 0xB0 && b[1] == 7)
+                .all(|b| b[2] == 0)
+        );
+        assert_eq!(
+            [volume_for(0.225), volume_for(USUAL_MASTER), volume_for(1.5)],
+            [50, 100, 127]
+        );
     }
 }

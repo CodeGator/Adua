@@ -24,7 +24,12 @@ pub const COLORS: [(&str, [u8; 3]); 5] = [
 ];
 
 /// How wide a pen can draw (name, width as drawn at the score's normal size, in the page's units).
-pub const PEN_WIDTHS: [(&str, f32); 4] = [("Fine", 1.2), ("Medium", 2.2), ("Thick", 3.8), ("Extra thick", 6.0)];
+pub const PEN_WIDTHS: [(&str, f32); 4] = [
+    ("Fine", 1.2),
+    ("Medium", 2.2),
+    ("Thick", 3.8),
+    ("Extra thick", 6.0),
+];
 /// The width a pen starts with (an entry of `PEN_WIDTHS`).
 pub const PEN_WIDTH_START: usize = 1;
 
@@ -149,13 +154,23 @@ impl Markup {
     /// Returns false if the tool in hand draws nothing.
     pub fn begin(&mut self, page: usize, at: [f32; 2]) -> bool {
         let (color, width, highlighter) = match self.tool {
-            Tool::Pen(i) => (PENS[i.min(PENS.len() - 1)].1, PEN_WIDTHS[self.pen_width.min(PEN_WIDTHS.len() - 1)].1, false),
+            Tool::Pen(i) => (
+                PENS[i.min(PENS.len() - 1)].1,
+                PEN_WIDTHS[self.pen_width.min(PEN_WIDTHS.len() - 1)].1,
+                false,
+            ),
             Tool::Highlighter => (self.highlighter_color, HIGHLIGHTER_WIDTH, true),
             _ => return false,
         };
         self.step();
         self.drawing = true;
-        self.strokes.push(Stroke { page, pts: vec![at], color, width, highlighter });
+        self.strokes.push(Stroke {
+            page,
+            pts: vec![at],
+            color,
+            width,
+            highlighter,
+        });
         true
     }
 
@@ -197,28 +212,53 @@ impl Markup {
 
     /// Erases the lines that pass within reach of a point of a page. Returns whether any went.
     pub fn erase_at(&mut self, page: usize, at: [f32; 2]) -> bool {
-        if !self.strokes.iter().any(|s| s.page == page && s.near(at, ERASER_RADIUS)) {
+        if !self
+            .strokes
+            .iter()
+            .any(|s| s.page == page && s.near(at, ERASER_RADIUS))
+        {
             return false;
         }
         if !self.erased {
             self.step();
             self.erased = true;
         }
-        self.strokes.retain(|s| !(s.page == page && s.near(at, ERASER_RADIUS)));
+        self.strokes
+            .retain(|s| !(s.page == page && s.near(at, ERASER_RADIUS)));
         true
     }
 
     /// Paints the ink of one page (`origin` is where its corner is and `z` how big the page is
     /// drawn), over the page as drawn by the score.
-    pub fn paint_page(painter: &egui::Painter, strokes: &[Stroke], page: usize, origin: egui::Pos2, z: f32) {
-        for s in strokes.iter().filter(|s| s.page == page && !s.pts.is_empty()) {
+    pub fn paint_page(
+        painter: &egui::Painter,
+        strokes: &[Stroke],
+        page: usize,
+        origin: egui::Pos2,
+        z: f32,
+    ) {
+        for s in strokes
+            .iter()
+            .filter(|s| s.page == page && !s.pts.is_empty())
+        {
             let [r, g, b] = s.color;
-            let color = if s.highlighter { egui::Color32::from_rgba_unmultiplied(r, g, b, 100) } else { egui::Color32::from_rgb(r, g, b) };
-            let pts: Vec<egui::Pos2> = s.pts.iter().map(|p| egui::Pos2::new(origin.x + p[0] * z, origin.y + p[1] * z)).collect();
+            let color = if s.highlighter {
+                egui::Color32::from_rgba_unmultiplied(r, g, b, 100)
+            } else {
+                egui::Color32::from_rgb(r, g, b)
+            };
+            let pts: Vec<egui::Pos2> = s
+                .pts
+                .iter()
+                .map(|p| egui::Pos2::new(origin.x + p[0] * z, origin.y + p[1] * z))
+                .collect();
             if let [dot] = pts[..] {
                 painter.circle_filled(dot, s.width * z * 0.5, color);
             } else {
-                painter.add(egui::Shape::line(pts, egui::Stroke::new(s.width * z, color)));
+                painter.add(egui::Shape::line(
+                    pts,
+                    egui::Stroke::new(s.width * z, color),
+                ));
             }
         }
     }
@@ -284,7 +324,10 @@ mod tests {
         draw(&mut m, 1, [10.0, 40.0], [90.0, 40.0]);
         assert_eq!(m.strokes.len(), 2);
         assert!(!m.strokes[0].highlighter && m.strokes[1].highlighter);
-        assert_eq!((m.strokes[0].color, m.strokes[1].color), (PENS[0].1, COLORS[0].1));
+        assert_eq!(
+            (m.strokes[0].color, m.strokes[1].color),
+            (PENS[0].1, COLORS[0].1)
+        );
         assert!(m.strokes[1].width > m.strokes[0].width);
         assert_eq!(m.strokes[0].pts.len(), 3);
         // A point too close to the last is left out.
@@ -380,7 +423,10 @@ mod tests {
         assert_eq!(m.strokes.len(), 1);
         // Picking a tool shows the markup again, and the mouse draws.
         m.pick(Tool::Pen(0));
-        assert!(!m.shown && !m.drawing(), "putting the tool down does not show it");
+        assert!(
+            !m.shown && !m.drawing(),
+            "putting the tool down does not show it"
+        );
         m.pick(Tool::Pen(0));
         assert!(m.shown && m.drawing());
         draw(&mut m, 0, [9.0, 9.0], [20.0, 9.0]);

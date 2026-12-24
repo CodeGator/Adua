@@ -30,8 +30,22 @@ pub struct Element {
     pub articulations: &'static [Articulation],
 }
 
-const fn a(midi: u8, name: &'static str, heads: &'static str, place: &'static str, symbol: &'static str, rse: &'static str) -> Articulation {
-    Articulation { midi, name, heads, place, symbol, rse }
+const fn a(
+    midi: u8,
+    name: &'static str,
+    heads: &'static str,
+    place: &'static str,
+    symbol: &'static str,
+    rse: &'static str,
+) -> Articulation {
+    Articulation {
+        midi,
+        name,
+        heads,
+        place,
+        symbol,
+        rse,
+    }
 }
 
 /// The pieces of Guitar Pro's drum kit.

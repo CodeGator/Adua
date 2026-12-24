@@ -37,10 +37,25 @@ const HEADER: [(&str, &str); 8] = [
     ("Words & Music", "WordsAndMusic"),
     ("Transcriber", "Tabber"),
 ];
-const FOOTER: [(&str, &str); 3] = [("Copyright", "Copyright"), ("Copyright (second line)", "Copyright2"), ("Page number", "PageNumber")];
+const FOOTER: [(&str, &str); 3] = [
+    ("Copyright", "Copyright"),
+    ("Copyright (second line)", "Copyright2"),
+    ("Page number", "PageNumber"),
+];
 
 /// Guitar Pro's names for the symbol labels, in the order of `Stylesheet::symbols`.
-const SYMBOLS: [&str; 10] = ["LetRing", "PalmMute", "Slide", "HammerOn", "PullOff", "Slap", "Pop", "PickScrape", "Rasgueado", "WhammyBarIndication"];
+const SYMBOLS: [&str; 10] = [
+    "LetRing",
+    "PalmMute",
+    "Slide",
+    "HammerOn",
+    "PullOff",
+    "Slap",
+    "Pop",
+    "PickScrape",
+    "Rasgueado",
+    "WhammyBarIndication",
+];
 
 /// One setting for each part of this app's stylesheet that Guitar Pro has too.
 pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
@@ -56,7 +71,10 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
     put("PageSetup/pageRightMargin", V::F(st.margin_right));
     put("PageSetup/pageScale", V::F(1.0));
     // Guitar Pro's usual music size is 1.5 mm; this app's is BASE_PROPORTION.
-    put("Global/spaceSizeMM", V::F(st.proportion * GP_SPACE / crate::style::BASE_PROPORTION));
+    put(
+        "Global/spaceSizeMM",
+        V::F(st.proportion * GP_SPACE / crate::style::BASE_PROPORTION),
+    );
     put("Global/SpacingAffectFontsSize", V::B(st.scale_fonts));
     put("Global/rhythmPower", V::F(st.rhythm_spacing));
     put("Global/DisplayTuning", V::B(st.tuning_show));
@@ -70,19 +88,50 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
     put("System/drawChordInScore", V::B(st.chords_in_score));
     put("System/inScoreChordSize", V::F(st.chords_in_score_size));
     put("System/SpacingBetweenSystems", V::F(st.system_gap));
-    put("Global/firstSystemMarginMillimeter", V::I(if st.indent_on { num::whole::<i32>(st.indent.round()) } else { 0 }));
+    put(
+        "Global/firstSystemMarginMillimeter",
+        V::I(if st.indent_on {
+            num::whole::<i32>(st.indent.round())
+        } else {
+            0
+        }),
+    );
     put("System/ExtendedBarLines", V::B(st.extended_barlines));
-    put("Global/showClefAtEachSystemStart", V::B(st.clef_each_system));
-    put("Global/ShowTimeSignatureAtEachSystemStart", V::B(st.time_each_system));
-    put("Global/ShowTimeSignatureAtEachSection", V::B(st.time_each_section));
+    put(
+        "Global/showClefAtEachSystemStart",
+        V::B(st.clef_each_system),
+    );
+    put(
+        "Global/ShowTimeSignatureAtEachSystemStart",
+        V::B(st.time_each_system),
+    );
+    put(
+        "Global/ShowTimeSignatureAtEachSection",
+        V::B(st.time_each_section),
+    );
     put("Global/useSystemSignSeparator", V::B(st.separator));
     put("System/showTrackNameSingle", V::B(st.name_single));
-    put("System/trackNameModeSingle", V::I(st.name_single_policy as i32));
+    put(
+        "System/trackNameModeSingle",
+        V::I(st.name_single_policy as i32),
+    );
     put("System/showTrackNameMulti", V::B(st.name_multi));
-    put("System/trackNameModeMulti", V::I(st.name_multi_policy as i32));
-    put("System/shortTrackNameOnFirstSystem", V::B(st.name_first_mode == 1));
-    put("System/shortTrackNameOnOtherSystems", V::B(st.name_other_mode == 1));
-    put("System/horizontalTrackNameOnFirstSystem", V::B(st.name_first_orient == 1));
+    put(
+        "System/trackNameModeMulti",
+        V::I(st.name_multi_policy as i32),
+    );
+    put(
+        "System/shortTrackNameOnFirstSystem",
+        V::B(st.name_first_mode == 1),
+    );
+    put(
+        "System/shortTrackNameOnOtherSystems",
+        V::B(st.name_other_mode == 1),
+    );
+    put(
+        "System/horizontalTrackNameOnFirstSystem",
+        V::B(st.name_first_orient == 1),
+    );
     put("System/hideLyrics", V::B(st.lyrics_pos == 2));
     put("System/drawLyricsUpside", V::B(st.lyrics_pos == 1));
     // Guitar Pro 8's own files say it for the staff too; without these it doesn't draw lyrics.
@@ -97,7 +146,10 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
     put("Global/LeftFingeringScaleValue", V::F(st.lh_scale));
     put("Global/RightFingeringScaleValue", V::F(st.rh_scale));
     for k in ["LetRing", "PalmMute", "Rasgueado", "WhammyBarIndication"] {
-        put(&format!("Global/{k}/extendOverRests"), V::B(st.lines_over_rests));
+        put(
+            &format!("Global/{k}/extendOverRests"),
+            V::B(st.lines_over_rests),
+        );
     }
     let mut font = |name: &str, f: &FontSpec| {
         put(&format!("Global/Font/{name}/name"), V::S(f.family.clone()));
@@ -124,7 +176,10 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
             font(gp, &s.font);
         }
     }
-    for (group, items, names) in [("Header", &st.first_header, &HEADER[..]), ("Footer", &st.first_footer, &FOOTER[..])] {
+    for (group, items, names) in [
+        ("Header", &st.first_header, &HEADER[..]),
+        ("Footer", &st.first_footer, &FOOTER[..]),
+    ] {
         for (ours, gp) in names {
             if let Some(it) = items.iter().find(|x| x.name == *ours) {
                 font(gp, &it.font);
@@ -137,7 +192,10 @@ pub fn entries(st: &Stylesheet) -> Vec<(String, V)> {
             put(&format!("Global/Font/{gp}/text"), V::S(s.text.clone()));
         }
     }
-    for (group, items, names) in [("Header", &st.first_header, &HEADER[..]), ("Footer", &st.first_footer, &FOOTER[..])] {
+    for (group, items, names) in [
+        ("Header", &st.first_header, &HEADER[..]),
+        ("Footer", &st.first_footer, &FOOTER[..]),
+    ] {
         for (ours, gp) in names {
             if let Some(it) = items.iter().find(|x| x.name == *ours) {
                 put(&format!("{group}/{gp}"), V::S(it.text.clone()));
@@ -174,7 +232,11 @@ fn encode(key: &str, v: &V) -> Raw {
             (3, value)
         }
     };
-    Raw { key: key.to_string(), kind, value }
+    Raw {
+        key: key.to_string(),
+        kind,
+        value,
+    }
 }
 
 fn pack(settings: &[Raw]) -> Vec<u8> {
@@ -196,7 +258,9 @@ pub fn raw(d: &[u8]) -> Option<Vec<Raw>> {
     let mut out = vec![];
     for _ in 0..n {
         let l = *d.get(i)? as usize;
-        let key = std::str::from_utf8(d.get(i + 1..i + 1 + l)?).ok()?.to_string();
+        let key = std::str::from_utf8(d.get(i + 1..i + 1 + l)?)
+            .ok()?
+            .to_string();
         i += 1 + l;
         let kind = *d.get(i)?;
         i += 1;
@@ -208,7 +272,11 @@ pub fn raw(d: &[u8]) -> Option<Vec<Raw>> {
             6 => 16,
             _ => return None,
         };
-        out.push(Raw { key, kind, value: d.get(i..i + len)?.to_vec() });
+        out.push(Raw {
+            key,
+            kind,
+            value: d.get(i..i + len)?.to_vec(),
+        });
         i += len;
     }
     Some(out)
@@ -216,14 +284,23 @@ pub fn raw(d: &[u8]) -> Option<Vec<Raw>> {
 
 /// The whole "BinaryStylesheet" file.
 pub fn write(st: &Stylesheet) -> Vec<u8> {
-    pack(&entries(st).iter().map(|(k, v)| encode(k, v)).collect::<Vec<_>>())
+    pack(
+        &entries(st)
+            .iter()
+            .map(|(k, v)| encode(k, v))
+            .collect::<Vec<_>>(),
+    )
 }
 
 /// A stylesheet read from a file, written back with only the settings that have changed since:
 /// those whose value now differs from `opened`, this app's settings when the file was read.
 pub fn write_over(original: &[Raw], opened: &[(String, V)], now: &Stylesheet) -> Vec<u8> {
     let opened: HashMap<&str, &V> = opened.iter().map(|(k, v)| (k.as_str(), v)).collect();
-    let mut changed: Vec<Raw> = entries(now).iter().filter(|(k, v)| opened.get(k.as_str()) != Some(&v)).map(|(k, v)| encode(k, v)).collect();
+    let mut changed: Vec<Raw> = entries(now)
+        .iter()
+        .filter(|(k, v)| opened.get(k.as_str()) != Some(&v))
+        .map(|(k, v)| encode(k, v))
+        .collect();
     let mut out: Vec<Raw> = original
         .iter()
         .map(|r| match changed.iter().position(|c| c.key == r.key) {
@@ -308,10 +385,16 @@ pub fn apply(map: &HashMap<String, V>, st: &mut Stylesheet) {
         _ => None,
     };
     let u8v = |k: &str, max: u8| i(k).map(|x| num::fit::<u8>(x.clamp(0, max as i32)));
-    if let (Some(w), Some(h)) = (f("PageSetup/pagePortraitWidth"), f("PageSetup/pagePortraitHeight")) {
+    if let (Some(w), Some(h)) = (
+        f("PageSetup/pagePortraitWidth"),
+        f("PageSetup/pagePortraitHeight"),
+    ) {
         st.page_w = w.clamp(50.0, 600.0);
         st.page_h = h.clamp(50.0, 800.0);
-        st.page_format = crate::style::PAGE_FORMATS.iter().position(|p| (p.1 - st.page_w).abs() < 0.6 && (p.2 - st.page_h).abs() < 0.6).unwrap_or(crate::style::PAGE_FORMATS.len());
+        st.page_format = crate::style::PAGE_FORMATS
+            .iter()
+            .position(|p| (p.1 - st.page_w).abs() < 0.6 && (p.2 - st.page_h).abs() < 0.6)
+            .unwrap_or(crate::style::PAGE_FORMATS.len());
     }
     if let Some(o) = i("PageSetup/pageOrientation") {
         st.landscape = o == 1;
@@ -322,19 +405,74 @@ pub fn apply(map: &HashMap<String, V>, st: &mut Stylesheet) {
         }
     };
     set(&mut st.margin_top, f("PageSetup/pageTopMargin"), 0.0, 80.0);
-    set(&mut st.margin_bottom, f("PageSetup/pageBottomMargin"), 0.0, 80.0);
-    set(&mut st.margin_left, f("PageSetup/pageLeftMargin"), 0.0, 80.0);
-    set(&mut st.margin_right, f("PageSetup/pageRightMargin"), 0.0, 80.0);
-    set(&mut st.proportion, f("Global/spaceSizeMM").map(|x| x * crate::style::BASE_PROPORTION / GP_SPACE), 0.8, 4.0);
+    set(
+        &mut st.margin_bottom,
+        f("PageSetup/pageBottomMargin"),
+        0.0,
+        80.0,
+    );
+    set(
+        &mut st.margin_left,
+        f("PageSetup/pageLeftMargin"),
+        0.0,
+        80.0,
+    );
+    set(
+        &mut st.margin_right,
+        f("PageSetup/pageRightMargin"),
+        0.0,
+        80.0,
+    );
+    set(
+        &mut st.proportion,
+        f("Global/spaceSizeMM").map(|x| x * crate::style::BASE_PROPORTION / GP_SPACE),
+        0.8,
+        4.0,
+    );
     set(&mut st.rhythm_spacing, f("Global/rhythmPower"), 0.0, 1.0);
-    set(&mut st.chords_top_size, f("Global/ChordSizeMillimeter"), 5.0, 20.0);
-    set(&mut st.chords_top_spacing, f("Global/ChordSpacingMillimeter"), 0.0, 20.0);
-    set(&mut st.chords_in_score_size, f("System/inScoreChordSize"), 5.0, 20.0);
-    set(&mut st.system_gap, f("System/SpacingBetweenSystems"), 0.0, 40.0);
+    set(
+        &mut st.chords_top_size,
+        f("Global/ChordSizeMillimeter"),
+        5.0,
+        20.0,
+    );
+    set(
+        &mut st.chords_top_spacing,
+        f("Global/ChordSpacingMillimeter"),
+        0.0,
+        20.0,
+    );
+    set(
+        &mut st.chords_in_score_size,
+        f("System/inScoreChordSize"),
+        5.0,
+        20.0,
+    );
+    set(
+        &mut st.system_gap,
+        f("System/SpacingBetweenSystems"),
+        0.0,
+        40.0,
+    );
     set(&mut st.coda_space, f("System/codaSplitWidth"), 0.0, 40.0);
-    set(&mut st.scale_grid, f("Global/ScaleDiagramGridSpacing"), 0.5, 3.0);
-    set(&mut st.lh_scale, f("Global/LeftFingeringScaleValue"), 0.5, 2.0);
-    set(&mut st.rh_scale, f("Global/RightFingeringScaleValue"), 0.5, 2.0);
+    set(
+        &mut st.scale_grid,
+        f("Global/ScaleDiagramGridSpacing"),
+        0.5,
+        3.0,
+    );
+    set(
+        &mut st.lh_scale,
+        f("Global/LeftFingeringScaleValue"),
+        0.5,
+        2.0,
+    );
+    set(
+        &mut st.rh_scale,
+        f("Global/RightFingeringScaleValue"),
+        0.5,
+        2.0,
+    );
     let flag = |v: &mut bool, x: Option<bool>| {
         if let Some(x) = x {
             *v = x;
@@ -346,9 +484,18 @@ pub fn apply(map: &HashMap<String, V>, st: &mut Stylesheet) {
     flag(&mut st.chords_top, b("Global/DrawChords"));
     flag(&mut st.chords_in_score, b("System/drawChordInScore"));
     flag(&mut st.extended_barlines, b("System/ExtendedBarLines"));
-    flag(&mut st.clef_each_system, b("Global/showClefAtEachSystemStart"));
-    flag(&mut st.time_each_system, b("Global/ShowTimeSignatureAtEachSystemStart"));
-    flag(&mut st.time_each_section, b("Global/ShowTimeSignatureAtEachSection"));
+    flag(
+        &mut st.clef_each_system,
+        b("Global/showClefAtEachSystemStart"),
+    );
+    flag(
+        &mut st.time_each_system,
+        b("Global/ShowTimeSignatureAtEachSystemStart"),
+    );
+    flag(
+        &mut st.time_each_section,
+        b("Global/ShowTimeSignatureAtEachSection"),
+    );
     flag(&mut st.separator, b("Global/useSystemSignSeparator"));
     flag(&mut st.name_single, b("System/showTrackNameSingle"));
     flag(&mut st.name_multi, b("System/showTrackNameMulti"));
@@ -356,7 +503,10 @@ pub fn apply(map: &HashMap<String, V>, st: &mut Stylesheet) {
     flag(&mut st.arpeggio_arrow, b("Global/drawArpeggioArrow"));
     flag(&mut st.tuplet_brackets, b("Global/ShowTupletBracket"));
     flag(&mut st.hide_dynamics, b("StandardNotation/hideDynamics"));
-    flag(&mut st.lines_over_rests, b("Global/LetRing/extendOverRests"));
+    flag(
+        &mut st.lines_over_rests,
+        b("Global/LetRing/extendOverRests"),
+    );
     if let Some(x) = u8v("Global/TuningPosition", 1) {
         st.tuning_pos = x;
     }
@@ -394,7 +544,11 @@ pub fn apply(map: &HashMap<String, V>, st: &mut Stylesheet) {
         if let Some(fam) = s(&format!("Global/Font/{name}/name")) {
             // Guitar Pro's own music text font isn't on this computer: keep ours.
             if !fam.starts_with('@') && !fam.is_empty() {
-                fs.family = if crate::style::FONTS.iter().any(|x| x.0 == fam) { fam } else { fs.family.clone() };
+                fs.family = if crate::style::FONTS.iter().any(|x| x.0 == fam) {
+                    fam
+                } else {
+                    fs.family.clone()
+                };
             }
         }
         if let Some(sz) = f(&format!("Global/Font/{name}/size")) {
@@ -468,7 +622,11 @@ mod tests {
         let data = crate::fixture("gp8/Morning Walk Gp8.gp");
         let mut z = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
         let mut bin = vec![];
-        std::io::Read::read_to_end(&mut z.by_name("Content/BinaryStylesheet").unwrap(), &mut bin).unwrap();
+        std::io::Read::read_to_end(
+            &mut z.by_name("Content/BinaryStylesheet").unwrap(),
+            &mut bin,
+        )
+        .unwrap();
         let map = read(&bin).unwrap();
         assert!(map.len() > 600);
         assert_eq!(map.get("PageSetup/pageTopMargin"), Some(&V::F(15.0)));
@@ -489,8 +647,18 @@ mod saved_style_tests {
         assert_eq!(back.style, song.style);
         // Only the files Guitar Pro itself writes are in the archive.
         let zip = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
-        let known = ["VERSION", "Content/score.gpif", "Content/PartConfiguration", "Content/BinaryStylesheet", "Content/LayoutConfiguration"];
-        assert!(zip.file_names().map(Result::unwrap).all(|n| known.contains(&&*n) || n.starts_with("Content/ScoreViews/")));
+        let known = [
+            "VERSION",
+            "Content/score.gpif",
+            "Content/PartConfiguration",
+            "Content/BinaryStylesheet",
+            "Content/LayoutConfiguration",
+        ];
+        assert!(
+            zip.file_names()
+                .map(Result::unwrap)
+                .all(|n| known.contains(&&*n) || n.starts_with("Content/ScoreViews/"))
+        );
         // The score stays well-formed XML with the stylesheet comment in it.
         let xml = crate::gpifwrite::gpif_xml(&song);
         assert!(roxmltree::Document::parse(&xml).is_ok());

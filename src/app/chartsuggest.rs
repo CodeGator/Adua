@@ -7,9 +7,9 @@
 //! chords on the person's own lines. Only Claude is asked (through Claude Code or an API key):
 //! the small local model tried on 2026-11-27 often answered nothing or garbled the words.
 
+use super::App;
 use super::ai::{self, Ask, Pending, Provider, Turn};
 use super::stylesheet::BLUE;
-use super::App;
 use crate::chart::{self, Line};
 use egui::{Align, Align2, Color32, Layout, RichText, Ui, Vec2};
 
@@ -41,7 +41,14 @@ pub struct SuggestDlg {
 
 impl SuggestDlg {
     fn new(section: u32) -> SuggestDlg {
-        SuggestDlg { section, style: String::new(), pending: None, reply: None, error: None, accept: false }
+        SuggestDlg {
+            section,
+            style: String::new(),
+            pending: None,
+            reply: None,
+            error: None,
+            accept: false,
+        }
     }
 }
 
@@ -56,7 +63,11 @@ fn lyric_of(line: &str) -> Option<(String, Vec<(usize, String)>)> {
 /// A section's words with no chords, a line for each lyric line: what is sent. Empty when the
 /// section has none (it is empty, or only lines of bars).
 pub fn words_of(text: &str) -> String {
-    text.split('\n').filter_map(lyric_of).map(|(words, _)| words.trim().to_string()).collect::<Vec<_>>().join("\n")
+    text.split('\n')
+        .filter_map(lyric_of)
+        .map(|(words, _)| words.trim().to_string())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// A character as it is compared: a model may curl a straight quote.
@@ -72,7 +83,10 @@ fn plain(c: char) -> char {
 /// bars, blank lines and lines of chords alone stay as they are, and every word stays exactly as
 /// the person wrote it. An error says why the reply can't be used.
 pub fn merge(now: &str, reply: &str) -> Result<String, String> {
-    let mut theirs = reply.split('\n').filter(|l| !l.trim_start().starts_with("```")).filter_map(lyric_of);
+    let mut theirs = reply
+        .split('\n')
+        .filter(|l| !l.trim_start().starts_with("```"))
+        .filter_map(lyric_of);
     let mut out = vec![];
     let mut placed = 0;
     for line in now.split('\n') {
@@ -80,17 +94,30 @@ pub fn merge(now: &str, reply: &str) -> Result<String, String> {
             out.push(line.to_string());
             continue;
         };
-        let (new_words, chords) = theirs.next().ok_or("The reply left out some of your lines, so it wasn't used.")?;
-        let letters = |s: &str| s.chars().filter(|c| !c.is_whitespace()).map(plain).collect::<String>();
+        let (new_words, chords) = theirs
+            .next()
+            .ok_or("The reply left out some of your lines, so it wasn't used.")?;
+        let letters = |s: &str| {
+            s.chars()
+                .filter(|c| !c.is_whitespace())
+                .map(plain)
+                .collect::<String>()
+        };
         if letters(&words) != letters(&new_words) {
             return Err("The reply changed your words, so it wasn't used.".into());
         }
         // A chord belongs before the same letter in the person's line, however either is spaced.
-        let at: Vec<usize> = words.char_indices().filter(|(_, c)| !c.is_whitespace()).map(|(i, _)| i).collect();
+        let at: Vec<usize> = words
+            .char_indices()
+            .filter(|(_, c)| !c.is_whitespace())
+            .map(|(i, _)| i)
+            .collect();
         let mut marks: Vec<(usize, bool, String)> = vec![];
         for (pos, name) in chords {
             if chart::split_chord(&name).is_none() {
-                return Err(format!("The reply has \u{201C}{name}\u{201D}, which isn't a chord name, so it wasn't used."));
+                return Err(format!(
+                    "The reply has \u{201C}{name}\u{201D}, which isn't a chord name, so it wasn't used."
+                ));
             }
             let before: Vec<char> = new_words.chars().take(pos).collect();
             let letter = before.iter().filter(|c| !c.is_whitespace()).count();
@@ -133,7 +160,11 @@ pub fn chords_above(text: &str) -> Vec<(Option<String>, String)> {
                 for (pos, name) in chords {
                     let used = above.chars().count();
                     // Over its syllable, but never run into the chord before.
-                    let gap = if used == 0 { pos } else { pos.saturating_sub(used).max(1) };
+                    let gap = if used == 0 {
+                        pos
+                    } else {
+                        pos.saturating_sub(used).max(1)
+                    };
                     above.extend(std::iter::repeat_n(' ', gap));
                     above.push_str(&name);
                 }
@@ -152,33 +183,57 @@ fn question(key: &str, style: &str, words: &str) -> String {
     if !style.trim().is_empty() {
         head.push(format!("Style: {}.", style.trim()));
     }
-    if head.is_empty() { words.to_string() } else { format!("{}\n\n{words}", head.join(" ")) }
+    if head.is_empty() {
+        words.to_string()
+    } else {
+        format!("{}\n\n{words}", head.join(" "))
+    }
 }
 
 /// One side of the comparison.
 fn side(ui: &mut Ui, id: &str, title: &str, text: Option<&str>) {
     ui.label(RichText::new(title).strong().size(TEXT_SIZE));
-    egui::Frame::new().fill(Color32::from_rgb(30, 32, 38)).corner_radius(4.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-        egui::ScrollArea::both().id_salt(id).max_height(LIST_H).min_scrolled_height(LIST_H).auto_shrink([false, false]).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            let Some(text) = text else { return };
-            let line = |ui: &mut Ui, t: &str, color: Color32| {
-                ui.add(egui::Label::new(RichText::new(t).monospace().size(TEXT_SIZE).color(color)).extend());
-            };
-            for (above, words) in chords_above(text) {
-                if let Some(above) = above {
-                    line(ui, &above, Color32::from_rgb(130, 180, 255));
-                }
-                line(ui, if words.is_empty() { " " } else { &words }, Color32::from_gray(225));
-            }
+    egui::Frame::new()
+        .fill(Color32::from_rgb(30, 32, 38))
+        .corner_radius(4.0)
+        .inner_margin(egui::Margin::same(8))
+        .show(ui, |ui| {
+            egui::ScrollArea::both()
+                .id_salt(id)
+                .max_height(LIST_H)
+                .min_scrolled_height(LIST_H)
+                .auto_shrink([false, false])
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let Some(text) = text else { return };
+                    let line = |ui: &mut Ui, t: &str, color: Color32| {
+                        ui.add(
+                            egui::Label::new(
+                                RichText::new(t).monospace().size(TEXT_SIZE).color(color),
+                            )
+                            .extend(),
+                        );
+                    };
+                    for (above, words) in chords_above(text) {
+                        if let Some(above) = above {
+                            line(ui, &above, Color32::from_rgb(130, 180, 255));
+                        }
+                        line(
+                            ui,
+                            if words.is_empty() { " " } else { &words },
+                            Color32::from_gray(225),
+                        );
+                    }
+                });
         });
-    });
 }
 
 impl App {
     /// The provider asked for chords: the first Claude one switched on, with its model.
     pub(super) fn chord_provider(&self) -> Option<(Provider, String)> {
-        self.ai_providers().into_iter().find(|p| p.0 != Provider::Ollama)
+        self.ai_providers()
+            .into_iter()
+            .find(|p| p.0 != Provider::Ollama)
     }
 
     /// Why Suggest Chords can't be used on the selected section, or None when it can.
@@ -187,7 +242,11 @@ impl App {
         if self.chord_provider().is_none() {
             return Some("Switch on Claude Code (or Claude) in Preferences > AI to use this.");
         }
-        let has_words = st.doc.sections.get(st.sel).is_some_and(|s| !words_of(&s.text).is_empty());
+        let has_words = st
+            .doc
+            .sections
+            .get(st.sel)
+            .is_some_and(|s| !words_of(&s.text).is_empty());
         (!has_words).then_some("This section has no words to put chords on.")
     }
 
@@ -204,8 +263,16 @@ impl App {
     }
 
     /// Sends the words to Claude.
-    fn ask_for_chords(&self, ctx: &egui::Context, key: &str, style: &str, words: &str) -> Result<Pending, String> {
-        let (provider, model) = self.chord_provider().ok_or("Switch on Claude Code (or Claude) in Preferences > AI.")?;
+    fn ask_for_chords(
+        &self,
+        ctx: &egui::Context,
+        key: &str,
+        style: &str,
+        words: &str,
+    ) -> Result<Pending, String> {
+        let (provider, model) = self
+            .chord_provider()
+            .ok_or("Switch on Claude Code (or Claude) in Preferences > AI.")?;
         if model.trim().is_empty() && provider == Provider::Claude {
             return Err("Choose a Claude model in Preferences > AI first.".into());
         }
@@ -217,19 +284,34 @@ impl App {
                 ollama_context: ai::OLLAMA_CONTEXT,
                 ollama_keep: false,
                 model,
-                key: if provider == Provider::Claude { ai::key::get().unwrap_or_default() } else { String::new() },
+                key: if provider == Provider::Claude {
+                    ai::key::get().unwrap_or_default()
+                } else {
+                    String::new()
+                },
                 system: SYSTEM.into(),
-                turns: vec![Turn { from_user: true, text: question(key, style, words) }],
+                turns: vec![Turn {
+                    from_user: true,
+                    text: question(key, style, words),
+                }],
             },
         ))
     }
 
     pub(super) fn suggest_window(&mut self, ctx: &egui::Context) {
         let Some(st) = &mut self.chart else { return };
-        let Some(mut dlg) = st.suggest.take() else { return };
+        let Some(mut dlg) = st.suggest.take() else {
+            return;
+        };
         // The section may have gone (deleted, or undone) while the window was open.
-        let Some(section) = st.doc.section(dlg.section) else { return };
-        let (name, now, key) = (section.name.clone(), section.text.clone(), st.doc.key.clone());
+        let Some(section) = st.doc.section(dlg.section) else {
+            return;
+        };
+        let (name, now, key) = (
+            section.name.clone(),
+            section.text.clone(),
+            st.doc.key.clone(),
+        );
         if let Some(answer) = dlg.pending.as_ref().and_then(|p| p.poll()) {
             dlg.pending = None;
             match answer {
@@ -250,21 +332,49 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_width(WINDOW_W);
                 ui.horizontal(|ui| {
-                    let key = if key.trim().is_empty() { "not set" } else { key.trim() };
+                    let key = if key.trim().is_empty() {
+                        "not set"
+                    } else {
+                        key.trim()
+                    };
                     ui.label(RichText::new(format!("Key: {key}")).size(TEXT_SIZE));
                     ui.add_space(12.0);
                     ui.label(RichText::new("Style:").size(TEXT_SIZE));
-                    ui.add(egui::TextEdit::singleline(&mut dlg.style).hint_text("optional, such as simple folk or jazzy").desired_width(360.0));
-                    let label = if dlg.reply.is_some() { "Try Again" } else { "Suggest" };
-                    ask = ui.add_enabled(dlg.pending.is_none() && !words.is_empty(), egui::Button::new(label)).clicked();
+                    ui.add(
+                        egui::TextEdit::singleline(&mut dlg.style)
+                            .hint_text("optional, such as simple folk or jazzy")
+                            .desired_width(360.0),
+                    );
+                    let label = if dlg.reply.is_some() {
+                        "Try Again"
+                    } else {
+                        "Suggest"
+                    };
+                    ask = ui
+                        .add_enabled(
+                            dlg.pending.is_none() && !words.is_empty(),
+                            egui::Button::new(label),
+                        )
+                        .clicked();
                 });
                 ui.add_space(8.0);
                 ui.columns(2, |cols| {
                     side(&mut cols[0], "suggest-now", "Now", Some(&now));
-                    side(&mut cols[1], "suggest-new", "Suggested", merged.as_ref().and_then(|m| m.as_ref().ok()).map(String::as_str));
+                    side(
+                        &mut cols[1],
+                        "suggest-new",
+                        "Suggested",
+                        merged
+                            .as_ref()
+                            .and_then(|m| m.as_ref().ok())
+                            .map(String::as_str),
+                    );
                 });
                 ui.add_space(6.0);
-                let problem = dlg.error.as_deref().or(merged.as_ref().and_then(|m| m.as_ref().err()).map(String::as_str));
+                let problem = dlg.error.as_deref().or(merged
+                    .as_ref()
+                    .and_then(|m| m.as_ref().err())
+                    .map(String::as_str));
                 if dlg.pending.is_some() {
                     ui.horizontal(|ui| {
                         ui.spinner();
@@ -277,7 +387,14 @@ impl App {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     cancel = ui.button("Cancel").clicked();
                     let ready = dlg.pending.is_none() && matches!(merged, Some(Ok(_)));
-                    if ui.add_enabled(ready, egui::Button::new(RichText::new("Use These").color(Color32::WHITE)).fill(BLUE)).clicked() {
+                    if ui
+                        .add_enabled(
+                            ready,
+                            egui::Button::new(RichText::new("Use These").color(Color32::WHITE))
+                                .fill(BLUE),
+                        )
+                        .clicked()
+                    {
                         dlg.accept = true;
                     }
                 });
@@ -318,8 +435,14 @@ mod tests {
 
     #[test]
     fn the_words_are_sent_without_chords_or_bars() {
-        assert_eq!(words_of(VERSE), "Out along the river road\nWhere the morning light is slow");
-        assert_eq!(words_of("| E /// | B //// |\n\n[E] [A]\n  [C]And [G]so"), "And so");
+        assert_eq!(
+            words_of(VERSE),
+            "Out along the river road\nWhere the morning light is slow"
+        );
+        assert_eq!(
+            words_of("| E /// | B //// |\n\n[E] [A]\n  [C]And [G]so"),
+            "And so"
+        );
         assert_eq!(words_of("| E /// | B //// |"), "");
         assert_eq!(words_of(""), "");
     }
@@ -330,40 +453,82 @@ mod tests {
         assert_eq!(merge(VERSE, reply), Ok(reply.into()));
         // Bar lines, blank lines and chords on their own stay; so does the spacing of the words.
         let now = "| E /// |\n\n  Out  along\n[E] [A]\nthe river";
-        assert_eq!(merge(now, "[A]Out along\nthe [D]river"), Ok("| E /// |\n\n  [A]Out  along\n[E] [A]\nthe [D]river".into()));
+        assert_eq!(
+            merge(now, "[A]Out along\nthe [D]river"),
+            Ok("| E /// |\n\n  [A]Out  along\n[E] [A]\nthe [D]river".into())
+        );
         // A reply spaced its own way, in a code fence, with curled quotes.
-        assert_eq!(merge("I don't know", "```\n[C] I don\u{2019}t [G] know\n```"), Ok("[C]I don't [G]know".into()));
+        assert_eq!(
+            merge("I don't know", "```\n[C] I don\u{2019}t [G] know\n```"),
+            Ok("[C]I don't [G]know".into())
+        );
         // After the last word, and two chords inside a word.
-        assert_eq!(merge("walking on and on", "walk[A]i[B]ng on and on [E]"), Ok("walk[A]i[B]ng on and on [E]".into()));
-        assert_eq!(merge("on and on", "on and on[E]"), Ok("on and on[E]".into()));
+        assert_eq!(
+            merge("walking on and on", "walk[A]i[B]ng on and on [E]"),
+            Ok("walk[A]i[B]ng on and on [E]".into())
+        );
+        assert_eq!(
+            merge("on and on", "on and on[E]"),
+            Ok("on and on[E]".into())
+        );
         // Letters outside ASCII are counted as one each.
-        assert_eq!(merge("Caf\u{e9} \u{e0} midi", "Caf\u{e9} [Am]\u{e0} [G]midi"), Ok("Caf\u{e9} [Am]\u{e0} [G]midi".into()));
+        assert_eq!(
+            merge("Caf\u{e9} \u{e0} midi", "Caf\u{e9} [Am]\u{e0} [G]midi"),
+            Ok("Caf\u{e9} [Am]\u{e0} [G]midi".into())
+        );
     }
 
     #[test]
     fn a_reply_that_changes_the_words_is_not_used() {
         let refused = |reply: &str| merge(VERSE, reply).unwrap_err();
-        assert!(refused("[E]Out along the river path\n[B]Where the morning light is slow").contains("changed your words"));
-        assert!(refused("[E]out along the river road\n[B]Where the morning light is slow").contains("changed your words"));
+        assert!(
+            refused("[E]Out along the river path\n[B]Where the morning light is slow")
+                .contains("changed your words")
+        );
+        assert!(
+            refused("[E]out along the river road\n[B]Where the morning light is slow")
+                .contains("changed your words")
+        );
         assert!(refused("[E]Out along the river road").contains("left out"));
-        assert!(refused("Here you go:\n[E]Out along the river road\n[B]Where the morning light is slow").contains("changed your words"));
-        assert!(refused("[E]Out along the river road\n[B]Where the morning light is slow\nEnjoy!").contains("added lines"));
-        assert!(refused("Out along the river road\nWhere the morning light is slow").contains("no chords"));
-        assert!(refused("[Verse]Out along the river road\n[B]Where the morning light is slow").contains("isn't a chord name"));
+        assert!(
+            refused(
+                "Here you go:\n[E]Out along the river road\n[B]Where the morning light is slow"
+            )
+            .contains("changed your words")
+        );
+        assert!(
+            refused("[E]Out along the river road\n[B]Where the morning light is slow\nEnjoy!")
+                .contains("added lines")
+        );
+        assert!(
+            refused("Out along the river road\nWhere the morning light is slow")
+                .contains("no chords")
+        );
+        assert!(
+            refused("[Verse]Out along the river road\n[B]Where the morning light is slow")
+                .contains("isn't a chord name")
+        );
     }
 
     #[test]
     fn chords_are_shown_above_their_words() {
         let shown = chords_above("[E]Out al[B]ong\n[C#m7][A]Go\nplain\n| E /// |");
         assert_eq!(shown[0], (Some("E     B".into()), "Out along".into()));
-        assert_eq!(shown[1], (Some("C#m7 A".into()), "Go".into()), "never run together");
+        assert_eq!(
+            shown[1],
+            (Some("C#m7 A".into()), "Go".into()),
+            "never run together"
+        );
         assert_eq!(shown[2], (None, "plain".into()));
         assert_eq!(shown[3], (None, "| E /// |".into()));
     }
 
     #[test]
     fn the_question_names_the_key_and_style_only_when_there_are_any() {
-        assert_eq!(question("E", "simple folk", "la"), "Key: E. Style: simple folk.\n\nla");
+        assert_eq!(
+            question("E", "simple folk", "la"),
+            "Key: E. Style: simple folk.\n\nla"
+        );
         assert_eq!(question(" ", "", "la"), "la");
         assert_eq!(question("Am", "  ", "la"), "Key: Am.\n\nla");
     }
@@ -374,8 +539,18 @@ mod tests {
     #[test]
     #[ignore]
     fn suggest_chords_live() {
-        let turns = vec![Turn { from_user: true, text: question("E", "simple folk", &words_of(VERSE)) }];
-        let reply = super::super::aicode::ask(SYSTEM, super::super::aicode::MODEL, &turns, std::time::Duration::from_secs(120), &Default::default()).expect("Claude should answer");
+        let turns = vec![Turn {
+            from_user: true,
+            text: question("E", "simple folk", &words_of(VERSE)),
+        }];
+        let reply = super::super::aicode::ask(
+            SYSTEM,
+            super::super::aicode::MODEL,
+            &turns,
+            std::time::Duration::from_secs(120),
+            &Default::default(),
+        )
+        .expect("Claude should answer");
         println!("REPLY:\n{reply}");
         let merged = merge(VERSE, &reply).expect("usable chords");
         println!("MERGED:\n{merged}");

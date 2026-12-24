@@ -7,20 +7,28 @@
 //! Options Adua can't act on yet are shown greyed out with the reason, so the
 //! window has the original's shape and it is clear what is missing.
 
-use crate::num;
-use super::home::{TEMPLATES, app_dir};
-use super::stylesheet::{BODY_BG, heading, row_w, switch, tab_row};
 use super::App;
+use super::home::{TEMPLATES, app_dir};
 use super::shortcuts::{ACTIONS, Act, Binding, Group, Keymap, action, keymap, set_keymap};
+use super::stylesheet::{BODY_BG, heading, row_w, switch, tab_row};
 use crate::audio::Audio;
 use crate::midi::{Control, ControlKind, Heard};
 use crate::model::Song;
+use crate::num;
 use crate::score::{PlayCursor, PlayNote};
 use egui::{Align2, Color32, FontId, RichText, Ui, Vec2};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const TABS: [&str; 7] = ["General", "Interface", "Notation Errors", "Misc", "Audio & MIDI", "AI", "Shortcuts"];
+pub const TABS: [&str; 7] = [
+    "General",
+    "Interface",
+    "Notation Errors",
+    "Misc",
+    "Audio & MIDI",
+    "AI",
+    "Shortcuts",
+];
 
 /// How often to look for a newer version without being asked.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -42,7 +50,11 @@ impl UpdateCheck {
     ];
 
     fn label(self) -> &'static str {
-        Self::ALL.iter().find(|(v, _)| *v == self).map(|(_, l)| *l).unwrap_or("")
+        Self::ALL
+            .iter()
+            .find(|(v, _)| *v == self)
+            .map(|(_, l)| *l)
+            .unwrap_or("")
     }
 
     /// Seconds between two checks (None: never by itself).
@@ -67,36 +79,91 @@ pub struct PageSwitch {
 }
 
 const CURSORS: [(PlayCursor, &str, &str); 4] = [
-    (PlayCursor::None, "None", "No line: only the playing note highlight shows"),
-    (PlayCursor::Smooth, "Smooth", "The line glides from note to note"),
-    (PlayCursor::EachNote, "Each Note", "The line jumps to each note as it is played"),
-    (PlayCursor::Metronome, "Metronome", "The line jumps on each beat of the bar"),
+    (
+        PlayCursor::None,
+        "None",
+        "No line: only the playing note highlight shows",
+    ),
+    (
+        PlayCursor::Smooth,
+        "Smooth",
+        "The line glides from note to note",
+    ),
+    (
+        PlayCursor::EachNote,
+        "Each Note",
+        "The line jumps to each note as it is played",
+    ),
+    (
+        PlayCursor::Metronome,
+        "Metronome",
+        "The line jumps on each beat of the bar",
+    ),
 ];
 
 const HIGHLIGHTS: [(PlayNote, &str, &str); 5] = [
-    (PlayNote::Glow, "Glow", "A glow on each note, rest or sign being played"),
-    (PlayNote::Box, "Box", "A box round the notes being played, on each staff"),
-    (PlayNote::Arrows, "Arrows", "An arrow above and below the line of music"),
-    (PlayNote::Column, "Column", "A shaded column through every track"),
+    (
+        PlayNote::Glow,
+        "Glow",
+        "A glow on each note, rest or sign being played",
+    ),
+    (
+        PlayNote::Box,
+        "Box",
+        "A box round the notes being played, on each staff",
+    ),
+    (
+        PlayNote::Arrows,
+        "Arrows",
+        "An arrow above and below the line of music",
+    ),
+    (
+        PlayNote::Column,
+        "Column",
+        "A shaded column through every track",
+    ),
     (PlayNote::None, "None", "The notes aren't marked"),
 ];
 
 /// Buffer sizes offered, in samples (None: the sound device chooses).
-const BUFFERS: [Option<u32>; 6] = [None, Some(128), Some(256), Some(512), Some(1024), Some(2048)];
+const BUFFERS: [Option<u32>; 6] = [
+    None,
+    Some(128),
+    Some(256),
+    Some(512),
+    Some(1024),
+    Some(2048),
+];
 
 /// The page layouts, as in View (the order of `App::view_mode`).
 pub const FORCED_STYLES: [&str; 4] = ["Standard", "Rock", "Classic", "Jazz"];
-pub const FORCED_NOTATIONS: [&str; 3] = ["Standard notation and tablature", "Standard notation only", "Tablature only"];
-pub const LAYOUTS: [&str; 5] = ["Page - Vertical", "Page - Horizontal", "Page - Grid", "Screen - Vertical", "Screen - Horizontal"];
+pub const FORCED_NOTATIONS: [&str; 3] = [
+    "Standard notation and tablature",
+    "Standard notation only",
+    "Tablature only",
+];
+pub const LAYOUTS: [&str; 5] = [
+    "Page - Vertical",
+    "Page - Horizontal",
+    "Page - Grid",
+    "Screen - Vertical",
+    "Screen - Horizontal",
+];
 
 impl Prefs {
     /// The checks that are on, as `model::ERR_*` bits.
     pub fn error_bits(&self) -> u8 {
         use crate::model::*;
-        [(self.err_bar_duration, ERR_LENGTH), (self.err_out_of_range, ERR_RANGE), (self.err_tuplets, ERR_TUPLET), (self.err_hopo, ERR_HOPO), (self.err_unreachable, ERR_UNREACHABLE)]
-            .iter()
-            .filter(|c| c.0)
-            .fold(0, |a, c| a | c.1)
+        [
+            (self.err_bar_duration, ERR_LENGTH),
+            (self.err_out_of_range, ERR_RANGE),
+            (self.err_tuplets, ERR_TUPLET),
+            (self.err_hopo, ERR_HOPO),
+            (self.err_unreachable, ERR_UNREACHABLE),
+        ]
+        .iter()
+        .filter(|c| c.0)
+        .fold(0, |a, c| a | c.1)
     }
 }
 
@@ -237,7 +304,11 @@ impl Default for Prefs {
             tour_seen: 0,
             play_cursor: PlayCursor::Smooth,
             play_note: PlayNote::Glow,
-            play_color: [crate::score::PLAY.r(), crate::score::PLAY.g(), crate::score::PLAY.b()],
+            play_color: [
+                crate::score::PLAY.r(),
+                crate::score::PLAY.g(),
+                crate::score::PLAY.b(),
+            ],
             highlight_played_bar: true,
             legacy_swap: false,
             err_bar_duration: true,
@@ -304,7 +375,9 @@ fn read_settings(f: &std::path::Path) -> Option<Prefs> {
 impl Prefs {
     pub fn load() -> Prefs {
         let read = prefs_file().and_then(|f| read_settings(&f));
-        let Some(read) = read else { return Prefs::default() };
+        let Some(read) = read else {
+            return Prefs::default();
+        };
         let had_password = super::ai::without_password(&read.ollama_url).is_some();
         let prefs = read.fixed();
         // A password saved by an earlier version comes out of the file now, not at the next change.
@@ -327,10 +400,16 @@ impl Prefs {
         if let Some(clean) = super::ai::without_password(&self.ollama_url) {
             self.ollama_url = clean;
         }
-        self.ollama_context = self.ollama_context.clamp(*super::ai::OLLAMA_CONTEXT_RANGE.start(), *super::ai::OLLAMA_CONTEXT_RANGE.end());
+        self.ollama_context = self.ollama_context.clamp(
+            *super::ai::OLLAMA_CONTEXT_RANGE.start(),
+            *super::ai::OLLAMA_CONTEXT_RANGE.end(),
+        );
         self.layout = self.layout.min(num::fit::<u8>(LAYOUTS.len()) - 1);
         // The old plus/minus swap becomes the same two shortcuts (unless they were set).
-        if std::mem::take(&mut self.legacy_swap) && !self.shortcuts.contains_key("Shorter") && !self.shortcuts.contains_key("Longer") {
+        if std::mem::take(&mut self.legacy_swap)
+            && !self.shortcuts.contains_key("Shorter")
+            && !self.shortcuts.contains_key("Longer")
+        {
             self.shortcuts.insert("Shorter".into(), vec!["-".into()]);
             self.shortcuts.insert("Longer".into(), vec!["+".into()]);
         }
@@ -355,7 +434,9 @@ impl Prefs {
 
     /// Whether it is time to look for a newer version, `now` in seconds since 1970.
     pub fn update_due(&self, now: u64) -> bool {
-        self.update_check.every().is_some_and(|every| now.saturating_sub(self.last_update_check) >= every)
+        self.update_check
+            .every()
+            .is_some_and(|every| now.saturating_sub(self.last_update_check) >= every)
     }
 }
 
@@ -375,7 +456,10 @@ pub fn save_session(list: &[PathBuf]) {
 }
 
 pub fn now_secs() -> u64 {
-    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0)
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0)
 }
 
 /// The window's state while it is open.
@@ -425,7 +509,14 @@ fn note(ui: &mut Ui, t: &str) {
 
 /// The control that turns pages one way: what it is, with Learn to choose it by pressing it
 /// and Clear to take it away.
-fn switch_row(ui: &mut Ui, label: &str, next: bool, chosen: &mut Option<PageSwitch>, learning: &mut Option<bool>, listening: bool) {
+fn switch_row(
+    ui: &mut Ui,
+    label: &str,
+    next: bool,
+    chosen: &mut Option<PageSwitch>,
+    learning: &mut Option<bool>,
+    listening: bool,
+) {
     row_w(ui, LABEL_W, label, |ui| {
         let waiting = *learning == Some(next);
         let shown = match chosen {
@@ -434,15 +525,28 @@ fn switch_row(ui: &mut Ui, label: &str, next: bool, chosen: &mut Option<PageSwit
             None => "Not set".to_string(),
         };
         // A fixed width, so that the buttons of both rows stay in line.
-        ui.allocate_ui_with_layout(Vec2::new(190.0, 22.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-            ui.set_min_width(190.0);
-            ui.add(egui::Label::new(RichText::new(shown).size(13.0)).truncate());
-        });
-        let button = ui.add_enabled(listening, egui::Button::new(if waiting { "Cancel" } else { "Learn" }));
-        if button.on_disabled_hover_text("Choose a MIDI input first").clicked() {
+        ui.allocate_ui_with_layout(
+            Vec2::new(190.0, 22.0),
+            egui::Layout::left_to_right(egui::Align::Center),
+            |ui| {
+                ui.set_min_width(190.0);
+                ui.add(egui::Label::new(RichText::new(shown).size(13.0)).truncate());
+            },
+        );
+        let button = ui.add_enabled(
+            listening,
+            egui::Button::new(if waiting { "Cancel" } else { "Learn" }),
+        );
+        if button
+            .on_disabled_hover_text("Choose a MIDI input first")
+            .clicked()
+        {
             *learning = (!waiting).then_some(next);
         }
-        if ui.add_enabled(chosen.is_some(), egui::Button::new("Clear")).clicked() {
+        if ui
+            .add_enabled(chosen.is_some(), egui::Button::new("Clear"))
+            .clicked()
+        {
             *chosen = None;
         }
         if let Some(s) = chosen
@@ -465,20 +569,27 @@ fn midi_row(
 ) {
     row_w(ui, LABEL_W, label, |ui| {
         let shown = chosen.clone().unwrap_or_else(|| "None".into());
-        egui::ComboBox::from_id_salt(id).width(300.0).selected_text(shown).show_ui(ui, |ui| {
-            if ui.selectable_label(chosen.is_none(), "None").clicked() && chosen.is_some() {
-                *chosen = None;
-                *changed = true;
-            }
-            for p in ports.iter() {
-                let on = chosen.as_deref() == Some(p.as_str());
-                if ui.selectable_label(on, p.as_str()).clicked() && !on {
-                    *chosen = Some(p.clone());
+        egui::ComboBox::from_id_salt(id)
+            .width(300.0)
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                if ui.selectable_label(chosen.is_none(), "None").clicked() && chosen.is_some() {
+                    *chosen = None;
                     *changed = true;
                 }
-            }
-        });
-        if ui.button("\u{27F3}").on_hover_text("Look for devices again").clicked() {
+                for p in ports.iter() {
+                    let on = chosen.as_deref() == Some(p.as_str());
+                    if ui.selectable_label(on, p.as_str()).clicked() && !on {
+                        *chosen = Some(p.clone());
+                        *changed = true;
+                    }
+                }
+            });
+        if ui
+            .button("\u{27F3}")
+            .on_hover_text("Look for devices again")
+            .clicked()
+        {
             *ports = scan();
         }
     });
@@ -492,7 +603,9 @@ fn midi_row(
 fn text_row(ui: &mut Ui, label: &str, v: &mut String) -> bool {
     let mut changed = false;
     row_w(ui, LABEL_W, label, |ui| {
-        changed = ui.add(egui::TextEdit::singleline(v).desired_width(320.0)).changed();
+        changed = ui
+            .add(egui::TextEdit::singleline(v).desired_width(320.0))
+            .changed();
     });
     changed
 }
@@ -504,13 +617,16 @@ fn model_row(ui: &mut Ui, id: &str, v: &mut String, probe: &super::ai::Probe) {
         if let Some(super::ai::Test::Ok(found)) = &probe.result
             && !found.is_empty()
         {
-            egui::ComboBox::from_id_salt(id).width(70.0).selected_text("Pick").show_ui(ui, |ui| {
-                for m in found {
-                    if ui.selectable_label(v == m, m.as_str()).clicked() {
-                        *v = m.clone();
+            egui::ComboBox::from_id_salt(id)
+                .width(70.0)
+                .selected_text("Pick")
+                .show_ui(ui, |ui| {
+                    for m in found {
+                        if ui.selectable_label(v == m, m.as_str()).clicked() {
+                            *v = m.clone();
+                        }
                     }
-                }
-            });
+                });
         }
     });
 }
@@ -519,13 +635,26 @@ fn model_row(ui: &mut Ui, id: &str, v: &mut String, probe: &super::ai::Probe) {
 fn test_row(ui: &mut Ui, probe: &super::ai::Probe) -> bool {
     let mut pressed = false;
     row_w(ui, LABEL_W, "", |ui| {
-        pressed = ui.add_enabled(!probe.busy(), egui::Button::new("Test connection")).clicked();
+        pressed = ui
+            .add_enabled(!probe.busy(), egui::Button::new("Test connection"))
+            .clicked();
         match &probe.result {
             _ if probe.busy() => note(ui, "Connecting..."),
-            Some(super::ai::Test::Ok(m)) => note(ui, &format!("Connected. {} model{} available.", m.len(), if m.len() == 1 { "" } else { "s" })),
+            Some(super::ai::Test::Ok(m)) => note(
+                ui,
+                &format!(
+                    "Connected. {} model{} available.",
+                    m.len(),
+                    if m.len() == 1 { "" } else { "s" }
+                ),
+            ),
             Some(super::ai::Test::Ready(t)) => note(ui, t),
             Some(super::ai::Test::Failed(e)) => {
-                ui.label(RichText::new(e.as_str()).size(12.0).color(Color32::from_rgb(210, 90, 80)));
+                ui.label(
+                    RichText::new(e.as_str())
+                        .size(12.0)
+                        .color(Color32::from_rgb(210, 90, 80)),
+                );
             }
             None => {}
         }
@@ -537,7 +666,16 @@ impl App {
     /// File > Preferences... (Ctrl+,).
     pub(super) fn open_prefs(&mut self) {
         if self.tools.prefs_dlg.is_none() {
-            self.tools.prefs_dlg = Some(PrefsDlg { tab: 0, key_saved: super::ai::key::exists(), devices: Audio::output_device_names(), midi_ports: (crate::midi::output_port_names(), crate::midi::input_port_names()), ..PrefsDlg::default() });
+            self.tools.prefs_dlg = Some(PrefsDlg {
+                tab: 0,
+                key_saved: super::ai::key::exists(),
+                devices: Audio::output_device_names(),
+                midi_ports: (
+                    crate::midi::output_port_names(),
+                    crate::midi::input_port_names(),
+                ),
+                ..PrefsDlg::default()
+            });
         }
     }
 
@@ -642,7 +780,11 @@ impl App {
         let mut test_sound = false;
         let mut midi_changed = false;
         // A key being recorded for a shortcut is taken before anything else sees it.
-        let recorded = if dlg.recording.is_some() { take_recorded_key(ctx) } else { None };
+        let recorded = if dlg.recording.is_some() {
+            take_recorded_key(ctx)
+        } else {
+            None
+        };
         match recorded {
             Some(None) => {
                 dlg.recording = None;
@@ -663,21 +805,45 @@ impl App {
             .default_pos(ctx.content_rect().center())
             .fixed_size(Vec2::new(720.0, 560.0))
             .constrain(true)
-            .frame(egui::Frame::window(&ctx.global_style()).fill(BODY_BG).inner_margin(0.0))
+            .frame(
+                egui::Frame::window(&ctx.global_style())
+                    .fill(BODY_BG)
+                    .inner_margin(0.0),
+            )
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
-                egui::Panel::top("pref-tabs").frame(egui::Frame::NONE).resizable(false).show(ui, |ui| {
-                    tab_row(ui, &TABS, "pref-tab", &mut dlg.tab, |p, i, c, col| {
-                        let glyph = ["\u{2699}", "\u{25A3}", "\u{26A0}", "\u{263A}", "\u{266B}", "\u{2728}", "\u{2328}"][i];
-                        p.text(c, Align2::CENTER_CENTER, glyph, FontId::proportional(20.0), col);
+                egui::Panel::top("pref-tabs")
+                    .frame(egui::Frame::NONE)
+                    .resizable(false)
+                    .show(ui, |ui| {
+                        tab_row(ui, &TABS, "pref-tab", &mut dlg.tab, |p, i, c, col| {
+                            let glyph = [
+                                "\u{2699}", "\u{25A3}", "\u{26A0}", "\u{263A}", "\u{266B}",
+                                "\u{2728}", "\u{2328}",
+                            ][i];
+                            p.text(
+                                c,
+                                Align2::CENTER_CENTER,
+                                glyph,
+                                FontId::proportional(20.0),
+                                col,
+                            );
+                        });
                     });
-                });
                 egui::Panel::bottom("pref-bar")
-                    .frame(egui::Frame::new().fill(BODY_BG).inner_margin(egui::Margin::symmetric(14, 10)))
+                    .frame(
+                        egui::Frame::new()
+                            .fill(BODY_BG)
+                            .inner_margin(egui::Margin::symmetric(14, 10)),
+                    )
                     .resizable(false)
                     .show(ui, |ui| {
                         ui.horizontal(|ui| {
-                            if ui.button("Restore defaults").on_hover_text("Every setting on this tab back to how Adua starts").clicked() {
+                            if ui
+                                .button("Restore defaults")
+                                .on_hover_text("Every setting on this tab back to how Adua starts")
+                                .clicked()
+                            {
                                 self.restore_tab(dlg.tab);
                                 dlg.recording = None;
                                 dlg.clash = None;
@@ -686,24 +852,37 @@ impl App {
                                 }
                             }
                             note(ui, "Changes take effect straight away.");
-                            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                                if ui.button("Close").clicked() {
-                                    close = true;
-                                }
-                            });
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    if ui.button("Close").clicked() {
+                                        close = true;
+                                    }
+                                },
+                            );
                         });
                     });
-                egui::CentralPanel::default().frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(18, 4))).show(ui, |ui| {
-                    egui::ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| match dlg.tab {
-                        0 => self.general_tab(ui),
-                        1 => self.interface_tab(ui),
-                        2 => self.errors_tab(ui),
-                        3 => self.user_tab(ui),
-                        4 => self.audio_tab(ui, &mut dlg, &mut restart_audio, &mut test_sound, &mut midi_changed),
-                        5 => self.ai_tab(ui, &mut dlg),
-                        _ => self.shortcuts_tab(ui, &mut dlg),
+                egui::CentralPanel::default()
+                    .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(18, 4)))
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| match dlg.tab {
+                                0 => self.general_tab(ui),
+                                1 => self.interface_tab(ui),
+                                2 => self.errors_tab(ui),
+                                3 => self.user_tab(ui),
+                                4 => self.audio_tab(
+                                    ui,
+                                    &mut dlg,
+                                    &mut restart_audio,
+                                    &mut test_sound,
+                                    &mut midi_changed,
+                                ),
+                                5 => self.ai_tab(ui, &mut dlg),
+                                _ => self.shortcuts_tab(ui, &mut dlg),
+                            });
                     });
-                });
             });
         if self.prefs != before {
             self.prefs.save();
@@ -721,7 +900,8 @@ impl App {
         }
         // Esc closes the window, except the Esc that cancels recording a key or learning a switch.
         let pressed = ctx.input(|i| i.key_pressed(egui::Key::Escape));
-        let esc = recorded.is_none() && dlg.recording.is_none() && dlg.learning.is_none() && pressed;
+        let esc =
+            recorded.is_none() && dlg.recording.is_none() && dlg.learning.is_none() && pressed;
         if pressed || dlg.tab != 4 || !self.midi.listening() {
             dlg.learning = None;
         }
@@ -811,7 +991,13 @@ impl App {
         ui.add_space(6.0);
         row_w(ui, LABEL_W, "Force zoom:", |ui| {
             switch(ui, &mut p.force_zoom);
-            ui.add_enabled(p.force_zoom, egui::DragValue::new(&mut p.zoom_pct).range(25..=800).suffix(" %").speed(1.0));
+            ui.add_enabled(
+                p.force_zoom,
+                egui::DragValue::new(&mut p.zoom_pct)
+                    .range(25..=800)
+                    .suffix(" %")
+                    .speed(1.0),
+            );
         });
         row_w(ui, LABEL_W, "Force page layout:", |ui| {
             switch(ui, &mut p.force_layout);
@@ -826,7 +1012,10 @@ impl App {
                     });
             });
         });
-        note(ui, "Forced settings are used for every song opened or created, whatever the file says.");
+        note(
+            ui,
+            "Forced settings are used for every song opened or created, whatever the file says.",
+        );
         row_w(ui, LABEL_W, "Force stylesheet:", |ui| {
             let mut on = p.force_style > 0;
             if switch(ui, &mut on) {
@@ -882,49 +1071,81 @@ impl App {
                     }
                 });
         });
-        note(ui, "The check asks GitHub for the newest version number when Adua starts; it sends nothing about you or your files.");
+        note(
+            ui,
+            "The check asks GitHub for the newest version number when Adua starts; it sends nothing about you or your files.",
+        );
     }
 
     fn interface_tab(&mut self, ui: &mut Ui) {
         let p = &mut self.prefs;
         heading(ui, "Score");
         row_w(ui, LABEL_W, "Playing cursor style:", |ui| {
-            let cur = CURSORS.iter().find(|c| c.0 == p.play_cursor).map(|c| c.1).unwrap_or("");
-            egui::ComboBox::from_id_salt("pref-cursor").width(160.0).selected_text(cur).show_ui(ui, |ui| {
-                for (v, l, tip) in CURSORS {
-                    ui.selectable_value(&mut p.play_cursor, v, l).on_hover_text(tip);
-                }
-            });
+            let cur = CURSORS
+                .iter()
+                .find(|c| c.0 == p.play_cursor)
+                .map(|c| c.1)
+                .unwrap_or("");
+            egui::ComboBox::from_id_salt("pref-cursor")
+                .width(160.0)
+                .selected_text(cur)
+                .show_ui(ui, |ui| {
+                    for (v, l, tip) in CURSORS {
+                        ui.selectable_value(&mut p.play_cursor, v, l)
+                            .on_hover_text(tip);
+                    }
+                });
         });
         row_w(ui, LABEL_W, "Playing note highlight:", |ui| {
-            let cur = HIGHLIGHTS.iter().find(|c| c.0 == p.play_note).map(|c| c.1).unwrap_or("");
-            egui::ComboBox::from_id_salt("pref-note").width(160.0).selected_text(cur).show_ui(ui, |ui| {
-                for (v, l, tip) in HIGHLIGHTS {
-                    ui.selectable_value(&mut p.play_note, v, l).on_hover_text(tip);
-                }
-            });
+            let cur = HIGHLIGHTS
+                .iter()
+                .find(|c| c.0 == p.play_note)
+                .map(|c| c.1)
+                .unwrap_or("");
+            egui::ComboBox::from_id_salt("pref-note")
+                .width(160.0)
+                .selected_text(cur)
+                .show_ui(ui, |ui| {
+                    for (v, l, tip) in HIGHLIGHTS {
+                        ui.selectable_value(&mut p.play_note, v, l)
+                            .on_hover_text(tip);
+                    }
+                });
         });
         row_w(ui, LABEL_W, "Playback colour:", |ui| {
-            ui.color_edit_button_srgb(&mut p.play_color).on_hover_text("Choose the colour");
-            note(ui, "The cursor line, the note highlight and the bar being played");
+            ui.color_edit_button_srgb(&mut p.play_color)
+                .on_hover_text("Choose the colour");
+            note(
+                ui,
+                "The cursor line, the note highlight and the bar being played",
+            );
         });
         row_w(ui, LABEL_W, "Highlight the bar being played:", |ui| {
             switch(ui, &mut p.highlight_played_bar);
         });
         row_w(ui, LABEL_W, "Copy chord and scale diagrams:", |ui| {
             switch(ui, &mut p.copy_diagrams);
-            note(ui, "Off: copying leaves the diagrams behind (Special Paste can still choose)");
+            note(
+                ui,
+                "Off: copying leaves the diagrams behind (Special Paste can still choose)",
+            );
         });
     }
 
     fn errors_tab(&mut self, ui: &mut Ui) {
         let p = &mut self.prefs;
         heading(ui, "Notation errors");
-        note(ui, "Like a spelling checker: mistakes in the score are shown in red as you write. They are never printed.");
+        note(
+            ui,
+            "Like a spelling checker: mistakes in the score are shown in red as you write. They are never printed.",
+        );
         ui.add_space(6.0);
         row_w(ui, LABEL_W, "Wrong bar length:", |ui| {
             switch(ui, &mut p.err_bar_duration);
-            note(ui, "Bars with too many or too few beats for their time signature");
+            note(
+                ui,
+                "Bars with too many or too few beats for their time signature",
+            );
         });
         row_w(ui, LABEL_W, "Note out of range:", |ui| {
             switch(ui, &mut p.err_out_of_range);
@@ -954,7 +1175,10 @@ impl App {
         }
         let p = &mut self.prefs;
         heading(ui, "Ollama");
-        note(ui, "A model running on your computer, or on one you run yourself. Nothing leaves your network.");
+        note(
+            ui,
+            "A model running on your computer, or on one you run yourself. Nothing leaves your network.",
+        );
         ui.add_space(6.0);
         row_w(ui, LABEL_W, "Use Ollama:", |ui| {
             switch(ui, &mut p.ollama_on);
@@ -972,7 +1196,11 @@ impl App {
         }
         model_row(ui, "ollama-model", &mut p.ollama_model, &dlg.ollama_test);
         row_w(ui, LABEL_W, "Context size:", |ui| {
-            ui.add(egui::DragValue::new(&mut p.ollama_context).range(super::ai::OLLAMA_CONTEXT_RANGE).speed(256));
+            ui.add(
+                egui::DragValue::new(&mut p.ollama_context)
+                    .range(super::ai::OLLAMA_CONTEXT_RANGE)
+                    .speed(256),
+            );
             note(ui, "tokens");
             for size in [8192, 16_384, 32_768] {
                 if ui.small_button(format!("{}k", size / 1024)).clicked() {
@@ -980,18 +1208,30 @@ impl App {
                 }
             }
         });
-        note(ui, "How much text the model reads at once. Larger sizes use more memory and run slower.");
+        note(
+            ui,
+            "How much text the model reads at once. Larger sizes use more memory and run slower.",
+        );
         row_w(ui, LABEL_W, "Keep model loaded:", |ui| {
             switch(ui, &mut p.ollama_warm);
         });
-        note(ui, "Loads the model when the assistant opens and keeps it in memory for 30 minutes, so the first answer is faster. Uses memory while it is loaded.");
+        note(
+            ui,
+            "Loads the model when the assistant opens and keeps it in memory for 30 minutes, so the first answer is faster. Uses memory while it is loaded.",
+        );
         if test_row(ui, &dlg.ollama_test) {
             dlg.ollama_test.test_ollama(&ctx, &p.ollama_url);
         }
         ui.add_space(14.0);
         heading(ui, "Claude Code");
-        note(ui, "Claude through the Claude Code program on this computer, signed in with your own account. No API key. What you ask is sent over the internet to Anthropic and counts against your plan.");
-        note(ui, "Claude Code also sends details of its own: your account's email address, your operating system, the date and the top folder of your system drive, where it is run.");
+        note(
+            ui,
+            "Claude through the Claude Code program on this computer, signed in with your own account. No API key. What you ask is sent over the internet to Anthropic and counts against your plan.",
+        );
+        note(
+            ui,
+            "Claude Code also sends details of its own: your account's email address, your operating system, the date and the top folder of your system drive, where it is run.",
+        );
         ui.add_space(6.0);
         row_w(ui, LABEL_W, "Use Claude Code:", |ui| {
             switch(ui, &mut p.claude_code_on);
@@ -1000,21 +1240,31 @@ impl App {
             }
         });
         row_w(ui, LABEL_W, "Model:", |ui| {
-            ui.add(egui::TextEdit::singleline(&mut p.claude_code_model).hint_text("Claude Code's default").desired_width(240.0));
-            egui::ComboBox::from_id_salt("claude-code-model").width(70.0).selected_text("Pick").show_ui(ui, |ui| {
-                for m in super::aicode::MODELS {
-                    if ui.selectable_label(p.claude_code_model == m, m).clicked() {
-                        p.claude_code_model = m.into();
+            ui.add(
+                egui::TextEdit::singleline(&mut p.claude_code_model)
+                    .hint_text("Claude Code's default")
+                    .desired_width(240.0),
+            );
+            egui::ComboBox::from_id_salt("claude-code-model")
+                .width(70.0)
+                .selected_text("Pick")
+                .show_ui(ui, |ui| {
+                    for m in super::aicode::MODELS {
+                        if ui.selectable_label(p.claude_code_model == m, m).clicked() {
+                            p.claude_code_model = m.into();
+                        }
                     }
-                }
-            });
+                });
         });
         if test_row(ui, &dlg.claude_code_test) {
             dlg.claude_code_test.test_claude_code(&ctx);
         }
         ui.add_space(14.0);
         heading(ui, "Claude (API key)");
-        note(ui, "Anthropic's AI service. Needs an API key from console.anthropic.com. What you ask is sent over the internet to Anthropic.");
+        note(
+            ui,
+            "Anthropic's AI service. Needs an API key from console.anthropic.com. What you ask is sent over the internet to Anthropic.",
+        );
         ui.add_space(6.0);
         row_w(ui, LABEL_W, "Use Claude:", |ui| {
             switch(ui, &mut p.claude_on);
@@ -1024,10 +1274,23 @@ impl App {
         });
         let (mut save, mut remove) = (false, false);
         row_w(ui, LABEL_W, "API key:", |ui| {
-            let hint = if dlg.key_saved { "saved - paste a new key to replace it" } else { "paste your key here" };
-            ui.add(egui::TextEdit::singleline(&mut dlg.key_input).password(true).hint_text(hint).desired_width(240.0));
-            save = ui.add_enabled(!dlg.key_input.trim().is_empty(), egui::Button::new("Save")).clicked();
-            remove = ui.add_enabled(dlg.key_saved, egui::Button::new("Remove")).clicked();
+            let hint = if dlg.key_saved {
+                "saved - paste a new key to replace it"
+            } else {
+                "paste your key here"
+            };
+            ui.add(
+                egui::TextEdit::singleline(&mut dlg.key_input)
+                    .password(true)
+                    .hint_text(hint)
+                    .desired_width(240.0),
+            );
+            save = ui
+                .add_enabled(!dlg.key_input.trim().is_empty(), egui::Button::new("Save"))
+                .clicked();
+            remove = ui
+                .add_enabled(dlg.key_saved, egui::Button::new("Remove"))
+                .clicked();
         });
         if save {
             dlg.ai_key_note = Some(match super::ai::key::set(&dlg.key_input) {
@@ -1055,22 +1318,33 @@ impl App {
                 if *ok {
                     note(ui, text);
                 } else {
-                    ui.label(RichText::new(text.as_str()).size(12.0).color(Color32::from_rgb(210, 90, 80)));
+                    ui.label(
+                        RichText::new(text.as_str())
+                            .size(12.0)
+                            .color(Color32::from_rgb(210, 90, 80)),
+                    );
                 }
             });
         }
         model_row(ui, "claude-model", &mut p.claude_model, &dlg.claude_test);
         if test_row(ui, &dlg.claude_test) {
-            dlg.claude_test.test_claude(&ctx, &super::ai::key::get().unwrap_or_default());
+            dlg.claude_test
+                .test_claude(&ctx, &super::ai::key::get().unwrap_or_default());
         }
         ui.add_space(8.0);
-        note(ui, "The key is kept in the Windows Credential Manager, never in Adua's preferences file.");
+        note(
+            ui,
+            "The key is kept in the Windows Credential Manager, never in Adua's preferences file.",
+        );
     }
 
     fn user_tab(&mut self, ui: &mut Ui) {
         let p = &mut self.prefs;
         heading(ui, "Your details");
-        note(ui, "Filled into every new song (you can still change them in the song's information).");
+        note(
+            ui,
+            "Filled into every new song (you can still change them in the song's information).",
+        );
         ui.add_space(6.0);
         text_row(ui, "Artist:", &mut p.artist);
         text_row(ui, "Words:", &mut p.words);
@@ -1080,26 +1354,52 @@ impl App {
         text_row(ui, "Instructions:", &mut p.instructions);
     }
 
-    fn audio_tab(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg, restart: &mut bool, test: &mut bool, midi_changed: &mut bool) {
-        let PrefsDlg { devices, midi_ports: midi, learning, .. } = dlg;
+    fn audio_tab(
+        &mut self,
+        ui: &mut Ui,
+        dlg: &mut PrefsDlg,
+        restart: &mut bool,
+        test: &mut bool,
+        midi_changed: &mut bool,
+    ) {
+        let PrefsDlg {
+            devices,
+            midi_ports: midi,
+            learning,
+            ..
+        } = dlg;
         let p = &mut self.prefs;
         heading(ui, "Audio");
         row_w(ui, LABEL_W, "Output device:", |ui| {
-            let shown = p.output_device.clone().unwrap_or_else(|| "System default".into());
-            egui::ComboBox::from_id_salt("pref-device").width(300.0).selected_text(shown).show_ui(ui, |ui| {
-                if ui.selectable_label(p.output_device.is_none(), "System default").clicked() && p.output_device.is_some() {
-                    p.output_device = None;
-                    *restart = true;
-                }
-                for d in devices.iter() {
-                    let on = p.output_device.as_deref() == Some(d.as_str());
-                    if ui.selectable_label(on, d.as_str()).clicked() && !on {
-                        p.output_device = Some(d.clone());
+            let shown = p
+                .output_device
+                .clone()
+                .unwrap_or_else(|| "System default".into());
+            egui::ComboBox::from_id_salt("pref-device")
+                .width(300.0)
+                .selected_text(shown)
+                .show_ui(ui, |ui| {
+                    if ui
+                        .selectable_label(p.output_device.is_none(), "System default")
+                        .clicked()
+                        && p.output_device.is_some()
+                    {
+                        p.output_device = None;
                         *restart = true;
                     }
-                }
-            });
-            if ui.button("\u{27F3}").on_hover_text("Look for devices again").clicked() {
+                    for d in devices.iter() {
+                        let on = p.output_device.as_deref() == Some(d.as_str());
+                        if ui.selectable_label(on, d.as_str()).clicked() && !on {
+                            p.output_device = Some(d.clone());
+                            *restart = true;
+                        }
+                    }
+                });
+            if ui
+                .button("\u{27F3}")
+                .on_hover_text("Look for devices again")
+                .clicked()
+            {
                 *devices = Audio::output_device_names();
             }
             if ui.button("Check").on_hover_text("Play a note").clicked() {
@@ -1109,57 +1409,115 @@ impl App {
         if let Some(d) = &p.output_device
             && !devices.contains(d)
         {
-            note(ui, "This device isn't connected now: the system's default device is used.");
+            note(
+                ui,
+                "This device isn't connected now: the system's default device is used.",
+            );
         }
         row_w(ui, LABEL_W, "Buffer size:", |ui| {
-            let label = |b: Option<u32>| b.map(|n| format!("{n} samples")).unwrap_or_else(|| "Automatic".into());
-            egui::ComboBox::from_id_salt("pref-buffer").width(160.0).selected_text(label(p.buffer)).show_ui(ui, |ui| {
-                for b in BUFFERS {
-                    if ui.selectable_label(p.buffer == b, label(b)).clicked() && p.buffer != b {
-                        p.buffer = b;
-                        *restart = true;
+            let label = |b: Option<u32>| {
+                b.map(|n| format!("{n} samples"))
+                    .unwrap_or_else(|| "Automatic".into())
+            };
+            egui::ComboBox::from_id_salt("pref-buffer")
+                .width(160.0)
+                .selected_text(label(p.buffer))
+                .show_ui(ui, |ui| {
+                    for b in BUFFERS {
+                        if ui.selectable_label(p.buffer == b, label(b)).clicked() && p.buffer != b {
+                            p.buffer = b;
+                            *restart = true;
+                        }
                     }
-                }
-            });
+                });
         });
-        note(ui, "Smaller buffers answer faster but may crackle; larger ones are steadier but lag a little.");
+        note(
+            ui,
+            "Smaller buffers answer faster but may crackle; larger ones are steadier but lag a little.",
+        );
         heading(ui, "MIDI");
-        midi_row(ui, "MIDI output:", "pref-midi-out", &mut p.midi_output, &mut midi.0, crate::midi::output_port_names, midi_changed);
-        midi_row(ui, "MIDI input:", "pref-midi-in", &mut p.midi_input, &mut midi.1, crate::midi::input_port_names, midi_changed);
+        midi_row(
+            ui,
+            "MIDI output:",
+            "pref-midi-out",
+            &mut p.midi_output,
+            &mut midi.0,
+            crate::midi::output_port_names,
+            midi_changed,
+        );
+        midi_row(
+            ui,
+            "MIDI input:",
+            "pref-midi-in",
+            &mut p.midi_input,
+            &mut midi.1,
+            crate::midi::input_port_names,
+            midi_changed,
+        );
         if let Some(e) = &self.midi_in.error {
             note(ui, e);
         }
         row_w(ui, LABEL_W, "Built-in sound with MIDI output:", |ui| {
             switch(ui, &mut p.midi_builtin_too);
-            note(ui, "Off: only the MIDI device plays while an output is chosen");
+            note(
+                ui,
+                "Off: only the MIDI device plays while an output is chosen",
+            );
         });
         if self.midi.input_open() {
-            note(ui, &format!("MIDI input connected: {} message(s) received. Play a key or press a switch to check.", self.midi.activity()));
-            ui.ctx().request_repaint_after(std::time::Duration::from_millis(200));
+            note(
+                ui,
+                &format!(
+                    "MIDI input connected: {} message(s) received. Play a key or press a switch to check.",
+                    self.midi.activity()
+                ),
+            );
+            ui.ctx()
+                .request_repaint_after(std::time::Duration::from_millis(200));
         }
         if self.midi.output_open() {
-            note(ui, "MIDI output connected: notes and playback go there. The setting applies when playback starts.");
+            note(
+                ui,
+                "MIDI output connected: notes and playback go there. The setting applies when playback starts.",
+            );
         }
         heading(ui, "Page turning");
         let listening = self.midi.listening();
-        note(ui, if listening {
-            "A footswitch or other control on the MIDI input turns pages in stage mode and moves through a set list."
-        } else {
-            "Choose a MIDI input above to set up a footswitch for turning pages in stage mode and set lists."
-        });
+        note(
+            ui,
+            if listening {
+                "A footswitch or other control on the MIDI input turns pages in stage mode and moves through a set list."
+            } else {
+                "Choose a MIDI input above to set up a footswitch for turning pages in stage mode and set lists."
+            },
+        );
         let p = &mut self.prefs;
-        switch_row(ui, "Previous:", false, &mut p.midi_previous, learning, listening);
+        switch_row(
+            ui,
+            "Previous:",
+            false,
+            &mut p.midi_previous,
+            learning,
+            listening,
+        );
         switch_row(ui, "Next:", true, &mut p.midi_next, learning, listening);
     }
 
     /// Gives one way of turning pages to a control just pressed, taking it from the other.
     fn learn_switch(&mut self, next: bool, control: Control) {
         let p = &mut self.prefs;
-        let (this, other) = if next { (&mut p.midi_next, &mut p.midi_previous) } else { (&mut p.midi_previous, &mut p.midi_next) };
+        let (this, other) = if next {
+            (&mut p.midi_next, &mut p.midi_previous)
+        } else {
+            (&mut p.midi_previous, &mut p.midi_next)
+        };
         if other.is_some_and(|s| s.control == control) {
             *other = None;
         }
-        *this = Some(PageSwitch { control, every: false });
+        *this = Some(PageSwitch {
+            control,
+            every: false,
+        });
         if let Some(d) = &mut self.tools.prefs_dlg {
             d.learning = None;
         }
@@ -1179,7 +1537,10 @@ impl App {
             }
             return;
         }
-        for (forward, switch) in [(false, self.prefs.midi_previous), (true, self.prefs.midi_next)] {
+        for (forward, switch) in [
+            (false, self.prefs.midi_previous),
+            (true, self.prefs.midi_next),
+        ] {
             if let Some(s) = switch.filter(|s| s.control == control) {
                 if self.tools.prefs_dlg.is_none() && control.is_press(value, last, s.every) {
                     self.midi_in.turns.push(forward);
@@ -1206,16 +1567,27 @@ impl App {
         for heard in self.midi.take_heard() {
             self.midi_message(heard);
         }
-        if self.play.playing || self.browse.show || self.chart.is_some() || self.stage.is_some() || self.tools.prefs_dlg.is_some() {
+        if self.play.playing
+            || self.browse.show
+            || self.chart.is_some()
+            || self.stage.is_some()
+            || self.tools.prefs_dlg.is_some()
+        {
             self.midi_in.pending.clear();
         }
         let now = std::time::Instant::now();
-        while let Some(chord) = crate::midi::take_ready_chord(&mut self.midi_in.pending, now, crate::midi::CHORD_WINDOW) {
+        while let Some(chord) =
+            crate::midi::take_ready_chord(&mut self.midi_in.pending, now, crate::midi::CHORD_WINDOW)
+        {
             self.enter_midi_chord(&chord);
         }
         // Nothing wakes the screen when a key is pressed, so look again soon (sooner while a
         // chord is still being played).
-        let again = if self.midi_in.pending.is_empty() { 50 } else { 10 };
+        let again = if self.midi_in.pending.is_empty() {
+            50
+        } else {
+            10
+        };
         ctx.request_repaint_after(std::time::Duration::from_millis(again));
     }
 
@@ -1225,7 +1597,11 @@ impl App {
         let mut skipped = 0;
         for &pitch in pitches {
             // A single note starts from the cursor's string; a chord takes the lowest frets.
-            let prefer = if pitches.len() == 1 { self.cursor.string } else { usize::MAX };
+            let prefer = if pitches.len() == 1 {
+                self.cursor.string
+            } else {
+                usize::MAX
+            };
             match crate::midi::string_and_fret(self.tr(), pitch, prefer, &used) {
                 Some((string, fret)) => {
                     used.push(num::fit::<u8>(string));
@@ -1238,7 +1614,9 @@ impl App {
             self.move_right(false);
         }
         if skipped > 0 {
-            self.refuse(format!("{skipped} note(s) out of range for this track were left out."));
+            self.refuse(format!(
+                "{skipped} note(s) out of range for this track were left out."
+            ));
         }
     }
 
@@ -1252,7 +1630,11 @@ impl App {
         let out = self.midi.set_output(self.prefs.midi_output.as_deref());
         let inp = self.midi.set_input(self.prefs.midi_input.as_deref());
         let errs: Vec<String> = [out, inp].into_iter().filter_map(|r| r.err()).collect();
-        self.midi_in.error = if errs.is_empty() { None } else { Some(errs.join("  ")) };
+        self.midi_in.error = if errs.is_empty() {
+            None
+        } else {
+            Some(errs.join("  "))
+        };
         self.send_midi_link();
     }
 
@@ -1261,7 +1643,10 @@ impl App {
     fn send_midi_link(&self) {
         if let Some(a) = &self.play.audio {
             self.midi.setup_tracks(&self.file.song.tracks);
-            a.set_midi(crate::audio::MidiLink { tx: self.midi.sender(), mute_builtin: self.mute_builtin() });
+            a.set_midi(crate::audio::MidiLink {
+                tx: self.midi.sender(),
+                mute_builtin: self.mute_builtin(),
+            });
         }
     }
 
@@ -1290,8 +1675,12 @@ impl App {
             self.status = super::notice::failed(format!("Sound unavailable: {e}"));
             return;
         }
-        let track = crate::model::Track { tuning: vec![57], ..crate::model::Track::default() };
-        let ev = crate::audio::note_preview(&track, 0, &crate::model::Note::new(0, 0), a.sample_rate());
+        let track = crate::model::Track {
+            tuning: vec![57],
+            ..crate::model::Track::default()
+        };
+        let ev =
+            crate::audio::note_preview(&track, 0, &crate::model::Note::new(0, 0), a.sample_rate());
         a.preview(vec![ev]);
     }
 
@@ -1310,21 +1699,35 @@ impl App {
         let km = keymap();
         let name = action(act).name;
         if km.keys(act).contains(&k) {
-            dlg.key_note = format!("{} is already a shortcut of \u{201C}{name}\u{201D}.", k.label());
+            dlg.key_note = format!(
+                "{} is already a shortcut of \u{201C}{name}\u{201D}.",
+                k.label()
+            );
             return;
         }
         if let Some(other) = km.clash(act, &k) {
             if action(other).fixed {
-                dlg.key_note =
-                    format!("{} is kept for \u{201C}{}\u{201D}, which can't be changed. Try another key.", k.label(), action(other).name);
+                dlg.key_note = format!(
+                    "{} is kept for \u{201C}{}\u{201D}, which can't be changed. Try another key.",
+                    k.label(),
+                    action(other).name
+                );
             } else {
-                dlg.clash = Some(Clash { act, add, key: k, other });
+                dlg.clash = Some(Clash {
+                    act,
+                    add,
+                    key: k,
+                    other,
+                });
                 dlg.key_note.clear();
             }
             return;
         }
         self.give_key(act, add, k);
-        dlg.key_note = format!("\u{201C}{name}\u{201D} is now {}.", super::shortcuts::all_keys(act));
+        dlg.key_note = format!(
+            "\u{201C}{name}\u{201D} is now {}.",
+            super::shortcuts::all_keys(act)
+        );
     }
 
     fn give_key(&mut self, act: Act, add: bool, k: Binding) {
@@ -1338,18 +1741,29 @@ impl App {
     /// Takes a key from another action (keeping its other keys, and its aliases).
     fn take_key_from(&mut self, other: Act, k: Binding) {
         self.change_keys(|km| {
-            let keys: Vec<Binding> = km.all_keys_of(other).into_iter().filter(|x| *x != k).collect();
+            let keys: Vec<Binding> = km
+                .all_keys_of(other)
+                .into_iter()
+                .filter(|x| *x != k)
+                .collect();
             km.set(other, keys);
         });
     }
 
     fn shortcuts_tab(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg) {
         heading(ui, "Keyboard shortcuts");
-        note(ui, "Click Change and press the new key (Esc cancels); + adds a second key. Typing and moving keys (digits, arrows, Tab...) can't be changed.");
+        note(
+            ui,
+            "Click Change and press the new key (Esc cancels); + adds a second key. Typing and moving keys (digits, arrows, Tab...) can't be changed.",
+        );
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.label("Find:");
-            ui.add(egui::TextEdit::singleline(&mut dlg.search).hint_text("action or key").desired_width(260.0));
+            ui.add(
+                egui::TextEdit::singleline(&mut dlg.search)
+                    .hint_text("action or key")
+                    .desired_width(260.0),
+            );
             if !dlg.search.is_empty() && ui.small_button("\u{2716}").clicked() {
                 dlg.search.clear();
             }
@@ -1357,8 +1771,11 @@ impl App {
         // What is going on: waiting for a key, a key that is taken, or the last change.
         if let Some((act, _)) = dlg.recording {
             ui.label(
-                RichText::new(format!("Press the new key for \u{201C}{}\u{201D}\u{2026}  (Esc cancels)", action(act).name))
-                    .color(Color32::from_rgb(240, 190, 90)),
+                RichText::new(format!(
+                    "Press the new key for \u{201C}{}\u{201D}\u{2026}  (Esc cancels)",
+                    action(act).name
+                ))
+                .color(Color32::from_rgb(240, 190, 90)),
             );
         } else if let Some(c) = &dlg.clash {
             let (act, add, key, other) = (c.act, c.add, c.key, c.other);
@@ -1406,59 +1823,109 @@ impl App {
                 .filter(|x| {
                     q.is_empty()
                         || x.name.to_lowercase().contains(&q)
-                        || super::shortcuts::all_keys(x.act).to_lowercase().contains(&q)
+                        || super::shortcuts::all_keys(x.act)
+                            .to_lowercase()
+                            .contains(&q)
                 })
                 .collect();
             if rows.is_empty() {
                 continue;
             }
             ui.add_space(6.0);
-            ui.label(RichText::new(g.title()).strong().size(14.0).color(Color32::from_gray(235)));
-            egui::Grid::new(("pref-keys", g.title())).striped(true).min_col_width(10.0).show(ui, |ui| {
-                for x in rows {
-                    let custom = km.is_custom(x.act);
-                    left_cell(ui, 300.0, egui::Label::new(x.name).truncate());
-                    let keys = RichText::new(super::shortcuts::all_keys(x.act)).strong();
-                    let keys = if custom { keys.color(Color32::from_rgb(110, 170, 250)) } else { keys };
-                    left_cell(ui, 170.0, egui::Label::new(keys).truncate())
-                        .on_hover_text(if custom { "Changed by you" } else { "Adua's key" });
-                    ui.horizontal(|ui| {
-                        if x.fixed {
-                            ui.label(RichText::new("can't be changed").size(12.0).color(Color32::from_gray(120)));
-                            return;
-                        }
-                        ui.add_enabled_ui(!busy, |ui| {
-                            if ui.small_button("Change").on_hover_text("Press a new key for this").clicked() {
-                                dlg.recording = Some((x.act, false));
-                                dlg.key_note.clear();
+            ui.label(
+                RichText::new(g.title())
+                    .strong()
+                    .size(14.0)
+                    .color(Color32::from_gray(235)),
+            );
+            egui::Grid::new(("pref-keys", g.title()))
+                .striped(true)
+                .min_col_width(10.0)
+                .show(ui, |ui| {
+                    for x in rows {
+                        let custom = km.is_custom(x.act);
+                        left_cell(ui, 300.0, egui::Label::new(x.name).truncate());
+                        let keys = RichText::new(super::shortcuts::all_keys(x.act)).strong();
+                        let keys = if custom {
+                            keys.color(Color32::from_rgb(110, 170, 250))
+                        } else {
+                            keys
+                        };
+                        left_cell(ui, 170.0, egui::Label::new(keys).truncate()).on_hover_text(
+                            if custom {
+                                "Changed by you"
+                            } else {
+                                "Adua's key"
+                            },
+                        );
+                        ui.horizontal(|ui| {
+                            if x.fixed {
+                                ui.label(
+                                    RichText::new("can't be changed")
+                                        .size(12.0)
+                                        .color(Color32::from_gray(120)),
+                                );
+                                return;
                             }
-                            if ui.small_button("+").on_hover_text("Add another key").clicked() {
-                                dlg.recording = Some((x.act, true));
-                                dlg.key_note.clear();
-                            }
-                            if !km.keys(x.act).is_empty() && ui.small_button("\u{2716}").on_hover_text("No shortcut").clicked() {
-                                self.change_keys(|km| km.set(x.act, vec![]));
-                                dlg.key_note = format!("\u{201C}{}\u{201D} has no shortcut now.", x.name);
-                            }
-                            if custom && ui.small_button("\u{21BA}").on_hover_text("Back to Adua's key").clicked() {
-                                self.change_keys(|km| km.reset(x.act));
-                                dlg.key_note = format!("\u{201C}{}\u{201D} is {} again.", x.name, super::shortcuts::all_keys(x.act));
-                            }
+                            ui.add_enabled_ui(!busy, |ui| {
+                                if ui
+                                    .small_button("Change")
+                                    .on_hover_text("Press a new key for this")
+                                    .clicked()
+                                {
+                                    dlg.recording = Some((x.act, false));
+                                    dlg.key_note.clear();
+                                }
+                                if ui
+                                    .small_button("+")
+                                    .on_hover_text("Add another key")
+                                    .clicked()
+                                {
+                                    dlg.recording = Some((x.act, true));
+                                    dlg.key_note.clear();
+                                }
+                                if !km.keys(x.act).is_empty()
+                                    && ui
+                                        .small_button("\u{2716}")
+                                        .on_hover_text("No shortcut")
+                                        .clicked()
+                                {
+                                    self.change_keys(|km| km.set(x.act, vec![]));
+                                    dlg.key_note =
+                                        format!("\u{201C}{}\u{201D} has no shortcut now.", x.name);
+                                }
+                                if custom
+                                    && ui
+                                        .small_button("\u{21BA}")
+                                        .on_hover_text("Back to Adua's key")
+                                        .clicked()
+                                {
+                                    self.change_keys(|km| km.reset(x.act));
+                                    dlg.key_note = format!(
+                                        "\u{201C}{}\u{201D} is {} again.",
+                                        x.name,
+                                        super::shortcuts::all_keys(x.act)
+                                    );
+                                }
+                            });
                         });
-                    });
-                    ui.end_row();
-                }
-            });
+                        ui.end_row();
+                    }
+                });
         }
     }
 }
 
 /// A widget in a left-aligned cell of a fixed width.
 fn left_cell(ui: &mut Ui, w: f32, widget: impl egui::Widget) -> egui::Response {
-    ui.allocate_ui_with_layout(Vec2::new(w, 20.0), egui::Layout::left_to_right(egui::Align::Center), |ui| {
-        ui.set_min_width(w);
-        ui.add(widget)
-    })
+    ui.allocate_ui_with_layout(
+        Vec2::new(w, 20.0),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.set_min_width(w);
+            ui.add(widget)
+        },
+    )
     .inner
 }
 
@@ -1469,12 +1936,32 @@ fn left_cell(ui: &mut Ui, w: f32, widget: impl egui::Widget) -> egui::Response {
 fn take_recorded_key(ctx: &egui::Context) -> Option<Option<Binding>> {
     let events = ctx.input_mut(|i| std::mem::take(&mut i.events));
     let shift = ctx.input(|i| i.modifiers.shift);
-    let clip = |k: egui::Key| Binding::of(k, egui::Modifiers { ctrl: true, command: true, shift, ..egui::Modifiers::NONE });
+    let clip = |k: egui::Key| {
+        Binding::of(
+            k,
+            egui::Modifiers {
+                ctrl: true,
+                command: true,
+                shift,
+                ..egui::Modifiers::NONE
+            },
+        )
+    };
     let (mut key, mut typed) = (None, None);
     for ev in events {
         match ev {
-            egui::Event::Key { key: egui::Key::Escape, pressed: true, modifiers, .. } if !modifiers.any() => return Some(None),
-            egui::Event::Key { key: k, pressed: true, modifiers, .. } if key.is_none() => key = Some(Binding::of(k, modifiers)),
+            egui::Event::Key {
+                key: egui::Key::Escape,
+                pressed: true,
+                modifiers,
+                ..
+            } if !modifiers.any() => return Some(None),
+            egui::Event::Key {
+                key: k,
+                pressed: true,
+                modifiers,
+                ..
+            } if key.is_none() => key = Some(Binding::of(k, modifiers)),
             egui::Event::Copy if key.is_none() => key = Some(clip(egui::Key::C)),
             egui::Event::Cut if key.is_none() => key = Some(clip(egui::Key::X)),
             egui::Event::Paste(_) if key.is_none() => key = Some(clip(egui::Key::V)),
@@ -1504,7 +1991,11 @@ mod tests {
 
     #[test]
     fn user_information_fills_only_empty_fields() {
-        let p = Prefs { artist: "Me".into(), copyright: "(c) 2026".into(), ..Prefs::default() };
+        let p = Prefs {
+            artist: "Me".into(),
+            copyright: "(c) 2026".into(),
+            ..Prefs::default()
+        };
         let mut s = Song::new_blank();
         s.artist.clear();
         s.copyright = "Theirs".into();
@@ -1515,10 +2006,19 @@ mod tests {
 
     #[test]
     fn the_midi_choices_survive_saving_and_loading() {
-        let p = Prefs { midi_output: Some("Microsoft GS Wavetable Synth".into()), midi_input: Some("Keys".into()), ..Prefs::default() };
+        let p = Prefs {
+            midi_output: Some("Microsoft GS Wavetable Synth".into()),
+            midi_input: Some("Keys".into()),
+            ..Prefs::default()
+        };
         let json = serde_json::to_string_pretty(&p).unwrap();
-        let back = serde_json::from_slice::<Prefs>(json.as_bytes()).unwrap().fixed();
-        assert_eq!(back.midi_output.as_deref(), Some("Microsoft GS Wavetable Synth"));
+        let back = serde_json::from_slice::<Prefs>(json.as_bytes())
+            .unwrap()
+            .fixed();
+        assert_eq!(
+            back.midi_output.as_deref(),
+            Some("Microsoft GS Wavetable Synth")
+        );
         assert_eq!(back.midi_input.as_deref(), Some("Keys"));
     }
 
@@ -1542,7 +2042,12 @@ mod tests {
         let minus = super::super::shortcuts::Binding::of(egui::Key::Minus, egui::Modifiers::NONE);
         assert_eq!(km.find(Place::Score, &plus), Some(Act::Longer));
         assert_eq!(km.find(Place::Score, &minus), Some(Act::Shorter));
-        assert!(!serde_json::to_string(&p).unwrap().contains("swap_plus_minus"), "not saved again");
+        assert!(
+            !serde_json::to_string(&p)
+                .unwrap()
+                .contains("swap_plus_minus"),
+            "not saved again"
+        );
         // Without the old option nothing changes.
         let q: Prefs = serde_json::from_str("{}").unwrap();
         assert!(q.fixed().shortcuts.is_empty());
@@ -1550,7 +2055,10 @@ mod tests {
 
     #[test]
     fn odd_saved_values_are_brought_into_range() {
-        let p: Prefs = serde_json::from_str(r#"{"default_template": 999, "zoom_pct": 5, "layout": 9, "ollama_context": 10}"#).unwrap();
+        let p: Prefs = serde_json::from_str(
+            r#"{"default_template": 999, "zoom_pct": 5, "layout": 9, "ollama_context": 10}"#,
+        )
+        .unwrap();
         let p = p.fixed();
         assert_eq!(p.default_template, 0);
         assert_eq!(p.zoom_pct, 25);
@@ -1561,7 +2069,8 @@ mod tests {
 
     #[test]
     fn a_saved_password_leaves_the_ollama_address() {
-        let p: Prefs = serde_json::from_str(r#"{"ollama_url": "http://me:secret@server:11434"}"#).unwrap();
+        let p: Prefs =
+            serde_json::from_str(r#"{"ollama_url": "http://me:secret@server:11434"}"#).unwrap();
         assert_eq!(p.fixed().ollama_url, "http://server:11434");
     }
 
@@ -1569,8 +2078,14 @@ mod tests {
     fn the_split_view_is_off_unless_chosen_and_is_remembered() {
         assert!(!Prefs::default().split_score, "off by default");
         let old: Prefs = serde_json::from_str(r#"{"zoom_pct": 100}"#).unwrap();
-        assert!(!old.split_score, "a preferences file from before has it off");
-        let on = Prefs { split_score: true, ..Prefs::default() };
+        assert!(
+            !old.split_score,
+            "a preferences file from before has it off"
+        );
+        let on = Prefs {
+            split_score: true,
+            ..Prefs::default()
+        };
         let back: Prefs = serde_json::from_str(&serde_json::to_string(&on).unwrap()).unwrap();
         assert!(back.split_score);
     }

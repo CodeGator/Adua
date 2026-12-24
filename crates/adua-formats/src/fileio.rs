@@ -1,8 +1,8 @@
 //! Saving, opening and exporting songs.
 
-use crate::num;
 use crate::error::FormatError;
 use crate::model::*;
+use crate::num;
 
 /// Songs are saved as Guitar Pro files: .gp (current) or .gp5 (older).
 pub const GP_EXT: &str = "gp";
@@ -71,11 +71,11 @@ pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
                 .flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v).iter()))
         })
     };
-    if song
-        .tracks
-        .iter()
-        .any(|t| t.bars.iter().any(|b| (2..STORED_VOICES).any(|v| b.voice_used(v))))
-    {
+    if song.tracks.iter().any(|t| {
+        t.bars
+            .iter()
+            .any(|b| (2..STORED_VOICES).any(|v| b.voice_used(v)))
+    }) {
         out.push("voices 3 and 4");
     }
     if song
@@ -93,10 +93,18 @@ pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
     }) {
         out.push("chords of more than 7 notes");
     }
-    if song.tracks.iter().any(|t| t.bars.iter().any(|b| b.simile != Simile::None)) {
+    if song
+        .tracks
+        .iter()
+        .any(|t| t.bars.iter().any(|b| b.simile != Simile::None))
+    {
         out.push("bar repeat signs (the notes are written out)");
     }
-    if beats().any(|x| x.notes.iter().any(|n| n.playback != NotePlayback::default())) {
+    if beats().any(|x| {
+        x.notes
+            .iter()
+            .any(|n| n.playback != NotePlayback::default())
+    }) {
         out.push("audio note settings");
     }
     if beats().any(|x| x.double_dot) {
@@ -233,17 +241,7 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
             let us = 60_000_000 / tempo;
             // A tempo event holds three bytes of it.
             let [_, hi, mid, lo] = us.to_be_bytes();
-            tempo_ev.push((
-                t,
-                vec![
-                    0xff,
-                    0x51,
-                    0x03,
-                    hi,
-                    mid,
-                    lo,
-                ],
-            ));
+            tempo_ev.push((t, vec![0xff, 0x51, 0x03, hi, mid, lo]));
             last_tempo = tempo;
         }
         let mb = &song.master[bi];
@@ -271,7 +269,8 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
         // (A drum track's other sounds are other kits, which play as the one kit.)
         let switches = tr.switches() && tr.kind() != crate::model::InstrumentType::Drums;
         // The bank only where one is chosen, so other files stay as they were.
-        let banked = (0..tr.sound_count()).any(|k| (tr.sound_patch(k).msb, tr.sound_patch(k).lsb) != (0, 0));
+        let banked =
+            (0..tr.sound_count()).any(|k| (tr.sound_patch(k).msb, tr.sound_patch(k).lsb) != (0, 0));
         let sound_in = |bar: usize, beat: usize| if switches { tr.sound_in(bar, beat) } else { 0 };
         let choose = |ev: &mut Vec<(u32, Vec<u8>)>, at: u32, ch: u8, k: usize| {
             let [msb, lsb, program] = crate::midi::sound_messages(ch, &tr.sound_patch(k));
@@ -285,7 +284,11 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
             choose(&mut ev, 0, ch, sound);
             ev.push((
                 0,
-                vec![0xB0 | ch, 7, num::whole::<u8>(tr.volume.clamp(0.0, 1.0) * 127.0)],
+                vec![
+                    0xB0 | ch,
+                    7,
+                    num::whole::<u8>(tr.volume.clamp(0.0, 1.0) * 127.0),
+                ],
             ));
             ev.push((
                 0,
@@ -341,8 +344,16 @@ pub fn export_midi(song: &Song) -> Vec<u8> {
                     }
                     let p = tr.sound(n);
                     // The note's own playback settings (not on an arpeggio's notes).
-                    let own = if beat.fx.arpeggio == 0 { n.playback } else { NotePlayback::default() };
-                    let vel = num::whole::<u8>((beat.dynamic.velocity() as f32 * own.gain()).round().clamp(1.0, 127.0));
+                    let own = if beat.fx.arpeggio == 0 {
+                        n.playback
+                    } else {
+                        NotePlayback::default()
+                    };
+                    let vel = num::whole::<u8>(
+                        (beat.dynamic.velocity() as f32 * own.gain())
+                            .round()
+                            .clamp(1.0, 127.0),
+                    );
                     let length = num::whole::<u32>((end - tick) as f64 * own.length());
                     let tick = tick.saturating_add_signed(own.offset_ticks());
                     // Bends and slides aren't written, so every note is on the first channel.
@@ -400,7 +411,13 @@ mod tests {
 
     /// A bar of four quarter notes, on the first string at the frets given.
     fn four_notes(frets: [u8; 4]) -> Vec<Beat> {
-        frets.iter().map(|&f| Beat { notes: vec![Note::new(0, f)], ..Beat::rest(Dur::Quarter) }).collect()
+        frets
+            .iter()
+            .map(|&f| Beat {
+                notes: vec![Note::new(0, f)],
+                ..Beat::rest(Dur::Quarter)
+            })
+            .collect()
     }
 
     /// The demo with finger marks, a heavy accent, tremolo picking, a whammy bar, the further
@@ -440,35 +457,67 @@ mod tests {
                 lost.push(what);
             }
         };
-        check((note(1, 0).fx.lh_finger, note(1, 0).fx.rh_finger) == (2, 5), "finger marks");
-        check(note(1, 1).heavy_accent && !note(1, 0).heavy_accent, "heavy accent");
-        check(!note(1, 1).accent, "heavy accent that is not also a normal one");
+        check(
+            (note(1, 0).fx.lh_finger, note(1, 0).fx.rh_finger) == (2, 5),
+            "finger marks",
+        );
+        check(
+            note(1, 1).heavy_accent && !note(1, 0).heavy_accent,
+            "heavy accent",
+        );
+        check(
+            !note(1, 1).accent,
+            "heavy accent that is not also a normal one",
+        );
         check(beat(1, 2).tremolo && !beat(1, 1).tremolo, "tremolo picking");
         check(beat(1, 3).fx.whammy && !beat(1, 2).fx.whammy, "whammy bar");
         check(note(2, 0).fx.art_harmonic == 2, "tapped harmonic");
         check(note(2, 1).fx.art_harmonic == 3, "semi harmonic");
-        check(note(2, 2).pinch_harmonic && !note(2, 3).pinch_harmonic && !note(2, 3).harmonic, "pinch harmonic");
-        check((0..4).map(|k| note(3, k).bend_kind).eq([0, 1, 2, 3]) && note(3, 0).bend == 4, "kinds of bend");
-        check(g.sounds.iter().map(|s| s.patch.program).eq([57]), "the sound it changes to");
-        check((0..12).map(|b| g.sound_at(b)).eq([0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]), "where the sound changes");
+        check(
+            note(2, 2).pinch_harmonic && !note(2, 3).pinch_harmonic && !note(2, 3).harmonic,
+            "pinch harmonic",
+        );
+        check(
+            (0..4).map(|k| note(3, k).bend_kind).eq([0, 1, 2, 3]) && note(3, 0).bend == 4,
+            "kinds of bend",
+        );
+        check(
+            g.sounds.iter().map(|s| s.patch.program).eq([57]),
+            "the sound it changes to",
+        );
+        check(
+            (0..12)
+                .map(|b| g.sound_at(b))
+                .eq([0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0]),
+            "where the sound changes",
+        );
         lost
     }
 
     #[test]
     fn a_gp5_file_keeps_the_less_usual_marks() {
-        let back = crate::gpimport::import(&crate::gp5write::export_gp5(&song_with_the_less_usual_marks())).unwrap();
+        let back = crate::gpimport::import(&crate::gp5write::export_gp5(
+            &song_with_the_less_usual_marks(),
+        ))
+        .unwrap();
         assert_eq!(marks_lost(&back), Vec::<&str>::new());
     }
 
     #[test]
     fn a_gp_file_keeps_the_less_usual_marks() {
-        let back = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song_with_the_less_usual_marks()).unwrap()).unwrap();
+        let back = crate::gpif::import_gp(
+            &crate::gpifwrite::export_gp(&song_with_the_less_usual_marks()).unwrap(),
+        )
+        .unwrap();
         assert_eq!(marks_lost(&back), Vec::<&str>::new());
     }
 
     #[test]
     fn a_gpx_file_keeps_the_less_usual_marks() {
-        let back = crate::gpif::import_gpx(&crate::gpx::export_gpx(&song_with_the_less_usual_marks()).unwrap()).unwrap();
+        let back = crate::gpif::import_gpx(
+            &crate::gpx::export_gpx(&song_with_the_less_usual_marks()).unwrap(),
+        )
+        .unwrap();
         assert_eq!(marks_lost(&back), Vec::<&str>::new());
     }
 
@@ -476,12 +525,24 @@ mod tests {
     fn a_file_that_cannot_be_opened_says_why() {
         let dir = temp_dir("why");
         let missing = load_song(&dir.join("nothing.gp")).unwrap_err();
-        assert!(missing.is_missing() && !missing.is_the_files_fault(), "{missing}");
+        assert!(
+            missing.is_missing() && !missing.is_the_files_fault(),
+            "{missing}"
+        );
         std::fs::write(dir.join("odd.xyz"), b"x").unwrap();
-        assert!(matches!(load_song(&dir.join("odd.xyz")), Err(FormatError::Unsupported(_))));
+        assert!(matches!(
+            load_song(&dir.join("odd.xyz")),
+            Err(FormatError::Unsupported(_))
+        ));
         std::fs::write(dir.join("junk.gp"), b"not a zip").unwrap();
-        assert!(matches!(load_song(&dir.join("junk.gp")), Err(FormatError::Damaged(_))));
-        assert!(matches!(save_song(&Song::demo(), &dir.join("a.mid")), Err(FormatError::Unsupported(_))));
+        assert!(matches!(
+            load_song(&dir.join("junk.gp")),
+            Err(FormatError::Damaged(_))
+        ));
+        assert!(matches!(
+            save_song(&Song::demo(), &dir.join("a.mid")),
+            Err(FormatError::Unsupported(_))
+        ));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -512,7 +573,14 @@ mod tests {
     fn export_writes_the_format_the_extension_names() {
         let d = temp_dir("export");
         let song = Song::demo();
-        for name in ["song.gp", "song.gpx", "song.gp5", "song.mid", "song.musicxml", "song.txt"] {
+        for name in [
+            "song.gp",
+            "song.gpx",
+            "song.gp5",
+            "song.mid",
+            "song.musicxml",
+            "song.txt",
+        ] {
             let p = d.join(name);
             export_song(&song, &p).unwrap();
             let back = load_song(&p).unwrap_or_else(|e| panic!("{name}: {e}"));

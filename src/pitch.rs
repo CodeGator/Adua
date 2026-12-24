@@ -1,12 +1,23 @@
 //! Pitch trainer: the questions. A note is chosen from those being practised, in one of two
 //! octaves, and an answer names it whatever its octave.
 
-use crate::num;
 use crate::ear::{Dice, FEWEST, chosen};
+use crate::num;
 
 /// The twelve notes, from C: a note's place here is its pitch (a MIDI number) modulo 12.
 pub const NOTES: [&str; 12] = [
-    "C", "C\u{266F} / D\u{266D}", "D", "D\u{266F} / E\u{266D}", "E", "F", "F\u{266F} / G\u{266D}", "G", "G\u{266F} / A\u{266D}", "A", "A\u{266F} / B\u{266D}", "B",
+    "C",
+    "C\u{266F} / D\u{266D}",
+    "D",
+    "D\u{266F} / E\u{266D}",
+    "E",
+    "F",
+    "F\u{266F} / G\u{266D}",
+    "G",
+    "G\u{266F} / A\u{266D}",
+    "A",
+    "A\u{266F} / B\u{266D}",
+    "B",
 ];
 
 /// What is practised at first, one bit for each note: those without a sharp or flat.
@@ -29,7 +40,8 @@ pub fn ask(bits: u16, last: Option<u8>, dice: &mut Dice) -> Option<u8> {
         return None;
     }
     loop {
-        let pitch = OCTAVES[dice.below(OCTAVES.len())] + num::fit::<u8>(choices[dice.below(choices.len())]);
+        let pitch =
+            OCTAVES[dice.below(OCTAVES.len())] + num::fit::<u8>(choices[dice.below(choices.len())]);
         if last != Some(pitch) {
             return Some(pitch);
         }
@@ -47,7 +59,10 @@ mod tests {
         let mut seen = std::collections::BTreeSet::new();
         for _ in 0..500 {
             let p = ask(FIRST_NOTES, last, &mut dice).unwrap();
-            assert!(FIRST_NOTES & (1 << (p % 12)) != 0 && (48..72).contains(&p), "{p}");
+            assert!(
+                FIRST_NOTES & (1 << (p % 12)) != 0 && (48..72).contains(&p),
+                "{p}"
+            );
             assert_ne!(Some(p), last);
             seen.insert(p);
             last = Some(p);

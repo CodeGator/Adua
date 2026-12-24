@@ -20,7 +20,10 @@ pub const FORMATS: [(&str, &str); 7] = [
 ];
 
 /// Song files the converter can read.
-pub const READS: [&str; 14] = ["gp", "gpx", "gp3", "gp4", "gp5", "ptb", "tef", "mid", "midi", "musicxml", "xml", "mxl", "txt", "tab"];
+pub const READS: [&str; 14] = [
+    "gp", "gpx", "gp3", "gp4", "gp5", "ptb", "tef", "mid", "midi", "musicxml", "xml", "mxl", "txt",
+    "tab",
+];
 
 /// What happened to one file: its name, and the new file's or why there is none.
 pub type Outcome = (String, Result<String, String>);
@@ -42,11 +45,15 @@ pub struct BatchDlg {
 
 /// A path's file name, as the window shows it.
 fn short(p: &Path) -> String {
-    p.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default()
+    p.file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default()
 }
 
 fn readable(p: &Path) -> bool {
-    p.extension().map(|e| READS.contains(&e.to_string_lossy().to_ascii_lowercase().as_str())).unwrap_or(false)
+    p.extension()
+        .map(|e| READS.contains(&e.to_string_lossy().to_ascii_lowercase().as_str()))
+        .unwrap_or(false)
 }
 
 /// Whether two paths name the same file, however they are spelled.
@@ -60,7 +67,13 @@ fn same_file(a: &Path, b: &Path) -> bool {
 /// Converts several files in turn; what became of each goes to `report`, in
 /// order, which says whether to go on. A file of the list is never written over,
 /// nor is one written earlier in the same run.
-pub fn convert_each(files: &[PathBuf], ext: &str, folder: Option<&Path>, replace: bool, report: &mut dyn FnMut(&Path, Result<PathBuf, String>) -> bool) {
+pub fn convert_each(
+    files: &[PathBuf],
+    ext: &str,
+    folder: Option<&Path>,
+    replace: bool,
+    report: &mut dyn FnMut(&Path, Result<PathBuf, String>) -> bool,
+) {
     let mut written: Vec<PathBuf> = vec![];
     for f in files {
         let done = convert(f, ext, folder, replace, &|dst| {
@@ -83,16 +96,31 @@ pub fn convert_each(files: &[PathBuf], ext: &str, folder: Option<&Path>, replace
 
 /// Converts one file; returns the new file's path. A file already there is left
 /// alone unless `replace` is set, and always when `kept` gives a reason.
-fn convert(src: &Path, ext: &str, folder: Option<&Path>, replace: bool, kept: &dyn Fn(&Path) -> Option<&'static str>) -> Result<PathBuf, String> {
+fn convert(
+    src: &Path,
+    ext: &str,
+    folder: Option<&Path>,
+    replace: bool,
+    kept: &dyn Fn(&Path) -> Option<&'static str>,
+) -> Result<PathBuf, String> {
     let song = crate::fileio::load_song(src)?;
-    let stem = src.file_stem().map(|s| s.to_string_lossy().to_string()).unwrap_or_else(|| "Untitled".into());
-    let dir = folder.map(|f| f.to_path_buf()).or_else(|| src.parent().map(|p| p.to_path_buf())).unwrap_or_default();
+    let stem = src
+        .file_stem()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_else(|| "Untitled".into());
+    let dir = folder
+        .map(|f| f.to_path_buf())
+        .or_else(|| src.parent().map(|p| p.to_path_buf()))
+        .unwrap_or_default();
     let dst = dir.join(format!("{stem}.{ext}"));
     // Also true of "Song.GP" and "Song.gp" where names ignore capitals.
     if dst == src || same_file(&dst, src) {
         return Err("it is already in this format here (choose another folder)".into());
     }
-    let name = dst.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
+    let name = dst
+        .file_name()
+        .map(|s| s.to_string_lossy().to_string())
+        .unwrap_or_default();
     if let Some(why) = kept(&dst) {
         return Err(format!("{name} is {why}"));
     }
@@ -100,15 +128,24 @@ fn convert(src: &Path, ext: &str, folder: Option<&Path>, replace: bool, kept: &d
         return Err(format!("{name} is already there"));
     }
     if ext == "pdf" {
-        let mut shown: Vec<usize> = (0..song.tracks.len()).filter(|&i| song.tracks[i].visible).collect();
+        let mut shown: Vec<usize> = (0..song.tracks.len())
+            .filter(|&i| song.tracks[i].visible)
+            .collect();
         if shown.is_empty() {
             shown = (0..song.tracks.len()).collect();
         }
-        let spec = PrintSpec { song: &song, shown, track: 0, notation: crate::score::Notation::Both, ink: &[] };
+        let spec = PrintSpec {
+            song: &song,
+            shown,
+            track: 0,
+            notation: crate::score::Notation::Both,
+            ink: &[],
+        };
         let pages: Vec<usize> = (0..spec.pages()).collect();
         let imgs = crate::render::render_pages(&spec, &pages, 200.0, false);
         let (w, h) = spec.page_mm();
-        crate::safefile::write(&dst, crate::render::pdf(&imgs, w, h, &song.title)).map_err(|e| e.to_string())?;
+        crate::safefile::write(&dst, crate::render::pdf(&imgs, w, h, &song.title))
+            .map_err(|e| e.to_string())?;
     } else {
         crate::fileio::export_song(&song, &dst)?;
     }
@@ -124,7 +161,9 @@ impl App {
 
     /// Takes in what the conversion under way has done.
     fn poll_batch(&mut self) {
-        let Some(dlg) = &mut self.tools.batch else { return };
+        let Some(dlg) = &mut self.tools.batch else {
+            return;
+        };
         let Some((rx, total)) = &dlg.job else { return };
         let total = *total;
         loop {
@@ -143,7 +182,9 @@ impl App {
         self.poll_batch();
         let shot = self.demo.screenshot.is_some();
         let start_dir = self.dialog_dir();
-        let Some(dlg) = &mut self.tools.batch else { return };
+        let Some(dlg) = &mut self.tools.batch else {
+            return;
+        };
         let mut open = true;
         let mut run = false;
         egui::Window::new("Batch Converter")
@@ -153,30 +194,50 @@ impl App {
             .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
             .show(ctx, |ui| {
                 ui.set_width(520.0);
-                ui.label(RichText::new("Convert many song files to another format at once.").color(Color32::from_gray(190)));
+                ui.label(
+                    RichText::new("Convert many song files to another format at once.")
+                        .color(Color32::from_gray(190)),
+                );
                 ui.add_space(6.0);
                 ui.label(RichText::new(format!("Files to convert ({})", dlg.files.len())).strong());
-                egui::Frame::new().fill(Color32::from_rgb(28, 30, 36)).corner_radius(4.0).inner_margin(egui::Margin::same(6)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    egui::ScrollArea::vertical().max_height(170.0).auto_shrink([false, true]).show(ui, |ui| {
-                        if dlg.files.is_empty() {
-                            ui.label(RichText::new("No files yet: add files or a folder.").weak());
-                        }
-                        let mut remove = None;
-                        for (k, f) in dlg.files.iter().enumerate() {
-                            ui.horizontal(|ui| {
-                                if ui.small_button("\u{2715}").on_hover_text("Take this file off the list").clicked() {
-                                    remove = Some(k);
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(28, 30, 36))
+                    .corner_radius(4.0)
+                    .inner_margin(egui::Margin::same(6))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        egui::ScrollArea::vertical()
+                            .max_height(170.0)
+                            .auto_shrink([false, true])
+                            .show(ui, |ui| {
+                                if dlg.files.is_empty() {
+                                    ui.label(
+                                        RichText::new("No files yet: add files or a folder.")
+                                            .weak(),
+                                    );
                                 }
-                                let name = f.file_name().map(|s| s.to_string_lossy().to_string()).unwrap_or_default();
-                                ui.label(name).on_hover_text(f.display().to_string());
+                                let mut remove = None;
+                                for (k, f) in dlg.files.iter().enumerate() {
+                                    ui.horizontal(|ui| {
+                                        if ui
+                                            .small_button("\u{2715}")
+                                            .on_hover_text("Take this file off the list")
+                                            .clicked()
+                                        {
+                                            remove = Some(k);
+                                        }
+                                        let name = f
+                                            .file_name()
+                                            .map(|s| s.to_string_lossy().to_string())
+                                            .unwrap_or_default();
+                                        ui.label(name).on_hover_text(f.display().to_string());
+                                    });
+                                }
+                                if let Some(k) = remove {
+                                    dlg.files.remove(k);
+                                }
                             });
-                        }
-                        if let Some(k) = remove {
-                            dlg.files.remove(k);
-                        }
                     });
-                });
                 ui.horizontal(|ui| {
                     if ui.button("Add Files\u{2026}").clicked() && !shot {
                         let mut d = rfd::FileDialog::new().add_filter("Song files", &READS);
@@ -189,14 +250,23 @@ impl App {
                             }
                         }
                     }
-                    if ui.button("Add Folder\u{2026}").on_hover_text("Every song file in a folder").clicked() && !shot {
+                    if ui
+                        .button("Add Folder\u{2026}")
+                        .on_hover_text("Every song file in a folder")
+                        .clicked()
+                        && !shot
+                    {
                         let mut d = rfd::FileDialog::new();
                         if let Some(dir) = &start_dir {
                             d = d.set_directory(dir);
                         }
                         if let Some(dir) = d.pick_folder() {
                             let mut found: Vec<PathBuf> = std::fs::read_dir(dir)
-                                .map(|r| r.filter_map(|e| e.ok().map(|e| e.path())).filter(|p| p.is_file() && readable(p)).collect())
+                                .map(|r| {
+                                    r.filter_map(|e| e.ok().map(|e| e.path()))
+                                        .filter(|p| p.is_file() && readable(p))
+                                        .collect()
+                                })
                                 .unwrap_or_default();
                             found.sort();
                             for p in found {
@@ -206,59 +276,84 @@ impl App {
                             }
                         }
                     }
-                    if ui.add_enabled(!dlg.files.is_empty(), egui::Button::new("Clear")).clicked() {
+                    if ui
+                        .add_enabled(!dlg.files.is_empty(), egui::Button::new("Clear"))
+                        .clicked()
+                    {
                         dlg.files.clear();
                         dlg.results.clear();
                     }
                 });
                 ui.add_space(6.0);
-                egui::Grid::new("batch").num_columns(2).spacing(Vec2::new(10.0, 8.0)).show(ui, |ui| {
-                    ui.label("Convert to:");
-                    egui::ComboBox::from_id_salt("batch-format").width(220.0).selected_text(FORMATS[dlg.format].0).show_ui(ui, |ui| {
-                        for (k, (name, _)) in FORMATS.iter().enumerate() {
-                            ui.selectable_value(&mut dlg.format, k, *name);
-                        }
-                    });
-                    ui.end_row();
-                    ui.label("Save in:");
-                    ui.vertical(|ui| {
-                        let mut here = dlg.folder.is_none();
-                        if ui.radio(here, "The same folder as each file").clicked() {
-                            here = true;
-                            dlg.folder = None;
-                        }
-                        ui.horizontal(|ui| {
-                            if ui.radio(!here, "This folder:").clicked() && dlg.folder.is_none() {
-                                dlg.folder = start_dir.clone();
-                            }
-                            let shown = dlg.folder.as_ref().map(|f| f.display().to_string()).unwrap_or_else(|| "(none chosen)".into());
-                            ui.add(egui::Label::new(RichText::new(&shown).weak()).truncate()).on_hover_text(&shown);
-                            if ui.button("Choose\u{2026}").clicked() && !shot {
-                                let mut d = rfd::FileDialog::new();
-                                if let Some(dir) = dlg.folder.as_ref().or(start_dir.as_ref()) {
-                                    d = d.set_directory(dir);
+                egui::Grid::new("batch")
+                    .num_columns(2)
+                    .spacing(Vec2::new(10.0, 8.0))
+                    .show(ui, |ui| {
+                        ui.label("Convert to:");
+                        egui::ComboBox::from_id_salt("batch-format")
+                            .width(220.0)
+                            .selected_text(FORMATS[dlg.format].0)
+                            .show_ui(ui, |ui| {
+                                for (k, (name, _)) in FORMATS.iter().enumerate() {
+                                    ui.selectable_value(&mut dlg.format, k, *name);
                                 }
-                                if let Some(f) = d.pick_folder() {
-                                    dlg.folder = Some(f);
-                                }
+                            });
+                        ui.end_row();
+                        ui.label("Save in:");
+                        ui.vertical(|ui| {
+                            let mut here = dlg.folder.is_none();
+                            if ui.radio(here, "The same folder as each file").clicked() {
+                                here = true;
+                                dlg.folder = None;
                             }
+                            ui.horizontal(|ui| {
+                                if ui.radio(!here, "This folder:").clicked() && dlg.folder.is_none()
+                                {
+                                    dlg.folder = start_dir.clone();
+                                }
+                                let shown = dlg
+                                    .folder
+                                    .as_ref()
+                                    .map(|f| f.display().to_string())
+                                    .unwrap_or_else(|| "(none chosen)".into());
+                                ui.add(egui::Label::new(RichText::new(&shown).weak()).truncate())
+                                    .on_hover_text(&shown);
+                                if ui.button("Choose\u{2026}").clicked() && !shot {
+                                    let mut d = rfd::FileDialog::new();
+                                    if let Some(dir) = dlg.folder.as_ref().or(start_dir.as_ref()) {
+                                        d = d.set_directory(dir);
+                                    }
+                                    if let Some(f) = d.pick_folder() {
+                                        dlg.folder = Some(f);
+                                    }
+                                }
+                            });
                         });
+                        ui.end_row();
+                        ui.label("");
+                        ui.checkbox(&mut dlg.replace, "Replace files that are already there")
+                            .on_hover_text("The files being converted are never replaced.");
+                        ui.end_row();
                     });
-                    ui.end_row();
-                    ui.label("");
-                    ui.checkbox(&mut dlg.replace, "Replace files that are already there")
-                        .on_hover_text("The files being converted are never replaced.");
-                    ui.end_row();
-                });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         let ready = !dlg.files.is_empty() && dlg.job.is_none();
-                        if ui.add_enabled(ready, egui::Button::new(RichText::new("Convert").color(Color32::WHITE)).fill(super::panels::BLUE)).clicked() {
+                        if ui
+                            .add_enabled(
+                                ready,
+                                egui::Button::new(RichText::new("Convert").color(Color32::WHITE))
+                                    .fill(super::panels::BLUE),
+                            )
+                            .clicked()
+                        {
                             run = true;
                         }
                         if let Some((_, total)) = &dlg.job {
-                            ui.label(format!("Converting {} of {total}\u{2026}", (dlg.results.len() + 1).min(*total)));
+                            ui.label(format!(
+                                "Converting {} of {total}\u{2026}",
+                                (dlg.results.len() + 1).min(*total)
+                            ));
                             ui.spinner();
                         }
                     });
@@ -266,15 +361,26 @@ impl App {
                 if !dlg.results.is_empty() {
                     ui.separator();
                     let ok = dlg.results.iter().filter(|r| r.1.is_ok()).count();
-                    ui.label(RichText::new(format!("{ok} of {} converted", dlg.results.len())).strong());
-                    egui::ScrollArea::vertical().id_salt("batch-results").max_height(140.0).show(ui, |ui| {
-                        for (name, r) in &dlg.results {
-                            match r {
-                                Ok(out) => ui.label(RichText::new(format!("\u{2714} {name} \u{2192} {out}")).color(Color32::from_rgb(120, 200, 130))),
-                                Err(e) => ui.label(RichText::new(format!("\u{2716} {name}: {e}")).color(Color32::from_rgb(235, 120, 110))),
-                            };
-                        }
-                    });
+                    ui.label(
+                        RichText::new(format!("{ok} of {} converted", dlg.results.len())).strong(),
+                    );
+                    egui::ScrollArea::vertical()
+                        .id_salt("batch-results")
+                        .max_height(140.0)
+                        .show(ui, |ui| {
+                            for (name, r) in &dlg.results {
+                                match r {
+                                    Ok(out) => ui.label(
+                                        RichText::new(format!("\u{2714} {name} \u{2192} {out}"))
+                                            .color(Color32::from_rgb(120, 200, 130)),
+                                    ),
+                                    Err(e) => ui.label(
+                                        RichText::new(format!("\u{2716} {name}: {e}"))
+                                            .color(Color32::from_rgb(235, 120, 110)),
+                                    ),
+                                };
+                            }
+                        });
                 }
             });
         if run && !shot {
@@ -285,11 +391,17 @@ impl App {
             dlg.job = Some((rx, files.len()));
             let ctx = ctx.clone();
             std::thread::spawn(move || {
-                convert_each(&files, ext, folder.as_deref(), replace, &mut |from, done| {
-                    let sent = tx.send((short(from), done.map(|p| short(&p)))).is_ok();
-                    ctx.request_repaint();
-                    sent
-                });
+                convert_each(
+                    &files,
+                    ext,
+                    folder.as_deref(),
+                    replace,
+                    &mut |from, done| {
+                        let sent = tx.send((short(from), done.map(|p| short(&p)))).is_ok();
+                        ctx.request_repaint();
+                        sent
+                    },
+                );
                 // The channel closes first, so that the last frame sees the end.
                 drop(tx);
                 ctx.request_repaint();
@@ -332,7 +444,10 @@ mod tests {
         crate::fileio::save_song(&crate::model::Song::demo(), &src).unwrap();
         for (_, ext) in super::FORMATS.iter().filter(|f| f.1 != "gp") {
             let out = one(&src, ext, false).unwrap_or_else(|e| panic!("{ext}: {e}"));
-            assert!(out.exists() && std::fs::metadata(&out).unwrap().len() > 0, "{ext}");
+            assert!(
+                out.exists() && std::fs::metadata(&out).unwrap().len() > 0,
+                "{ext}"
+            );
         }
         // Converting a file into its own format in its own folder is refused.
         assert!(one(&src, "gp", true).is_err());
@@ -368,7 +483,10 @@ mod tests {
         crate::fileio::export_song(&crate::model::Song::demo(), &b).unwrap();
         let both = all(&[a, b], "gp", true);
         assert!(both[0].is_ok());
-        assert!(both[1].as_ref().unwrap_err().contains("another file"), "{both:?}");
+        assert!(
+            both[1].as_ref().unwrap_err().contains("another file"),
+            "{both:?}"
+        );
         let _ = std::fs::remove_dir_all(&d);
     }
 

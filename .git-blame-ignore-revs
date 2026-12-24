@@ -7,3 +7,6 @@ a29ebf90ca8554ef83a8f5dddb5a9abe6ddac036
 
 # Format the code with the rustfmt 2024 style
 041e3159749eecdf610668d38e9500ae4e0f43a1
+
+# Format the code with rustfmt again (formatting had drifted)
+09146ec55d3cf1b06a9af27ac3b8d832c2d8276f

@@ -15,15 +15,35 @@ pub fn glyph_toggle(ui: &mut Ui, on: bool, tip: &str, glyph: &str) -> egui::Resp
     } else if resp.hovered() {
         p.rect_filled(r.shrink(1.0), 4.0, Color32::from_gray(80));
     }
-    p.text(r.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(22.0), Color32::from_gray(228));
+    p.text(
+        r.center(),
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        egui::FontId::proportional(22.0),
+        Color32::from_gray(228),
+    );
     resp.on_hover_text(tip)
 }
 
 pub fn play_button(ui: &mut Ui, playing: bool) -> egui::Response {
     let (r, resp) = ui.allocate_exact_size(Vec2::new(36.0, 34.0), Sense::click());
-    let col = if resp.hovered() { Color32::WHITE } else { Color32::from_gray(232) };
-    let glyph = if playing { egui_phosphor::regular::PAUSE_CIRCLE } else { egui_phosphor::regular::PLAY_CIRCLE };
-    ui.painter().text(r.center(), egui::Align2::CENTER_CENTER, glyph, egui::FontId::proportional(32.0), col);
+    let col = if resp.hovered() {
+        Color32::WHITE
+    } else {
+        Color32::from_gray(232)
+    };
+    let glyph = if playing {
+        egui_phosphor::regular::PAUSE_CIRCLE
+    } else {
+        egui_phosphor::regular::PLAY_CIRCLE
+    };
+    ui.painter().text(
+        r.center(),
+        egui::Align2::CENTER_CENTER,
+        glyph,
+        egui::FontId::proportional(32.0),
+        col,
+    );
     resp
 }
 
@@ -122,12 +142,29 @@ pub fn icon_drum_tab(p: &egui::Painter, r: Rect, c: Color32) {
         p.line_segment([Pos2::new(mid.x - half, y), Pos2::new(mid.x - 4.0, y)], s);
         p.line_segment([Pos2::new(mid.x + 4.0, y), Pos2::new(mid.x + half, y)], s);
     }
-    p.text(mid, Align2::CENTER_CENTER, "5", FontId::proportional(11.0), c);
+    p.text(
+        mid,
+        Align2::CENTER_CENTER,
+        "5",
+        FontId::proportional(11.0),
+        c,
+    );
 }
 
 /// A button of the notation row: a picture on a toggle button, in the ink the button's state gives.
-pub fn notation_button(ui: &mut Ui, on: bool, enabled: bool, width: f32, icon: Icon) -> egui::Response {
-    let resp = ui.add_enabled(enabled, egui::Button::selectable(on, "").frame_when_inactive(true).min_size(Vec2::new(width, 0.0)));
+pub fn notation_button(
+    ui: &mut Ui,
+    on: bool,
+    enabled: bool,
+    width: f32,
+    icon: Icon,
+) -> egui::Response {
+    let resp = ui.add_enabled(
+        enabled,
+        egui::Button::selectable(on, "")
+            .frame_when_inactive(true)
+            .min_size(Vec2::new(width, 0.0)),
+    );
     let ink = ui.style().interact_selectable(&resp, on).fg_stroke.color;
     icon(ui.painter(), resp.rect, ink);
     resp
@@ -144,16 +181,37 @@ pub fn icon_standard(p: &egui::Painter, r: Rect, c: Color32) {
     // The note: a head on the second line from the bottom, and its stem.
     let head = Pos2::new(mid.x - 6.5, mid.y + 1.75);
     p.add(egui::Shape::ellipse_filled(head, Vec2::new(2.6, 1.9), c));
-    p.line_segment([Pos2::new(head.x + 2.4, head.y), Pos2::new(head.x + 2.4, head.y - 9.0)], PStroke::new(1.2, c));
+    p.line_segment(
+        [
+            Pos2::new(head.x + 2.4, head.y),
+            Pos2::new(head.x + 2.4, head.y - 9.0),
+        ],
+        PStroke::new(1.2, c),
+    );
 }
 
 /// Slash notation, as Guitar Pro 8 pictures it: one line with a slash note in front of it.
 pub fn icon_slash(p: &egui::Painter, r: Rect, c: Color32) {
     let mid = r.center();
-    p.line_segment([Pos2::new(mid.x - 2.0, mid.y), Pos2::new(mid.x + 8.0, mid.y)], PStroke::new(1.0, c));
+    p.line_segment(
+        [Pos2::new(mid.x - 2.0, mid.y), Pos2::new(mid.x + 8.0, mid.y)],
+        PStroke::new(1.0, c),
+    );
     // The slash with its stem.
-    p.line_segment([Pos2::new(mid.x - 8.5, mid.y + 4.0), Pos2::new(mid.x - 3.5, mid.y - 3.5)], PStroke::new(2.4, c));
-    p.line_segment([Pos2::new(mid.x - 3.5, mid.y - 3.5), Pos2::new(mid.x - 3.5, mid.y - 8.0)], PStroke::new(1.2, c));
+    p.line_segment(
+        [
+            Pos2::new(mid.x - 8.5, mid.y + 4.0),
+            Pos2::new(mid.x - 3.5, mid.y - 3.5),
+        ],
+        PStroke::new(2.4, c),
+    );
+    p.line_segment(
+        [
+            Pos2::new(mid.x - 3.5, mid.y - 3.5),
+            Pos2::new(mid.x - 3.5, mid.y - 8.0),
+        ],
+        PStroke::new(1.2, c),
+    );
 }
 
 pub fn eye_icon(p: &egui::Painter, r: Rect, c: Color32, open: bool) {
@@ -309,8 +367,20 @@ fn screen_frame(p: &egui::Painter, r: Rect, c: Color32) -> Rect {
     let screen = Rect::from_min_size(Pos2::new(r.left(), r.top() + 1.0), Vec2::new(16.0, 11.0));
     p.rect_stroke(screen, 1.5, PStroke::new(1.3, c), egui::StrokeKind::Inside);
     let foot = r.top() + 14.5;
-    p.line_segment([Pos2::new(r.center().x, screen.bottom()), Pos2::new(r.center().x, foot)], PStroke::new(1.3, c));
-    p.line_segment([Pos2::new(r.center().x - 3.5, foot), Pos2::new(r.center().x + 3.5, foot)], PStroke::new(1.3, c));
+    p.line_segment(
+        [
+            Pos2::new(r.center().x, screen.bottom()),
+            Pos2::new(r.center().x, foot),
+        ],
+        PStroke::new(1.3, c),
+    );
+    p.line_segment(
+        [
+            Pos2::new(r.center().x - 3.5, foot),
+            Pos2::new(r.center().x + 3.5, foot),
+        ],
+        PStroke::new(1.3, c),
+    );
     screen.shrink(3.0)
 }
 
@@ -318,7 +388,10 @@ fn screen_frame(p: &egui::Painter, r: Rect, c: Color32) -> Rect {
 pub fn icon_layout_screen_vertical(p: &egui::Painter, r: Rect, c: Color32) {
     let inner = screen_frame(p, r, c);
     for y in [inner.top() + 0.5, inner.center().y, inner.bottom() - 0.5] {
-        p.line_segment([Pos2::new(inner.left(), y), Pos2::new(inner.right(), y)], PStroke::new(1.2, c));
+        p.line_segment(
+            [Pos2::new(inner.left(), y), Pos2::new(inner.right(), y)],
+            PStroke::new(1.2, c),
+        );
     }
 }
 
@@ -326,7 +399,10 @@ pub fn icon_layout_screen_vertical(p: &egui::Painter, r: Rect, c: Color32) {
 pub fn icon_layout_screen_horizontal(p: &egui::Painter, r: Rect, c: Color32) {
     let inner = screen_frame(p, r, c);
     for x in [inner.left() + 0.5, inner.center().x, inner.right() - 0.5] {
-        p.line_segment([Pos2::new(x, inner.top()), Pos2::new(x, inner.bottom())], PStroke::new(1.2, c));
+        p.line_segment(
+            [Pos2::new(x, inner.top()), Pos2::new(x, inner.bottom())],
+            PStroke::new(1.2, c),
+        );
     }
 }
 

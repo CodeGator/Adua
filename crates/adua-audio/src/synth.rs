@@ -13,12 +13,12 @@
 //!   or pulse tones through filters that open and close like a bow, lips, reed or throat.
 //! * Drums: tuned and swept tones, filtered noise and the metallic ring of cymbals.
 
-use crate::num;
 use crate::audio::{NoteEvent, Timbre};
 use crate::drums::DrumKit;
 use crate::model::{
-    BendCurve, WhammyBar, EQ_HIGH_SHELF_HZ, EQ_LOW_SHELF_HZ, EQ_SIDE_Q, Equalizer, eq_knob_value,
+    BendCurve, EQ_HIGH_SHELF_HZ, EQ_LOW_SHELF_HZ, EQ_SIDE_Q, Equalizer, WhammyBar, eq_knob_value,
 };
+use crate::num;
 use std::f32::consts::{PI, TAU};
 
 // ---------------------------------------------------------------------------------------------
@@ -157,7 +157,10 @@ impl Pool {
         let size = string_size(sr, LOWEST_HZ);
         let mut spare = Vec::with_capacity(SPARE_STRINGS);
         spare.resize_with(SPARE_STRINGS, || Vec::with_capacity(size));
-        Pool { spare, scratch: Vec::with_capacity(size * 4) }
+        Pool {
+            spare,
+            scratch: Vec::with_capacity(size * 4),
+        }
     }
 
     /// A silent buffer of `size` samples.
@@ -451,7 +454,11 @@ impl Str {
         let (noise, exc) = rest.split_at_mut(n);
         for (i, x) in tri.iter_mut().enumerate() {
             let i = i as f32;
-            *x = if i < ppn { i / ppn } else { (nf - i) / (nf - ppn) };
+            *x = if i < ppn {
+                i / ppn
+            } else {
+                (nf - i) / (nf - ppn)
+            };
         }
         for i in 0..n {
             sharp[i] = tri[i] - tri[(i + n - 1) % n];
@@ -490,7 +497,9 @@ impl Str {
             }
         }
         // Scale so every pluck starts with the same strength.
-        let rms = (exc.iter().map(|x| x * x).sum::<f32>() / nf).sqrt().max(1e-6);
+        let rms = (exc.iter().map(|x| x * x).sum::<f32>() / nf)
+            .sqrt()
+            .max(1e-6);
         let k = 0.28 / rms;
         // The loop starts with the burst just behind the write position.
         let l = n + 2;
@@ -520,10 +529,18 @@ impl Str {
             pre: 0.0,
             pre_c: one_pole(p.pre.max(20.0), sr),
             xprev: 0.0,
-            cab_c: if p.cab > 0.0 { one_pole(p.cab, sr) } else { 1.0 },
+            cab_c: if p.cab > 0.0 {
+                one_pole(p.cab, sr)
+            } else {
+                1.0
+            },
             c1: 0.0,
             c2: 0.0,
-            tone_c: if p.tone > 0.0 { one_pole(p.tone, sr) } else { 1.0 },
+            tone_c: if p.tone > 0.0 {
+                one_pole(p.tone, sr)
+            } else {
+                1.0
+            },
             tone_s: 0.0,
             atk: if e.soft_attack { 0.0 } else { atk },
             atk_dec: (-1.0 / (0.004 * sr)).exp(),
@@ -912,7 +929,10 @@ impl Sub {
                 s.lp_to = c;
                 s.lp_rise = 0.12;
                 s.direct = 0.55;
-                set_form(&mut s, &[(280.0, 7.0, 0.45), (540.0, 8.0, 0.35), (1250.0, 6.0, 0.3)]);
+                set_form(
+                    &mut s,
+                    &[(280.0, 7.0, 0.45), (540.0, 8.0, 0.35), (1250.0, 6.0, 0.3)],
+                );
                 s.breath = 0.015;
                 s.level = 0.9;
             }
@@ -961,7 +981,10 @@ impl Sub {
                 s.direct = 0.15;
                 s.follow = true;
                 let f1 = 730.0f32.max(f * 1.05);
-                set_form(&mut s, &[(f1, 8.0, 1.0), (1090.0, 10.0, 0.55), (2440.0, 12.0, 0.3)]);
+                set_form(
+                    &mut s,
+                    &[(f1, 8.0, 1.0), (1090.0, 10.0, 0.55), (2440.0, 12.0, 0.3)],
+                );
                 s.breath = 0.025;
                 // Lower voices need more help to be heard than high ones.
                 s.level = (3.4 - f / 350.0).clamp(0.8, 3.2);
@@ -1008,7 +1031,8 @@ impl Sub {
         src /= (self.n as f32).sqrt();
         if self.tick.is_multiple_of(32) {
             let u = 1.0 - (-tsec / self.lp_rise.max(0.001)).exp();
-            self.lp.set(self.lp_from + (self.lp_to - self.lp_from) * u, self.q, sr);
+            self.lp
+                .set(self.lp_from + (self.lp_to - self.lp_from) * u, self.q, sr);
             if self.follow {
                 self.form[0].set(730.0f32.max(f * 1.05), self.form_q[0], sr);
             }
@@ -1135,7 +1159,12 @@ struct Drum {
 impl Drum {
     fn new(id: u8, kit: DrumKit, sr: f32) -> Drum {
         let v = Voicing::of(kit);
-        let mut d = Drum { id, ph: [0.0; 6], f: [Svf::default(); 2], v };
+        let mut d = Drum {
+            id,
+            ph: [0.0; 6],
+            f: [Svf::default(); 2],
+            v,
+        };
         let q = 0.7;
         match id {
             35 | 36 => d.f[0] = Svf::new(2000.0, q, sr),
@@ -1205,7 +1234,10 @@ impl Drum {
             37 => {
                 let c = self.f[0].bp(n);
                 let b = self.tone(0, 880.0, sr);
-                (c * (-t * 90.0).exp() * 1.4 + b * (-t * 70.0).exp() * 0.5, 0.15)
+                (
+                    c * (-t * 90.0).exp() * 1.4 + b * (-t * 70.0).exp() * 0.5,
+                    0.15,
+                )
             }
             38 | 40 => {
                 let shell = (if id == 40 { 200.0 } else { 185.0 }) * v.snare_pitch;
@@ -1224,17 +1256,31 @@ impl Drum {
             39 => {
                 let c = self.f[0].bp(n);
                 // Three hands then the room.
-                let burst = if t < 0.033 { (-(t % 0.011) * 600.0).exp() } else { 0.0 };
-                let tail = if t >= 0.033 { (-(t - 0.033) * 18.0).exp() * 0.35 } else { 0.0 };
+                let burst = if t < 0.033 {
+                    (-(t % 0.011) * 600.0).exp()
+                } else {
+                    0.0
+                };
+                let tail = if t >= 0.033 {
+                    (-(t - 0.033) * 18.0).exp() * 0.35
+                } else {
+                    0.0
+                };
                 (c * (burst + tail) * 2.0, 0.35)
             }
             41 | 43 | 45 | 47 | 48 | 50 => {
-                let idx = [41, 43, 45, 47, 48, 50].iter().position(|x| *x == id).unwrap_or(0);
+                let idx = [41, 43, 45, 47, 48, 50]
+                    .iter()
+                    .position(|x| *x == id)
+                    .unwrap_or(0);
                 let base = [82.0, 98.0, 116.0, 135.0, 155.0, 180.0][idx] * v.tom_pitch;
                 let fr = base * (1.0 + 0.5 * (-t * 20.0).exp());
                 let body = self.tone(0, fr, sr);
                 let click = self.f[0].bp(n);
-                (body * (-t * 7.0 * v.tom_damp).exp() * 1.1 + click * (-t * 80.0).exp() * 0.3, 0.7 / v.tom_damp)
+                (
+                    body * (-t * 7.0 * v.tom_damp).exp() * 1.1 + click * (-t * 80.0).exp() * 0.3,
+                    0.7 / v.tom_damp,
+                )
             }
             42 | 44 | 46 => {
                 let m = self.metal(2.0 * v.hat_tone, sr);
@@ -1245,7 +1291,10 @@ impl Drum {
                     44 => 40.0,
                     _ => 7.0,
                 } * v.hat_damp;
-                (x * (-t * rate).exp() * 0.9, (if id == 46 { 0.8 } else { 0.15 }) / v.hat_damp)
+                (
+                    x * (-t * rate).exp() * 0.9,
+                    (if id == 46 { 0.8 } else { 0.15 }) / v.hat_damp,
+                )
             }
             49 | 52 | 55 | 57 => {
                 let m = self.metal(2.7 * v.crash_tone, sr);
@@ -1253,7 +1302,10 @@ impl Drum {
                 let x = self.f[1].lp(h);
                 let rate = (if id == 55 { 4.0 } else { 1.6 }) * v.crash_damp;
                 let hit = 1.0 - (-t * 300.0).exp();
-                (x * hit * (-t * rate).exp() * 0.9, (if id == 55 { 1.2 } else { 3.0 }) / v.crash_damp)
+                (
+                    x * hit * (-t * rate).exp() * 0.9,
+                    (if id == 55 { 1.2 } else { 3.0 }) / v.crash_damp,
+                )
             }
             51 | 53 | 59 => {
                 let m = self.metal(2.2 * v.ride_tone, sr);
@@ -1262,7 +1314,9 @@ impl Drum {
                 let x = self.f[1].lp(b) * 1.2 + self.f[0].hp(n) * 0.1;
                 let ping = self.tone(0, 3300.0, sr) * 0.12 + self.tone(1, 5000.0, sr) * 0.06;
                 let bell = if id == 53 {
-                    (self.tone(2, 1400.0, sr) + 0.6 * self.tone(3, 2100.0, sr)) * (-t * 3.0).exp() * 0.5
+                    (self.tone(2, 1400.0, sr) + 0.6 * self.tone(3, 2100.0, sr))
+                        * (-t * 3.0).exp()
+                        * 0.5
                 } else {
                     0.0
                 };
@@ -1287,7 +1341,10 @@ impl Drum {
                 let base = 330.0 - (id as f32 - 60.0) * 40.0;
                 let fr = base * (1.0 + 0.2 * (-t * 40.0).exp());
                 let body = self.tone(0, fr, sr);
-                (body * (-t * 11.0).exp() * 0.9 + n * (-t * 150.0).exp() * 0.15, 0.4)
+                (
+                    body * (-t * 11.0).exp() * 0.9 + n * (-t * 150.0).exp() * 0.15,
+                    0.4,
+                )
             }
             69 | 70 | 82 => {
                 let x = self.f[0].hp(n);
@@ -1297,14 +1354,18 @@ impl Drum {
             76 | 77 => {
                 let base = if id == 76 { 880.0 } else { 660.0 };
                 (
-                    (self.tone(0, base, sr) + 0.4 * self.tone(1, base * 1.5, sr)) * (-t * 40.0).exp() * 0.7,
+                    (self.tone(0, base, sr) + 0.4 * self.tone(1, base * 1.5, sr))
+                        * (-t * 40.0).exp()
+                        * 0.7,
                     0.15,
                 )
             }
             80 | 81 => {
                 let rate = if id == 80 { 30.0 } else { 3.0 };
                 (
-                    (self.tone(0, 4200.0, sr) + 0.6 * self.tone(1, 6300.0, sr)) * (-t * rate).exp() * 0.35,
+                    (self.tone(0, 4200.0, sr) + 0.6 * self.tone(1, 6300.0, sr))
+                        * (-t * rate).exp()
+                        * 0.35,
                     if id == 80 { 0.25 } else { 2.0 },
                 )
             }
@@ -1457,9 +1518,11 @@ impl Voice {
         };
         let eng = match t {
             Timbre::Drum => {
-                let id = num::whole::<u8>((69.0 + 12.0 * (e.freq.max(1.0) / 440.0).log2())
-                    .round()
-                    .clamp(1.0, 127.0));
+                let id = num::whole::<u8>(
+                    (69.0 + 12.0 * (e.freq.max(1.0) / 440.0).log2())
+                        .round()
+                        .clamp(1.0, 127.0),
+                );
                 Engine::Drum(Drum::new(id, e.kit, sr))
             }
             Timbre::ClickHigh | Timbre::ClickLow => Engine::Click {
@@ -1470,9 +1533,12 @@ impl Voice {
             Timbre::Piano => Engine::Piano(Piano::new(e, sr, vel, &mut rng)),
             Timbre::EPiano => Engine::EPiano(EPiano::new(e, sr, vel)),
             Timbre::Organ => Engine::Organ(Organ::new(sr, vel)),
-            Timbre::Synth | Timbre::Voice | Timbre::Bowed | Timbre::Brass | Timbre::Reed | Timbre::Flute => {
-                Engine::Sub(Sub::new(t, e.freq.max(LOWEST_HZ), vel, sr))
-            }
+            Timbre::Synth
+            | Timbre::Voice
+            | Timbre::Bowed
+            | Timbre::Brass
+            | Timbre::Reed
+            | Timbre::Flute => Engine::Sub(Sub::new(t, e.freq.max(LOWEST_HZ), vel, sr)),
             _ => {
                 let p = str_params(t);
                 vol *= p.level;
@@ -1586,7 +1652,11 @@ impl Voice {
             let grow = ((tsec - 0.08) / 0.25).min(1.0);
             semis += self.vib_depth * grow * (tsec * 5.5 * TAU).sin();
         }
-        let f = if semis != 0.0 { self.f0 * (semis / 12.0).exp2() } else { self.f0 };
+        let f = if semis != 0.0 {
+            self.f0 * (semis / 12.0).exp2()
+        } else {
+            self.f0
+        };
         let n = self.rng.noise();
         let (s, mut alive) = match &mut self.eng {
             Engine::Str(x) => x.run(f, n, tsec, sr),
@@ -1639,7 +1709,14 @@ impl Biquad {
         let (sn, cs) = w.sin_cos();
         let (b0, b1, b2, a0, a1, a2) = if kind == 1 {
             let al = sn / (2.0 * q.max(0.05));
-            (1.0 + al * a, -2.0 * cs, 1.0 - al * a, 1.0 + al / a, -2.0 * cs, 1.0 - al / a)
+            (
+                1.0 + al * a,
+                -2.0 * cs,
+                1.0 - al * a,
+                1.0 + al / a,
+                -2.0 * cs,
+                1.0 - al / a,
+            )
         } else {
             let al2 = 2.0 * a.sqrt() * sn / 2.0 * std::f32::consts::SQRT_2;
             let (ap, am) = (a + 1.0, a - 1.0);
@@ -1735,7 +1812,10 @@ mod tests {
     fn the_track_equalizer_boosts_and_cuts_its_own_band() {
         let sr = 44100.0;
         let gain_at = |on: bool, gains: [f32; 5], f: f32| {
-            let mut e = Equalizer { on, ..Equalizer::default() };
+            let mut e = Equalizer {
+                on,
+                ..Equalizer::default()
+            };
             e.set_gains_db(gains);
             let mut eq = TrackEq::default();
             eq.set(&e, sr);
@@ -1857,7 +1937,12 @@ mod tests {
         let mut notes: Vec<(f32, f32)> = vec![];
         let mut t = 0.0;
         // A forward roll over G, then over C, then a strum of G.
-        for pattern in [[g3, b3, d4, g5, b3, d4, g3, b3], [g3, b3, d4, g5, b3, d4, g3, b3], [g3, c4, e4, g5, c4, e4, g3, c4], [e3, c4, e4, g5, c4, e4, e3, c4]] {
+        for pattern in [
+            [g3, b3, d4, g5, b3, d4, g3, b3],
+            [g3, b3, d4, g5, b3, d4, g3, b3],
+            [g3, c4, e4, g5, c4, e4, g3, c4],
+            [e3, c4, e4, g5, c4, e4, e3, c4],
+        ] {
             for f in pattern {
                 notes.push((t, f));
                 t += step;
@@ -1887,8 +1972,13 @@ mod tests {
             let one = render(&held, 4.0, sr);
             let win = num::whole::<usize>(sr * 0.01);
             let loud = one.chunks(win).map(rms).fold(0.0f32, f32::max);
-            let fell = one.chunks(win).position(|c| rms(c) < loud * 0.0316).map_or(4.0, |k| k as f32 * 0.01);
-            println!("banjo voice {variant}: peak {peak:.3}, rms {r:.3}; one note falls 30 dB in {fell:.2} s");
+            let fell = one
+                .chunks(win)
+                .position(|c| rms(c) < loud * 0.0316)
+                .map_or(4.0, |k| k as f32 * 0.01);
+            println!(
+                "banjo voice {variant}: peak {peak:.3}, rms {r:.3}; one note falls 30 dB in {fell:.2} s"
+            );
             // The same loudness for each (by rms, not by peak, as the sharper ones peak higher),
             // so the comparison is of the sound, not the level.
             let k = (0.08 / r.max(1e-6)).min(0.95 / peak.max(1e-6));
@@ -1909,7 +1999,10 @@ mod tests {
             for v in &mix {
                 wav.extend(num::whole::<i16>(v * k * 32000.0).to_le_bytes());
             }
-            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("../../shots/banjo-{}.wav", ["A-first", "B-plunky", "C-snappy"][variant as usize]));
+            let path = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!(
+                "../../shots/banjo-{}.wav",
+                ["A-first", "B-plunky", "C-snappy"][variant as usize]
+            ));
             std::fs::write(&path, wav).unwrap();
         }
         BANJO_TRY.with(|c| c.set(None));
@@ -1976,7 +2069,9 @@ mod tests {
         let mut m = event(Timbre::Steel, 196.0);
         m.muted = true;
         let muted = render(&m, 3.0, sr);
-        assert!(muted.len() < open.len() || rms(&muted[22050..26460]) < 0.2 * rms(&open[22050..26460]));
+        assert!(
+            muted.len() < open.len() || rms(&muted[22050..26460]) < 0.2 * rms(&open[22050..26460])
+        );
     }
 
     #[test]
@@ -1985,7 +2080,11 @@ mod tests {
         let mut e = event(Timbre::Organ, 220.0);
         e.len = 4410;
         let x = render(&e, 3.0, sr);
-        assert!(x.len() < num::whole::<usize>(sr * 0.6), "organ kept sounding: {} samples", x.len());
+        assert!(
+            x.len() < num::whole::<usize>(sr * 0.6),
+            "organ kept sounding: {} samples",
+            x.len()
+        );
         // A kick from a very short event still thumps.
         let mut k = event(Timbre::Drum, 440.0 * 2f32.powf((36.0 - 69.0) / 12.0));
         k.len = 10;
@@ -2002,7 +2101,10 @@ mod tests {
             e.len = 100;
             let x = render(&e, 5.0, sr);
             assert!(x.iter().all(|v| v.is_finite()), "drum {id}");
-            assert!(x.len() < num::whole::<usize>(sr * 4.0), "drum {id} never ends");
+            assert!(
+                x.len() < num::whole::<usize>(sr * 4.0),
+                "drum {id} never ends"
+            );
             let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
             println!("drum {id}: peak {peak:.3}, {} samples", x.len());
             assert!(peak < 1.5, "drum {id} too loud: {peak}");
@@ -2023,7 +2125,10 @@ mod tests {
             for id in 27..=87u8 {
                 let x = render(&drum_in(kit, id), 6.0, sr);
                 assert!(x.iter().all(|v| v.is_finite()), "{kit:?} drum {id}");
-                assert!(x.len() < num::whole::<usize>(sr * 5.0), "{kit:?} drum {id} never ends");
+                assert!(
+                    x.len() < num::whole::<usize>(sr * 5.0),
+                    "{kit:?} drum {id} never ends"
+                );
                 let peak = x.iter().fold(0.0f32, |m, v| m.max(v.abs()));
                 assert!(peak < 1.5, "{kit:?} drum {id} too loud: {peak}");
             }
@@ -2034,14 +2139,23 @@ mod tests {
     fn each_kit_sounds_different_on_the_drums_it_voices() {
         let sr = 44100.0;
         // Kick, snares, toms, hats, crash and ride cymbals.
-        for id in [35u8, 36, 38, 40, 41, 45, 50, 42, 44, 46, 49, 55, 57, 51, 59, 53] {
+        for id in [
+            35u8, 36, 38, 40, 41, 45, 50, 42, 44, 46, 49, 55, 57, 51, 59, 53,
+        ] {
             let standard = render(&drum_in(DrumKit::Standard, id), 6.0, sr);
             for kit in [DrumKit::Jazz, DrumKit::Metal] {
-                assert_ne!(render(&drum_in(kit, id), 6.0, sr), standard, "{kit:?} drum {id} sounds as the standard kit");
+                assert_ne!(
+                    render(&drum_in(kit, id), 6.0, sr),
+                    standard,
+                    "{kit:?} drum {id} sounds as the standard kit"
+                );
             }
         }
         // A drum the kits don't voice (a clap) is the same on all.
-        assert_eq!(render(&drum_in(DrumKit::Jazz, 39), 2.0, sr), render(&drum_in(DrumKit::Standard, 39), 2.0, sr));
+        assert_eq!(
+            render(&drum_in(DrumKit::Jazz, 39), 2.0, sr),
+            render(&drum_in(DrumKit::Standard, 39), 2.0, sr)
+        );
     }
 
     #[test]
@@ -2054,13 +2168,25 @@ mod tests {
             let w = &x[num::whole::<usize>(0.08 * sr)..num::whole::<usize>(0.2 * sr)];
             w.windows(2).filter(|p| p[0] <= 0.0 && p[1] > 0.0).count()
         };
-        assert!(tail(DrumKit::Jazz) > tail(DrumKit::Standard), "jazz kick not higher");
-        assert!(tail(DrumKit::Metal) < tail(DrumKit::Standard), "metal kick not lower");
+        assert!(
+            tail(DrumKit::Jazz) > tail(DrumKit::Standard),
+            "jazz kick not higher"
+        );
+        assert!(
+            tail(DrumKit::Metal) < tail(DrumKit::Standard),
+            "metal kick not lower"
+        );
         // The jazz ride rings longer than the metal one.
         let ride = |kit| render(&drum_in(kit, 51), 6.0, sr).len();
-        assert!(ride(DrumKit::Jazz) > ride(DrumKit::Metal), "jazz ride not longer");
+        assert!(
+            ride(DrumKit::Jazz) > ride(DrumKit::Metal),
+            "jazz ride not longer"
+        );
         // The metal crash goes on longer than the standard one.
         let crash = |kit| render(&drum_in(kit, 49), 8.0, sr).len();
-        assert!(crash(DrumKit::Metal) > crash(DrumKit::Standard), "metal crash not longer");
+        assert!(
+            crash(DrumKit::Metal) > crash(DrumKit::Standard),
+            "metal crash not longer"
+        );
     }
 }

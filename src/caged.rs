@@ -61,21 +61,35 @@ pub fn offset(tuning: &[i32], drone: Option<usize>) -> Option<i32> {
 /// strings, else the nearest the nut.
 fn open_shape(tuning: &[i32], drone: Option<usize>, root: i32, quality: &str) -> Option<Vec<i8>> {
     let list = chordshape::voicings_n(tuning, drone, root, quality, None, 7);
-    list.iter().find(|f| f.contains(&0)).or_else(|| list.first()).cloned()
+    list.iter()
+        .find(|f| f.contains(&0))
+        .or_else(|| list.first())
+        .cloned()
 }
 
 /// A fingering moved `by` frets up. The open strings become a barre at that fret. A banjo's short
 /// string can't be barred with the others (it starts five frets up), so it is played open if its
 /// note belongs to the chord and left out if not. None when the moved fingering has lost a note
 /// the chord needs.
-fn moved(tuning: &[i32], drone: Option<usize>, root: i32, quality: &str, open: &[i8], by: i8) -> Option<Vec<i8>> {
+fn moved(
+    tuning: &[i32],
+    drone: Option<usize>,
+    root: i32,
+    quality: &str,
+    open: &[i8],
+    by: i8,
+) -> Option<Vec<i8>> {
     let frets: Vec<i8> = (0..open.len())
         .map(|s| {
             if open[s] < 0 {
                 -1
             } else if Some(s) == drone && by != 0 {
                 let pc = (tuning[s] - root).rem_euclid(12);
-                if chordshape::formula(quality).is_some_and(|f| f.tones.iter().any(|t| t.0 == pc)) { 0 } else { -1 }
+                if chordshape::formula(quality).is_some_and(|f| f.tones.iter().any(|t| t.0 == pc)) {
+                    0
+                } else {
+                    -1
+                }
             } else {
                 open[s] + by
             }
@@ -98,21 +112,37 @@ pub fn shapes(tuning: &[i32], drone: Option<usize>, root: i32, quality: &str) ->
     // (another letter's shape, or its copy) is not added again.
     let mut places: Vec<(char, Vec<i8>, Option<Vec<i8>>)> = vec![];
     for (letter, pc) in LETTERS {
-        let Some(open) = open_shape(search_in, drone, pc, quality) else { continue };
+        let Some(open) = open_shape(search_in, drone, pc, quality) else {
+            continue;
+        };
         // The open chord sounds `pc` in the tuning it was found in, `pc + off` once moved.
         let k = num::fit::<i8>((root - pc - off).rem_euclid(12));
-        let Some(base) = moved(tuning, drone, root, quality, &open, k) else { continue };
-        places.push((letter, base, moved(tuning, drone, root, quality, &open, k + 12)));
+        let Some(base) = moved(tuning, drone, root, quality, &open, k) else {
+            continue;
+        };
+        places.push((
+            letter,
+            base,
+            moved(tuning, drone, root, quality, &open, k + 12),
+        ));
     }
     let mut out: Vec<Shape> = vec![];
     for (letter, frets, _) in &places {
         if !out.iter().any(|s| s.frets == *frets) {
-            out.push(Shape { letter: *letter, frets: frets.clone(), octave: false });
+            out.push(Shape {
+                letter: *letter,
+                frets: frets.clone(),
+                octave: false,
+            });
         }
     }
     for (letter, _, up) in &places {
         let Some(up) = up else { continue };
-        let shape = Shape { letter: *letter, frets: up.clone(), octave: true };
+        let shape = Shape {
+            letter: *letter,
+            frets: up.clone(),
+            octave: true,
+        };
         if shape.highest() <= LAST_FRET && !out.iter().any(|s| s.frets == *up) {
             out.push(shape);
         }
@@ -133,7 +163,10 @@ mod tests {
 
     /// The pitch classes a fingering sounds.
     fn notes(tuning: &[i32], frets: &[i8]) -> Vec<i32> {
-        let mut v: Vec<i32> = (0..tuning.len()).filter(|&s| frets[s] >= 0).map(|s| (tuning[s] + frets[s] as i32).rem_euclid(12)).collect();
+        let mut v: Vec<i32> = (0..tuning.len())
+            .filter(|&s| frets[s] >= 0)
+            .map(|s| (tuning[s] + frets[s] as i32).rem_euclid(12))
+            .collect();
         v.sort();
         v.dedup();
         v
@@ -142,7 +175,11 @@ mod tests {
     #[test]
     fn c_major_has_the_five_open_shapes_in_order_up_the_neck() {
         let all = shapes(&STANDARD, None, 0, "");
-        let at: Vec<(char, i8)> = all.iter().filter(|s| !s.octave).map(|s| (s.letter, s.lowest())).collect();
+        let at: Vec<(char, i8)> = all
+            .iter()
+            .filter(|s| !s.octave)
+            .map(|s| (s.letter, s.lowest()))
+            .collect();
         // C at the nut (its lowest fretted note is the 1st fret), A on the 3rd, G on the 5th,
         // E on the 8th and D on the 10th.
         assert_eq!(at.iter().map(|a| a.0).collect::<String>(), "CAGED");
@@ -158,8 +195,14 @@ mod tests {
         let all = shapes(&STANDARD, None, 0, "");
         let c = base(&all);
         // C major's own C shape is x32010; its A shape is the barre at the 3rd fret.
-        assert_eq!(c.iter().find(|s| s.0 == 'C').unwrap().1, [-1, 3, 2, 0, 1, 0]);
-        assert_eq!(c.iter().find(|s| s.0 == 'A').unwrap().1, [-1, 3, 5, 5, 5, 3]);
+        assert_eq!(
+            c.iter().find(|s| s.0 == 'C').unwrap().1,
+            [-1, 3, 2, 0, 1, 0]
+        );
+        assert_eq!(
+            c.iter().find(|s| s.0 == 'A').unwrap().1,
+            [-1, 3, 5, 5, 5, 3]
+        );
         let e = base(&shapes(&STANDARD, None, 4, ""));
         assert_eq!(e.iter().find(|s| s.0 == 'E').unwrap().1, [0, 2, 2, 1, 0, 0]);
     }
@@ -170,17 +213,35 @@ mod tests {
         // each shape sounds only the chord's notes, and all of them.
         for off in [0, -1, -2] {
             let tuning: [i32; 6] = std::array::from_fn(|s| STANDARD[s] + off);
-            for (quality, tones) in [("", vec![0, 4, 7]), ("m", vec![0, 3, 7]), ("7", vec![0, 4, 7, 10]), ("m7", vec![0, 3, 7, 10])] {
+            for (quality, tones) in [
+                ("", vec![0, 4, 7]),
+                ("m", vec![0, 3, 7]),
+                ("7", vec![0, 4, 7, 10]),
+                ("m7", vec![0, 3, 7, 10]),
+            ] {
                 for root in 0..12 {
                     let all = shapes(&tuning, None, root, quality);
-                    assert!(all.iter().filter(|s| !s.octave).count() >= 3, "{root}{quality}: too few shapes");
+                    assert!(
+                        all.iter().filter(|s| !s.octave).count() >= 3,
+                        "{root}{quality}: too few shapes"
+                    );
                     let mut want: Vec<i32> = tones.iter().map(|t| (root + t) % 12).collect();
                     want.sort();
                     for s in &all {
                         let got = notes(&tuning, &s.frets);
-                        assert!(got.iter().all(|n| want.contains(n)), "{root}{quality} {} {:?} has a wrong note", s.letter, s.frets);
+                        assert!(
+                            got.iter().all(|n| want.contains(n)),
+                            "{root}{quality} {} {:?} has a wrong note",
+                            s.letter,
+                            s.frets
+                        );
                         // The shape has the root and the third, so it is that chord and not another.
-                        assert!(got.contains(&root.rem_euclid(12)) && got.contains(&((root + tones[1]) % 12)), "{root}{quality} {}", s.letter);
+                        assert!(
+                            got.contains(&root.rem_euclid(12))
+                                && got.contains(&((root + tones[1]) % 12)),
+                            "{root}{quality} {}",
+                            s.letter
+                        );
                         assert!(s.highest() <= LAST_FRET && s.frets.iter().all(|&f| f >= -1));
                     }
                 }
@@ -195,10 +256,17 @@ mod tests {
         let a = all.iter().find(|s| s.letter == 'A' && !s.octave).unwrap();
         let up = all.iter().find(|s| s.letter == 'A' && s.octave).unwrap();
         for s in 0..6 {
-            assert_eq!(up.frets[s], if a.frets[s] < 0 { -1 } else { a.frets[s] + 12 });
+            assert_eq!(
+                up.frets[s],
+                if a.frets[s] < 0 { -1 } else { a.frets[s] + 12 }
+            );
         }
         // A shape that would run off the end of the neck has no copy.
-        assert!(all.iter().filter(|s| s.octave).all(|s| s.highest() <= LAST_FRET));
+        assert!(
+            all.iter()
+                .filter(|s| s.octave)
+                .all(|s| s.highest() <= LAST_FRET)
+        );
         let f = shapes(&STANDARD, None, 5, "");
         assert!(f.iter().filter(|s| s.octave).count() < f.iter().filter(|s| !s.octave).count());
     }
@@ -215,24 +283,48 @@ mod tests {
     #[test]
     fn other_tunings_get_their_own_shapes_that_sound_the_chord() {
         // Drop D, DADGAD and the open tunings of the Chords & Scales window.
-        let tunings: [[i32; 6]; 5] = [[38, 45, 50, 55, 59, 64], [38, 45, 50, 55, 57, 62], [38, 43, 50, 55, 59, 62], [38, 45, 50, 54, 57, 62], [40, 47, 52, 56, 59, 64]];
+        let tunings: [[i32; 6]; 5] = [
+            [38, 45, 50, 55, 59, 64],
+            [38, 45, 50, 55, 57, 62],
+            [38, 43, 50, 55, 59, 62],
+            [38, 45, 50, 54, 57, 62],
+            [40, 47, 52, 56, 59, 64],
+        ];
         for tuning in tunings {
-            for (quality, tones) in [("", vec![0, 4, 7]), ("m", vec![0, 3, 7]), ("7", vec![0, 4, 7, 10])] {
+            for (quality, tones) in [
+                ("", vec![0, 4, 7]),
+                ("m", vec![0, 3, 7]),
+                ("7", vec![0, 4, 7, 10]),
+            ] {
                 for root in 0..12 {
                     let all = shapes(&tuning, None, root, quality);
                     assert!(!all.is_empty(), "{tuning:?} {root}{quality}: no shapes");
                     let want: Vec<i32> = tones.iter().map(|t| (root + t) % 12).collect();
                     for s in &all {
                         let got = notes(&tuning, &s.frets);
-                        assert!(got.iter().all(|n| want.contains(n)), "{tuning:?} {root}{quality} {} {:?}", s.letter, s.frets);
-                        assert!(got.contains(&root), "{tuning:?} {root}{quality} {} {:?} lacks the root", s.letter, s.frets);
+                        assert!(
+                            got.iter().all(|n| want.contains(n)),
+                            "{tuning:?} {root}{quality} {} {:?}",
+                            s.letter,
+                            s.frets
+                        );
+                        assert!(
+                            got.contains(&root),
+                            "{tuning:?} {root}{quality} {} {:?} lacks the root",
+                            s.letter,
+                            s.frets
+                        );
                         assert!(s.highest() <= LAST_FRET);
                     }
                     // No two of the shapes are the same fingering.
                     let mut seen: Vec<Vec<i8>> = all.iter().map(|s| s.frets.clone()).collect();
                     seen.sort();
                     seen.dedup();
-                    assert_eq!(seen.len(), all.len(), "{tuning:?} {root}{quality}: a shape is there twice");
+                    assert_eq!(
+                        seen.len(),
+                        all.len(),
+                        "{tuning:?} {root}{quality}: a shape is there twice"
+                    );
                 }
             }
         }
@@ -279,10 +371,22 @@ mod tests {
                     let all = shapes(&tuning, drone, root, kind.suffix);
                     for s in &all {
                         assert_eq!(s.frets.len(), tuning.len());
-                        assert!(chordshape::complete(&tuning, &s.frets, root, kind.suffix), "{name} {root}{} {} {:?}", kind.suffix, s.letter, s.frets);
+                        assert!(
+                            chordshape::complete(&tuning, &s.frets, root, kind.suffix),
+                            "{name} {root}{} {} {:?}",
+                            kind.suffix,
+                            s.letter,
+                            s.frets
+                        );
                         for st in (0..tuning.len()).filter(|&st| s.frets[st] >= 0) {
                             let pc = (tuning[st] + s.frets[st] as i32 - root).rem_euclid(12);
-                            assert!(f.tones.iter().any(|t| t.0 == pc), "{name} {root}{} {} {:?} has a foreign note", kind.suffix, s.letter, s.frets);
+                            assert!(
+                                f.tones.iter().any(|t| t.0 == pc),
+                                "{name} {root}{} {} {:?} has a foreign note",
+                                kind.suffix,
+                                s.letter,
+                                s.frets
+                            );
                         }
                         if let Some(d) = drone {
                             assert!(s.frets[d] <= 0, "{name} {:?}", s.frets);
@@ -292,7 +396,12 @@ mod tests {
                     let mut seen: Vec<&Vec<i8>> = all.iter().map(|s| &s.frets).collect();
                     seen.sort();
                     seen.dedup();
-                    assert_eq!(seen.len(), all.len(), "{name} {root}{}: a shape is there twice", kind.suffix);
+                    assert_eq!(
+                        seen.len(),
+                        all.len(),
+                        "{name} {root}{}: a shape is there twice",
+                        kind.suffix
+                    );
                 }
             }
         }
@@ -305,13 +414,30 @@ mod tests {
         for (name, tuning, drone) in all_instruments() {
             let mut few: Vec<String> = vec![];
             for kind in crate::theory::CHORDS.iter() {
-                let counts: Vec<usize> = (0..12).map(|r| shapes(&tuning, drone, r, kind.suffix).iter().filter(|s| !s.octave).count()).collect();
+                let counts: Vec<usize> = (0..12)
+                    .map(|r| {
+                        shapes(&tuning, drone, r, kind.suffix)
+                            .iter()
+                            .filter(|s| !s.octave)
+                            .count()
+                    })
+                    .collect();
                 let (lo, hi) = (counts.iter().min().unwrap(), counts.iter().max().unwrap());
                 if *lo < 3 {
-                    few.push(format!("{}:{lo}-{hi}", if kind.suffix.is_empty() { "maj" } else { kind.suffix }));
+                    few.push(format!(
+                        "{}:{lo}-{hi}",
+                        if kind.suffix.is_empty() {
+                            "maj"
+                        } else {
+                            kind.suffix
+                        }
+                    ));
                 }
             }
-            println!("{name}: fewer than 3 shapes on some root: {}", few.join(" "));
+            println!(
+                "{name}: fewer than 3 shapes on some root: {}",
+                few.join(" ")
+            );
         }
     }
 }

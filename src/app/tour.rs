@@ -131,7 +131,10 @@ impl Tour {
     /// the tour points at all of them. Costs nothing while the tour is off.
     pub fn anchor(&mut self, target: Target, rect: Rect) {
         if self.step.is_some() {
-            self.anchors.entry(target).and_modify(|r| *r = r.union(rect)).or_insert(rect);
+            self.anchors
+                .entry(target)
+                .and_modify(|r| *r = r.union(rect))
+                .or_insert(rect);
         }
     }
 }
@@ -193,13 +196,18 @@ impl App {
         let none = egui::Modifiers::NONE;
         let (next, back, leave) = ctx.input_mut(|i| {
             (
-                i.consume_key(none, Key::ArrowRight) | i.consume_key(none, Key::Enter) | i.consume_key(none, Key::ArrowDown),
+                i.consume_key(none, Key::ArrowRight)
+                    | i.consume_key(none, Key::Enter)
+                    | i.consume_key(none, Key::ArrowDown),
                 i.consume_key(none, Key::ArrowLeft) | i.consume_key(none, Key::ArrowUp),
                 i.consume_key(none, Key::Escape),
             )
         });
         // Whatever else was pressed is not for the score behind the tour.
-        ctx.input_mut(|i| i.events.retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_))));
+        ctx.input_mut(|i| {
+            i.events
+                .retain(|e| !matches!(e, egui::Event::Key { .. } | egui::Event::Text(_)))
+        });
         if leave {
             self.end_tour();
         } else if next {
@@ -219,7 +227,11 @@ impl App {
         let step = &STEPS[k];
         let screen = ctx.content_rect();
         // A part that is not on the screen is described in the middle instead.
-        let target = step.target.and_then(|t| self.tour.anchors.get(&t)).map(|r| r.intersect(screen)).filter(|r| r.is_positive());
+        let target = step
+            .target
+            .and_then(|t| self.tour.anchors.get(&t))
+            .map(|r| r.intersect(screen))
+            .filter(|r| r.is_positive());
         // The anchors are drawn again every frame; clear them so a part that goes away is noticed.
         self.tour.anchors.clear();
 
@@ -235,11 +247,38 @@ impl App {
                 let dim = Color32::from_black_alpha(150);
                 match hole {
                     Some(h) => {
-                        p.rect_filled(Rect::from_min_max(screen.min, Pos2::new(screen.max.x, h.top())), 0.0, dim);
-                        p.rect_filled(Rect::from_min_max(Pos2::new(screen.min.x, h.bottom()), screen.max), 0.0, dim);
-                        p.rect_filled(Rect::from_min_max(Pos2::new(screen.min.x, h.top()), Pos2::new(h.left(), h.bottom())), 0.0, dim);
-                        p.rect_filled(Rect::from_min_max(Pos2::new(h.right(), h.top()), Pos2::new(screen.max.x, h.bottom())), 0.0, dim);
-                        p.rect_stroke(h, 6.0, Stroke::new(2.5, super::panels::BLUE), egui::StrokeKind::Outside);
+                        p.rect_filled(
+                            Rect::from_min_max(screen.min, Pos2::new(screen.max.x, h.top())),
+                            0.0,
+                            dim,
+                        );
+                        p.rect_filled(
+                            Rect::from_min_max(Pos2::new(screen.min.x, h.bottom()), screen.max),
+                            0.0,
+                            dim,
+                        );
+                        p.rect_filled(
+                            Rect::from_min_max(
+                                Pos2::new(screen.min.x, h.top()),
+                                Pos2::new(h.left(), h.bottom()),
+                            ),
+                            0.0,
+                            dim,
+                        );
+                        p.rect_filled(
+                            Rect::from_min_max(
+                                Pos2::new(h.right(), h.top()),
+                                Pos2::new(screen.max.x, h.bottom()),
+                            ),
+                            0.0,
+                            dim,
+                        );
+                        p.rect_stroke(
+                            h,
+                            6.0,
+                            Stroke::new(2.5, super::panels::BLUE),
+                            egui::StrokeKind::Outside,
+                        );
                     }
                     None => {
                         p.rect_filled(screen, 0.0, dim);
@@ -250,35 +289,54 @@ impl App {
         let (pos, pivot) = card_place(screen, hole);
         let last = k + 1 == STEPS.len();
         let mut go: Option<isize> = None;
-        let body = step.body.replace("{palette}", &super::shortcuts::sc(super::shortcuts::Act::CommandPalette));
+        let body = step.body.replace(
+            "{palette}",
+            &super::shortcuts::sc(super::shortcuts::Act::CommandPalette),
+        );
         egui::Area::new(egui::Id::new("tour-card"))
             .order(egui::Order::Tooltip)
             .fixed_pos(pos)
             .pivot(pivot)
             .constrain_to(screen.shrink(MARGIN))
             .show(ctx, |ui| {
-                egui::Frame::popup(ui.style()).inner_margin(egui::Margin::same(16)).show(ui, |ui| {
-                    ui.set_width(CARD_W - 32.0);
-                    ui.label(RichText::new(step.title).size(17.0).strong());
-                    ui.add_space(6.0);
-                    ui.label(body);
-                    ui.add_space(12.0);
-                    ui.horizontal(|ui| {
-                        ui.label(RichText::new(format!("{} of {}", k + 1, STEPS.len())).weak());
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                            let label = if last { "Done" } else { "Next" };
-                            if ui.add(egui::Button::new(label).fill(super::panels::BLUE).min_size(Vec2::new(64.0, 26.0))).clicked() {
-                                go = Some(1);
-                            }
-                            if k > 0 && ui.button("Back").clicked() {
-                                go = Some(-1);
-                            }
-                            if !last && ui.add(egui::Button::new("Skip tour").frame(false)).clicked() {
-                                go = Some(isize::MAX);
-                            }
+                egui::Frame::popup(ui.style())
+                    .inner_margin(egui::Margin::same(16))
+                    .show(ui, |ui| {
+                        ui.set_width(CARD_W - 32.0);
+                        ui.label(RichText::new(step.title).size(17.0).strong());
+                        ui.add_space(6.0);
+                        ui.label(body);
+                        ui.add_space(12.0);
+                        ui.horizontal(|ui| {
+                            ui.label(RichText::new(format!("{} of {}", k + 1, STEPS.len())).weak());
+                            ui.with_layout(
+                                egui::Layout::right_to_left(egui::Align::Center),
+                                |ui| {
+                                    let label = if last { "Done" } else { "Next" };
+                                    if ui
+                                        .add(
+                                            egui::Button::new(label)
+                                                .fill(super::panels::BLUE)
+                                                .min_size(Vec2::new(64.0, 26.0)),
+                                        )
+                                        .clicked()
+                                    {
+                                        go = Some(1);
+                                    }
+                                    if k > 0 && ui.button("Back").clicked() {
+                                        go = Some(-1);
+                                    }
+                                    if !last
+                                        && ui
+                                            .add(egui::Button::new("Skip tour").frame(false))
+                                            .clicked()
+                                    {
+                                        go = Some(isize::MAX);
+                                    }
+                                },
+                            );
                         });
                     });
-                });
             });
         match go {
             Some(isize::MAX) => self.end_tour(),
@@ -302,8 +360,14 @@ fn card_place(screen: Rect, hole: Option<Rect>) -> (Pos2, Align2) {
     let (below, above) = (screen.bottom() - h.bottom(), h.top() - screen.top());
     let (right, left) = (screen.right() - h.right(), h.left() - screen.left());
     // The card is about 240 high with its longest text.
-    let x = h.center().x.clamp(screen.left() + CARD_W * 0.5 + MARGIN, screen.right() - CARD_W * 0.5 - MARGIN);
-    let y = h.center().y.clamp(screen.top() + 140.0, screen.bottom() - 140.0);
+    let x = h.center().x.clamp(
+        screen.left() + CARD_W * 0.5 + MARGIN,
+        screen.right() - CARD_W * 0.5 - MARGIN,
+    );
+    let y = h
+        .center()
+        .y
+        .clamp(screen.top() + 140.0, screen.bottom() - 140.0);
     if below >= 270.0 {
         (Pos2::new(x, h.bottom() + MARGIN), Align2::CENTER_TOP)
     } else if above >= 270.0 {
@@ -328,7 +392,11 @@ mod tests {
             assert!(!s.title.is_empty() && !s.body.is_empty());
         }
         assert!(STEPS.last().unwrap().target.is_none());
-        assert_eq!(STEPS[0].screen, Screen::Start, "the tour begins on the start screen");
+        assert_eq!(
+            STEPS[0].screen,
+            Screen::Start,
+            "the tour begins on the start screen"
+        );
     }
 
     #[test]

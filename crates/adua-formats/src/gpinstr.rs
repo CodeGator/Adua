@@ -36,20 +36,117 @@ pub const FRETS: u8 = 24;
 /// How Guitar Pro stores a keyboard, voice or orchestral instrument; None for the others.
 pub fn pitched(i: Instrument) -> Option<GpInstrument> {
     use Instrument::*;
-    let g = |kind, set, path, sound, patch| Some(GpInstrument { kind, set, path, sound, patch, tuned_as: "Guitar", tuning: GUITAR });
+    let g = |kind, set, path, sound, patch| {
+        Some(GpInstrument {
+            kind,
+            set,
+            path,
+            sound,
+            patch,
+            tuned_as: "Guitar",
+            tuning: GUITAR,
+        })
+    };
     match i {
-        Piano => g("acousticPiano", "Acoustic Piano", "Orchestra/Keyboard/Acoustic Piano", "Acoustic Piano", "German-APiano"),
-        ElectricPiano => g("electricPiano", "Electric Piano", "Orchestra/Keyboard/Electric Piano", "Electric Piano", "MarkI-EPiano"),
-        Organ => g("electricOrgan", "Electric Organ", "Orchestra/Keyboard/Organ", "Organ", "Jazz-Organ"),
-        Synth => g("keySynthesizer", "Key Synthesizer", "Orchestra/Synth/Keyboard", "Key", "Harpy-Seq"),
-        LeadVocals => g("voice", "Voice", "Orchestra/Other/Singer", "Singer", "Vocal-Pad"),
-        Choir => g("choir", "Choir", "Orchestra/Other/Singer", "Choir", "MetaChoir-Pad"),
-        Trumpet => g("trumpet", "Trumpet", "Orchestra/Winds/Trumpet", "Trumpet", "Trumpet-Solo"),
-        Saxophone => g("saxophone", "Saxophone", "Orchestra/Winds/Saxophone", "Saxophone", "Alto-Sax"),
-        Flute => g("flute", "Flute", "Orchestra/Winds/Flute", "Solo", "Flute-Solo"),
-        Violin => g("violin", "Violin", "Orchestra/Strings/Violin", "Solo", "Violin-Solo").map(|v| GpInstrument { tuned_as: "Violin", tuning: VIOLIN, ..v }),
-        Strings => g("violin", "Violin", "Orchestra/Strings/Violin", "String Ensemble 1", "Violin1-Ensemble").map(|v| GpInstrument { tuned_as: "Violin", tuning: VIOLIN, ..v }),
-        Cello => g("cello", "Cello", "Orchestra/Strings/Cello", "Solo", "Cello-Solo").map(|v| GpInstrument { tuned_as: "Cello", tuning: CELLO, ..v }),
+        Piano => g(
+            "acousticPiano",
+            "Acoustic Piano",
+            "Orchestra/Keyboard/Acoustic Piano",
+            "Acoustic Piano",
+            "German-APiano",
+        ),
+        ElectricPiano => g(
+            "electricPiano",
+            "Electric Piano",
+            "Orchestra/Keyboard/Electric Piano",
+            "Electric Piano",
+            "MarkI-EPiano",
+        ),
+        Organ => g(
+            "electricOrgan",
+            "Electric Organ",
+            "Orchestra/Keyboard/Organ",
+            "Organ",
+            "Jazz-Organ",
+        ),
+        Synth => g(
+            "keySynthesizer",
+            "Key Synthesizer",
+            "Orchestra/Synth/Keyboard",
+            "Key",
+            "Harpy-Seq",
+        ),
+        LeadVocals => g(
+            "voice",
+            "Voice",
+            "Orchestra/Other/Singer",
+            "Singer",
+            "Vocal-Pad",
+        ),
+        Choir => g(
+            "choir",
+            "Choir",
+            "Orchestra/Other/Singer",
+            "Choir",
+            "MetaChoir-Pad",
+        ),
+        Trumpet => g(
+            "trumpet",
+            "Trumpet",
+            "Orchestra/Winds/Trumpet",
+            "Trumpet",
+            "Trumpet-Solo",
+        ),
+        Saxophone => g(
+            "saxophone",
+            "Saxophone",
+            "Orchestra/Winds/Saxophone",
+            "Saxophone",
+            "Alto-Sax",
+        ),
+        Flute => g(
+            "flute",
+            "Flute",
+            "Orchestra/Winds/Flute",
+            "Solo",
+            "Flute-Solo",
+        ),
+        Violin => g(
+            "violin",
+            "Violin",
+            "Orchestra/Strings/Violin",
+            "Solo",
+            "Violin-Solo",
+        )
+        .map(|v| GpInstrument {
+            tuned_as: "Violin",
+            tuning: VIOLIN,
+            ..v
+        }),
+        Strings => g(
+            "violin",
+            "Violin",
+            "Orchestra/Strings/Violin",
+            "String Ensemble 1",
+            "Violin1-Ensemble",
+        )
+        .map(|v| GpInstrument {
+            tuned_as: "Violin",
+            tuning: VIOLIN,
+            ..v
+        }),
+        Cello => g(
+            "cello",
+            "Cello",
+            "Orchestra/Strings/Cello",
+            "Solo",
+            "Cello-Solo",
+        )
+        .map(|v| GpInstrument {
+            tuned_as: "Cello",
+            tuning: CELLO,
+            ..v
+        }),
         _ => None,
     }
 }
@@ -74,7 +171,8 @@ pub fn from_file(kind: &str, program: u8, path: &str) -> Option<Instrument> {
         "saxophone" | "altosaxophone" => Saxophone,
         "flute" => Flute,
         // Another instrument of Guitar Pro's orchestra: the nearest this app has.
-        _ if path.starts_with("Orchestra/") => Some(Instrument::from_midi_program(program)).filter(|i| i.kind() != InstrumentType::Stringed)?,
+        _ if path.starts_with("Orchestra/") => Some(Instrument::from_midi_program(program))
+            .filter(|i| i.kind() != InstrumentType::Stringed)?,
         _ => return None,
     })
 }
@@ -89,7 +187,9 @@ pub fn place(tuning: &[u8], pitches: &[u8]) -> Option<Vec<(usize, u8)>> {
     let mut out = vec![(0, 0); pitches.len()];
     for i in order {
         let p = pitches[i];
-        let s = (0..tuning.len()).rev().find(|&s| !used[s] && tuning[s] <= p && p - tuning[s] <= FRETS)?;
+        let s = (0..tuning.len())
+            .rev()
+            .find(|&s| !used[s] && tuning[s] <= p && p - tuning[s] <= FRETS)?;
         used[s] = true;
         out[i] = (s, p - tuning[s]);
     }
@@ -106,7 +206,9 @@ pub fn tuning_for(usual: &[u8], chords: &[Vec<u8>]) -> Vec<u8> {
             if place(&tuning, chord).is_some() {
                 break;
             }
-            let (Some(&low), Some(&high)) = (chord.iter().min(), chord.iter().max()) else { break };
+            let (Some(&low), Some(&high)) = (chord.iter().min(), chord.iter().max()) else {
+                break;
+            };
             let bottom = tuning.first().copied().unwrap_or(0);
             let top = tuning.last().copied().unwrap_or(0);
             let add = if low < bottom {
@@ -138,9 +240,15 @@ mod tests {
     #[test]
     fn the_tuning_gains_strings_for_notes_out_of_reach() {
         assert_eq!(tuning_for(GUITAR, &[vec![60, 64, 67]]), GUITAR);
-        for chord in [vec![21], vec![108], vec![41, 42, 43, 44], vec![36, 38, 40, 41, 43, 45, 47, 48, 50, 52]] {
+        for chord in [
+            vec![21],
+            vec![108],
+            vec![41, 42, 43, 44],
+            vec![36, 38, 40, 41, 43, 45, 47, 48, 50, 52],
+        ] {
             let tuning = tuning_for(GUITAR, std::slice::from_ref(&chord));
-            let placed = place(&tuning, &chord).unwrap_or_else(|| panic!("{chord:?} on {tuning:?}"));
+            let placed =
+                place(&tuning, &chord).unwrap_or_else(|| panic!("{chord:?} on {tuning:?}"));
             for (&p, &(s, f)) in chord.iter().zip(&placed) {
                 assert_eq!(tuning[s] + f, p);
             }
@@ -152,11 +260,25 @@ mod tests {
     fn every_instrument_without_strings_is_recognised_by_what_we_write() {
         for i in Instrument::ALL {
             let Some(g) = pitched(i) else {
-                assert!(i.kind() == InstrumentType::Stringed || i == Instrument::Drums, "{i:?}");
+                assert!(
+                    i.kind() == InstrumentType::Stringed || i == Instrument::Drums,
+                    "{i:?}"
+                );
                 continue;
             };
-            assert_eq!(from_file(&g.kind.to_lowercase(), i.midi_program(), g.path), Some(i), "{i:?}");
+            assert_eq!(
+                from_file(&g.kind.to_lowercase(), i.midi_program(), g.path),
+                Some(i),
+                "{i:?}"
+            );
         }
-        assert_eq!(from_file("electricguitar", 29, "Stringed/Electric Guitars/Overdrive Guitar"), None);
+        assert_eq!(
+            from_file(
+                "electricguitar",
+                29,
+                "Stringed/Electric Guitars/Overdrive Guitar"
+            ),
+            None
+        );
     }
 }

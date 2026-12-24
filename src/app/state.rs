@@ -150,6 +150,13 @@ pub(super) struct Layout {
     pub(super) dock: egui_dock::DockState<dock::Pane>,
     /// The panels popped out into windows of their own (see `float.rs`).
     pub(super) popped: Vec<dock::Pane>,
+    /// Where each panel's window was last, to open it there again (see `float.rs`).
+    pub(super) places: Vec<(dock::Pane, [f32; 4])>,
+    /// The panels whose window was drawn last frame (a window not drawn for a frame is gone).
+    pub(super) live: Vec<dock::Pane>,
+    /// The frame `live` was made in: if windows weren't drawn in the frame before this one (the
+    /// start screen was up, say), they are gone and open afresh.
+    pub(super) live_frame: u64,
     /// While the dock is being drawn it is out of `dock`; panel changes asked for then wait here
     /// (the panel, and whether to show it).
     pub(super) busy: bool,

@@ -1,7 +1,7 @@
 //! Drawing the contents of one bar of one track: notes, rests, stems, beams, effects.
 
-use crate::num;
 use super::*;
+use crate::num;
 use egui::{Shape, epaint::QuadraticBezierShape};
 
 pub struct BarCtx<'a> {
@@ -149,7 +149,15 @@ fn run_flags(bar: &Bar, n: usize, extend: bool, has: impl Fn(&Beat) -> bool) -> 
 /// lie between. None before the first note.
 fn dynamic_before(track: &Track, bi: usize, voice: usize) -> Option<Dynamic> {
     // A repeat sign plays the bar it repeats.
-    (0..bi).rev().find_map(|b| track.played_bar(b).voice(voice).iter().rev().find(|b| !b.is_rest()).map(|b| b.dynamic))
+    (0..bi).rev().find_map(|b| {
+        track
+            .played_bar(b)
+            .voice(voice)
+            .iter()
+            .rev()
+            .find(|b| !b.is_rest())
+            .map(|b| b.dynamic)
+    })
 }
 
 pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
@@ -228,7 +236,11 @@ pub fn draw_bar_content(p: &Painter, c: &BarCtx) {
             let c0 = Pos2::new(x, my);
             // As Guitar Pro 7 draws them: a short one angular, a long one square, else round.
             let pts: Vec<Pos2> = match beat.fermata_kind() {
-                1 => vec![Pos2::new(c0.x - 6.0 * z, c0.y), Pos2::new(c0.x, c0.y - 6.0 * z), Pos2::new(c0.x + 6.0 * z, c0.y)],
+                1 => vec![
+                    Pos2::new(c0.x - 6.0 * z, c0.y),
+                    Pos2::new(c0.x, c0.y - 6.0 * z),
+                    Pos2::new(c0.x + 6.0 * z, c0.y),
+                ],
                 2 => vec![
                     Pos2::new(c0.x - 6.0 * z, c0.y),
                     Pos2::new(c0.x - 6.0 * z, c0.y - 5.0 * z),
@@ -487,11 +499,17 @@ fn draw_dynamic(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
     let y0 = c.y0;
     let track = &c.song.tracks[c.ti];
     let mb = &c.song.master[c.bi];
-    let lowest = std_positions(track, track.clef_at(c.bi), beat, mb.key, c.song.style.capo_affects_std)
-        .iter()
-        .map(|x| x.0)
-        .min()
-        .unwrap_or(0);
+    let lowest = std_positions(
+        track,
+        track.clef_at(c.bi),
+        beat,
+        mb.key,
+        c.song.style.capo_affects_std,
+    )
+    .iter()
+    .map(|x| x.0)
+    .min()
+    .unwrap_or(0);
     let mut dy = y0 + g.std_top + 4.0 * g.ls + 22.0 * z;
     if lowest < 0 {
         dy = dy.max(y0 + g.std_top + 4.0 * g.ls - lowest as f32 * g.ls * 0.5 + 10.0 * z);
@@ -510,7 +528,9 @@ fn draw_dynamic(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
 
 /// The note numbered 1 in a key (a minor key uses its relative major), such as "G" for one sharp.
 pub fn jianpu_tonic(key: i8) -> &'static str {
-    const NAMES: [&str; 15] = ["Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#"];
+    const NAMES: [&str; 15] = [
+        "Cb", "Gb", "Db", "Ab", "Eb", "Bb", "F", "C", "G", "D", "A", "E", "B", "F#", "C#",
+    ];
     NAMES[(key.clamp(-7, 7) + 7) as usize]
 }
 
@@ -522,9 +542,14 @@ pub fn jianpu_tonic(key: i8) -> &'static str {
 pub fn jianpu_degree(pitch: i32, spell: u8, key: i8) -> (u8, i8, i32) {
     // A note of the key, left to spell itself, is a plain number.
     if spell == 0
-        && let Some(degree) = (1..=7).find(|&d| (pitch - jianpu_pitch(d, key, 0)).rem_euclid(12) == 0)
+        && let Some(degree) =
+            (1..=7).find(|&d| (pitch - jianpu_pitch(d, key, 0)).rem_euclid(12) == 0)
     {
-        return (degree, 0, (pitch - jianpu_pitch(degree, key, 0)).div_euclid(12));
+        return (
+            degree,
+            0,
+            (pitch - jianpu_pitch(degree, key, 0)).div_euclid(12),
+        );
     }
     let tonic = (key as i32 * 7).rem_euclid(12);
     // The tonic's letter: a fifth up for each sharp, from C.
@@ -561,30 +586,64 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     // With no staff or tab to carry them, accents and trills go over the digit.
     if g.num_only() {
         if beat.notes.iter().any(|n| n.accent) {
-            p.text(Pos2::new(x, base - 19.0 * z), Align2::CENTER_CENTER, ">", bold(11.0 * z), c.ink);
+            p.text(
+                Pos2::new(x, base - 19.0 * z),
+                Align2::CENTER_CENTER,
+                ">",
+                bold(11.0 * z),
+                c.ink,
+            );
         }
         if beat.notes.iter().any(|n| n.trill > 0) {
-            p.text(Pos2::new(x, base - 19.0 * z), Align2::CENTER_CENTER, "tr", serif_bi(11.0 * z), c.ink);
+            p.text(
+                Pos2::new(x, base - 19.0 * z),
+                Align2::CENTER_CENTER,
+                "tr",
+                serif_bi(11.0 * z),
+                c.ink,
+            );
         }
     }
     let next_x = c.xs.get(bj + 1).map(|nx| c.o.x + nx);
     // A chord shows the note on its lowest string, which is the first one Guitar Pro 8 lists.
     match beat.notes.iter().max_by_key(|n| n.string) {
         None => {
-            p.text(Pos2::new(x, base), Align2::CENTER_CENTER, "0", font.clone(), c.ink);
+            p.text(
+                Pos2::new(x, base),
+                Align2::CENTER_CENTER,
+                "0",
+                font.clone(),
+                c.ink,
+            );
         }
         Some(n) => {
             // The number and its dots are of the note as written (a guitar's an octave above the
             // sound), as in Guitar Pro 8.
             let written = |n: &Note| track.pitch(n) as i32 + track.written_shift();
             let (d, acc, oct) = jianpu_degree(written(n), n.spell, key);
-            let sign = |a: i8| if a > 0 { "#".repeat(a as usize) } else { "b".repeat(a.unsigned_abs() as usize) };
+            let sign = |a: i8| {
+                if a > 0 {
+                    "#".repeat(a as usize)
+                } else {
+                    "b".repeat(a.unsigned_abs() as usize)
+                }
+            };
             if let Some(f) = n.grace {
                 // A grace note: a small digit just before. Its underline runs into the beat's own.
-                let gp = written(&Note { fret: f, grace: None, ..n.clone() });
+                let gp = written(&Note {
+                    fret: f,
+                    grace: None,
+                    ..n.clone()
+                });
                 let (gd, gacc, _) = jianpu_degree(gp, 0, key);
                 let gx = x - 11.0 * z;
-                p.text(Pos2::new(gx, base), Align2::CENTER_CENTER, gd.to_string(), egui::FontId::proportional(9.0 * z), c.ink);
+                p.text(
+                    Pos2::new(gx, base),
+                    Align2::CENTER_CENTER,
+                    gd.to_string(),
+                    egui::FontId::proportional(9.0 * z),
+                    c.ink,
+                );
                 if gacc != 0 {
                     p.text(
                         Pos2::new(gx - 5.0 * z, base - 2.0 * z),
@@ -595,9 +654,18 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
                     );
                 }
                 let end = if under > 0 { x - 5.5 * z } else { gx + 3.5 * z };
-                p.line_segment([Pos2::new(gx - 3.5 * z, ytop), Pos2::new(end, ytop)], PStroke::new(1.0 * z, c.ink));
+                p.line_segment(
+                    [Pos2::new(gx - 3.5 * z, ytop), Pos2::new(end, ytop)],
+                    PStroke::new(1.0 * z, c.ink),
+                );
             }
-            p.text(Pos2::new(x, base), Align2::CENTER_CENTER, d.to_string(), font.clone(), c.ink);
+            p.text(
+                Pos2::new(x, base),
+                Align2::CENTER_CENTER,
+                d.to_string(),
+                font.clone(),
+                c.ink,
+            );
             if acc != 0 {
                 p.text(
                     Pos2::new(x - 6.5 * z, base - 2.0 * z),
@@ -633,7 +701,10 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
                 && let Some(nx) = next_x
             {
                 let width = c.ws.get(bj + 1).copied().unwrap_or(20.0 * z);
-                let (a, b) = (Pos2::new(x - 2.0 * z, base - 14.0 * z), Pos2::new(nx + width - 5.0 * z, base - 14.0 * z));
+                let (a, b) = (
+                    Pos2::new(x - 2.0 * z, base - 14.0 * z),
+                    Pos2::new(nx + width - 5.0 * z, base - 14.0 * z),
+                );
                 p.add(QuadraticBezierShape::from_points_stroke(
                     [a, Pos2::new((a.x + b.x) * 0.5, a.y - 8.0 * z), b],
                     false,
@@ -643,15 +714,25 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
             }
         }
     }
-    let joined = groups.iter().find(|gr| gr.contains(&bj)).is_some_and(|gr| gr.contains(&(bj + 1)));
+    let joined = groups
+        .iter()
+        .find(|gr| gr.contains(&bj))
+        .is_some_and(|gr| gr.contains(&(bj + 1)));
     for u in 0..under {
         let y = ytop + u as f32 * 3.0 * z;
-        let next_has = c.vbar.beats.get(bj + 1).is_some_and(|b| b.dur.index().saturating_sub(2) > u);
+        let next_has = c
+            .vbar
+            .beats
+            .get(bj + 1)
+            .is_some_and(|b| b.dur.index().saturating_sub(2) > u);
         let end = match next_x {
             Some(nx) if joined && next_has => nx - 5.5 * z,
             _ => x + 5.5 * z,
         };
-        p.line_segment([Pos2::new(x - 5.5 * z, y), Pos2::new(end, y)], PStroke::new(1.0 * z, c.ink));
+        p.line_segment(
+            [Pos2::new(x - 5.5 * z, y), Pos2::new(end, y)],
+            PStroke::new(1.0 * z, c.ink),
+        );
     }
     let dashes = match beat.dur {
         Dur::Whole => 3,
@@ -661,21 +742,38 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     // The dashes share out the note's whole span, so one for a half note sits halfway to the next beat.
     let span = match next_x {
         Some(nx) => nx - x,
-        None => c.ws.get(bj).copied().unwrap_or(24.0 * z * (dashes + 1) as f32),
+        None => {
+            c.ws.get(bj)
+                .copied()
+                .unwrap_or(24.0 * z * (dashes + 1) as f32)
+        }
     };
     for i in 1..=dashes {
         let dx = span * i as f32 / (dashes + 1) as f32;
-        p.text(Pos2::new(x + dx, base), Align2::CENTER_CENTER, "\u{2013}", font.clone(), c.ink);
+        p.text(
+            Pos2::new(x + dx, base),
+            Align2::CENTER_CENTER,
+            "\u{2013}",
+            font.clone(),
+            c.ink,
+        );
     }
     let dots = beat.dotted as usize + beat.double_dot as usize;
     for i in 0..dots {
-        p.circle_filled(Pos2::new(x + 8.0 * z + i as f32 * 3.5 * z, base + 2.0 * z), 1.2 * z, c.ink);
+        p.circle_filled(
+            Pos2::new(x + 8.0 * z + i as f32 * 3.5 * z, base + 2.0 * z),
+            1.2 * z,
+            c.ink,
+        );
     }
     // A tuplet: a curved bracket with its number over the whole run, drawn once at the run's start.
     let beats = &c.vbar.beats;
     if beat.tuplet > 0 && (bj == 0 || beats[bj - 1].tuplet != beat.tuplet) {
         let mut e = bj;
-        while e + 1 < beats.len() && beats[e + 1].tuplet == beat.tuplet && e + 1 - bj < beat.tuplet as usize {
+        while e + 1 < beats.len()
+            && beats[e + 1].tuplet == beat.tuplet
+            && e + 1 - bj < beat.tuplet as usize
+        {
             e += 1;
         }
         let x0 = x - 6.0 * z;
@@ -689,9 +787,20 @@ fn draw_num_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
                 Pos2::new(from + (to - from) * 0.15, ty - 1.5 * z),
                 Pos2::new(to, ty - 1.5 * z),
             ];
-            p.add(QuadraticBezierShape::from_points_stroke(pts, false, Color32::TRANSPARENT, s));
+            p.add(QuadraticBezierShape::from_points_stroke(
+                pts,
+                false,
+                Color32::TRANSPARENT,
+                s,
+            ));
         }
-        p.text(Pos2::new(mid, ty - 1.0 * z), Align2::CENTER_CENTER, beat.tuplet.to_string(), italic(9.0 * z), c.ink);
+        p.text(
+            Pos2::new(mid, ty - 1.0 * z),
+            Align2::CENTER_CENTER,
+            beat.tuplet.to_string(),
+            italic(9.0 * z),
+            c.ink,
+        );
     }
 }
 
@@ -749,7 +858,10 @@ pub fn drum_head(p: &Painter, c: Pos2, z: f32, head: DrumHead, filled: bool, ink
         DrumHead::Null => {}
         DrumHead::Cross => cross(3.5, 1.3),
         DrumHead::Diamond => {
-            p.add(Shape::closed_line(vec![at(-4.0, 0.0), at(0.0, -3.8), at(4.0, 0.0), at(0.0, 3.8)], PStroke::new(1.2 * z, ink)));
+            p.add(Shape::closed_line(
+                vec![at(-4.0, 0.0), at(0.0, -3.8), at(4.0, 0.0), at(0.0, 3.8)],
+                PStroke::new(1.2 * z, ink),
+            ));
         }
         DrumHead::CircleSlash => {
             p.circle_stroke(c, 4.0 * z, PStroke::new(1.1 * z, ink));
@@ -781,7 +893,15 @@ pub fn drum_head(p: &Painter, c: Pos2, z: f32, head: DrumHead, filled: bool, ink
 }
 
 /// A drum sound's head with the sign that goes with it.
-pub fn drum_note(p: &Painter, c: Pos2, z: f32, sound: u8, head: DrumHead, filled: bool, ink: Color32) {
+pub fn drum_note(
+    p: &Painter,
+    c: Pos2,
+    z: f32,
+    sound: u8,
+    head: DrumHead,
+    filled: bool,
+    ink: Color32,
+) {
     drum_head(p, c, z, head, filled, ink);
     let at = |x: f32, y: f32| c + Vec2::new(x, y) * z;
     let s = PStroke::new(0.9 * z, ink);
@@ -805,7 +925,10 @@ pub fn drum_note(p: &Painter, c: Pos2, z: f32, sound: u8, head: DrumHead, filled
             // A bracket open downwards, its top heavy.
             p.line_segment([at(-3.5, -14.0), at(-3.5, -8.0)], s);
             p.line_segment([at(3.5, -14.0), at(3.5, -8.0)], s);
-            p.line_segment([at(-3.5, -13.0), at(3.5, -13.0)], PStroke::new(2.4 * z, ink));
+            p.line_segment(
+                [at(-3.5, -13.0), at(3.5, -13.0)],
+                PStroke::new(2.4 * z, ink),
+            );
         }
         // The thumb's is drawn under the staff, with the beat.
         Some(DrumSign::Golpe) if !drum_sign_below(sound) => golpe_sign(p, at(0.0, -8.0), z, ink),
@@ -813,7 +936,11 @@ pub fn drum_note(p: &Painter, c: Pos2, z: f32, sound: u8, head: DrumHead, filled
         Some(DrumSign::Muted) => {
             for side in [-1.0, 1.0] {
                 p.add(QuadraticBezierShape::from_points_stroke(
-                    [at(side * 5.5, -5.0), at(side * 8.5, 0.0), at(side * 5.5, 5.0)],
+                    [
+                        at(side * 5.5, -5.0),
+                        at(side * 8.5, 0.0),
+                        at(side * 5.5, 5.0),
+                    ],
                     false,
                     Color32::TRANSPARENT,
                     s,
@@ -861,9 +988,19 @@ pub fn clef(p: &Painter, pos: Pos2, g: &Geom, cl: Clef, music_font: bool, ink: C
     if let Clef::Set { ottava, .. } = cl
         && ottava != 0
     {
-        let y = if ottava > 0 { pos.y - 14.0 * g.z } else { pos.y + 4.0 * ls + 18.0 * g.z };
+        let y = if ottava > 0 {
+            pos.y - 14.0 * g.z
+        } else {
+            pos.y + 4.0 * ls + 18.0 * g.z
+        };
         let label = if ottava.abs() == 1 { "8" } else { "15" };
-        p.text(Pos2::new(pos.x, y), Align2::CENTER_CENTER, label, fid(8.0 * g.z), ink);
+        p.text(
+            Pos2::new(pos.x, y),
+            Align2::CENTER_CENTER,
+            label,
+            fid(8.0 * g.z),
+            ink,
+        );
     }
     // The instrument's own octave (guitars and basses sound an octave under what is written).
     let under = match cl {
@@ -879,12 +1016,30 @@ pub fn clef(p: &Painter, pos: Pos2, g: &Geom, cl: Clef, music_font: bool, ink: C
     } {
         let y = pos.y + line * ls;
         if music_font {
-            p.text(Pos2::new(pos.x, y), Align2::CENTER_CENTER, "\u{1D121}", music(ls * 4.2), ink);
+            p.text(
+                Pos2::new(pos.x, y),
+                Align2::CENTER_CENTER,
+                "\u{1D121}",
+                music(ls * 4.2),
+                ink,
+            );
         } else {
-            p.text(Pos2::new(pos.x, y), Align2::CENTER_CENTER, "C", bold(ls * 3.0), ink);
+            p.text(
+                Pos2::new(pos.x, y),
+                Align2::CENTER_CENTER,
+                "C",
+                bold(ls * 3.0),
+                ink,
+            );
         }
         if under {
-            p.text(Pos2::new(pos.x, pos.y + 4.0 * ls + 10.0 * g.z), Align2::CENTER_CENTER, "8", fid(8.0 * g.z), ink);
+            p.text(
+                Pos2::new(pos.x, pos.y + 4.0 * ls + 10.0 * g.z),
+                Align2::CENTER_CENTER,
+                "8",
+                fid(8.0 * g.z),
+                ink,
+            );
         }
         return;
     }
@@ -1071,7 +1226,11 @@ fn spell(p: i32, flats: bool) -> (i32, i8) {
 fn note_spelling(pitch: i32, spell_choice: u8, key: i8) -> (i32, i8) {
     let double = |from: i32, alter: i8, plain_flats: bool| {
         let (d, a) = spell(from, false);
-        if a == 0 { (d, alter) } else { spell(pitch, plain_flats) }
+        if a == 0 {
+            (d, alter)
+        } else {
+            spell(pitch, plain_flats)
+        }
     };
     match spell_choice {
         1 => spell(pitch, false),
@@ -1160,7 +1319,14 @@ fn std_positions<'a>(
 /// The accidentals to print on the notes of beat `bj`, in note order, following the
 /// usual rule: an accidental holds for the rest of the bar on its line or space, so a
 /// repeat is not marked again and a return to the key's pitch gets a natural sign.
-fn bar_accidentals(track: &Track, cl: Clef, bar: &Bar, key: i8, capo_std: bool, bj: usize) -> Vec<i8> {
+fn bar_accidentals(
+    track: &Track,
+    cl: Clef,
+    bar: &Bar,
+    key: i8,
+    capo_std: bool,
+    bj: usize,
+) -> Vec<i8> {
     let key = written_key(key, cl.shift());
     let mut held: std::collections::HashMap<i32, i8> = std::collections::HashMap::new();
     let mut out = Vec::new();
@@ -1219,15 +1385,28 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
     let key = c.song.master[c.bi].key;
     let lift = if c.lower { 12 } else { 0 };
     let std_positions = |track: &Track, beat: &'_ Beat, key: i8| -> Vec<(i32, i8, Note)> {
-        std_positions(track, track.clef_at(c.bi), beat, key, c.song.style.capo_affects_std)
-            .into_iter()
-            .map(|(a, b, n)| (a + lift, b, n.clone()))
-            .collect()
+        std_positions(
+            track,
+            track.clef_at(c.bi),
+            beat,
+            key,
+            c.song.style.capo_affects_std,
+        )
+        .into_iter()
+        .map(|(a, b, n)| (a + lift, b, n.clone()))
+        .collect()
     };
     let mut pos = std_positions(track, beat, key);
     let perc = track.clef() == Clef::Percussion;
     if !perc {
-        let acc = bar_accidentals(track, track.clef_at(c.bi), bar, key, c.song.style.capo_affects_std, bj);
+        let acc = bar_accidentals(
+            track,
+            track.clef_at(c.bi),
+            bar,
+            key,
+            c.song.style.capo_affects_std,
+            bj,
+        );
         for (p, a) in pos.iter_mut().zip(acc) {
             p.1 = a;
         }
@@ -1250,7 +1429,9 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
         }
     };
     // A stem forced on any beat of a beamed group is the group's, as in Guitar Pro.
-    let forced = group.and_then(|gr| gr.iter().map(|&j| bar.beats[j].fx.stem).find(|&s| s != 0)).unwrap_or(beat.fx.stem);
+    let forced = group
+        .and_then(|gr| gr.iter().map(|&j| bar.beats[j].fx.stem).find(|&s| s != 0))
+        .unwrap_or(beat.fx.stem);
     let up = match forced {
         1 => true,
         2 => false,
@@ -1481,7 +1662,17 @@ fn draw_std_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, groups
 }
 
 #[allow(clippy::too_many_arguments)]
-fn draw_std_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, group: Option<&Vec<usize>>, up: bool, (from, to): (f32, f32), (minp, maxp): (i32, i32)) {
+fn draw_std_beat_marks(
+    p: &Painter,
+    c: &BarCtx,
+    beat: &Beat,
+    bj: usize,
+    x: f32,
+    group: Option<&Vec<usize>>,
+    up: bool,
+    (from, to): (f32, f32),
+    (minp, maxp): (i32, i32),
+) {
     let g = &c.g;
     let z = c.z;
     let bar = c.vbar;
@@ -1829,10 +2020,22 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
             );
         }
         if n.fx.slide_in_above {
-            p.line_segment([Pos2::new(left - 10.0 * z, y - 5.0 * z), Pos2::new(left - 1.0 * z, y)], PStroke::new(1.1 * z, c.ink));
+            p.line_segment(
+                [
+                    Pos2::new(left - 10.0 * z, y - 5.0 * z),
+                    Pos2::new(left - 1.0 * z, y),
+                ],
+                PStroke::new(1.1 * z, c.ink),
+            );
         }
         if n.fx.slide_out_up && !n.slide {
-            p.line_segment([Pos2::new(right + 1.0 * z, y), Pos2::new(right + 11.0 * z, y - 5.0 * z)], PStroke::new(1.1 * z, c.ink));
+            p.line_segment(
+                [
+                    Pos2::new(right + 1.0 * z, y),
+                    Pos2::new(right + 11.0 * z, y - 5.0 * z),
+                ],
+                PStroke::new(1.1 * z, c.ink),
+            );
         }
         if n.fx.art_harmonic != 0 || n.fx.lh_tap {
             let lab = match n.fx.art_harmonic {
@@ -1841,7 +2044,13 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
                 3 => "S.H.",
                 _ => "L.H.T.",
             };
-            p.text(Pos2::new(x, y0 + g.lane_top + 2.0 * z), Align2::CENTER_CENTER, lab, italic(8.5 * z), c.ink);
+            p.text(
+                Pos2::new(x, y0 + g.lane_top + 2.0 * z),
+                Align2::CENTER_CENTER,
+                lab,
+                italic(8.5 * z),
+                c.ink,
+            );
         }
         if (n.fx.legato || n.fx.shift_slide)
             && let Some((nx_x, nx_note)) = next_note_x(c, bj, n.string)
@@ -1850,13 +2059,21 @@ fn draw_tab_beat(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32) {
                 let a = Pos2::new(x + 2.0 * z, y - 6.0 * z);
                 let b = Pos2::new(nx_x - 2.0 * z, y - 6.0 * z);
                 let mid = Pos2::new((a.x + b.x) * 0.5, y - 13.0 * z);
-                p.add(QuadraticBezierShape::from_points_stroke([a, mid, b], false, Color32::TRANSPARENT, PStroke::new(1.0 * z, c.ink)));
+                p.add(QuadraticBezierShape::from_points_stroke(
+                    [a, mid, b],
+                    false,
+                    Color32::TRANSPARENT,
+                    PStroke::new(1.0 * z, c.ink),
+                ));
             }
             if n.fx.shift_slide {
                 let up = nx_note.fret > n.fret;
                 let d = 3.5 * z;
                 p.line_segment(
-                    [Pos2::new(right + 1.0 * z, if up { y + d } else { y - d }), Pos2::new(nx_x - 6.0 * z, if up { y - d } else { y + d })],
+                    [
+                        Pos2::new(right + 1.0 * z, if up { y + d } else { y - d }),
+                        Pos2::new(nx_x - 6.0 * z, if up { y - d } else { y + d }),
+                    ],
                     PStroke::new(1.1 * z, c.ink),
                 );
             }
@@ -2031,7 +2248,10 @@ fn draw_bend_curve(p: &Painter, c: &BarCtx, n: &Note, right: f32, y: f32) {
     let st = PStroke::new(1.1 * z, c.ink);
     let at = |q: &(u8, i16)| {
         let along = f32::from(q.0) / f32::from(adua_model::model::BEND_LENGTH);
-        Pos2::new(right + 2.0 * z + along * width, y - 4.0 * z - f32::from(q.1.max(0)) / f32::from(peak) * rise)
+        Pos2::new(
+            right + 2.0 * z + along * width,
+            y - 4.0 * z - f32::from(q.1.max(0)) / f32::from(peak) * rise,
+        )
     };
     let pts: Vec<Pos2> = n.bend_points.iter().map(at).collect();
     for w in pts.windows(2) {
@@ -2059,7 +2279,13 @@ fn draw_bend_curve(p: &Painter, c: &BarCtx, n: &Note, right: f32, y: f32) {
             8 => "2".to_string(),
             q => format!("{}", q as f32 / 4.0),
         };
-        p.text(Pos2::new(high.x, high.y - 2.0 * z), Align2::CENTER_BOTTOM, lab, fid(9.0 * z), c.ink);
+        p.text(
+            Pos2::new(high.x, high.y - 2.0 * z),
+            Align2::CENTER_BOTTOM,
+            lab,
+            fid(9.0 * z),
+            c.ink,
+        );
     }
 }
 
@@ -2302,13 +2528,19 @@ fn draw_let_ring(p: &Painter, c: &BarCtx, bar: &Bar) {
 /// Whether a diagram shows its fingers under the strings: a six-string track's, when the chord's
 /// look says to and gives some.
 fn shows_fingers(track: &Track, beat: &Beat) -> bool {
-    track.strings() == 6 && beat.chord_look.show_fingers && beat.chord_look.fingers.iter().any(|&f| f >= 0)
+    track.strings() == 6
+        && beat.chord_look.show_fingers
+        && beat.chord_look.fingers.iter().any(|&f| f >= 0)
 }
 
 /// The room, in the diagram's own units, that finger numbers under the grid need on a track's
 /// score (0 when none of its diagrams shows any).
 pub fn fingers_row(track: &Track) -> f32 {
-    let any = track.bars.iter().any(|b| b.beats.iter().any(|x| x.has_diagram() && shows_fingers(track, x)));
+    let any = track.bars.iter().any(|b| {
+        b.beats
+            .iter()
+            .any(|x| x.has_diagram() && shows_fingers(track, x))
+    });
     if any { 8.0 } else { 0.0 }
 }
 
@@ -2377,7 +2609,10 @@ pub fn draw_diagram(
             if (0..5).contains(&row) && b.from <= b.to && b.to < 6 {
                 let y = y0 + (row as f32 + 0.5) * fh;
                 let (xa, xb) = (left + f32::from(b.from) * gap, left + f32::from(b.to) * gap);
-                p.line_segment([Pos2::new(xa, y), Pos2::new(xb, y)], PStroke::new(dot * 1.6 * z, ink));
+                p.line_segment(
+                    [Pos2::new(xa, y), Pos2::new(xb, y)],
+                    PStroke::new(dot * 1.6 * z, ink),
+                );
             }
         }
     }
@@ -2386,8 +2621,18 @@ pub fn draw_diagram(
         for (s, &finger) in look.fingers.iter().enumerate().take(6) {
             let pressed = shown.get(5 - s).copied().flatten().is_some_and(|f| f > 0);
             if pressed && (0..=4).contains(&finger) {
-                let label = if finger == 0 { "T".to_string() } else { finger.to_string() };
-                p.text(Pos2::new(left + s as f32 * gap, y0 + 5.0 * fh + 1.5 * z), Align2::CENTER_TOP, label, fid(7.0 * z), ink);
+                let label = if finger == 0 {
+                    "T".to_string()
+                } else {
+                    finger.to_string()
+                };
+                p.text(
+                    Pos2::new(left + s as f32 * gap, y0 + 5.0 * fh + 1.5 * z),
+                    Align2::CENTER_TOP,
+                    label,
+                    fid(7.0 * z),
+                    ink,
+                );
             }
         }
     }
@@ -2426,7 +2671,14 @@ pub fn draw_diagram(
 }
 
 /// Staff position (half-spaces above the bottom line) of a note in standard notation.
-pub fn note_staff_pos(track: &Track, cl: Clef, beat: &Beat, key: i8, n: &Note, capo_std: bool) -> i32 {
+pub fn note_staff_pos(
+    track: &Track,
+    cl: Clef,
+    beat: &Beat,
+    key: i8,
+    n: &Note,
+    capo_std: bool,
+) -> i32 {
     std_positions(track, cl, beat, key, capo_std)
         .iter()
         .find(|(_, _, x)| std::ptr::eq(*x, n) || (x.string == n.string && x.fret == n.fret))
@@ -2524,18 +2776,33 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
         let (l, r) = (x - 6.0 * z, x + 6.0 * z);
         match o {
             1 | 2 => {
-                let pts: Vec<Pos2> = (0..=4).map(|i| Pos2::new(l + i as f32 * 3.0 * z, y + if i % 2 == 0 { 2.5 } else { -2.5 } * z)).collect();
+                let pts: Vec<Pos2> = (0..=4)
+                    .map(|i| {
+                        Pos2::new(
+                            l + i as f32 * 3.0 * z,
+                            y + if i % 2 == 0 { 2.5 } else { -2.5 } * z,
+                        )
+                    })
+                    .collect();
                 p.add(Shape::line(pts, PStroke::new(1.5 * z, ink)));
                 if o == 2 {
-                    p.line_segment([Pos2::new(x, y - 5.0 * z), Pos2::new(x, y + 5.0 * z)], PStroke::new(1.0 * z, ink));
+                    p.line_segment(
+                        [Pos2::new(x, y - 5.0 * z), Pos2::new(x, y + 5.0 * z)],
+                        PStroke::new(1.0 * z, ink),
+                    );
                 }
             }
             _ => {
                 let s = if o == 3 { 1.0 } else { -1.0 };
-                let pts: Vec<Pos2> = (0..=16).map(|i| {
-                    let t = i as f32 / 16.0;
-                    Pos2::new(l + t * (r - l), y - s * (t * std::f32::consts::TAU).sin() * 3.0 * z)
-                }).collect();
+                let pts: Vec<Pos2> = (0..=16)
+                    .map(|i| {
+                        let t = i as f32 / 16.0;
+                        Pos2::new(
+                            l + t * (r - l),
+                            y - s * (t * std::f32::consts::TAU).sin() * 3.0 * z,
+                        )
+                    })
+                    .collect();
                 p.add(Shape::line(pts, PStroke::new(1.4 * z, ink)));
             }
         }
@@ -2544,8 +2811,14 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
     if fx.fade_out || fx.swell {
         let y = *my;
         let wedge = |a: f32, b: f32| {
-            p.line_segment([Pos2::new(a, y), Pos2::new(b, y - 3.5 * z)], PStroke::new(1.0 * z, ink));
-            p.line_segment([Pos2::new(a, y), Pos2::new(b, y + 3.5 * z)], PStroke::new(1.0 * z, ink));
+            p.line_segment(
+                [Pos2::new(a, y), Pos2::new(b, y - 3.5 * z)],
+                PStroke::new(1.0 * z, ink),
+            );
+            p.line_segment(
+                [Pos2::new(a, y), Pos2::new(b, y + 3.5 * z)],
+                PStroke::new(1.0 * z, ink),
+            );
         };
         if fx.fade_out {
             wedge(x + 10.0 * z, x - 2.0 * z);
@@ -2556,59 +2829,136 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
         *my -= 10.0 * z;
     }
     if fx.wah != 0 {
-        label(p, my, if fx.wah == 1 { "o".into() } else { "+".into() }, bold(11.0 * fz));
+        label(
+            p,
+            my,
+            if fx.wah == 1 { "o".into() } else { "+".into() },
+            bold(11.0 * fz),
+        );
     }
     if fx.whammy {
         // The bar's graph: along the beat, deeper going down, with a line for the bar at rest.
         let pts = fx.whammy_shape();
-        let (lo, hi) = pts.iter().fold((0i16, 0i16), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
+        let (lo, hi) = pts
+            .iter()
+            .fold((0i16, 0i16), |(lo, hi), q| (lo.min(q.1), hi.max(q.1)));
         let (w, h) = (30.0 * z, 14.0 * z);
         let (left, bottom) = (x - 2.0 * z, *my + 4.0 * z);
         let at = |q: &(u8, i16)| {
             let along = f32::from(q.0) / f32::from(adua_model::model::BEND_LENGTH);
-            Pos2::new(left + along * w, bottom - h + f32::from(hi - q.1) / f32::from((hi - lo).max(1)) * h)
+            Pos2::new(
+                left + along * w,
+                bottom - h + f32::from(hi - q.1) / f32::from((hi - lo).max(1)) * h,
+            )
         };
         let rest = bottom - h + f32::from(hi) / f32::from((hi - lo).max(1)) * h;
-        p.line_segment([Pos2::new(left, rest), Pos2::new(left + w, rest)], PStroke::new(0.6 * z, ink.gamma_multiply(0.5)));
-        p.add(Shape::line(pts.iter().map(at).collect(), PStroke::new(1.2 * z, ink)));
+        p.line_segment(
+            [Pos2::new(left, rest), Pos2::new(left + w, rest)],
+            PStroke::new(0.6 * z, ink.gamma_multiply(0.5)),
+        );
+        p.add(Shape::line(
+            pts.iter().map(at).collect(),
+            PStroke::new(1.2 * z, ink),
+        ));
         *my -= h + 2.0 * z;
-        label(p, my, sym_text(st, crate::style::SYM_WHAMMY), sym_font(st, crate::style::SYM_WHAMMY, fz));
+        label(
+            p,
+            my,
+            sym_text(st, crate::style::SYM_WHAMMY),
+            sym_font(st, crate::style::SYM_WHAMMY, fz),
+        );
     }
     if fx.bridge_vibrato != 0 {
         let y = *my;
         let amp = if fx.bridge_vibrato == 2 { 3.0 } else { 2.0 } * z;
-        let pts: Vec<Pos2> = (0..=6).map(|i| Pos2::new(x - 6.0 * z + i as f32 * 3.0 * z, y + if i % 2 == 0 { amp } else { -amp })).collect();
+        let pts: Vec<Pos2> = (0..=6)
+            .map(|i| {
+                Pos2::new(
+                    x - 6.0 * z + i as f32 * 3.0 * z,
+                    y + if i % 2 == 0 { amp } else { -amp },
+                )
+            })
+            .collect();
         p.add(Shape::line(pts, PStroke::new(1.3 * z, ink)));
         *my -= 10.0 * z;
     }
     if fx.rasgueado {
-        label(p, my, sym_text(st, crate::style::SYM_RASG), sym_font(st, crate::style::SYM_RASG, fz));
+        label(
+            p,
+            my,
+            sym_text(st, crate::style::SYM_RASG),
+            sym_font(st, crate::style::SYM_RASG, fz),
+        );
     }
     if fx.golpe != 0 {
-        label(p, my, if fx.golpe == 1 { "golpe".into() } else { "golpe (T)".into() }, italic(8.5 * fz));
+        label(
+            p,
+            my,
+            if fx.golpe == 1 {
+                "golpe".into()
+            } else {
+                "golpe (T)".into()
+            },
+            italic(8.5 * fz),
+        );
     }
     if fx.scrape != 0 {
-        let t = format!("{} {}", sym_text(st, crate::style::SYM_SCRAPE), if fx.scrape == 1 { "\u{2191}" } else { "\u{2193}" });
+        let t = format!(
+            "{} {}",
+            sym_text(st, crate::style::SYM_SCRAPE),
+            if fx.scrape == 1 {
+                "\u{2191}"
+            } else {
+                "\u{2193}"
+            }
+        );
         label(p, my, t, sym_font(st, crate::style::SYM_SCRAPE, fz));
     }
     if fx.dead_slap {
         label(p, my, "d.s.".into(), italic(9.0 * fz));
     }
     if fx.barre > 0 {
-        let t = format!("{}B{}", if fx.barre_half { "\u{00BD}" } else { "" }, roman(fx.barre));
-        p.text(Pos2::new(x - 4.0 * z, *my), Align2::LEFT_CENTER, t, serif(10.5 * fz), ink);
+        let t = format!(
+            "{}B{}",
+            if fx.barre_half { "\u{00BD}" } else { "" },
+            roman(fx.barre)
+        );
+        p.text(
+            Pos2::new(x - 4.0 * z, *my),
+            Align2::LEFT_CENTER,
+            t,
+            serif(10.5 * fz),
+            ink,
+        );
         *my -= 11.0 * z;
     }
     if fx.timer {
         let secs = time_at(c.song, c.bi, c.vbar.beat_start(0, bj));
-        let r = p.text(Pos2::new(x - 4.0 * z, *my), Align2::LEFT_CENTER, fmt_time(secs),st.font_timer.id(fz), ink);
-        p.rect_stroke(r.expand(2.0 * z), 0.0, PStroke::new(0.8 * z, ink), egui::StrokeKind::Outside);
+        let r = p.text(
+            Pos2::new(x - 4.0 * z, *my),
+            Align2::LEFT_CENTER,
+            fmt_time(secs),
+            st.font_timer.id(fz),
+            ink,
+        );
+        p.rect_stroke(
+            r.expand(2.0 * z),
+            0.0,
+            PStroke::new(0.8 * z, ink),
+            egui::StrokeKind::Outside,
+        );
         *my -= 13.0 * z;
     }
     // Sustain pedal below the staves.
     if fx.pedal != 0 {
         let t = if fx.pedal == 1 { "Ped." } else { "\u{2731}" };
-        p.text(Pos2::new(x - 3.0 * z, c.y0 + g.bottom - 3.0 * z), Align2::LEFT_BOTTOM, t, serif_bi(11.0 * fz), ink);
+        p.text(
+            Pos2::new(x - 3.0 * z, c.y0 + g.bottom - 3.0 * z),
+            Align2::LEFT_BOTTOM,
+            t,
+            serif_bi(11.0 * fz),
+            ink,
+        );
     }
     // Fingering and string numbers on the notation.
     if g.std {
@@ -2620,11 +2970,28 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
             if fx.lh_finger == 0 && fx.rh_finger == 0 && !fx.string_number {
                 continue;
             }
-            let pos = note_staff_pos(track, track.clef_at(c.bi), beat, key, n, st.capo_affects_std);
+            let pos = note_staff_pos(
+                track,
+                track.clef_at(c.bi),
+                beat,
+                key,
+                n,
+                st.capo_affects_std,
+            );
             let y = bot - pos as f32 * g.ls * 0.5;
             if fx.lh_finger > 0 {
-                let names = if st.lh_type == 1 { ["P", "1", "2", "3", "4"] } else { ["T", "1", "2", "3", "4"] };
-                p.text(Pos2::new(x - 13.0 * z, y), Align2::RIGHT_CENTER, names[(fx.lh_finger - 1).min(4) as usize], bold(8.0 * fz * st.lh_scale), ink);
+                let names = if st.lh_type == 1 {
+                    ["P", "1", "2", "3", "4"]
+                } else {
+                    ["T", "1", "2", "3", "4"]
+                };
+                p.text(
+                    Pos2::new(x - 13.0 * z, y),
+                    Align2::RIGHT_CENTER,
+                    names[(fx.lh_finger - 1).min(4) as usize],
+                    bold(8.0 * fz * st.lh_scale),
+                    ink,
+                );
             }
             if fx.rh_finger > 0 {
                 let names = match st.rh_type {
@@ -2633,11 +3000,25 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
                     3 => ["t", "i", "m", "a", "o"],
                     _ => ["p", "i", "m", "a", "c"],
                 };
-                p.text(Pos2::new(x + 9.0 * z, y - 6.0 * z), Align2::LEFT_CENTER, names[(fx.rh_finger - 1).min(4) as usize], italic(8.5 * fz * st.rh_scale), ink);
+                p.text(
+                    Pos2::new(x + 9.0 * z, y - 6.0 * z),
+                    Align2::LEFT_CENTER,
+                    names[(fx.rh_finger - 1).min(4) as usize],
+                    italic(8.5 * fz * st.rh_scale),
+                    ink,
+                );
             }
             if fx.string_number {
-                let t = char::from_u32(0x2460 + n.string as u32).map(|c| c.to_string()).unwrap_or_default();
-                p.text(Pos2::new(x, y - 11.0 * z), Align2::CENTER_CENTER, t, music(10.0 * fz), ink);
+                let t = char::from_u32(0x2460 + n.string as u32)
+                    .map(|c| c.to_string())
+                    .unwrap_or_default();
+                p.text(
+                    Pos2::new(x, y - 11.0 * z),
+                    Align2::CENTER_CENTER,
+                    t,
+                    music(10.0 * fz),
+                    ink,
+                );
             }
         }
     }
@@ -2646,13 +3027,20 @@ fn draw_beat_marks(p: &Painter, c: &BarCtx, beat: &Beat, bj: usize, x: f32, my: 
 /// Seconds from the start of the song (first time through) to a point in bar `bi`.
 fn time_at(song: &Song, bi: usize, tick: u32) -> f32 {
     let tempos = song.tempos();
-    let secs = |b: usize, ticks: u32| ticks as f32 / QUARTER as f32 * 60.0 / tempos.at(b).max(1) as f32;
-    (0..bi).map(|b| secs(b, song.master[b].ticks())).sum::<f32>() + secs(bi, tick)
+    let secs =
+        |b: usize, ticks: u32| ticks as f32 / QUARTER as f32 * 60.0 / tempos.at(b).max(1) as f32;
+    (0..bi)
+        .map(|b| secs(b, song.master[b].ticks()))
+        .sum::<f32>()
+        + secs(bi, tick)
 }
 
 /// Roman numerals for barre frets (1 to 24).
 pub fn roman(n: u8) -> &'static str {
-    const R: [&str; 25] = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV"];
+    const R: [&str; 25] = [
+        "", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII",
+        "XIV", "XV", "XVI", "XVII", "XVIII", "XIX", "XX", "XXI", "XXII", "XXIII", "XXIV",
+    ];
     R.get(n as usize).copied().unwrap_or("")
 }
 
@@ -2662,9 +3050,21 @@ fn draw_slash(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
     let z = c.z;
     let w = PStroke::new(2.4 * z, c.ink);
     let slash_at = |y: f32| {
-        p.line_segment([Pos2::new(x - 4.0 * z, y + 4.0 * z), Pos2::new(x + 4.0 * z, y - 4.0 * z)], w);
+        p.line_segment(
+            [
+                Pos2::new(x - 4.0 * z, y + 4.0 * z),
+                Pos2::new(x + 4.0 * z, y - 4.0 * z),
+            ],
+            w,
+        );
         if beat.dur.index() >= 1 {
-            p.line_segment([Pos2::new(x + 4.0 * z, y - 3.0 * z), Pos2::new(x + 4.0 * z, y - 3.0 * g.ls)], PStroke::new(1.0 * z, c.ink));
+            p.line_segment(
+                [
+                    Pos2::new(x + 4.0 * z, y - 3.0 * z),
+                    Pos2::new(x + 4.0 * z, y - 3.0 * g.ls),
+                ],
+                PStroke::new(1.0 * z, c.ink),
+            );
         }
     };
     if g.std {
@@ -2690,13 +3090,24 @@ fn draw_arpeggio(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
         let pts: Vec<Pos2> = (0..=num::whole::<usize>((bot - top) / (1.5 * z)))
             .map(|i| {
                 let y = top + i as f32 * 1.5 * z;
-                Pos2::new(ax + ((y - top) / (3.0 * z) * std::f32::consts::PI).sin() * 1.6 * z, y)
+                Pos2::new(
+                    ax + ((y - top) / (3.0 * z) * std::f32::consts::PI).sin() * 1.6 * z,
+                    y,
+                )
             })
             .collect();
         p.add(Shape::line(pts, PStroke::new(1.0 * z, c.ink)));
-        let (tip, dir) = if down { (top - 3.0 * z, -1.0) } else { (bot + 3.0 * z, 1.0) };
+        let (tip, dir) = if down {
+            (top - 3.0 * z, -1.0)
+        } else {
+            (bot + 3.0 * z, 1.0)
+        };
         p.add(Shape::convex_polygon(
-            vec![Pos2::new(ax - 3.0 * z, tip - dir * 5.0 * z), Pos2::new(ax + 3.0 * z, tip - dir * 5.0 * z), Pos2::new(ax, tip)],
+            vec![
+                Pos2::new(ax - 3.0 * z, tip - dir * 5.0 * z),
+                Pos2::new(ax + 3.0 * z, tip - dir * 5.0 * z),
+                Pos2::new(ax, tip),
+            ],
             c.ink,
             PStroke::NONE,
         ));
@@ -2708,7 +3119,11 @@ fn draw_arpeggio(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
         (lo - 4.0 * z - extra, hi + 4.0 * z + extra)
     };
     if g.tab {
-        let ys: Vec<f32> = beat.notes.iter().map(|n| c.y0 + g.string_y(g.tab_row(&c.song.tracks[c.ti], n).min(g.strings - 1))).collect();
+        let ys: Vec<f32> = beat
+            .notes
+            .iter()
+            .map(|n| c.y0 + g.string_y(g.tab_row(&c.song.tracks[c.ti], n).min(g.strings - 1)))
+            .collect();
         let (t, b) = span(&ys, g.ts * 2.0);
         line(t, b);
     }
@@ -2719,7 +3134,18 @@ fn draw_arpeggio(p: &Painter, c: &BarCtx, beat: &Beat, x: f32) {
         let ys: Vec<f32> = beat
             .notes
             .iter()
-            .map(|n| bot - note_staff_pos(track, track.clef_at(c.bi), beat, key, n, c.song.style.capo_affects_std) as f32 * g.ls * 0.5)
+            .map(|n| {
+                bot - note_staff_pos(
+                    track,
+                    track.clef_at(c.bi),
+                    beat,
+                    key,
+                    n,
+                    c.song.style.capo_affects_std,
+                ) as f32
+                    * g.ls
+                    * 0.5
+            })
             .collect();
         let (t, b) = span(&ys, g.ls * 2.0);
         line(t, b);
@@ -2736,7 +3162,10 @@ mod tests {
         loud.notes = vec![Note::new(0, 0)];
         loud.dynamic = Dynamic::F;
         let bars = vec![Bar::new(vec![loud]), Bar::empty(), Bar::empty()];
-        let track = Track { bars, ..Track::default() };
+        let track = Track {
+            bars,
+            ..Track::default()
+        };
         assert_eq!(dynamic_before(&track, 0, 0), None); // so the first note is marked
         assert_eq!(dynamic_before(&track, 2, 0), Some(Dynamic::F));
         assert_eq!(dynamic_before(&track, 2, 1), None);
@@ -2747,7 +3176,10 @@ mod tests {
         let mut beat = Beat::rest(crate::model::Dur::Quarter);
         beat.notes = vec![Note::new(0, 3)];
         beat.chord_diagram = true;
-        let mut track = Track { bars: vec![Bar::new(vec![beat])], ..Track::default() };
+        let mut track = Track {
+            bars: vec![Bar::new(vec![beat])],
+            ..Track::default()
+        };
         assert_eq!(fingers_row(&track), 0.0);
         let look = &mut track.bars[0].beats[0].chord_look;
         (look.fingers, look.show_fingers) = (vec![-1, 1, 2, -1, -1, -1], true);

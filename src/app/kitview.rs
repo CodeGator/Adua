@@ -3,11 +3,11 @@
 //! piece on the beat, or takes it off. Percussion that is not part of a kit is named in a corner.
 //! (The drum staff view, with every sound, is `drumview.rs`.)
 
-use crate::num;
-use super::side::VOICE_COLORS;
 use super::App;
+use super::side::VOICE_COLORS;
 use crate::drums::drum_name;
 use crate::model::*;
+use crate::num;
 use egui::{Align2, Color32, FontId, Painter, Pos2, Sense, Shape, Stroke as PStroke, Ui, Vec2};
 use std::collections::HashMap;
 
@@ -65,7 +65,15 @@ impl Piece {
     }
 
     fn is_cymbal(self) -> bool {
-        matches!(self, Piece::HiHat | Piece::Crash | Piece::CrashMedium | Piece::Splash | Piece::China | Piece::Ride)
+        matches!(
+            self,
+            Piece::HiHat
+                | Piece::Crash
+                | Piece::CrashMedium
+                | Piece::Splash
+                | Piece::China
+                | Piece::Ride
+        )
     }
 
     /// Centre and radii in a picture `PICTURE` big, as the player sees the kit.
@@ -196,7 +204,11 @@ impl Flashes {
 
     /// Each flashing sound and how bright it is, from 1 down to 0.
     fn bright(&self, now: f64) -> Vec<(u8, f32)> {
-        self.lit.iter().map(|&(s, t)| (s, num::single((1.0 - (now - t) / FADE).clamp(0.0, 1.0)))).filter(|l| l.1 > 0.0).collect()
+        self.lit
+            .iter()
+            .map(|&(s, t)| (s, num::single((1.0 - (now - t) / FADE).clamp(0.0, 1.0))))
+            .filter(|l| l.1 > 0.0)
+            .collect()
     }
 }
 
@@ -211,7 +223,12 @@ fn strokes(track: &Track, bar: usize) -> Vec<(u32, u8)> {
     for v in 0..STORED_VOICES {
         let mut at = 0;
         for beat in b.voice(v) {
-            out.extend(beat.notes.iter().filter(|n| !n.tie).map(|n| (at, track.pitch(n))));
+            out.extend(
+                beat.notes
+                    .iter()
+                    .filter(|n| !n.tie)
+                    .map(|n| (at, track.pitch(n))),
+            );
             at += beat.ticks();
         }
     }
@@ -248,21 +265,60 @@ fn draw_piece(p: &Painter, piece: Piece, c: Pos2, r: Vec2, k: f32, glow: Option<
     let rim = PStroke::new(2.0 * k, Color32::from_gray(200));
     if piece.is_cymbal() {
         let brass = Color32::from_rgb(168, 136, 62);
-        ellipse(p, c, r, lit(brass), PStroke::new(1.5 * k, Color32::from_rgb(220, 190, 110)));
+        ellipse(
+            p,
+            c,
+            r,
+            lit(brass),
+            PStroke::new(1.5 * k, Color32::from_rgb(220, 190, 110)),
+        );
         for f in [0.72, 0.48] {
-            ellipse(p, c, r * f, Color32::TRANSPARENT, PStroke::new(k, lit(Color32::from_rgb(140, 112, 50))));
+            ellipse(
+                p,
+                c,
+                r * f,
+                Color32::TRANSPARENT,
+                PStroke::new(k, lit(Color32::from_rgb(140, 112, 50))),
+            );
         }
-        ellipse(p, c, r * 0.22, lit(Color32::from_rgb(196, 164, 84)), PStroke::NONE);
+        ellipse(
+            p,
+            c,
+            r * 0.22,
+            lit(Color32::from_rgb(196, 164, 84)),
+            PStroke::NONE,
+        );
     } else if piece == Piece::Cowbell {
-        let points = vec![c + Vec2::new(-r.x * 0.7, -r.y), c + Vec2::new(r.x * 0.7, -r.y), c + Vec2::new(r.x, r.y), c + Vec2::new(-r.x, r.y)];
-        p.add(Shape::convex_polygon(points, lit(Color32::from_rgb(112, 108, 96)), rim));
+        let points = vec![
+            c + Vec2::new(-r.x * 0.7, -r.y),
+            c + Vec2::new(r.x * 0.7, -r.y),
+            c + Vec2::new(r.x, r.y),
+            c + Vec2::new(-r.x, r.y),
+        ];
+        p.add(Shape::convex_polygon(
+            points,
+            lit(Color32::from_rgb(112, 108, 96)),
+            rim,
+        ));
     } else if piece == Piece::Kick {
         // The front hoop and head, behind the other drums.
-        ellipse(p, c, r, lit(Color32::from_rgb(62, 70, 96)), PStroke::new(7.0 * k, Color32::from_rgb(150, 40, 40)));
+        ellipse(
+            p,
+            c,
+            r,
+            lit(Color32::from_rgb(62, 70, 96)),
+            PStroke::new(7.0 * k, Color32::from_rgb(150, 40, 40)),
+        );
         ellipse(p, c, r * 0.82, lit(Color32::from_rgb(214, 210, 198)), rim);
     } else {
         ellipse(p, c, r, lit(Color32::from_rgb(150, 40, 40)), rim);
-        ellipse(p, c, r * 0.86, lit(Color32::from_rgb(222, 218, 206)), PStroke::new(k, Color32::from_gray(140)));
+        ellipse(
+            p,
+            c,
+            r * 0.86,
+            lit(Color32::from_rgb(222, 218, 206)),
+            PStroke::new(k, Color32::from_gray(140)),
+        );
     }
 }
 
@@ -275,7 +331,9 @@ impl App {
         }
         let (full, resp) = ui.allocate_exact_size(ui.available_size(), Sense::click());
         let p = ui.painter().with_clip_rect(full.intersect(ui.clip_rect()));
-        let k = (full.width() / PICTURE.x).min(full.height() / PICTURE.y).max(0.05);
+        let k = (full.width() / PICTURE.x)
+            .min(full.height() / PICTURE.y)
+            .max(0.05);
         let origin = full.center() - PICTURE * k * 0.5;
         let geometry = |piece: Piece| {
             let (x, y, rx, ry) = piece.place();
@@ -296,7 +354,11 @@ impl App {
             _ => {
                 self.kit.stop();
                 let colour = VOICE_COLORS[self.cursor.voice];
-                self.cur_beat().notes.iter().map(|n| (self.tr().pitch(n), colour, 0.85)).collect()
+                self.cur_beat()
+                    .notes
+                    .iter()
+                    .map(|n| (self.tr().pitch(n), colour, 0.85))
+                    .collect()
             }
         };
         let hovered = resp.hover_pos().and_then(|at| {
@@ -309,32 +371,86 @@ impl App {
         for piece in Piece::ALL {
             let (c, r) = geometry(piece);
             // The brightest of the sounds on this piece, and what they are called.
-            let here: Vec<(&str, Color32, f32)> = shown.iter().filter_map(|&(s, col, t)| Piece::of(s).filter(|x| x.0 == piece).map(|x| (x.1, col, t))).collect();
-            let glow = here.iter().map(|x| (x.1, x.2)).max_by(|a, b| a.1.total_cmp(&b.1));
+            let here: Vec<(&str, Color32, f32)> = shown
+                .iter()
+                .filter_map(|&(s, col, t)| {
+                    Piece::of(s).filter(|x| x.0 == piece).map(|x| (x.1, col, t))
+                })
+                .collect();
+            let glow = here
+                .iter()
+                .map(|x| (x.1, x.2))
+                .max_by(|a, b| a.1.total_cmp(&b.1));
             draw_piece(&p, piece, c, r, k, glow);
             if hovered.map(|h| h.0) == Some(piece) {
-                ellipse(&p, c, r * 1.06, Color32::TRANSPARENT, PStroke::new(1.5, Color32::from_white_alpha(170)));
+                ellipse(
+                    &p,
+                    c,
+                    r * 1.06,
+                    Color32::TRANSPARENT,
+                    PStroke::new(1.5, Color32::from_white_alpha(170)),
+                );
             }
-            let ink = if piece == Piece::Cowbell || (piece.is_cymbal() && glow.is_none()) { Color32::WHITE } else { Color32::BLACK };
+            let ink = if piece == Piece::Cowbell || (piece.is_cymbal() && glow.is_none()) {
+                Color32::WHITE
+            } else {
+                Color32::BLACK
+            };
             let variant: Vec<&str> = here.iter().map(|x| x.0).filter(|v| !v.is_empty()).collect();
             // The cowbell is too small for two lines.
             let size = if piece == Piece::Cowbell { 13.0 } else { 17.0 };
-            let name_at = if variant.is_empty() { c } else { c - Vec2::new(0.0, 9.0 * k) };
-            p.text(name_at, Align2::CENTER_CENTER, piece.name(), FontId::proportional(size * k), ink);
+            let name_at = if variant.is_empty() {
+                c
+            } else {
+                c - Vec2::new(0.0, 9.0 * k)
+            };
+            p.text(
+                name_at,
+                Align2::CENTER_CENTER,
+                piece.name(),
+                FontId::proportional(size * k),
+                ink,
+            );
             if !variant.is_empty() {
-                p.text(c + Vec2::new(0.0, 11.0 * k), Align2::CENTER_CENTER, variant.join(", "), FontId::proportional(14.0 * k), ink);
+                p.text(
+                    c + Vec2::new(0.0, 11.0 * k),
+                    Align2::CENTER_CENTER,
+                    variant.join(", "),
+                    FontId::proportional(14.0 * k),
+                    ink,
+                );
             }
         }
         // Percussion with no place in the picture.
-        let others: Vec<&str> = shown.iter().filter(|x| Piece::of(x.0).is_none()).map(|x| drum_name(x.0)).collect();
+        let others: Vec<&str> = shown
+            .iter()
+            .filter(|x| Piece::of(x.0).is_none())
+            .map(|x| drum_name(x.0))
+            .collect();
         for (i, name) in others.iter().enumerate() {
-            p.text(full.min + Vec2::new(10.0, 8.0 + i as f32 * 17.0), Align2::LEFT_TOP, *name, FontId::proportional(13.0), Color32::from_gray(220));
+            p.text(
+                full.min + Vec2::new(10.0, 8.0 + i as f32 * 17.0),
+                Align2::LEFT_TOP,
+                *name,
+                FontId::proportional(13.0),
+                Color32::from_gray(220),
+            );
         }
         let Some((piece, d)) = hovered else { return };
         // A click takes off what the beat has on this piece, the clicked kind of hit first.
         let wanted = piece.sound_at(d);
-        let on: Vec<u8> = self.cur_beat().notes.iter().map(|n| self.tr().pitch(n)).filter(|&s| Piece::of(s).is_some_and(|x| x.0 == piece)).collect();
-        let sound = if on.contains(&wanted) { wanted } else { on.first().copied().unwrap_or(wanted) };
+        let on: Vec<u8> = self
+            .cur_beat()
+            .notes
+            .iter()
+            .map(|n| self.tr().pitch(n))
+            .filter(|&s| Piece::of(s).is_some_and(|x| x.0 == piece))
+            .collect();
+        let sound = if on.contains(&wanted) {
+            wanted
+        } else {
+            on.first().copied().unwrap_or(wanted)
+        };
         let verb = if on.is_empty() { "Add" } else { "Remove" };
         let resp = resp.on_hover_text_at_pointer(format!("{verb} {}", drum_name(sound)));
         if resp.clicked() && !self.play.playing {
@@ -352,10 +468,17 @@ mod tests {
     fn every_piece_is_clicked_in_as_a_sound_of_its_own() {
         for piece in Piece::ALL {
             for d in [0.0, 0.5, 0.9] {
-                assert_eq!(Piece::of(piece.sound_at(d)).map(|x| x.0), Some(piece), "{piece:?}");
+                assert_eq!(
+                    Piece::of(piece.sound_at(d)).map(|x| x.0),
+                    Some(piece),
+                    "{piece:?}"
+                );
             }
         }
-        assert_eq!((Piece::Snare.sound_at(0.9), Piece::Ride.sound_at(0.1)), (91, 53));
+        assert_eq!(
+            (Piece::Snare.sound_at(0.9), Piece::Ride.sound_at(0.1)),
+            (91, 53)
+        );
         assert_eq!(Piece::of(44), Some((Piece::HiHat, "pedal")));
         // A conga is not part of the kit.
         assert_eq!(Piece::of(63), None);
@@ -367,7 +490,10 @@ mod tests {
         beat.notes = vec![Note::new(0, 36)];
         let mut written = Bar::empty();
         written.beats = vec![beat];
-        let sign = |n| Bar { simile: n, ..Bar::empty() };
+        let sign = |n| Bar {
+            simile: n,
+            ..Bar::empty()
+        };
         let mut track = Track::of_instrument(Instrument::Drums, "Drums");
         track.bars = vec![written, sign(Simile::One), sign(Simile::One)];
         let first = strokes(&track, 0);
@@ -389,7 +515,10 @@ mod tests {
         f.follow(0, 0, 10.0, &hits, 1.0);
         assert_eq!(sounds(&f, 1.0), [36, 42]);
         f.follow(0, 0, 200.0, &hits, 2.0);
-        assert!(sounds(&f, 2.0).is_empty(), "nothing new, and the first flash has faded");
+        assert!(
+            sounds(&f, 2.0).is_empty(),
+            "nothing new, and the first flash has faded"
+        );
         f.follow(0, 0, 490.0, &hits, 3.0);
         assert_eq!(sounds(&f, 3.0), [42]);
         f.follow(0, 0, 5.0, &hits, 4.0);

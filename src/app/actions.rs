@@ -1,12 +1,11 @@
 //! Commands used by the menus and shortcuts, plus the small dialogs and the keyboard view.
 
-use crate::num;
 use super::App;
 use super::panels::BLUE;
 use crate::audio;
 use crate::model::*;
+use crate::num;
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Ui, Vec2};
-
 
 impl App {
     pub(super) fn dialog_open(&self) -> bool {
@@ -37,7 +36,10 @@ impl App {
         match found {
             Some(b) => {
                 self.goto_bar(b);
-                self.refuse(format!("Bar {} doesn't add up to its time signature.", b + 1));
+                self.refuse(format!(
+                    "Bar {} doesn't add up to its time signature.",
+                    b + 1
+                ));
             }
             None => self.status = "Every bar in this track has the right length.".into(),
         }
@@ -83,7 +85,10 @@ impl App {
     /// space of the staff: the next note of the bar's key, on the same string.
     pub(super) fn move_on_staff(&mut self, dir: i32) {
         let beat = self.cur_beat();
-        let Some(n) = beat.note_on(num::fit::<u8>(self.cursor.string)).or_else(|| beat.notes.first()) else {
+        let Some(n) = beat
+            .note_on(num::fit::<u8>(self.cursor.string))
+            .or_else(|| beat.notes.first())
+        else {
             return;
         };
         let pitch = self.tr().pitch(n) as i32;
@@ -98,7 +103,8 @@ impl App {
 
     pub(super) fn goto_section(&mut self, dir: i32) {
         let marks: Vec<usize> = self
-            .file.song
+            .file
+            .song
             .master
             .iter()
             .enumerate()
@@ -150,7 +156,10 @@ impl App {
         } else {
             self.edit(|s, t, b, _, _| {
                 let clef = s.tracks[t].bars[b].clef;
-                s.tracks[t].bars[b] = Bar { clef, ..Bar::empty() };
+                s.tracks[t].bars[b] = Bar {
+                    clef,
+                    ..Bar::empty()
+                };
             });
         }
     }
@@ -169,7 +178,12 @@ impl App {
             .map(|i| {
                 (
                     self.file.song.master[i].clone(),
-                    self.file.song.tracks.iter().map(|t| t.bars[i].clone()).collect(),
+                    self.file
+                        .song
+                        .tracks
+                        .iter()
+                        .map(|t| t.bars[i].clone())
+                        .collect(),
                 )
             })
             .collect();
@@ -281,7 +295,8 @@ impl App {
         let sr = a.sample_rate();
         let tr = self.file.song.tracks[self.cursor.track].clone();
         let notes = (0..tr.strings()).rev().enumerate().map(|(k, s)| {
-            let mut ev = audio::note_preview(&tr, self.cursor.track, &Note::new(num::fit::<u8>(s), 0), sr);
+            let mut ev =
+                audio::note_preview(&tr, self.cursor.track, &Note::new(num::fit::<u8>(s), 0), sr);
             ev.start = num::whole::<u64>(k as f32 * sr * 0.35);
             ev.len = num::whole::<u64>(sr * 0.9);
             ev
@@ -310,7 +325,9 @@ impl App {
                 let maxf = t.frets as i32;
                 let nstr = t.tuning.len();
                 // Each string's open pitch, with any capo on it.
-                let open: Vec<i32> = (0..nstr).map(|s| t.tuning[s] as i32 + t.capo_at(s) as i32).collect();
+                let open: Vec<i32> = (0..nstr)
+                    .map(|s| t.tuning[s] as i32 + t.capo_at(s) as i32)
+                    .collect();
                 for (bi, bar) in t.bars.iter_mut().enumerate() {
                     if bi < range.0 || bi > range.1 {
                         continue;
@@ -356,7 +373,11 @@ impl App {
             if change_key {
                 for m in &mut s.master[range.0..=range.1] {
                     let k = (m.key as i32 + semis * 7).rem_euclid(12);
-                    m.key = if k > 6 { num::fit::<i8>(k - 12) } else { num::fit::<i8>(k) };
+                    m.key = if k > 6 {
+                        num::fit::<i8>(k - 12)
+                    } else {
+                        num::fit::<i8>(k)
+                    };
                 }
             }
         });
@@ -389,7 +410,8 @@ impl App {
                         }
                     });
                     let marks: Vec<(usize, String)> = self
-                        .file.song
+                        .file
+                        .song
                         .master
                         .iter()
                         .enumerate()
@@ -607,12 +629,10 @@ impl App {
                 self.cursor.string = s;
                 self.set_fret(s, num::fit::<u8>(fret_on(s)));
             }
-            None => {
-                self.refuse(format!(
-                    "{} can't be played on this instrument.",
-                    note_name_oct(pitch.clamp(0, 127) as u8)
-                ))
-            }
+            None => self.refuse(format!(
+                "{} can't be played on this instrument.",
+                note_name_oct(pitch.clamp(0, 127) as u8)
+            )),
         }
     }
 }
@@ -663,8 +683,14 @@ impl App {
             return;
         }
         // The line its sound usually has is kept as none, as a file without one has it.
-        let usual = i32::from(crate::drums::tab_line(crate::drums::file_number(tr.pitch(&n))));
-        let own = if to == usual { 0 } else { num::fit::<u8>(to) + 1 };
+        let usual = i32::from(crate::drums::tab_line(crate::drums::file_number(
+            tr.pitch(&n),
+        )));
+        let own = if to == usual {
+            0
+        } else {
+            num::fit::<u8>(to) + 1
+        };
         self.edit(move |so, t, b, j, _| {
             if let Some(x) = so.tracks[t].bars[b].beats[j].note_on_mut(slot) {
                 x.fx.drum_line = own;
@@ -714,7 +740,12 @@ impl App {
         if shown.len() < 2 {
             return;
         }
-        let i = num::fit::<i32>(shown.iter().position(|&t| t == self.cursor.track).unwrap_or(0));
+        let i = num::fit::<i32>(
+            shown
+                .iter()
+                .position(|&t| t == self.cursor.track)
+                .unwrap_or(0),
+        );
         let j = (i + dir).rem_euclid(num::fit::<i32>(shown.len())) as usize;
         self.cursor.track = shown[j];
         self.clamp_cursor();
@@ -725,7 +756,8 @@ impl App {
     pub(super) fn copy_last_beat(&mut self) {
         let prev = if self.cursor.beat > 0 {
             Some(
-                self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].voice(self.cursor.voice)[self.cursor.beat - 1]
+                self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
+                    .voice(self.cursor.voice)[self.cursor.beat - 1]
                     .clone(),
             )
         } else if self.cursor.bar > 0 {
@@ -746,7 +778,8 @@ impl App {
     pub(super) fn tie_beat(&mut self) {
         let prev = if self.cursor.beat > 0 {
             Some(
-                self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].voice(self.cursor.voice)[self.cursor.beat - 1]
+                self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
+                    .voice(self.cursor.voice)[self.cursor.beat - 1]
                     .clone(),
             )
         } else if self.cursor.bar > 0 {
@@ -786,13 +819,16 @@ pub fn shortcut_rows(ui: &mut Ui) {
     for g in Group::ALL {
         ui.add_space(6.0);
         ui.label(RichText::new(g.title()).strong().size(14.0));
-        egui::Grid::new(("keys", g.title())).striped(true).min_col_width(170.0).show(ui, |ui| {
-            for x in ACTIONS.iter().filter(|x| x.group == g) {
-                ui.label(RichText::new(all_keys(x.act)).strong());
-                ui.label(x.name);
-                ui.end_row();
-            }
-        });
+        egui::Grid::new(("keys", g.title()))
+            .striped(true)
+            .min_col_width(170.0)
+            .show(ui, |ui| {
+                for x in ACTIONS.iter().filter(|x| x.group == g) {
+                    ui.label(RichText::new(all_keys(x.act)).strong());
+                    ui.label(x.name);
+                    ui.end_row();
+                }
+            });
     }
 }
 
@@ -878,7 +914,11 @@ impl App {
                     if only.is_some_and(|o| o != n.string) {
                         continue;
                     }
-                    let Some(now) = crate::score::written_alter(&track, track.clef_at(bi), &snapshot, key, n) else { continue };
+                    let Some(now) =
+                        crate::score::written_alter(&track, track.clef_at(bi), &snapshot, key, n)
+                    else {
+                        continue;
+                    };
                     if !f(n, now) {
                         stuck_ref.set(stuck_ref.get() + 1);
                     }
@@ -889,13 +929,26 @@ impl App {
                     for bi in sa.0..=sb.0 {
                         let count = s.tracks[t].bars[bi].beats.len();
                         let from = if bi == sa.0 { sa.1 } else { 0 };
-                        let to = if bi == sb.0 { sb.1 } else { count.saturating_sub(1) };
+                        let to = if bi == sb.0 {
+                            sb.1
+                        } else {
+                            count.saturating_sub(1)
+                        };
                         for bj in from..=to.min(count.saturating_sub(1)) {
                             change(s, bi, bj, None);
                         }
                     }
                 }
-                None => change(s, b, j, if on_string { Some(num::fit::<u8>(st)) } else { None }),
+                None => change(
+                    s,
+                    b,
+                    j,
+                    if on_string {
+                        Some(num::fit::<u8>(st))
+                    } else {
+                        None
+                    },
+                ),
             }
         });
         stuck.get()
@@ -916,4 +969,3 @@ mod tests {
         assert_eq!(diatonic_shift(60, 0, -1), 59);
     }
 }
-

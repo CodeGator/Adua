@@ -47,13 +47,17 @@ struct Ring {
 
 impl Ring {
     fn new(len: usize) -> Ring {
-        Ring { data: (0..len.max(1)).map(|_| AtomicU32::new(0)).collect(), written: AtomicU64::new(0) }
+        Ring {
+            data: (0..len.max(1)).map(|_| AtomicU32::new(0)).collect(),
+            written: AtomicU64::new(0),
+        }
     }
 
     /// Only one thread may write.
     fn push(&self, x: f32) {
         let at = self.written.load(Ordering::Relaxed);
-        self.data[num::fit::<usize>(at % self.data.len() as u64)].store(x.to_bits(), Ordering::Relaxed);
+        self.data[num::fit::<usize>(at % self.data.len() as u64)]
+            .store(x.to_bits(), Ordering::Relaxed);
         self.written.store(at + 1, Ordering::Release);
     }
 
@@ -63,7 +67,12 @@ impl Ring {
         let end = self.written.load(Ordering::Acquire);
         let n = (n.min(self.data.len()) as u64).min(end);
         (end - n..end)
-            .map(|i| f32::from_bits(self.data[num::fit::<usize>(i % self.data.len() as u64)].load(Ordering::Relaxed)))
+            .map(|i| {
+                f32::from_bits(
+                    self.data[num::fit::<usize>(i % self.data.len() as u64)]
+                        .load(Ordering::Relaxed),
+                )
+            })
             .collect()
     }
 }
@@ -107,7 +116,9 @@ impl Tuner {
         }
         let host = cpal::default_host();
         let chosen = name.and_then(|n| {
-            host.input_devices().ok()?.find(|d| d.name().map(|x| x == n).unwrap_or(false))
+            host.input_devices()
+                .ok()?
+                .find(|d| d.name().map(|x| x == n).unwrap_or(false))
         });
         let device = chosen
             .or_else(|| host.default_input_device())
@@ -198,12 +209,21 @@ impl Tuner {
                         };
                     }
                     if let Ok(mut r) = readout.lock() {
-                        *r = Readout { strings: smooth.clone(), ..out };
+                        *r = Readout {
+                            strings: smooth.clone(),
+                            ..out
+                        };
                     }
                 }
             });
         }
-        Ok(Tuner { _stream: stream, stop, targets, readout, device: device_name })
+        Ok(Tuner {
+            _stream: stream,
+            stop,
+            targets,
+            readout,
+            device: device_name,
+        })
     }
 }
 
@@ -212,13 +232,20 @@ pub fn analyse(x: &[f32], sr: f32, targets: &[f32]) -> Readout {
     let tail = &x[x.len().saturating_sub(num::whole::<usize>(sr * 0.25))..];
     let level = rms(tail);
     if level < GATE || x.len() < num::whole::<usize>(sr * 0.2) {
-        return Readout { level, strings: vec![None; targets.len()], mono: None };
+        return Readout {
+            level,
+            strings: vec![None; targets.len()],
+            mono: None,
+        };
     }
     Readout {
         level,
         strings: string_offsets(x, sr, targets),
-        mono: pitch(&x[x.len().saturating_sub(num::whole::<usize>(sr * 0.2))..], sr)
-            .map(|f| refine(x, sr, f)),
+        mono: pitch(
+            &x[x.len().saturating_sub(num::whole::<usize>(sr * 0.2))..],
+            sr,
+        )
+        .map(|f| refine(x, sr, f)),
     }
 }
 
@@ -281,7 +308,11 @@ fn scan(w: &[f32], wsum: f32, sr: f32, f0: f32, h: f32, span: f32) -> Option<(f3
     // Refine between the steps: a parabola through the peak and its neighbours.
     let (a, b, c) = (sc[bi - 1], sc[bi], sc[bi + 1]);
     let d = a - 2.0 * b + c;
-    let off = if d.abs() > 1e-12 { 0.5 * (a - c) / d } else { 0.0 };
+    let off = if d.abs() > 1e-12 {
+        0.5 * (a - c) / d
+    } else {
+        0.0
+    };
     Some((cs[bi] + off.clamp(-1.0, 1.0) * step, stand_out, best))
 }
 
@@ -342,7 +373,11 @@ pub fn pitch(x: &[f32], sr: f32) -> Option<f32> {
     let mut run = 0.0;
     for tau in 1..=max_tau {
         run += d[tau];
-        cm[tau] = if run > 0.0 { d[tau] * tau as f32 / run } else { 1.0 };
+        cm[tau] = if run > 0.0 {
+            d[tau] * tau as f32 / run
+        } else {
+            1.0
+        };
     }
     let mut tau = min_tau;
     let found = loop {
@@ -360,7 +395,11 @@ pub fn pitch(x: &[f32], sr: f32) -> Option<f32> {
     let t = found as f32;
     let (a, b, c) = (cm[found - 1], cm[found], cm[found + 1]);
     let den = a - 2.0 * b + c;
-    let off = if den.abs() > 1e-9 { 0.5 * (a - c) / den } else { 0.0 };
+    let off = if den.abs() > 1e-9 {
+        0.5 * (a - c) / den
+    } else {
+        0.0
+    };
     Some(sr / (t + off.clamp(-1.0, 1.0)))
 }
 
@@ -412,7 +451,9 @@ mod tests {
         let r = analyse(&x, sr, &targets);
         for (k, o) in off.iter().enumerate() {
             match r.strings[k] {
-                Some(c) if !o.is_nan() => assert!((c - o).abs() < 2.0, "string {} read {c}, was {o}", k + 1),
+                Some(c) if !o.is_nan() => {
+                    assert!((c - o).abs() < 2.0, "string {} read {c}, was {o}", k + 1)
+                }
                 None if o.is_nan() => {}
                 got => panic!("string {}: got {got:?}, expected {o}", k + 1),
             }

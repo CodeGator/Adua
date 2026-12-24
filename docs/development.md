@@ -25,11 +25,12 @@ To open a song directly: `cargo run --release -- "path/to/song.gp"`. There are s
 
 ```sh
 cargo build --release   # the program, in target/release/
+cargo fmt --all --check  # the layout; `cargo fmt --all` fixes it
 cargo test --workspace  # the tests, including the xtask helper commands
 cargo clippy --workspace --all-targets -- -D warnings  # the lints, with no warning allowed
 ```
 
-GitHub runs both on every push and pull request (`.github/workflows/ci.yml`), with the Rust version that file names. To run that version's lint here, install it with `rustup toolchain install <version> --profile minimal --component clippy` and put `+<version>` after `cargo`.
+GitHub runs all of these on every push and pull request (`.github/workflows/ci.yml`), with the Rust version that file names. To run that version's lint here, install it with `rustup toolchain install <version> --profile minimal --component clippy --component rustfmt` and put `+<version>` after `cargo`.
 
 The tests check, among other things, that songs survive a round trip through `.gp` and `.gp5` files, and that Adua reads and writes marks, track settings and other parts of a `.gp` file the way Guitar Pro 8 does (checked against files saved by Guitar Pro 8, in `tests/fixtures/`; its README lists each file and the test that reads it). The tests are silent: they open no sound device or microphone.
 
@@ -69,11 +70,16 @@ not in any file and not in the music's undo or the "modified" mark).
 - **Markup mode** is `App::marking()`: the markup shows and a tool is in hand (and a score is open).
   In it `score_pane` (`bottom.rs`) turns the mouse into drawing instead of selecting;
   `handle_markup_keys` (`keys.rs`) keeps the keyboard off the score (Esc, Ctrl+Z and Ctrl+Y, the
-  file commands and play and pause still work); `markup_mode_ui` dims everything under the
+  file commands and play and pause still work); `markup_mode_ui` covers everything under the
   toolbar but the score and the Tracks panel with veils that take the clicks (one area for each
   piece, as one big area would take the clicks meant for the score), draws the border and the note
-  with Done; `ribbon_ui` greys out the other tabs; the toolbar greys out the panel toggles. Floating
-  panels and windows sit above the veil and aren't dimmed.
+  with Done; `ribbon_ui` greys out the other tabs; the toolbar greys out the panel toggles. The veil is
+  opaque, `pane_ui` draws nothing for a panel but the score and Tracks, and `popped_panels` skips
+  the panels in windows of their own (windows of their own sat above the veil, dropped behind the
+  main window when it was clicked, and could still edit); the Tracks panel is left as it is. A
+  window of its own comes back where it was: `float.rs` returns its place each frame, `popped_panels`
+  keeps it in `Layout::places` (saved in `layout.json`), and a place that is on no screen, or none,
+  gives the cascaded default.
 - `Doc` (`tabs.rs`) carries each tab's markup; `reset_after_load` clears it.
 
 ## Adua's own file (the companion file)
@@ -228,7 +234,23 @@ into `main` by a pull request, `main` is pushed to the `release` branch, and aft
 publishing. Publishing creates the tag `vX.Y.Z` on the commit you pushed. A version with a
 pre-release part is marked as a pre-release.
 
+**Signing.** The updater installs a release only if `SHA256SUMS.txt` carries a valid minisign
+signature (`SHA256SUMS.txt.minisig`) from the key in `src/update-key.pub`. The private key,
+`%USERPROFILE%\.minisign\adua.key`, is the owner's, protected by their passphrase; it is never
+committed or put in CI, since anyone who can edit the workflow could read it there. After the
+workflow has made the draft, the owner runs `./tools/sign-release.ps1` (minisign and `gh` needed;
+winget's minisign isn't put on PATH, so add its folder for the session). It downloads the draft,
+checks each file against the sums, signs, verifies against the key in the repo and uploads the
+`.minisig`. It refuses a release already published. Without the `.minisig` among the assets an
+installed copy only offers "Open the download page". A lost key cannot be replaced for installed
+copies. First time: `./tools/sign-release.ps1 -Init` makes the pair and writes the public key
+into `src/update-key.pub` (a placeholder holding `REPLACE_ME` until then, which the workflow
+refuses on the `release` branch); commit it and back the secret key up. The signature is about
+10 KB (SLH-DSA), hence the 32 KiB limit in `updater.rs`. Copies older than the first signed
+release have no check; the chain is proven only by updating from a signed release to the next.
+
 Pushing to `release` again before publishing updates the same draft: it replaces the files,
+removes the signature (it would no longer match),
 moves it to the new commit and generates the notes again (so edit them last). If that version is
 already published, or its tag is on another commit, the run fails: raise the version.
 
@@ -236,7 +258,7 @@ The app's update check reads the latest published release and expects a tag like
 GitHub never counts a draft or a pre-release as the latest.
 
 From 0.24.0 an installed copy updates itself (`src/updater.rs`). It needs the release to hold
-`adua-X.Y.Z-windows-x64.msi` and `SHA256SUMS.txt` naming it, as `package.ps1` makes them: renaming
+`adua-X.Y.Z-windows-x64.msi`, `SHA256SUMS.txt` naming it and its signature `SHA256SUMS.txt.minisig`, as `package.ps1` makes them: renaming
 either leaves only "Open the download page". To try it, install a build given a version lower than
 the latest release and click **Update now**.
 

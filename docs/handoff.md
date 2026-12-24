@@ -9,26 +9,24 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.33.0, 2026-12-20 (https://github.com/CodeGator/Adua/releases/tag/v0.33.0): a
-  **Markup** ribbon tab (pens in four colours and widths, a highlighter, an eraser; never saved;
-  prints while it shows; markup mode dims the panels and keeps the keyboard off the score, but
-  playing and the Tracks panel work; see "The markup layer" in `docs/development.md`); Chords &
-  Scales follows the selected track's instrument and tuning, Put on beat (and the circle's)
-  refuses a fingering made for another tuning, and Play on the Scales and Arpeggios tabs sounds the
-  chosen position. The owner tried the markup in the app and said it looks good; not tried:
-  printing it on paper, a pen tablet or a touch screen, with floating panels open. The
+- **Released:** v0.34.0, 2026-12-24 (https://github.com/CodeGator/Adua/releases/tag/v0.34.0):
+  **signed updates** (an installed copy updates only if the release's `SHA256SUMS.txt` carries a
+  minisign signature from `src/update-key.pub`; copies from 0.24.0 to 0.33.0 have no check, so the
+  chain is proven only by updating from 0.34.0 to the next release); markup mode hides the panels,
+  floating windows reopen where they were left; the code is formatted with rustfmt again, checked in
+  CI. 0.33.0 added the **Markup** ribbon tab (see "The markup layer" in `docs/development.md`); the
   companion-file format for lyric colour is written in `docs/development.md` but not built. None of
   the chords on the other instruments was tried by a player; the `.gp` diagrams for them were not
-  opened in Guitar Pro 8. 0.32.0 had the CAGED tab and chords for any number of strings. Releases
-  0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and
-  portable zip, unsigned, with GitHub's generated notes; the downloads were not installed by hand
-  (checksums checked). The ribbon and the backstage were not clicked through by hand. The per-view
-  Design layout has not been opened in Guitar Pro 8.
-- **Working branch:** `0.33.0`, being released; the next branch is made from `main` after it.
-  **Branches on GitHub:** `main`, `release`, `0.33.0`.
+  opened in Guitar Pro 8. Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished
+  drafts (tags kept). MSI and portable zip, not Authenticode-signed, with GitHub's generated notes;
+  the downloads were not installed by hand (checksums checked). The ribbon and the backstage were
+  not clicked through by hand. The per-view Design layout has not been opened in Guitar Pro 8.
+- **Working branch:** `0.34.0`, made from `main` after 0.33.0; version bumped to 0.34.0.
+  **Branches on GitHub:** `main`, `release`, `0.34.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.
+- **Format:** run `cargo fmt --all` before committing; CI refuses unformatted code.
 - **Tests:** `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings`
   were clean at the last release. Some tests are `#[ignore]`d live tests needing a model, a key or a
   Claude Code sign-in. `cargo test` takes one name filter.
@@ -37,6 +35,11 @@ git history if a detail is missed.
   install was never run (it needs an administrator). Three SYSTEM-owned `*.rbf` files are left in the
   owner's install folder from old failed updates. A write-up of the problem for the owner's other
   repositories: https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
+- **Signed updates** (built on 0.34.0, **not yet used by a release**): the updater installs only if
+  `SHA256SUMS.txt` has a minisign signature from the key in `src/update-key.pub` (made 2026-12-24,
+  public key id B5B454C43A4B108B; the secret key is `~/.minisign/adua.key`, the owner's passphrase,
+  which I never ask for or type). Each release needs the signing stop in `CLAUDE.md` step 7. Not
+  tried end to end: only updating from a signed release to the next proves it.
 - **Updating from inside Adua** (`src/updater.rs`, Help > Check for Updates > Update now): works
   for an installer copy; portable and development copies keep "Open the download page". Not tried:
   an everyone-on-this-computer install, and the restart message and reopened files (they show from
@@ -51,8 +54,12 @@ git history if a detail is missed.
 - **Never tried with hardware:** a MIDI keyboard (note entry; real-time recording isn't built), the
   tuner (the owner's microphone isn't working), Key & Capo's singing. **Don't ask the owner to test
   anything with the microphone until they say it works.**
-- **The tour** (below): not tried with a floated panel, a customised layout or a chord chart open at
-  start; the Preferences switch wasn't flipped by hand.
+- **The tour** (below): tried in 0.34.0 with a floated palette (it stays where it was left; the
+  start-screen step hides floating windows, which reopen at their saved place), with a customised
+  layout, with a chord chart open (the chart gets in the way, as it has no ribbon, palette or Tracks
+  for the tour to point at; left as it is because it is rare and the tour can be skipped; the cheap
+  fix, if wanted: Take the Tour switches to the score first) and with the Preferences switch
+  flipped by hand. Nothing about the tour is left untried.
 - **Claude with an API key** was never asked a question (needs prepaid credits the owner won't
   buy). Don't spend time there.
 - **Guitar Pro file gaps** (older formats, and a `.gp` opened and saved again), the checks still to

@@ -449,7 +449,13 @@ fn first_header() -> Vec<HeaderItem> {
         hi("Album", true, "%ALBUM%", 1, times(12.0)),
         hi("Words", true, "Words by %WORDS%", 0, times(10.0)),
         hi("Music", true, "Music by %MUSIC%", 2, times(10.0)),
-        hi("Words & Music", true, "Words & Music by %MUSIC%", 2, times(10.0)),
+        hi(
+            "Words & Music",
+            true,
+            "Words & Music by %MUSIC%",
+            2,
+            times(10.0),
+        ),
         hi("Transcriber", false, "Tabbed by %TABBER%", 2, times(10.0)),
     ]
 }
@@ -457,7 +463,13 @@ fn first_header() -> Vec<HeaderItem> {
 fn footer() -> Vec<HeaderItem> {
     vec![
         hi("Copyright", true, "%COPYRIGHT%", 1, times(7.0)),
-        hi("Copyright (second line)", true, "All Rights Reserved - International Copyright Secured", 1, times(7.0)),
+        hi(
+            "Copyright (second line)",
+            true,
+            "All Rights Reserved - International Copyright Secured",
+            1,
+            times(7.0),
+        ),
         hi("Page number", true, "%PAGE%/%PAGES%", 2, times(8.0)),
     ]
 }
@@ -476,7 +488,11 @@ fn other_header() -> Vec<HeaderItem> {
 }
 
 fn symbols(family: &str) -> Vec<SymbolLabel> {
-    let s = |name: &str, text: &str, f: FontSpec| SymbolLabel { name: name.into(), text: text.into(), font: f };
+    let s = |name: &str, text: &str, f: FontSpec| SymbolLabel {
+        name: name.into(),
+        text: text.into(),
+        font: f,
+    };
     let f = |size: f32, bold: bool, italic: bool| FontSpec::new(family, size, bold, italic);
     vec![
         s("Let Ring", "let ring", f(8.0, false, true)),
@@ -808,8 +824,16 @@ impl Stylesheet {
             &mut self.font_lyrics,
             &mut self.font_bar_number,
         ];
-        let headers = [&mut self.first_header, &mut self.first_footer, &mut self.other_header, &mut self.other_footer];
-        named.into_iter().chain(headers.into_iter().flatten().map(|h| &mut h.font)).chain(self.symbols.iter_mut().map(|s| &mut s.font))
+        let headers = [
+            &mut self.first_header,
+            &mut self.first_footer,
+            &mut self.other_header,
+            &mut self.other_footer,
+        ];
+        named
+            .into_iter()
+            .chain(headers.into_iter().flatten().map(|h| &mut h.font))
+            .chain(self.symbols.iter_mut().map(|s| &mut s.font))
     }
 
     /// Makes a stylesheet read from a file safe to use (lists of the right length, sane numbers).
@@ -835,21 +859,41 @@ impl Stylesheet {
             self.proportion = d.proportion;
         }
         // Numbers that would ask for an enormous page or text, or none at all.
-        let held = |v: &mut f32, usual: f32, least: f32, most: f32| *v = if v.is_finite() { v.clamp(least, most) } else { usual };
+        let held = |v: &mut f32, usual: f32, least: f32, most: f32| {
+            *v = if v.is_finite() {
+                v.clamp(least, most)
+            } else {
+                usual
+            }
+        };
         held(&mut self.proportion, d.proportion, 0.2, 20.0);
         held(&mut self.page_w, d.page_w, 50.0, 2000.0);
         held(&mut self.page_h, d.page_h, 50.0, 2000.0);
         // Margins leave at least a third of the page.
         let (w, h) = (self.page_w.min(self.page_h), self.page_w.max(self.page_h));
-        let (side, end) = if self.landscape { (h / 3.0, w / 3.0) } else { (w / 3.0, h / 3.0) };
+        let (side, end) = if self.landscape {
+            (h / 3.0, w / 3.0)
+        } else {
+            (w / 3.0, h / 3.0)
+        };
         held(&mut self.margin_top, d.margin_top, 0.0, end);
         held(&mut self.margin_bottom, d.margin_bottom, 0.0, end);
         held(&mut self.margin_left, d.margin_left, 0.0, side);
         held(&mut self.margin_right, d.margin_right, 0.0, side);
         held(&mut self.rhythm_spacing, d.rhythm_spacing, 0.0, 1.0);
         held(&mut self.chords_top_size, d.chords_top_size, 1.0, 100.0);
-        held(&mut self.chords_top_spacing, d.chords_top_spacing, 0.0, 100.0);
-        held(&mut self.chords_in_score_size, d.chords_in_score_size, 1.0, 100.0);
+        held(
+            &mut self.chords_top_spacing,
+            d.chords_top_spacing,
+            0.0,
+            100.0,
+        );
+        held(
+            &mut self.chords_in_score_size,
+            d.chords_in_score_size,
+            1.0,
+            100.0,
+        );
         held(&mut self.staff_line, d.staff_line, 0.01, 2.0);
         held(&mut self.system_gap, d.system_gap, 0.0, 200.0);
         held(&mut self.indent, d.indent, 0.0, side);
@@ -953,7 +997,12 @@ mod limit_tests {
         assert!(s.margin_left <= 100.0, "{}", s.margin_left);
         assert!(s.font_fret.size <= 200.0 && s.symbols[0].font.size <= 200.0);
         // The ready-made styles stay as they are.
-        for style in [Stylesheet::standard(), Stylesheet::rock(), Stylesheet::classic(), Stylesheet::jazz()] {
+        for style in [
+            Stylesheet::standard(),
+            Stylesheet::rock(),
+            Stylesheet::classic(),
+            Stylesheet::jazz(),
+        ] {
             assert!(style.clone().fixed() == style);
         }
     }

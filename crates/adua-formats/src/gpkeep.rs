@@ -23,7 +23,10 @@ fn of_the_views(name: &str) -> bool {
     !name.ends_with('/')
         && (name.starts_with("Content/ScoreViews/")
             || name.starts_with("Content/Stylesheets/")
-            || matches!(name, "Content/LayoutConfiguration" | "Content/PartConfiguration"))
+            || matches!(
+                name,
+                "Content/LayoutConfiguration" | "Content/PartConfiguration"
+            ))
 }
 
 /// The newer stylesheet of the whole score, which repeats settings of the other one.
@@ -38,10 +41,20 @@ struct Shape {
 
 fn shape(song: &Song) -> Shape {
     let track = |t: &Track| {
-        let shows = [t.visible, t.multirest, t.show_std, t.show_tab, t.show_num, t.grand()];
+        let shows = [
+            t.visible,
+            t.multirest,
+            t.show_std,
+            t.show_tab,
+            t.show_num,
+            t.grand(),
+        ];
         (t.name.clone(), t.instrument, shows)
     };
-    Shape { bars: song.bar_count(), tracks: song.tracks.iter().map(track).collect() }
+    Shape {
+        bars: song.bar_count(),
+        tracks: song.tracks.iter().map(track).collect(),
+    }
 }
 
 /// The views of the file.
@@ -77,16 +90,28 @@ impl Change {
 
 /// Changes as read, parted into those at the very start of the song and the ones on bars.
 fn part_start(changes: Vec<(usize, Change)>) -> (Vec<Change>, Vec<(usize, Change)>) {
-    let (start, later): (Vec<_>, Vec<_>) = changes.into_iter().partition(|(bar, c)| *bar == 0 && c.on_the_bar);
+    let (start, later): (Vec<_>, Vec<_>) = changes
+        .into_iter()
+        .partition(|(bar, c)| *bar == 0 && c.on_the_bar);
     (start.into_iter().map(|(_, c)| c).collect(), later)
 }
 
 /// The changes at the start and those on the bars, each with the number its bar has now. A bar's
 /// change that has come to the start takes the place of the one that was there.
-fn together<'a>(start: &'a [Change], on_bars: impl Iterator<Item = (usize, &'a Change)>) -> Vec<(usize, &'a Change)> {
+fn together<'a>(
+    start: &'a [Change],
+    on_bars: impl Iterator<Item = (usize, &'a Change)>,
+) -> Vec<(usize, &'a Change)> {
     let mut out: Vec<(usize, &Change)> = on_bars.collect();
-    let replaced = |s: &Change| out.iter().any(|(bar, c)| *bar == 0 && c.on_the_bar && c.list == s.list && c.param == s.param);
-    let kept: Vec<_> = start.iter().filter(|s| !replaced(s)).map(|s| (0, s)).collect();
+    let replaced = |s: &Change| {
+        out.iter()
+            .any(|(bar, c)| *bar == 0 && c.on_the_bar && c.list == s.list && c.param == s.param)
+    };
+    let kept: Vec<_> = start
+        .iter()
+        .filter(|s| !replaced(s))
+        .map(|s| (0, s))
+        .collect();
     out.extend(kept);
     out
 }
@@ -106,12 +131,26 @@ impl Template {
         let start = element.range().start;
         let mut text_left = xml[element.range()].to_string();
         let mut changes = vec![];
-        let lists: Vec<Node> = element.descendants().filter(|n| n.has_tag_name("Automations")).collect();
+        let lists: Vec<Node> = element
+            .descendants()
+            .filter(|n| n.has_tag_name("Automations"))
+            .collect();
         // From the last to the first, so the places before stay where they were.
         for (list, node) in lists.iter().enumerate().rev() {
-            for (order, a) in node.children().filter(|c| c.has_tag_name("Automation")).enumerate() {
-                let Some(bar) = child(a, "Bar").and_then(|b| b.first_child()).filter(|t| t.is_text()) else { continue };
-                let Ok(number) = xml[bar.range()].trim().parse::<usize>() else { continue };
+            for (order, a) in node
+                .children()
+                .filter(|c| c.has_tag_name("Automation"))
+                .enumerate()
+            {
+                let Some(bar) = child(a, "Bar")
+                    .and_then(|b| b.first_child())
+                    .filter(|t| t.is_text())
+                else {
+                    continue;
+                };
+                let Ok(number) = xml[bar.range()].trim().parse::<usize>() else {
+                    continue;
+                };
                 let of = |tag: &str| child(a, tag).map(text).unwrap_or_default();
                 let kind = of("Type");
                 changes.push((
@@ -142,8 +181,16 @@ impl Template {
         let mut out = self.0.clone();
         let mut list = 0;
         while out.contains(&mark(list)) {
-            let here: String = changes.iter().filter(|(_, c)| c.list == list).map(|(bar, c)| c.at(*bar)).collect();
-            let element = if here.is_empty() { here } else { format!("<Automations>{here}</Automations>") };
+            let here: String = changes
+                .iter()
+                .filter(|(_, c)| c.list == list)
+                .map(|(bar, c)| c.at(*bar))
+                .collect();
+            let element = if here.is_empty() {
+                here
+            } else {
+                format!("<Automations>{here}</Automations>")
+            };
             out = out.replacen(&mark(list), &element, 1);
             list += 1;
         }
@@ -163,7 +210,10 @@ pub struct KeptMasterBar {
 impl KeptMasterBar {
     /// The choice of flats or sharps, while the key is the one it was made for.
     pub fn transpose_as(&self, bar: &MasterBar) -> Option<&str> {
-        self.transpose_as.as_ref().filter(|(_, key)| *key == bar.key).map(|(element, _)| element.as_str())
+        self.transpose_as
+            .as_ref()
+            .filter(|(_, key)| *key == bar.key)
+            .map(|(element, _)| element.as_str())
     }
 }
 
@@ -220,11 +270,17 @@ pub fn of_master_bar(bar: &MasterBar) -> Option<&KeptMasterBar> {
 }
 
 fn kept_master(bar: &mut MasterBar) -> &mut KeptMasterBar {
-    bar.kept.get_or_insert_with(|| Kept::new(KeptMasterBar::default())).make_mut().expect("a master bar keeps only its own kind of data")
+    bar.kept
+        .get_or_insert_with(|| Kept::new(KeptMasterBar::default()))
+        .make_mut()
+        .expect("a master bar keeps only its own kind of data")
 }
 
 fn kept_bar(bar: &mut Bar) -> &mut KeptBar {
-    bar.kept.get_or_insert_with(|| Kept::new(KeptBar::default())).make_mut().expect("a bar keeps only its own kind of data")
+    bar.kept
+        .get_or_insert_with(|| Kept::new(KeptBar::default()))
+        .make_mut()
+        .expect("a bar keeps only its own kind of data")
 }
 
 /// Keeps a master bar's own settings, as read from `node`.
@@ -277,7 +333,12 @@ pub struct TrackChanges {
 }
 
 /// The page header and footer texts, elements of `<Score>`.
-const PAGE_TEXTS: [&str; 4] = ["FirstPageHeader", "FirstPageFooter", "PageHeader", "PageFooter"];
+const PAGE_TEXTS: [&str; 4] = [
+    "FirstPageHeader",
+    "FirstPageFooter",
+    "PageHeader",
+    "PageFooter",
+];
 
 /// What was kept of the song as a whole from its Guitar Pro file.
 #[derive(Debug, PartialEq, Default)]
@@ -308,7 +369,12 @@ pub struct KeptSong {
 }
 
 fn headers(st: &Stylesheet) -> [&Vec<HeaderItem>; 4] {
-    [&st.first_header, &st.first_footer, &st.other_header, &st.other_footer]
+    [
+        &st.first_header,
+        &st.first_footer,
+        &st.other_header,
+        &st.other_footer,
+    ]
 }
 
 fn child<'a, 'i>(n: Node<'a, 'i>, tag: &str) -> Option<Node<'a, 'i>> {
@@ -317,25 +383,42 @@ fn child<'a, 'i>(n: Node<'a, 'i>, tag: &str) -> Option<Node<'a, 'i>> {
 
 /// An element's own text, trimmed.
 fn text(n: Node) -> String {
-    n.children().filter(|c| c.is_text()).filter_map(|c| c.text()).collect::<String>().trim().to_string()
+    n.children()
+        .filter(|c| c.is_text())
+        .filter_map(|c| c.text())
+        .collect::<String>()
+        .trim()
+        .to_string()
 }
 
 /// The named children of `parent` as written, one after another.
 fn elements(xml: &str, parent: Node, tags: &[&str]) -> String {
-    tags.iter().filter_map(|tag| child(parent, tag)).map(|n| &xml[n.range()]).collect()
+    tags.iter()
+        .filter_map(|tag| child(parent, tag))
+        .map(|n| &xml[n.range()])
+        .collect()
 }
 
 /// Reads what is to be kept from a .gp archive. `song` is the song as read from it, with all it
 /// takes from the archive already set. Also marks a pickup bar on the song itself, so that it
 /// stays with its bar.
-pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, song: &mut Song) -> KeptSong {
+pub fn read<R: Read + std::io::Seek>(
+    zip: &mut zip::ZipArchive<R>,
+    xml: &str,
+    song: &mut Song,
+) -> KeptSong {
     let mut kept = KeptSong {
         opened_style: gpstyle::entries(&song.style),
         opened_headers: headers(&song.style).map(Vec::clone),
         opened_bars: song.bar_count(),
         ..KeptSong::default()
     };
-    let names: Vec<String> = zip.file_names().filter_map(Result::ok).filter(|n| of_the_views(n)).map(|n| n.into_owned()).collect();
+    let names: Vec<String> = zip
+        .file_names()
+        .filter_map(Result::ok)
+        .filter(|n| of_the_views(n))
+        .map(|n| n.into_owned())
+        .collect();
     kept.views.opened = shape(song);
     // What is kept, all together, stays within the limit.
     let mut room = crate::limits::MAX_UNPACKED;
@@ -358,7 +441,9 @@ pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, so
     if let Some(raw) = entry("Content/BinaryStylesheet").and_then(|d| gpstyle::raw(&d)) {
         kept.stylesheet = raw;
     }
-    let Ok(doc) = Document::parse(xml) else { return kept };
+    let Ok(doc) = Document::parse(xml) else {
+        return kept;
+    };
     let root = doc.root_element();
     let source = |n: Node| xml[n.range()].to_string();
     if let Some(score) = child(root, "Score") {
@@ -371,18 +456,29 @@ pub fn read<R: Read + std::io::Seek>(zip: &mut zip::ZipArchive<R>, xml: &str, so
             }
         }
         kept.multi_voice = child(score, "MultiVoice").map(source);
-        let lines = elements(xml, score, &["ScoreSystemsDefaultLayout", "ScoreSystemsLayout"]);
+        let lines = elements(
+            xml,
+            score,
+            &["ScoreSystemsDefaultLayout", "ScoreSystemsLayout"],
+        );
         kept.bars_per_line = (!lines.is_empty()).then_some(lines);
         // Guitar Pro keeps one list of lines for each view. The song's own are those it shows:
         // the track's when there is only one, else the full score's. All are written from them.
         let counts = |list: Option<Node>| -> Vec<usize> {
-            list.map(text).unwrap_or_default().split_whitespace().map_while(|n| n.parse().ok()).collect()
+            list.map(text)
+                .unwrap_or_default()
+                .split_whitespace()
+                .map_while(|n| n.parse().ok())
+                .collect()
         };
         let only_track = child(root, "Tracks")
             .filter(|_| song.tracks.len() == 1)
             .and_then(|t| child(t, "Track"))
             .and_then(|t| child(t, "SystemsLayout"));
-        for lines in [counts(only_track), counts(child(score, "ScoreSystemsLayout"))] {
+        for lines in [
+            counts(only_track),
+            counts(child(score, "ScoreSystemsLayout")),
+        ] {
             if song.set_lines(&lines) {
                 kept.opened_lines = Some(lines);
                 break;
@@ -422,9 +518,15 @@ fn read_own_layouts(files: &[(String, Vec<u8>)], root: Node, song: &mut Song) {
     if names.len() != song.tracks.len() + 1 {
         return;
     }
-    let nodes: Vec<Node> = child(root, "Tracks").map(|t| t.children().filter(|c| c.has_tag_name("Track")).collect()).unwrap_or_default();
+    let nodes: Vec<Node> = child(root, "Tracks")
+        .map(|t| t.children().filter(|c| c.has_tag_name("Track")).collect())
+        .unwrap_or_default();
     for k in 0..song.tracks.len() {
-        let data = files.iter().find(|f| f.0 == names[k + 1]).map(|f| f.1.as_slice()).unwrap_or_default();
+        let data = files
+            .iter()
+            .find(|f| f.0 == names[k + 1])
+            .map(|f| f.1.as_slice())
+            .unwrap_or_default();
         let spacing = crate::gpsv::bar_spacing(data);
         let lines: Vec<usize> = nodes
             .get(k)
@@ -442,7 +544,11 @@ fn read_own_layouts(files: &[(String, Vec<u8>)], root: Node, song: &mut Song) {
         });
         song.drop_same_layout(k);
         let opened = song.track_lines(k);
-        if let Some(kept) = song.tracks[k].kept.as_mut().and_then(|kept| kept.make_mut::<KeptTrack>()) {
+        if let Some(kept) = song.tracks[k]
+            .kept
+            .as_mut()
+            .and_then(|kept| kept.make_mut::<KeptTrack>())
+        {
             kept.opened_lines = opened;
         }
     }
@@ -463,18 +569,33 @@ pub fn changed_track_lines(song: &Song, k: usize) -> Option<Vec<usize>> {
 impl KeptSong {
     /// The title to write: empty if the file had none and the song's hasn't been changed.
     pub fn title<'a>(&self, song: &'a Song) -> &'a str {
-        if self.untitled.as_deref() == Some(song.title.as_str()) { "" } else { &song.title }
+        if self.untitled.as_deref() == Some(song.title.as_str()) {
+            ""
+        } else {
+            &song.title
+        }
     }
 
     /// A page header or footer text, while the header and footer settings are as they were.
     pub fn page_text(&self, tag: &str, song: &Song) -> Option<&str> {
-        let same = headers(&song.style).iter().zip(&self.opened_headers).all(|(now, then)| *now == then);
-        same.then(|| self.page_texts.iter().find(|t| t.0 == tag).map(|t| t.1.as_str())).flatten()
+        let same = headers(&song.style)
+            .iter()
+            .zip(&self.opened_headers)
+            .all(|(now, then)| *now == then);
+        same.then(|| {
+            self.page_texts
+                .iter()
+                .find(|t| t.0 == tag)
+                .map(|t| t.1.as_str())
+        })
+        .flatten()
     }
 
     /// How many bars go on each line, while the song has as many bars as it did.
     pub fn bars_per_line(&self, song: &Song) -> Option<&str> {
-        self.bars_per_line.as_deref().filter(|_| song.bar_count() == self.opened_bars)
+        self.bars_per_line
+            .as_deref()
+            .filter(|_| song.bar_count() == self.opened_bars)
     }
 
     /// The song's lines when they are not the ones the file had (or the file had none): to be
@@ -508,8 +629,14 @@ impl KeptSong {
     pub fn view_files(&self, song: &Song) -> Option<Vec<(&str, &[u8])>> {
         let restyled = || gpstyle::entries(&song.style) != self.opened_style;
         self.views_fit(song).then(|| {
-            let files = self.views.files.iter().filter(|(name, _)| name != SCORE_STYLE || !restyled());
-            files.map(|(name, data)| (name.as_str(), data.as_slice())).collect()
+            let files = self
+                .views
+                .files
+                .iter()
+                .filter(|(name, _)| name != SCORE_STYLE || !restyled());
+            files
+                .map(|(name, data)| (name.as_str(), data.as_slice()))
+                .collect()
         })
     }
 
@@ -521,7 +648,9 @@ impl KeptSong {
     /// The master effects, with their changes over time where their bars now are.
     pub fn master_effects(&self, song: &Song) -> Option<String> {
         let changes = song.master.iter().enumerate().flat_map(|(i, bar)| {
-            of_master_bar(bar).into_iter().flat_map(move |k| k.effects.iter().map(move |c| (i, c)))
+            of_master_bar(bar)
+                .into_iter()
+                .flat_map(move |k| k.effects.iter().map(move |c| (i, c)))
         });
         let (element, start) = self.master_effects.as_ref()?;
         Some(element.fill(together(start, changes).into_iter()))
@@ -530,7 +659,8 @@ impl KeptSong {
     /// The stylesheet file: as read, except for the settings changed since. None when the file
     /// that was opened had no stylesheet that could be read.
     pub fn stylesheet(&self, song: &Song) -> Option<Vec<u8>> {
-        (!self.stylesheet.is_empty()).then(|| gpstyle::write_over(&self.stylesheet, &self.opened_style, &song.style))
+        (!self.stylesheet.is_empty())
+            .then(|| gpstyle::write_over(&self.stylesheet, &self.opened_style, &song.style))
     }
 }
 
@@ -607,7 +737,10 @@ pub fn keep_chords(track: &mut Track, mut chords: Vec<KeptChord>) {
     for entry in crate::gpifwrite::track_chords(track) {
         let shape = crate::gpifwrite::diagram_shape(track, &entry);
         // The first of the name stands for it where no frets match.
-        if let Some(c) = chords.iter_mut().find(|c| c.name == entry.name() && c.shape.is_none()) {
+        if let Some(c) = chords
+            .iter_mut()
+            .find(|c| c.name == entry.name() && c.shape.is_none())
+        {
             c.shape = Some(shape);
         }
     }
@@ -624,7 +757,9 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
     // wrote instrument sets it can't use: nothing about such a track's instrument is kept.
     // The first sound tells: further ones chosen here are named that way in any file.
     let first = node.descendants().find(|n| n.has_tag_name("Sound"));
-    let ours = first.and_then(|s| child(s, "Path")).is_some_and(|p| text(p).starts_with("Midi/"));
+    let ours = first
+        .and_then(|s| child(s, "Path"))
+        .is_some_and(|p| text(p).starts_with("Midi/"));
     let theirs = |tag: &str| if ours { None } else { element(tag) };
     let mut changes = TrackChanges::default();
     let mixer = child(node, "RSE").and_then(|rse| {
@@ -633,7 +768,12 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
         let (element, over_time) = Template::split(xml, rse);
         let (start, later) = part_start(over_time);
         changes.mixer = later;
-        Some(Mixer { element, start, numbers: xml[numbers.range()].to_string(), opened: crate::gpifwrite::strip_values(track) })
+        Some(Mixer {
+            element,
+            start,
+            numbers: xml[numbers.range()].to_string(),
+            opened: crate::gpifwrite::strip_values(track),
+        })
     });
     let automations = child(node, "Automations").filter(|_| !ours).map(|all| {
         let (element, over_time) = Template::split(xml, all);
@@ -644,16 +784,30 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
     let kept = KeptTrack {
         instrument: track.instrument,
         opened_bars: bars,
-        instrument_set: theirs("InstrumentSet").map(|set| set + &element("NotationPatch").unwrap_or_default()),
-        kit: if ours { vec![] } else { crate::gpif::kit_sounds(node) },
-        tunings: if ours || crate::gpinstr::pitched(track.instrument).is_none() { vec![] } else { crate::gpif::staff_strings(node) },
+        instrument_set: theirs("InstrumentSet")
+            .map(|set| set + &element("NotationPatch").unwrap_or_default()),
+        kit: if ours {
+            vec![]
+        } else {
+            crate::gpif::kit_sounds(node)
+        },
+        tunings: if ours || crate::gpinstr::pitched(track.instrument).is_none() {
+            vec![]
+        } else {
+            crate::gpif::staff_strings(node)
+        },
         forced_sound: theirs("ForcedSound"),
         sounds: theirs("Sounds"),
         engine: theirs("AudioEngineState"),
         one_channel: theirs("UseOneChannelPerString"),
         automations,
         mixer,
-        bars_per_line: Some(elements(xml, node, &["SystemsDefautLayout", "SystemsLayout"])).filter(|e| !e.is_empty()),
+        bars_per_line: Some(elements(
+            xml,
+            node,
+            &["SystemsDefautLayout", "SystemsLayout"],
+        ))
+        .filter(|e| !e.is_empty()),
         opened_lines: None,
         chords: vec![],
         palette: vec![],
@@ -670,9 +824,20 @@ impl KeptTrack {
     /// The working set to write: the chords of `ours` (name, `<Item>` contents), then the file's
     /// own that aren't one of them with the same diagram.
     pub fn working_set(&self, ours: &[(String, String)]) -> Vec<(String, String)> {
-        let shape = |inner: &str| inner.split("<Property").next().unwrap_or_default().to_string();
+        let shape = |inner: &str| {
+            inner
+                .split("<Property")
+                .next()
+                .unwrap_or_default()
+                .to_string()
+        };
         let mut out = ours.to_vec();
-        out.extend(self.palette.iter().filter(|(n, i)| !ours.iter().any(|(m, j)| n == m && shape(i) == shape(j))).cloned());
+        out.extend(
+            self.palette
+                .iter()
+                .filter(|(n, i)| !ours.iter().any(|(m, j)| n == m && shape(i) == shape(j)))
+                .cloned(),
+        );
         out
     }
 
@@ -685,7 +850,10 @@ impl KeptTrack {
 
     /// The file's description of what the chord of this name is made of.
     pub fn description(&self, name: &str) -> Option<&str> {
-        self.chords.iter().filter(|c| c.name == name).find_map(KeptChord::description)
+        self.chords
+            .iter()
+            .filter(|c| c.name == name)
+            .find_map(KeptChord::description)
     }
 
     /// Whether the track still has the instrument its settings belong to.
@@ -697,8 +865,13 @@ impl KeptTrack {
     /// the track uses.
     pub fn instrument_set(&self, track: &Track) -> Option<&str> {
         let complete = || {
-            let used = track.bars.iter().flat_map(|b| (0..crate::model::STORED_VOICES).flat_map(move |v| b.voice(v).iter())).flat_map(|b| &b.notes);
-            used.map(|n| track.pitch(n)).all(|p| self.kit.contains(&Some(p)))
+            let used = track
+                .bars
+                .iter()
+                .flat_map(|b| (0..crate::model::STORED_VOICES).flat_map(move |v| b.voice(v).iter()))
+                .flat_map(|b| &b.notes);
+            used.map(|n| track.pitch(n))
+                .all(|p| self.kit.contains(&Some(p)))
         };
         let usable = self.fits(track) && (track.instrument != Instrument::Drums || complete());
         self.instrument_set.as_deref().filter(|_| usable)
@@ -706,12 +879,16 @@ impl KeptTrack {
 
     /// The sounds of the kept drum kit, in order; None when ours is written.
     pub fn kit(&self, track: &Track) -> Option<&[Option<u8>]> {
-        (track.instrument == Instrument::Drums && self.instrument_set(track).is_some()).then_some(&self.kit[..])
+        (track.instrument == Instrument::Drums && self.instrument_set(track).is_some())
+            .then_some(&self.kit[..])
     }
 
     /// The open strings of staff `staff`, lowest first.
     pub fn tuning(&self, track: &Track, staff: usize) -> Option<&[u8]> {
-        self.tunings.get(staff).map(Vec::as_slice).filter(|t| self.fits(track) && t.iter().any(|&s| s > 0))
+        self.tunings
+            .get(staff)
+            .map(Vec::as_slice)
+            .filter(|t| self.fits(track) && t.iter().any(|&s| s > 0))
     }
 
     /// The sound the file forced on the track, while the track still has the sounds it had.
@@ -732,25 +909,67 @@ impl KeptTrack {
     /// The changes of sound as the file had them, where their bars now are. One to a sound
     /// the track doesn't have is left out.
     pub fn changes_as_read(&self, track: &Track) -> Vec<(usize, String)> {
-        let (Some(sounds), Some((_, start))) = (self.sounds(track), self.automations.as_ref()) else { return vec![] };
-        let has = |c: &Change| c.sound.as_ref().is_none_or(|s| sounds.contains(&format!("<Path>{}</Path>", s.split(';').next().unwrap_or_default())));
-        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| of_bar(bar).into_iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
-        together(start, later).into_iter().filter(|(_, c)| has(c)).map(|(bar, c)| (bar, c.at(bar))).collect()
+        let (Some(sounds), Some((_, start))) = (self.sounds(track), self.automations.as_ref())
+        else {
+            return vec![];
+        };
+        let has = |c: &Change| {
+            c.sound.as_ref().is_none_or(|s| {
+                sounds.contains(&format!(
+                    "<Path>{}</Path>",
+                    s.split(';').next().unwrap_or_default()
+                ))
+            })
+        };
+        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| {
+            of_bar(bar)
+                .into_iter()
+                .flat_map(move |k| k.sounds.iter().map(move |c| (i, c)))
+        });
+        together(start, later)
+            .into_iter()
+            .filter(|(_, c)| has(c))
+            .map(|(bar, c)| (bar, c.at(bar)))
+            .collect()
     }
 
     /// The changes of sound to write. `wanted` are those the song holds at the start of bars,
     /// as (bar, sound), each in the file's own words if it is one the file had. Changes within
     /// a bar stay, where their bars now are, while the track has their sound (`has`).
-    pub fn automations(&self, track: &Track, wanted: &[crate::gpifwrite::SoundAt], _has: impl Fn(&str) -> bool) -> Vec<(usize, String)> {
-        let start = self.automations.iter().flat_map(|(_, start)| start.iter().map(|c| (0, c)));
-        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| of_bar(bar).into_iter().flat_map(move |k| k.sounds.iter().map(move |c| (i, c))));
-        let read: Vec<(usize, &Change)> = if self.sounds(track).is_some() { start.chain(later).collect() } else { vec![] };
+    pub fn automations(
+        &self,
+        track: &Track,
+        wanted: &[crate::gpifwrite::SoundAt],
+        _has: impl Fn(&str) -> bool,
+    ) -> Vec<(usize, String)> {
+        let start = self
+            .automations
+            .iter()
+            .flat_map(|(_, start)| start.iter().map(|c| (0, c)));
+        let later = track.bars.iter().enumerate().flat_map(|(i, bar)| {
+            of_bar(bar)
+                .into_iter()
+                .flat_map(move |k| k.sounds.iter().map(move |c| (i, c)))
+        });
+        let read: Vec<(usize, &Change)> = if self.sounds(track).is_some() {
+            start.chain(later).collect()
+        } else {
+            vec![]
+        };
         let mut out: Vec<(usize, String)> = wanted
             .iter()
             .map(|(bar, ticks, sound)| {
                 // One within a bar is written afresh; one at a bar's start as the file had it.
-                let theirs = read.iter().find(|(b, c)| *ticks == 0 && b == bar && c.on_the_bar && c.sound.as_ref() == Some(sound));
-                (*bar, theirs.map_or_else(|| crate::gpifwrite::sound_change_at(*bar, *ticks, sound), |(b, c)| c.at(*b)))
+                let theirs = read.iter().find(|(b, c)| {
+                    *ticks == 0 && b == bar && c.on_the_bar && c.sound.as_ref() == Some(sound)
+                });
+                (
+                    *bar,
+                    theirs.map_or_else(
+                        || crate::gpifwrite::sound_change_at(*bar, *ticks, sound),
+                        |(b, c)| c.at(*b),
+                    ),
+                )
             })
             .collect();
         // A change of sound within a bar is the song's own now (in `wanted`), not the file's.
@@ -771,7 +990,9 @@ impl KeptTrack {
 
     /// How many bars go on each line, while the track has as many bars as it did.
     pub fn bars_per_line(&self, track: &Track) -> Option<&str> {
-        self.bars_per_line.as_deref().filter(|_| track.bars.len() == self.opened_bars)
+        self.bars_per_line
+            .as_deref()
+            .filter(|_| track.bars.len() == self.opened_bars)
     }
 
     /// The mixer as read, except for the controls moved since, with its changes over time where
@@ -787,12 +1008,24 @@ impl KeptTrack {
             .numbers
             .split_whitespace()
             .enumerate()
-            .map(|(i, was)| if moved(i) { format!("{:.6}", now[i]) } else { was.to_string() })
+            .map(|(i, was)| {
+                if moved(i) {
+                    format!("{:.6}", now[i])
+                } else {
+                    was.to_string()
+                }
+            })
             .collect();
         let changes = track.bars.iter().enumerate().flat_map(|(i, bar)| {
-            of_bar(bar).into_iter().flat_map(move |k| k.mixer.iter().map(move |c| (i, c)))
+            of_bar(bar)
+                .into_iter()
+                .flat_map(move |k| k.mixer.iter().map(move |c| (i, c)))
         });
-        let element = m.element.fill(together(&m.start, changes).into_iter().filter(|(_, c)| !c.param.is_some_and(moved)));
+        let element = m.element.fill(
+            together(&m.start, changes)
+                .into_iter()
+                .filter(|(_, c)| !c.param.is_some_and(moved)),
+        );
         Some(element.replacen(&m.numbers, &numbers.join(" "), 1))
     }
 }
@@ -831,7 +1064,10 @@ mod tests {
         match tag {
             "Property" => format!("Property[{}]", n.attribute("name").unwrap_or("")),
             "XProperty" => format!("XProperty[{}]", n.attribute("id").unwrap_or("")),
-            "Automation" => format!("Automation[{}]", child(n, "Type").and_then(|t| t.text()).unwrap_or("").trim()),
+            "Automation" => format!(
+                "Automation[{}]",
+                child(n, "Type").and_then(|t| t.text()).unwrap_or("").trim()
+            ),
             _ => tag.to_string(),
         }
     }
@@ -840,7 +1076,11 @@ mod tests {
     fn compare(a: Node, b: Node, path: &str, out: &mut BTreeSet<String>) {
         // Lists of references to the shared entries are renumbered too.
         let reference = path == "MasterBars/MasterBar/Bars";
-        if !reference && (text(a) != text(b) || a.attributes().any(|x| b.attribute(x.name()) != Some(x.value()))) {
+        if !reference
+            && (text(a) != text(b)
+                || a.attributes()
+                    .any(|x| b.attribute(x.name()) != Some(x.value())))
+        {
             out.insert(format!("changed {path}"));
         }
         let mut seen = std::collections::HashMap::new();
@@ -848,7 +1088,11 @@ mod tests {
             let key = name(ca);
             let i = seen.entry(key.clone()).or_insert(0usize);
             let at = format!("{path}/{key}");
-            match b.children().filter(|c| c.is_element() && name(*c) == key).nth(*i) {
+            match b
+                .children()
+                .filter(|c| c.is_element() && name(*c) == key)
+                .nth(*i)
+            {
                 Some(cb) => compare(ca, cb, &at, out),
                 None => {
                     out.insert(format!("lost {at}"));
@@ -877,27 +1121,44 @@ mod tests {
     fn differences(a: &[u8], b: &[u8]) -> BTreeSet<String> {
         let mut out = BTreeSet::new();
         let zip = zip::ZipArchive::new(std::io::Cursor::new(a)).unwrap();
-        for file in zip.file_names().map(Result::unwrap).filter(|f| !f.ends_with('/') && f != "Content/score.gpif") {
+        for file in zip
+            .file_names()
+            .map(Result::unwrap)
+            .filter(|f| !f.ends_with('/') && f != "Content/score.gpif")
+        {
             let file: &str = &file;
             match entry(b, file) {
                 None => {
                     // The score views and their stylesheets are numbered: one line for them all.
-                    let numbered = ["ScoreViews/", "scoreview"].iter().any(|n| file.contains(n));
+                    let numbered = ["ScoreViews/", "scoreview"]
+                        .iter()
+                        .any(|n| file.contains(n));
                     let name: String = if numbered {
                         let mut parts = file.split(|c: char| c.is_ascii_digit());
-                        format!("{}N{}", parts.next().unwrap_or(""), parts.next_back().unwrap_or(""))
+                        format!(
+                            "{}N{}",
+                            parts.next().unwrap_or(""),
+                            parts.next_back().unwrap_or("")
+                        )
                     } else {
                         file.to_string()
                     };
                     out.insert(format!("lost file {name}"));
                 }
-                Some(now) if file != "Content/BinaryStylesheet" && Some(&now) != entry(a, file).as_ref() => {
+                Some(now)
+                    if file != "Content/BinaryStylesheet"
+                        && Some(&now) != entry(a, file).as_ref() =>
+                {
                     out.insert(format!("changed file {file}"));
                 }
                 _ => {}
             }
         }
-        let style = |d: &[u8]| entry(d, "Content/BinaryStylesheet").and_then(|s| gpstyle::raw(&s)).unwrap_or_default();
+        let style = |d: &[u8]| {
+            entry(d, "Content/BinaryStylesheet")
+                .and_then(|s| gpstyle::raw(&s))
+                .unwrap_or_default()
+        };
         let now = style(b);
         for old in style(a) {
             match now.iter().find(|r| r.key == old.key) {
@@ -958,7 +1219,10 @@ mod tests {
         let accepted: BTreeSet<String> = ACCEPTED.iter().map(|s| s.to_string()).collect();
         let new: Vec<_> = found.difference(&accepted).collect();
         let gone: Vec<_> = accepted.difference(&found).collect();
-        assert!(new.is_empty() && gone.is_empty(), "not listed: {new:#?}\nno longer happens: {gone:#?}");
+        assert!(
+            new.is_empty() && gone.is_empty(),
+            "not listed: {new:#?}\nno longer happens: {gone:#?}"
+        );
     }
 
     const BASELINE: &str = "gp8/Morning Walk Gp8.gp";
@@ -973,13 +1237,22 @@ mod tests {
     fn a_chord_from_guitar_pro_keeps_its_fingering() {
         let data = crate::fixture("gp8/Morning Walk - chord fingering.gp");
         let song = crate::gpif::import_gp(&data).unwrap();
-        let shown = song.tracks[0].bars.iter().flat_map(|b| &b.beats).find(|b| b.chord.as_deref() == Some("G5")).expect("the G5");
+        let shown = song.tracks[0]
+            .bars
+            .iter()
+            .flat_map(|b| &b.beats)
+            .find(|b| b.chord.as_deref() == Some("G5"))
+            .expect("the G5");
         assert!(shown.chord_diagram && !shown.chord_name_hidden);
         let item = |data: &[u8]| {
-            let xml = String::from_utf8(entry(data, "Content/score.gpif").expect("a score")).expect("text");
+            let xml = String::from_utf8(entry(data, "Content/score.gpif").expect("a score"))
+                .expect("text");
             let from = xml.find("name=\"G5\">").expect("the chord is listed");
             let to = from + xml[from..].find("</Item>").expect("closed");
-            xml[from..to].split_whitespace().collect::<Vec<_>>().join("")
+            xml[from..to]
+                .split_whitespace()
+                .collect::<Vec<_>>()
+                .join("")
         };
         let theirs = item(&data);
         assert!(theirs.contains("<Fingering>") && theirs.contains("<Chord>"));
@@ -991,8 +1264,12 @@ mod tests {
     fn a_grand_staffs_clef_change_from_guitar_pro_is_kept() {
         let data = crate::fixture("gp8/Piano clef.gp");
         let clefs = |data: &[u8]| {
-            let xml = String::from_utf8(entry(data, "Content/score.gpif").expect("a score")).expect("text");
-            xml.split("<Clef>").skip(1).filter_map(|s| s.split('<').next().map(String::from)).collect::<Vec<_>>()
+            let xml = String::from_utf8(entry(data, "Content/score.gpif").expect("a score"))
+                .expect("text");
+            xml.split("<Clef>")
+                .skip(1)
+                .filter_map(|s| s.split('<').next().map(String::from))
+                .collect::<Vec<_>>()
         };
         // Both staves of each bar in turn: the upper one is in the bass clef from bar 3.
         let theirs = clefs(&data);
@@ -1004,7 +1281,10 @@ mod tests {
     fn file_settings_survive_a_second_save() {
         let (data, _) = opened();
         let twice = resave(&resave(&data));
-        assert_eq!(entry(&twice, "Content/BinaryStylesheet"), entry(&data, "Content/BinaryStylesheet"));
+        assert_eq!(
+            entry(&twice, "Content/BinaryStylesheet"),
+            entry(&data, "Content/BinaryStylesheet")
+        );
         for name in FILES {
             assert_eq!(entry(&twice, name), entry(&data, name), "{name}");
         }
@@ -1018,7 +1298,12 @@ mod tests {
         let raw = |d: &[u8]| gpstyle::raw(&entry(d, "Content/BinaryStylesheet").unwrap()).unwrap();
         let (old, new) = (raw(&data), raw(&saved));
         assert_eq!(old.len(), new.len(), "no setting is dropped or added");
-        let changed: Vec<_> = old.iter().zip(&new).filter(|(a, b)| a != b).map(|(a, _)| a.key.as_str()).collect();
+        let changed: Vec<_> = old
+            .iter()
+            .zip(&new)
+            .filter(|(a, b)| a != b)
+            .map(|(a, _)| a.key.as_str())
+            .collect();
         assert_eq!(changed, vec!["PageSetup/pagePortraitWidth"]);
         let read = gpstyle::read(&entry(&saved, "Content/BinaryStylesheet").unwrap()).unwrap();
         assert_eq!(read["PageSetup/pagePortraitWidth"], V::F(148.0));
@@ -1050,14 +1335,20 @@ mod tests {
     fn a_track_keeps_its_sound_and_engine_until_the_instrument_changes() {
         let (_, mut song) = opened();
         let kept = first_track(&song);
-        assert!(kept.contains("<SoundbankPatch>D-Steel</SoundbankPatch>"), "{kept}");
+        assert!(
+            kept.contains("<SoundbankPatch>D-Steel</SoundbankPatch>"),
+            "{kept}"
+        );
         // A new name, tuning or volume leaves them.
         song.tracks[0].name = "Other".into();
         song.tracks[0].volume = 0.25;
         assert!(first_track(&song).contains("D-Steel"));
         song.tracks[0].set_instrument(Instrument::Banjo);
         let changed = first_track(&song);
-        assert!(!changed.contains("D-Steel") && changed.contains("<Type>banjo</Type>"), "{changed}");
+        assert!(
+            !changed.contains("D-Steel") && changed.contains("<Type>banjo</Type>"),
+            "{changed}"
+        );
         assert!(changed.contains("<AudioEngineState>MIDI</AudioEngineState>"));
         // Changing back brings them back.
         song.tracks[0].set_instrument(Instrument::SteelGuitar);
@@ -1072,12 +1363,17 @@ mod tests {
         let numbers = |song: &Song| {
             let t = first_track(song);
             let a = t.find("<Parameters>").unwrap() + "<Parameters>".len();
-            t[a..a + t[a..].find("</Parameters>").unwrap()].split_whitespace().map(String::from).collect::<Vec<_>>()
+            t[a..a + t[a..].find("</Parameters>").unwrap()]
+                .split_whitespace()
+                .map(String::from)
+                .collect::<Vec<_>>()
         };
         let before = numbers(&song);
         song.tracks[0].volume = 0.25;
         let after = numbers(&song);
-        let changed: Vec<usize> = (0..before.len()).filter(|&i| before[i] != after[i]).collect();
+        let changed: Vec<usize> = (0..before.len())
+            .filter(|&i| before[i] != after[i])
+            .collect();
         assert_eq!((changed, after[12].as_str()), (vec![12], "0.250000"));
     }
 
@@ -1086,10 +1382,15 @@ mod tests {
         let (_, mut song) = opened();
         let copy = song.tracks[0].clone();
         song.tracks.insert(1, copy);
-        song.tracks.push(Track::of_instrument(Instrument::Bass, "New"));
+        song.tracks
+            .push(Track::of_instrument(Instrument::Bass, "New"));
         song.normalize();
         let xml = crate::gpifwrite::gpif_xml(&song);
-        assert_eq!(xml.matches("<SoundbankPatch>D-Steel</SoundbankPatch>").count(), 2);
+        assert_eq!(
+            xml.matches("<SoundbankPatch>D-Steel</SoundbankPatch>")
+                .count(),
+            2
+        );
         assert!(xml.contains("<Path>Midi/Electric Bass</Path>"));
     }
 
@@ -1101,17 +1402,27 @@ mod tests {
         let doc = Document::parse(&xml).unwrap();
         let mut song = Song::new_blank();
         let mut drums = Track::of_instrument(Instrument::Drums, "Drums");
-        let hit = |p: u8| crate::model::Beat { notes: vec![crate::model::Note::new(0, p)], ..crate::model::Beat::rest(crate::model::Dur::Whole) };
+        let hit = |p: u8| crate::model::Beat {
+            notes: vec![crate::model::Note::new(0, p)],
+            ..crate::model::Beat::rest(crate::model::Dur::Whole)
+        };
         drums.bars = vec![Bar::new(vec![hit(36)])];
         drums.kept = Some(Kept::new(read_track(doc.root_element(), &xml, &drums, 1).0));
         song.master = vec![MasterBar::default()];
         song.tracks = vec![drums];
         let saved = crate::gpifwrite::gpif_xml(&song);
-        assert!(saved.contains(set) && saved.contains("<InstrumentArticulation>1</InstrumentArticulation>"), "{saved}");
+        assert!(
+            saved.contains(set)
+                && saved.contains("<InstrumentArticulation>1</InstrumentArticulation>"),
+            "{saved}"
+        );
         // A sound the kept kit lacks: the whole of our kit is written instead.
         song.tracks[0].bars[0].beats[0] = hit(42);
         let saved = crate::gpifwrite::gpif_xml(&song);
-        assert!(!saved.contains(set) && saved.contains("<InstrumentArticulation>3</InstrumentArticulation>"));
+        assert!(
+            !saved.contains(set)
+                && saved.contains("<InstrumentArticulation>3</InstrumentArticulation>")
+        );
     }
 
     #[test]
@@ -1120,13 +1431,24 @@ mod tests {
         let doc = Document::parse(xml).unwrap();
         let track = Track::of_instrument(Instrument::LeadVocals, "Voice");
         let kept = read_track(doc.root_element(), xml, &track, 1).0;
-        assert_eq!((kept.instrument_set(&track), kept.sounds(&track), kept.engine(&track)), (None, None, None));
+        assert_eq!(
+            (
+                kept.instrument_set(&track),
+                kept.sounds(&track),
+                kept.engine(&track)
+            ),
+            (None, None, None)
+        );
     }
 
     #[test]
     fn a_trumpet_keeps_its_transposition_and_is_written_to_match() {
         let song = crate::gpif::import_gp(&crate::fixture("gp8/Instruments.gp")).unwrap();
-        let k = song.tracks.iter().position(|t| t.instrument == Instrument::Trumpet).unwrap();
+        let k = song
+            .tracks
+            .iter()
+            .position(|t| t.instrument == Instrument::Trumpet)
+            .unwrap();
         assert_eq!(song.tracks[k].written_shift(), 2);
         let xml = crate::gpifwrite::gpif_xml(&song);
         assert!(xml.contains("<Chromatic>-2</Chromatic>"));
@@ -1140,7 +1462,10 @@ mod tests {
         let zip = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
         let mut names: Vec<String> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
         names.sort();
-        (names, String::from_utf8(entry(&data, "Content/score.gpif").unwrap()).unwrap())
+        (
+            names,
+            String::from_utf8(entry(&data, "Content/score.gpif").unwrap()).unwrap(),
+        )
     }
 
     #[test]
@@ -1148,24 +1473,41 @@ mod tests {
         let (_, mut song) = opened();
         let lines = "<ScoreSystemsLayout>4 4 4</ScoreSystemsLayout>";
         song.tracks[0].bars[0].beats[0].dotted = true;
-        assert!(saved(&song).1.contains(lines), "an edit within a bar leaves them");
+        assert!(
+            saved(&song).1.contains(lines),
+            "an edit within a bar leaves them"
+        );
         song.master.push(MasterBar::default());
         song.normalize();
         let xml = saved(&song).1;
         // The lines the song has are written, the new bar on one of its own.
-        assert!(!xml.contains(lines) && xml.contains("<ScoreSystemsLayout>4 4 4 1</ScoreSystemsLayout>"), "{xml}");
+        assert!(
+            !xml.contains(lines)
+                && xml.contains("<ScoreSystemsLayout>4 4 4 1</ScoreSystemsLayout>"),
+            "{xml}"
+        );
     }
 
     #[test]
     fn a_file_gives_the_song_its_lines_and_they_come_back_changed() {
         let (_, mut song) = opened();
-        assert_eq!(song.explicit_lines(), Some(vec![4, 4, 4]), "the full score's lines");
+        assert_eq!(
+            song.explicit_lines(),
+            Some(vec![4, 4, 4]),
+            "the full score's lines"
+        );
         // Moved by hand (Design mode): written for the score and for each track, and the file's
         // own views, which hold the old lines, are left out.
         assert!(song.set_lines(&[5, 3, 4]));
         let (names, xml) = saved(&song);
-        assert!(xml.contains("<ScoreSystemsLayout>5 3 4</ScoreSystemsLayout>"), "{xml}");
-        assert_eq!(xml.matches("<SystemsLayout>5 3 4</SystemsLayout>").count(), song.tracks.len());
+        assert!(
+            xml.contains("<ScoreSystemsLayout>5 3 4</ScoreSystemsLayout>"),
+            "{xml}"
+        );
+        assert_eq!(
+            xml.matches("<SystemsLayout>5 3 4</SystemsLayout>").count(),
+            song.tracks.len()
+        );
         assert!(!names.contains(&SCORE_STYLE.to_string()), "{names:?}");
         let again = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
         assert_eq!(again.explicit_lines(), Some(vec![5, 3, 4]));
@@ -1182,10 +1524,16 @@ mod tests {
         song.master = (0..7).map(|_| MasterBar::default()).collect();
         song.tracks[0].bars = (0..7).map(|_| song.tracks[0].bars[0].clone()).collect();
         let xml = saved(&song).1;
-        assert!(xml.contains("<ScoreSystemsLayout>4</ScoreSystemsLayout>"), "lines that fill as the page allows");
+        assert!(
+            xml.contains("<ScoreSystemsLayout>4</ScoreSystemsLayout>"),
+            "lines that fill as the page allows"
+        );
         assert!(song.set_lines(&[3, 2, 2]));
         let xml = saved(&song).1;
-        assert!(xml.contains("<ScoreSystemsLayout>3 2 2</ScoreSystemsLayout>"), "{xml}");
+        assert!(
+            xml.contains("<ScoreSystemsLayout>3 2 2</ScoreSystemsLayout>"),
+            "{xml}"
+        );
         let again = crate::gpif::import_gp(&crate::gpifwrite::export_gp(&song).unwrap()).unwrap();
         assert_eq!(again.explicit_lines(), Some(vec![3, 2, 2]));
     }
@@ -1194,7 +1542,11 @@ mod tests {
     fn the_views_stay_while_the_tracks_and_bars_do() {
         let (_, song) = opened();
         let (names, xml) = saved(&song);
-        assert!(names.contains(&SCORE_STYLE.to_string()) && names.contains(&"Content/ScoreViews/2.gpsv".to_string()), "{names:?}");
+        assert!(
+            names.contains(&SCORE_STYLE.to_string())
+                && names.contains(&"Content/ScoreViews/2.gpsv".to_string()),
+            "{names:?}"
+        );
         assert!(xml.contains("<ScoreViews>"));
         // Showing other staves, hiding, renaming or reordering tracks: our own views.
         let edits: [fn(&mut Song); 4] = [
@@ -1207,14 +1559,20 @@ mod tests {
             let mut changed = song.clone();
             edit(&mut changed);
             let names = saved(&changed).0;
-            assert!(!names.iter().any(|n| n.starts_with("Content/Stylesheets/")), "{names:?}");
+            assert!(
+                !names.iter().any(|n| n.starts_with("Content/Stylesheets/")),
+                "{names:?}"
+            );
             assert!(names.contains(&"Content/PartConfiguration".to_string()));
         }
         // Another page size: the views stay, the newer stylesheet that repeats the old size goes.
         let mut restyled = song;
         restyled.style.page_w = 148.0;
         let names = saved(&restyled).0;
-        assert!(!names.contains(&SCORE_STYLE.to_string()) && names.contains(&"Content/ScoreViews/2.gpsv".to_string()));
+        assert!(
+            !names.contains(&SCORE_STYLE.to_string())
+                && names.contains(&"Content/ScoreViews/2.gpsv".to_string())
+        );
     }
 
     #[test]
@@ -1228,9 +1586,15 @@ mod tests {
     #[test]
     fn page_texts_go_when_the_header_changes() {
         let (_, mut song) = opened();
-        let mut kept = KeptSong { page_texts: vec![("PageHeader", "<PageHeader>kept</PageHeader>".into())], ..KeptSong::default() };
+        let mut kept = KeptSong {
+            page_texts: vec![("PageHeader", "<PageHeader>kept</PageHeader>".into())],
+            ..KeptSong::default()
+        };
         kept.opened_headers = headers(&song.style).map(Vec::clone);
-        assert_eq!(kept.page_text("PageHeader", &song), Some("<PageHeader>kept</PageHeader>"));
+        assert_eq!(
+            kept.page_text("PageHeader", &song),
+            Some("<PageHeader>kept</PageHeader>")
+        );
         song.style.first_header[0].on = !song.style.first_header[0].on;
         assert_eq!(kept.page_text("PageHeader", &song), None);
     }
@@ -1241,13 +1605,25 @@ mod tests {
     fn with_changes() -> Song {
         let data = crate::fixture(BASELINE);
         let mut xml = String::from_utf8(entry(&data, "Content/score.gpif").unwrap()).unwrap();
-        let change = |kind: &str, bar: usize, value: &str| format!("<Automation><Type>{kind}</Type><Linear>false</Linear><Bar>{bar}</Bar><Position>0</Position><Visible>true</Visible><Value>{value}</Value></Automation>");
+        let change = |kind: &str, bar: usize, value: &str| {
+            format!(
+                "<Automation><Type>{kind}</Type><Linear>false</Linear><Bar>{bar}</Bar><Position>0</Position><Visible>true</Visible><Value>{value}</Value></Automation>"
+            )
+        };
         let insert = |xml: &mut String, after: &str, before: &str, what: &str| {
             let from = xml.find(after).unwrap_or_else(|| panic!("{after}"));
-            let at = from + xml[from..].find(before).unwrap_or_else(|| panic!("{before}"));
+            let at = from
+                + xml[from..]
+                    .find(before)
+                    .unwrap_or_else(|| panic!("{before}"));
             xml.insert_str(at, what);
         };
-        let master = format!("<Automations>{}{}{}</Automations>", change("DSPParam_00", 0, "0.8"), change("DSPParam_00", 2, "0.1"), change("DSPParam_00", 5, "0.2"));
+        let master = format!(
+            "<Automations>{}{}{}</Automations>",
+            change("DSPParam_00", 0, "0.8"),
+            change("DSPParam_00", 2, "0.1"),
+            change("DSPParam_00", 5, "0.2")
+        );
         insert(&mut xml, "<MasterTrack>", "</Effect>", &master);
         let mixer = format!(
             "<Automations>{}{}{}{}</Automations>",
@@ -1261,7 +1637,11 @@ mod tests {
         let from = xml.find("<ChannelStrip").unwrap();
         let sounds = from + xml[from..].find("<Type>Sound</Type>").unwrap();
         let end = sounds + xml[sounds..].find("</Automations>").unwrap();
-        xml.insert_str(end, &(change("Sound", 5, &format!("{path};;Factory")) + &change("Sound", 6, "No/Such/Sound;;Factory")));
+        xml.insert_str(
+            end,
+            &(change("Sound", 5, &format!("{path};;Factory"))
+                + &change("Sound", 6, "No/Such/Sound;;Factory")),
+        );
         // The third master bar (index 1) in flats, and its first track's bar with a setting.
         let second = xml.match_indices("<MasterBar>").nth(1).unwrap().0;
         let at = second + xml[second..].find("<TransposeAs>").unwrap();
@@ -1269,7 +1649,12 @@ mod tests {
         xml.replace_range(at..end, "<TransposeAs>Flats");
         let bar = xml.find("<Bars>").unwrap();
         let opening = xml[bar..bar + 6].to_string();
-        insert(&mut xml, &opening, "</Bar>", "<XProperties><XProperty id=\"7\"><Int>1</Int></XProperty></XProperties>");
+        insert(
+            &mut xml,
+            &opening,
+            "</Bar>",
+            "<XProperties><XProperty id=\"7\"><Int>1</Int></XProperty></XProperties>",
+        );
         let mut zip = zip::ZipWriter::new(std::io::Cursor::new(vec![]));
         let options = zip::write::SimpleFileOptions::default();
         let mut old = zip::ZipArchive::new(std::io::Cursor::new(&data[..])).unwrap();
@@ -1279,7 +1664,11 @@ mod tests {
                 continue;
             }
             zip.start_file(name.as_str(), options).unwrap();
-            let bytes = if name == "Content/score.gpif" { xml.clone().into_bytes() } else { entry(&data, &name).unwrap() };
+            let bytes = if name == "Content/score.gpif" {
+                xml.clone().into_bytes()
+            } else {
+                entry(&data, &name).unwrap()
+            };
             std::io::Write::write_all(&mut zip, &bytes).unwrap();
         }
         crate::gpif::import_gp(&zip.finish().unwrap().into_inner()).unwrap()
@@ -1289,7 +1678,9 @@ mod tests {
     fn bars_of(xml: &str, kind: &str) -> Vec<usize> {
         let doc = Document::parse(xml).unwrap();
         doc.descendants()
-            .filter(|n| n.has_tag_name("Automation") && child(*n, "Type").is_some_and(|t| text(t) == kind))
+            .filter(|n| {
+                n.has_tag_name("Automation") && child(*n, "Type").is_some_and(|t| text(t) == kind)
+            })
             .map(|n| text(child(n, "Bar").unwrap()).parse().unwrap())
             .collect()
     }
@@ -1338,7 +1729,10 @@ mod tests {
         delete_bar(&mut song, 0);
         let xml = crate::gpifwrite::gpif_xml(&song);
         // The points of what was bar 3 are now the song's first, one for each control.
-        assert_eq!((bars_of(&xml, "DSPParam_12"), bars_of(&xml, "DSPParam_11")), (vec![0], vec![0]));
+        assert_eq!(
+            (bars_of(&xml, "DSPParam_12"), bars_of(&xml, "DSPParam_11")),
+            (vec![0], vec![0])
+        );
         assert!(xml.contains("<Value>0.3</Value>") && !xml.contains("<Value>0.6</Value>"));
         assert_eq!(bars_of(&xml, "DSPParam_00"), vec![0, 3]);
     }
@@ -1348,7 +1742,11 @@ mod tests {
         let mut song = with_changes();
         song.tracks[0].volume = 0.25;
         let xml = crate::gpifwrite::gpif_xml(&song);
-        assert_eq!(bars_of(&xml, "DSPParam_12"), Vec::<usize>::new(), "volume moved");
+        assert_eq!(
+            bars_of(&xml, "DSPParam_12"),
+            Vec::<usize>::new(),
+            "volume moved"
+        );
         assert_eq!(bars_of(&xml, "DSPParam_11"), vec![0, 2], "pan not");
     }
 
@@ -1360,10 +1758,22 @@ mod tests {
         assert_eq!(flats(&saved(&song)), 1);
         assert_eq!(saved(&song).matches("<XProperty id=\"7\">").count(), 1);
         insert_bar(&mut song, 0);
-        assert_eq!((flats(&saved(&song)), saved(&song).matches("<XProperty id=\"7\">").count()), (1, 1));
+        assert_eq!(
+            (
+                flats(&saved(&song)),
+                saved(&song).matches("<XProperty id=\"7\">").count()
+            ),
+            (1, 1)
+        );
         // Read back, the choice is on the bar that moved.
         let back = crate::gpif::parse_gpif(&saved(&song)).unwrap();
-        assert!(of_master_bar(&back.master[2]).unwrap().transpose_as(&back.master[2]).unwrap().contains("Flats"));
+        assert!(
+            of_master_bar(&back.master[2])
+                .unwrap()
+                .transpose_as(&back.master[2])
+                .unwrap()
+                .contains("Flats")
+        );
         song.master[2].key = 3;
         assert_eq!(flats(&saved(&song)), 0, "another key has its own spelling");
     }

@@ -29,7 +29,11 @@ pub struct Extras {
 impl Extras {
     /// Whether there is nothing to save.
     pub fn is_empty(&self) -> bool {
-        self.notes.is_empty() && self.bends.is_empty() && self.beats.is_empty() && self.similes.is_empty() && self.free_time.is_empty()
+        self.notes.is_empty()
+            && self.bends.is_empty()
+            && self.beats.is_empty()
+            && self.similes.is_empty()
+            && self.free_time.is_empty()
     }
 }
 
@@ -44,17 +48,35 @@ pub fn collect(song: &Song) -> Extras {
             for v in 0..STORED_VOICES {
                 for (j, b) in bar.voice(v).iter().enumerate() {
                     // Wah is written the Guitar Pro way (see gpifwrite).
-                    let fx = BeatFx { wah: 0, arpeggio: 0, arp_len: 0, arp_falls: 0.0, golpe: 0, scrape: 0, timer: false, ..b.fx.clone() };
+                    let fx = BeatFx {
+                        wah: 0,
+                        arpeggio: 0,
+                        arp_len: 0,
+                        arp_falls: 0.0,
+                        golpe: 0,
+                        scrape: 0,
+                        timer: false,
+                        ..b.fx.clone()
+                    };
                     if fx != BeatFx::default() {
                         x.beats.push((ti, bi, v, j, fx));
                     }
                     for n in &b.notes {
                         // A .gp holds three values of a bend: what it can't, the note keeps.
                         if n.has_own_shape() || n.bend_points.len() > 4 {
-                            x.bends.push((ti, bi, v, j, n.string, n.bend, n.bend_points.clone()));
+                            x.bends
+                                .push((ti, bi, v, j, n.string, n.bend, n.bend_points.clone()));
                         }
                         // Legato is written the Guitar Pro way (see gpifwrite).
-                        let fx = NoteFx { legato: false, shift_slide: false, slide_out_up: false, slide_in_above: false, lh_finger: 0, rh_finger: 0, ..n.fx.clone() };
+                        let fx = NoteFx {
+                            legato: false,
+                            shift_slide: false,
+                            slide_out_up: false,
+                            slide_in_above: false,
+                            lh_finger: 0,
+                            rh_finger: 0,
+                            ..n.fx.clone()
+                        };
                         if fx != NoteFx::default() {
                             x.notes.push((ti, bi, v, j, n.string, fx));
                         }
@@ -63,7 +85,13 @@ pub fn collect(song: &Song) -> Extras {
             }
         }
     }
-    x.free_time = song.master.iter().enumerate().filter(|(_, m)| m.free_time).map(|(i, _)| i).collect();
+    x.free_time = song
+        .master
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.free_time)
+        .map(|(i, _)| i)
+        .collect();
     x
 }
 
@@ -78,10 +106,22 @@ pub fn apply(song: &mut Song, x: &Extras) {
         if let Some(b) = beat_mut(song, *ti, *bi, *v, *j) {
             // Keep what was read the Guitar Pro way.
             let wah = if b.fx.wah != 0 { b.fx.wah } else { fx.wah };
-            let arpeggio = if b.fx.arpeggio != 0 { b.fx.arpeggio } else { fx.arpeggio };
+            let arpeggio = if b.fx.arpeggio != 0 {
+                b.fx.arpeggio
+            } else {
+                fx.arpeggio
+            };
             let (arp_len, arp_falls) = (b.fx.arp_len, b.fx.arp_falls);
-            let golpe = if b.fx.golpe != 0 { b.fx.golpe } else { fx.golpe };
-            let scrape = if b.fx.scrape != 0 { b.fx.scrape } else { fx.scrape };
+            let golpe = if b.fx.golpe != 0 {
+                b.fx.golpe
+            } else {
+                fx.golpe
+            };
+            let scrape = if b.fx.scrape != 0 {
+                b.fx.scrape
+            } else {
+                fx.scrape
+            };
             let timer = b.fx.timer || fx.timer;
             let read_whammy = b.fx.whammy.then(|| b.fx.whammy_shape());
             b.fx = fx.clone();
@@ -111,12 +151,24 @@ pub fn apply(song: &mut Song, x: &Extras) {
             n.fx.legato = keep.legato || fx.legato;
             // Harmonics are written the Guitar Pro way now; files saved before had tapped and semi
             // ones only here.
-            n.fx.art_harmonic = if keep.art_harmonic != 0 { keep.art_harmonic } else { fx.art_harmonic };
+            n.fx.art_harmonic = if keep.art_harmonic != 0 {
+                keep.art_harmonic
+            } else {
+                fx.art_harmonic
+            };
             n.fx.shift_slide = keep.shift_slide || fx.shift_slide;
             n.fx.slide_out_up = keep.slide_out_up || fx.slide_out_up;
             n.fx.slide_in_above = keep.slide_in_above || fx.slide_in_above;
-            n.fx.lh_finger = if keep.lh_finger != 0 { keep.lh_finger } else { fx.lh_finger };
-            n.fx.rh_finger = if keep.rh_finger != 0 { keep.rh_finger } else { fx.rh_finger };
+            n.fx.lh_finger = if keep.lh_finger != 0 {
+                keep.lh_finger
+            } else {
+                fx.lh_finger
+            };
+            n.fx.rh_finger = if keep.rh_finger != 0 {
+                keep.rh_finger
+            } else {
+                fx.rh_finger
+            };
         }
     }
     for (ti, bi, v, j, s, amount, points) in &x.bends {
@@ -163,12 +215,18 @@ pub fn comment(song: &Song) -> Option<String> {
 
 /// Reads the hidden note back from a score's XML.
 pub fn from_xml(xml: &str) -> Option<Extras> {
-    let start = [MARK, OLD_MARK].iter().find_map(|m| Some(xml.find(m)? + m.len()))?;
+    let start = [MARK, OLD_MARK]
+        .iter()
+        .find_map(|m| Some(xml.find(m)? + m.len()))?;
     let end = start + xml[start..].find("-->")?;
     let digits = xml[start..end].trim().as_bytes();
     let bytes: Option<Vec<u8>> = digits
         .chunks(2)
-        .map(|c| std::str::from_utf8(c).ok().and_then(|t| u8::from_str_radix(t, 16).ok()))
+        .map(|c| {
+            std::str::from_utf8(c)
+                .ok()
+                .and_then(|t| u8::from_str_radix(t, 16).ok())
+        })
         .collect();
     serde_json::from_slice(&bytes?).ok()
 }
@@ -209,11 +267,16 @@ mod tests {
         let now = crate::gpifwrite::gpif_xml(&song);
         assert!(now.contains(MARK) && now.contains(crate::gpifwrite::STYLE_MARK));
         // As version 0.14.0 and earlier wrote them.
-        let old = now.replace(MARK, "GuitarCraftExtras:").replace(crate::gpifwrite::STYLE_MARK, "GuitarCraftStylesheet:");
+        let old = now
+            .replace(MARK, "GuitarCraftExtras:")
+            .replace(crate::gpifwrite::STYLE_MARK, "GuitarCraftStylesheet:");
         assert!(!old.contains(MARK) && !old.contains(crate::gpifwrite::STYLE_MARK));
         for xml in [&now, &old] {
             assert!(from_xml(xml).is_some());
-            assert_eq!(crate::gpifwrite::style_from_xml(xml), Some(crate::style::Stylesheet::jazz()));
+            assert_eq!(
+                crate::gpifwrite::style_from_xml(xml),
+                Some(crate::style::Stylesheet::jazz())
+            );
         }
     }
 }

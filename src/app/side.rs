@@ -1,12 +1,10 @@
 //! The edition palette (left) and the settings panel (right).
 
-use crate::num;
 use super::panels::BLUE;
 use super::{App, InspectorTab};
 use crate::model::*;
-use egui::{
-    Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Ui, Vec2,
-};
+use crate::num;
+use egui::{Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Ui, Vec2};
 
 fn heading(ui: &mut Ui, t: &str) {
     ui.add_space(6.0);
@@ -29,7 +27,13 @@ impl App {
         // With a selection, every selected note changes.
         if let Some((sa, sb)) = self.selection() {
             self.edit(|s, t, _, _, _| {
-                for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(sb.0 + 1).skip(sa.0) {
+                for (bi, bar) in s.tracks[t]
+                    .bars
+                    .iter_mut()
+                    .enumerate()
+                    .take(sb.0 + 1)
+                    .skip(sa.0)
+                {
                     let beats = &mut bar.beats;
                     let from = if bi == sa.0 { sa.1 } else { 0 };
                     let to = if bi == sb.0 {
@@ -50,7 +54,10 @@ impl App {
             self.refuse("Put a note on this beat first.");
             return;
         }
-        let on_string = self.cur_beat().note_on(num::fit::<u8>(self.cursor.string)).is_some()
+        let on_string = self
+            .cur_beat()
+            .note_on(num::fit::<u8>(self.cursor.string))
+            .is_some()
             && (self.cursor.std.is_none() || self.note_at_std().is_some());
         self.edit(|s, t, b, j, st| {
             let beat = &mut s.tracks[t].bars[b].beats[j];
@@ -70,7 +77,13 @@ impl App {
         // With a selection, every selected beat changes.
         if let Some((sa, sb)) = self.selection() {
             self.edit(|s, t, _, _, _| {
-                for (bi, bar) in s.tracks[t].bars.iter_mut().enumerate().take(sb.0 + 1).skip(sa.0) {
+                for (bi, bar) in s.tracks[t]
+                    .bars
+                    .iter_mut()
+                    .enumerate()
+                    .take(sb.0 + 1)
+                    .skip(sa.0)
+                {
                     let beats = &mut bar.beats;
                     let from = if bi == sa.0 { sa.1 } else { 0 };
                     let to = if bi == sb.0 {
@@ -95,7 +108,13 @@ impl App {
         self.edit(move |s, t, b, j, _| {
             let spans: Vec<(usize, usize, usize)> = match sel {
                 Some((sa, sb)) => (sa.0..=sb.0)
-                    .map(|bi| (bi, if bi == sa.0 { sa.1 } else { 0 }, if bi == sb.0 { sb.1 } else { usize::MAX }))
+                    .map(|bi| {
+                        (
+                            bi,
+                            if bi == sa.0 { sa.1 } else { 0 },
+                            if bi == sb.0 { sb.1 } else { usize::MAX },
+                        )
+                    })
                     .collect(),
                 None => vec![(b, j, j)],
             };
@@ -112,7 +131,9 @@ impl App {
 
     /// Force Break Line, for the view being shown (a track shown alone has its own lines).
     pub(super) fn toggle_line_break(&mut self) {
-        self.edit(|s, _, b, _, _| s.edit_layout(|s| s.master[b].line_break = !s.master[b].line_break));
+        self.edit(|s, _, b, _, _| {
+            s.edit_layout(|s| s.master[b].line_break = !s.master[b].line_break)
+        });
     }
 
     pub(super) fn inspector_ui(&mut self, ui: &mut Ui) {
@@ -225,12 +246,25 @@ impl App {
             let drums = kind == InstrumentType::Drums;
             let tab = if drums {
                 // A drum track's tab button is Guitar Pro 8's picture: three lines with a 5.
-                super::icons::notation_button(ui, t.drum_tab(), true, 32.0, super::icons::icon_drum_tab)
+                super::icons::notation_button(
+                    ui,
+                    t.drum_tab(),
+                    true,
+                    32.0,
+                    super::icons::icon_drum_tab,
+                )
             } else {
-                ui.add_enabled(strings, egui::Button::selectable(t.has_tab(), "TAB").frame_when_inactive(true))
+                ui.add_enabled(
+                    strings,
+                    egui::Button::selectable(t.has_tab(), "TAB").frame_when_inactive(true),
+                )
             };
             if tab
-                .on_hover_text(if drums { "Drum tab: each drum's number on a line" } else { "Tablature" })
+                .on_hover_text(if drums {
+                    "Drum tab: each drum's number on a line"
+                } else {
+                    "Tablature"
+                })
                 .on_disabled_hover_text("Only stringed instruments and drums have tablature")
                 .clicked()
             {
@@ -347,8 +381,16 @@ impl App {
                 changed |= transposition_rows(ui, t);
             }
             ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
-                let label = if self.show_transposition { "Less \u{25B4}" } else { "More \u{25BE}" };
-                if ui.button(label).on_hover_text("Transposition tonality").clicked() {
+                let label = if self.show_transposition {
+                    "Less \u{25B4}"
+                } else {
+                    "More \u{25BE}"
+                };
+                if ui
+                    .button(label)
+                    .on_hover_text("Transposition tonality")
+                    .clicked()
+                {
                     self.show_transposition = !self.show_transposition;
                 }
             });
@@ -465,8 +507,8 @@ impl App {
                 super::trackicons::icon_of(t),
             );
             let iresp = iresp.on_hover_text("Track icon");
-            let mut pop = egui::Popup::menu(&iresp)
-                .close_behavior(egui::PopupCloseBehavior::CloseOnClick);
+            let mut pop =
+                egui::Popup::menu(&iresp).close_behavior(egui::PopupCloseBehavior::CloseOnClick);
             if icon_menu_open {
                 pop = pop.open(true);
             }
@@ -483,24 +525,17 @@ impl App {
                         ui.horizontal(|ui| {
                             ui.spacing_mut().item_spacing.x = 4.0;
                             for (id, name) in row {
-                                let (r, resp) = ui
-                                    .allocate_exact_size(Vec2::splat(24.0), Sense::click());
+                                let (r, resp) =
+                                    ui.allocate_exact_size(Vec2::splat(24.0), Sense::click());
                                 let on = *id == cur;
                                 if on {
                                     ui.painter().rect_filled(r, 4.0, BLUE);
                                 } else if resp.hovered() {
-                                    ui.painter().rect_filled(
-                                        r,
-                                        4.0,
-                                        Color32::from_gray(70),
-                                    );
+                                    ui.painter().rect_filled(r, 4.0, Color32::from_gray(70));
                                 }
                                 super::trackicons::draw(
                                     ui.painter(),
-                                    Rect::from_center_size(
-                                        r.center(),
-                                        Vec2::new(13.0, 18.0),
-                                    ),
+                                    Rect::from_center_size(r.center(), Vec2::new(13.0, 18.0)),
                                     Color32::from_gray(235),
                                     *id,
                                 );
@@ -565,9 +600,7 @@ impl App {
         }
         ui.add_space(4.0);
         ui.horizontal(|ui| {
-            ui.label(
-                RichText::new("Ctrl+Return for new line.").color(Color32::from_gray(120)),
-            );
+            ui.label(RichText::new("Ctrl+Return for new line.").color(Color32::from_gray(120)));
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 let lab = if more {
                     "Less \u{25B4}"
@@ -587,9 +620,10 @@ impl App {
             field_label(ui, "Stylesheet:");
             if ui
                 .add(egui::Button::new("Open...").fill(Color32::from_rgb(70, 74, 84)))
-                .on_hover_text(
-                    super::shortcuts::tip("How the score looks: page, staves, header and footer, fonts", super::shortcuts::Act::Stylesheet),
-                )
+                .on_hover_text(super::shortcuts::tip(
+                    "How the score looks: page, staves, header and footer, fonts",
+                    super::shortcuts::Act::Stylesheet,
+                ))
                 .clicked()
             {
                 self.open_stylesheet();
@@ -600,9 +634,28 @@ impl App {
 }
 
 /// The note a written C sounds as, in the order Guitar Pro lists them.
-const PLAYED_AS: [&str; 12] = ["C", "D\u{266D}", "D", "E\u{266D}", "E", "F", "G\u{266D}", "G", "A\u{266D}", "A", "B\u{266D}", "B"];
+const PLAYED_AS: [&str; 12] = [
+    "C",
+    "D\u{266D}",
+    "D",
+    "E\u{266D}",
+    "E",
+    "F",
+    "G\u{266D}",
+    "G",
+    "A\u{266D}",
+    "A",
+    "B\u{266D}",
+    "B",
+];
 /// And the octave it sounds in, counting from the written C.
-const PLAYED_OCTAVE: [(i32, &str); 5] = [(2, "Two octaves higher"), (1, "One octave higher"), (0, "Same octave"), (-1, "One octave lower"), (-2, "Two octaves lower")];
+const PLAYED_OCTAVE: [(i32, &str); 5] = [
+    (2, "Two octaves higher"),
+    (1, "One octave higher"),
+    (0, "Same octave"),
+    (-1, "One octave lower"),
+    (-2, "Two octaves lower"),
+];
 
 /// More > Transposition tonality, as in Guitar Pro 8. Returns whether it was changed.
 fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
@@ -611,20 +664,29 @@ fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
     ui.label("Transposition tonality");
     ui.horizontal(|ui| {
         field_label(ui, "C played as:");
-        egui::ComboBox::from_id_salt("played-as").width(60.0).selected_text(PLAYED_AS[note as usize]).show_ui(ui, |ui| {
-            for (i, name) in PLAYED_AS.iter().enumerate() {
-                ui.selectable_value(&mut note, num::fit::<i32>(i), *name);
-            }
-        });
+        egui::ComboBox::from_id_salt("played-as")
+            .width(60.0)
+            .selected_text(PLAYED_AS[note as usize])
+            .show_ui(ui, |ui| {
+                for (i, name) in PLAYED_AS.iter().enumerate() {
+                    ui.selectable_value(&mut note, num::fit::<i32>(i), *name);
+                }
+            });
     });
     ui.horizontal(|ui| {
         field_label(ui, "Octave:");
-        let shown = PLAYED_OCTAVE.iter().find(|o| o.0 == octave).map_or("", |o| o.1);
-        egui::ComboBox::from_id_salt("played-octave").width(150.0).selected_text(shown).show_ui(ui, |ui| {
-            for (value, name) in PLAYED_OCTAVE {
-                ui.selectable_value(&mut octave, value, name);
-            }
-        });
+        let shown = PLAYED_OCTAVE
+            .iter()
+            .find(|o| o.0 == octave)
+            .map_or("", |o| o.1);
+        egui::ComboBox::from_id_salt("played-octave")
+            .width(150.0)
+            .selected_text(shown)
+            .show_ui(ui, |ui| {
+                for (value, name) in PLAYED_OCTAVE {
+                    ui.selectable_value(&mut octave, value, name);
+                }
+            });
     });
     let new = note + 12 * octave;
     if new != now {
@@ -641,14 +703,23 @@ fn sound_menu(ui: &mut Ui, number: usize, now: u8) -> Option<u8> {
     ui.menu_button(title, |ui| {
         for (f, family) in crate::gm::FAMILIES.iter().enumerate() {
             let first = num::fit::<u8>(f) * 8;
-            ui.menu_button(format!("[{:03}-{:03}] {family}", first, first as u16 + 8), |ui| {
-                for program in first..=first + 7 {
-                    if ui.selectable_label(now == program, format!("{program:03} - {}", crate::gm::name(program))).clicked() {
-                        chosen = Some(program).filter(|&p| p != now);
-                        ui.close();
+            ui.menu_button(
+                format!("[{:03}-{:03}] {family}", first, first as u16 + 8),
+                |ui| {
+                    for program in first..=first + 7 {
+                        if ui
+                            .selectable_label(
+                                now == program,
+                                format!("{program:03} - {}", crate::gm::name(program)),
+                            )
+                            .clicked()
+                        {
+                            chosen = Some(program).filter(|&p| p != now);
+                            ui.close();
+                        }
                     }
-                }
-            });
+                },
+            );
         }
     });
     chosen
@@ -735,7 +806,11 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> b
     }
     let arrow = if *show_bank { "\u{25B4}" } else { "\u{25BE}" };
     let bank = format!("MSB: {} - LSB: {}  {arrow}", new.msb, new.lsb);
-    if ui.add(egui::Button::new(bank).min_size(Vec2::new(width - 10.0, 0.0))).on_hover_text("Bank and score label").clicked() {
+    if ui
+        .add(egui::Button::new(bank).min_size(Vec2::new(width - 10.0, 0.0)))
+        .on_hover_text("Bank and score label")
+        .clicked()
+    {
         *show_bank = !*show_bank;
     }
     if *show_bank {
@@ -745,7 +820,13 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> b
         for (label, number) in [("MSB:", &mut new.msb), ("LSB:", &mut new.lsb)] {
             ui.horizontal(|ui| {
                 field_label(ui, label);
-                if let (Some(n), _, _) = super::audionotes::spin_box(ui, label, *number as i32, 0..=127, number.to_string()) {
+                if let (Some(n), _, _) = super::audionotes::spin_box(
+                    ui,
+                    label,
+                    *number as i32,
+                    0..=127,
+                    number.to_string(),
+                ) {
                     *number = num::fit::<u8>(n);
                 }
             });
@@ -761,10 +842,20 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> b
         ui.horizontal(|ui| {
             if let Some(program) = sound_menu(ui, i + 2, sound.patch.program) {
                 // Another sound altogether: Guitar Pro's name for the old one goes.
-                *sound = crate::sounds::TrackSound { patch: Patch { program, ..Patch::default() }, ..Default::default() };
+                *sound = crate::sounds::TrackSound {
+                    patch: Patch {
+                        program,
+                        ..Patch::default()
+                    },
+                    ..Default::default()
+                };
                 changed = true;
             }
-            if ui.small_button("\u{2715}").on_hover_text("Take this sound and its changes off the track").clicked() {
+            if ui
+                .small_button("\u{2715}")
+                .on_hover_text("Take this sound and its changes off the track")
+                .clicked()
+            {
                 remove = Some(i + 1);
             }
         });
@@ -784,7 +875,11 @@ fn channel_name(tracks: &[Track], set: &[MidiSetup], port: u8, channel: u8) -> S
         .enumerate()
         .filter(|(_, (t, m))| {
             let drums = t.kind() == InstrumentType::Drums;
-            let uses = if m.per_string && !drums { channel >= 10 } else { m.channel == channel || m.effects == channel };
+            let uses = if m.per_string && !drums {
+                channel >= 10
+            } else {
+                m.channel == channel || m.effects == channel
+            };
             m.port == port && uses
         })
         .map(|(i, _)| (i + 1).to_string())
@@ -859,9 +954,9 @@ fn midi_rows(ui: &mut Ui, tracks: &mut [Track], ti: usize) -> bool {
 
 /// A small on/off switch with a label, like the original's settings toggles.
 fn toggle_switch(ui: &mut Ui, on: &mut bool) -> bool {
-    ui.horizontal(|ui| super::stylesheet::switch_of(ui, on, Vec2::new(30.0, 16.0))).inner
+    ui.horizontal(|ui| super::stylesheet::switch_of(ui, on, Vec2::new(30.0, 16.0)))
+        .inner
 }
-
 
 /// Colours of voices 1-4, used for the cursor and markers.
 pub(super) const VOICE_COLORS: [Color32; VOICES] = [
@@ -893,15 +988,28 @@ mod stem_tests {
     #[test]
     fn a_forced_stem_takes_the_whole_beamed_group() {
         // Eight eighth notes in 4/4: four pairs.
-        let mut bar = Bar::new((0..8).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Eighth) }).collect());
+        let mut bar = Bar::new(
+            (0..8)
+                .map(|_| Beat {
+                    notes: vec![Note::new(0, 3)],
+                    ..Beat::rest(Dur::Eighth)
+                })
+                .collect(),
+        );
         let mb = MasterBar::default();
         force_stem(&mut bar, &mb, 4, 4, 2);
         let stems: Vec<u8> = bar.beats.iter().map(|b| b.fx.stem).collect();
         assert_eq!(stems, [0, 0, 0, 0, 2, 2, 0, 0], "the fifth note's pair");
         force_stem(&mut bar, &mb, 4, 4, 0);
-        assert!(bar.beats.iter().all(|b| b.fx.stem == 0), "automatic again for the pair");
+        assert!(
+            bar.beats.iter().all(|b| b.fx.stem == 0),
+            "automatic again for the pair"
+        );
         // A selection of two pairs' notes, and a single quarter note that has no group.
         force_stem(&mut bar, &mb, 1, 2, 1);
-        assert_eq!(bar.beats.iter().map(|b| b.fx.stem).collect::<Vec<_>>(), [1, 1, 1, 1, 0, 0, 0, 0]);
+        assert_eq!(
+            bar.beats.iter().map(|b| b.fx.stem).collect::<Vec<_>>(),
+            [1, 1, 1, 1, 0, 0, 0, 0]
+        );
     }
 }

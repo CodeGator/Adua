@@ -3,10 +3,10 @@
 //! chart (chords, key and diagrams) or one section, spelled with sharps or
 //! flats. The toolbar's half-step down and up buttons move the whole chart a half step.
 
-use crate::num;
 use super::App;
 use super::stylesheet::BLUE;
 use crate::chart::{self, Spelling};
+use crate::num;
 use egui::{Align, Align2, Color32, Layout, RichText, Vec2};
 
 pub struct XposeDlg {
@@ -32,7 +32,11 @@ fn describe(semis: i32) -> String {
 impl App {
     pub(super) fn open_transpose(&mut self, only: Option<usize>) {
         if let Some(st) = &mut self.chart {
-            st.xpose = Some(XposeDlg { semis: 2, spelling: Spelling::Auto, only });
+            st.xpose = Some(XposeDlg {
+                semis: 2,
+                spelling: Spelling::Auto,
+                only,
+            });
         }
     }
 
@@ -40,18 +44,29 @@ impl App {
     pub(super) fn transpose_step(&mut self, semis: i32) {
         if let Some(st) = &mut self.chart {
             st.doc.transpose(semis, Spelling::Auto, None);
-            let key = if st.doc.key.trim().is_empty() { String::new() } else { format!(" Key: {}.", st.doc.key.trim()) };
+            let key = if st.doc.key.trim().is_empty() {
+                String::new()
+            } else {
+                format!(" Key: {}.", st.doc.key.trim())
+            };
             self.status = format!("Transposed {}.{key}", describe(semis).to_lowercase());
         }
     }
 
     pub(super) fn transpose_window(&mut self, ctx: &egui::Context) {
         let Some(st) = &mut self.chart else { return };
-        let Some(mut dlg) = st.xpose.take() else { return };
+        let Some(mut dlg) = st.xpose.take() else {
+            return;
+        };
         let mut open = true;
         let (mut ok, mut cancel) = (false, false);
         let doc = &st.doc;
-        let sel_name = st.doc.sections.get(st.sel).map(|s| s.name.clone()).unwrap_or_default();
+        let sel_name = st
+            .doc
+            .sections
+            .get(st.sel)
+            .map(|s| s.name.clone())
+            .unwrap_or_default();
         let key = chart::split_key(&doc.key);
         egui::Window::new("Transpose")
             .open(&mut open)
@@ -63,15 +78,32 @@ impl App {
                 ui.label(RichText::new("TRANSPOSE").strong().size(15.0));
                 ui.add_space(4.0);
                 ui.label("Chords in:");
-                ui.radio_value(&mut dlg.only, None, "The whole chart (its key and chord diagrams too)");
-                ui.radio_value(&mut dlg.only, Some(st.sel), format!("Only \u{201C}{sel_name}\u{201D}"));
+                ui.radio_value(
+                    &mut dlg.only,
+                    None,
+                    "The whole chart (its key and chord diagrams too)",
+                );
+                ui.radio_value(
+                    &mut dlg.only,
+                    Some(st.sel),
+                    format!("Only \u{201C}{sel_name}\u{201D}"),
+                );
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.label("Move by:");
-                    if ui.button("\u{2212}").on_hover_text("Down a half step").clicked() {
+                    if ui
+                        .button("\u{2212}")
+                        .on_hover_text("Down a half step")
+                        .clicked()
+                    {
                         dlg.semis -= 1;
                     }
-                    ui.add(egui::DragValue::new(&mut dlg.semis).range(-11..=11).custom_formatter(|v, _| format!("{:+}", num::whole::<i32>(v))).suffix(" half steps"));
+                    ui.add(
+                        egui::DragValue::new(&mut dlg.semis)
+                            .range(-11..=11)
+                            .custom_formatter(|v, _| format!("{:+}", num::whole::<i32>(v)))
+                            .suffix(" half steps"),
+                    );
                     if ui.button("+").on_hover_text("Up a half step").clicked() {
                         dlg.semis += 1;
                     }
@@ -84,21 +116,33 @@ impl App {
                     ui.horizontal(|ui| {
                         ui.label("Or to the key of:");
                         let flats = doc.use_flats(dlg.semis, dlg.spelling);
-                        let now = chart::key_names(minor, flats)[(root + dlg.semis).rem_euclid(12) as usize].clone();
-                        egui::ComboBox::from_id_salt("xpose-key").selected_text(now).width(80.0).show_ui(ui, |ui| {
-                            for k in 0..12 {
-                                let to_flats = doc.use_flats(k - root, dlg.spelling);
-                                let name = chart::key_names(minor, to_flats)[k as usize].clone();
-                                // The shorter way there: at most 6 half steps up, 5 down.
-                                let mut d = (k - root).rem_euclid(12);
-                                if d > 6 {
-                                    d -= 12;
+                        let now = chart::key_names(minor, flats)
+                            [(root + dlg.semis).rem_euclid(12) as usize]
+                            .clone();
+                        egui::ComboBox::from_id_salt("xpose-key")
+                            .selected_text(now)
+                            .width(80.0)
+                            .show_ui(ui, |ui| {
+                                for k in 0..12 {
+                                    let to_flats = doc.use_flats(k - root, dlg.spelling);
+                                    let name =
+                                        chart::key_names(minor, to_flats)[k as usize].clone();
+                                    // The shorter way there: at most 6 half steps up, 5 down.
+                                    let mut d = (k - root).rem_euclid(12);
+                                    if d > 6 {
+                                        d -= 12;
+                                    }
+                                    if ui
+                                        .selectable_label(
+                                            (root + dlg.semis).rem_euclid(12) == k,
+                                            name,
+                                        )
+                                        .clicked()
+                                    {
+                                        dlg.semis = d;
+                                    }
                                 }
-                                if ui.selectable_label((root + dlg.semis).rem_euclid(12) == k, name).clicked() {
-                                    dlg.semis = d;
-                                }
-                            }
-                        });
+                            });
                     });
                 }
                 ui.add_space(4.0);
@@ -115,27 +159,54 @@ impl App {
                 let chords_of = |c: &chart::ChordChart| match dlg.only {
                     Some(i) => {
                         let mut one = c.clone();
-                        one.map = vec![chart::MapEntry::new(c.sections.get(i).map(|s| s.id).unwrap_or(0), 1)];
+                        one.map = vec![chart::MapEntry::new(
+                            c.sections.get(i).map(|s| s.id).unwrap_or(0),
+                            1,
+                        )];
                         one.chords_used()
                     }
                     None => c.chords_used(),
                 };
                 let (a, b) = (chords_of(doc), chords_of(&after));
-                let pairs: Vec<String> = a.iter().zip(b.iter()).take(14).map(|(x, y)| format!("{x} \u{2192} {y}")).collect();
-                egui::Frame::new().fill(Color32::from_rgb(30, 32, 38)).corner_radius(4.0).inner_margin(egui::Margin::same(8)).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    if dlg.only.is_none() && !doc.key.trim().is_empty() {
-                        ui.label(format!("Key: {} \u{2192} {}", doc.key.trim(), after.key.trim()));
-                    }
-                    ui.label(if pairs.is_empty() { "No chords to change.".to_string() } else { format!("Chords: {}", pairs.join(",  ")) });
-                });
+                let pairs: Vec<String> = a
+                    .iter()
+                    .zip(b.iter())
+                    .take(14)
+                    .map(|(x, y)| format!("{x} \u{2192} {y}"))
+                    .collect();
+                egui::Frame::new()
+                    .fill(Color32::from_rgb(30, 32, 38))
+                    .corner_radius(4.0)
+                    .inner_margin(egui::Margin::same(8))
+                    .show(ui, |ui| {
+                        ui.set_width(ui.available_width());
+                        if dlg.only.is_none() && !doc.key.trim().is_empty() {
+                            ui.label(format!(
+                                "Key: {} \u{2192} {}",
+                                doc.key.trim(),
+                                after.key.trim()
+                            ));
+                        }
+                        ui.label(if pairs.is_empty() {
+                            "No chords to change.".to_string()
+                        } else {
+                            format!("Chords: {}", pairs.join(",  "))
+                        });
+                    });
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if ui.button("Cancel").clicked() {
                             cancel = true;
                         }
-                        if ui.add_enabled(dlg.semis != 0, egui::Button::new(RichText::new("Transpose").color(Color32::WHITE)).fill(BLUE)).clicked() {
+                        if ui
+                            .add_enabled(
+                                dlg.semis != 0,
+                                egui::Button::new(RichText::new("Transpose").color(Color32::WHITE))
+                                    .fill(BLUE),
+                            )
+                            .clicked()
+                        {
                             ok = true;
                         }
                     });

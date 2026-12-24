@@ -30,7 +30,12 @@ pub(super) struct Job {
 const QUIET: Duration = Duration::from_millis(250);
 
 impl App {
-    pub(super) fn start_job(&mut self, label: impl Into<String>, closing: Closing, work: impl FnOnce() -> Done + Send + 'static) {
+    pub(super) fn start_job(
+        &mut self,
+        label: impl Into<String>,
+        closing: Closing,
+        work: impl FnOnce() -> Done + Send + 'static,
+    ) {
         if self.job.is_some() {
             self.refuse("Wait for what is under way to finish.");
             return;
@@ -39,7 +44,12 @@ impl App {
         std::thread::spawn(move || {
             let _ = tx.send(work());
         });
-        self.job = Some(Job { label: label.into(), closing, done, since: Instant::now() });
+        self.job = Some(Job {
+            label: label.into(),
+            closing,
+            done,
+            since: Instant::now(),
+        });
     }
 
     /// Takes in a job that has ended.
@@ -70,13 +80,26 @@ impl App {
 
     /// Whether a request to close the window has to wait.
     pub(super) fn job_holds_close(&self) -> bool {
-        self.job.as_ref().is_some_and(|j| j.closing == Closing::Waits)
+        self.job
+            .as_ref()
+            .is_some_and(|j| j.closing == Closing::Waits)
     }
 
     /// While a job runs, keys and typing are dropped.
     pub(super) fn drop_keys_while_busy(&self, ctx: &egui::Context) {
         if self.job.is_some() {
-            ctx.input_mut(|i| i.events.retain(|e| !matches!(e, Event::Key { .. } | Event::Text(_) | Event::Paste(_) | Event::Copy | Event::Cut)));
+            ctx.input_mut(|i| {
+                i.events.retain(|e| {
+                    !matches!(
+                        e,
+                        Event::Key { .. }
+                            | Event::Text(_)
+                            | Event::Paste(_)
+                            | Event::Copy
+                            | Event::Cut
+                    )
+                })
+            });
         }
     }
 
@@ -86,7 +109,9 @@ impl App {
         let slow = job.since.elapsed() >= QUIET;
         let mut cover = egui::Modal::new(Id::new("job"));
         if !slow {
-            cover = cover.backdrop_color(Color32::TRANSPARENT).frame(egui::Frame::NONE);
+            cover = cover
+                .backdrop_color(Color32::TRANSPARENT)
+                .frame(egui::Frame::NONE);
         }
         cover.show(ctx, |ui| {
             if slow {

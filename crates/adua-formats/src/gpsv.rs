@@ -66,7 +66,10 @@ fn wrap2(p: &[u8]) -> Vec<u8> {
 }
 
 fn view_number(name: &str) -> Option<u32> {
-    name.strip_prefix("Content/ScoreViews/")?.strip_suffix(".gpsv")?.parse().ok()
+    name.strip_prefix("Content/ScoreViews/")?
+        .strip_suffix(".gpsv")?
+        .parse()
+        .ok()
 }
 
 /// The views among these archive entries in order: the full score's, then each track's own.
@@ -79,7 +82,9 @@ pub fn view_names<'a>(names: impl Iterator<Item = &'a str>) -> Vec<&'a str> {
 /// `per_line` bars on each line, the last one taking what is left.
 pub fn uniform(nbars: usize, per_line: usize) -> Vec<usize> {
     let per_line = per_line.max(1);
-    (0..nbars.div_ceil(per_line)).map(|i| per_line.min(nbars - i * per_line)).collect()
+    (0..nbars.div_ceil(per_line))
+        .map(|i| per_line.min(nbars - i * per_line))
+        .collect()
 }
 
 /// One view: its name, the staves it shows (track, kind), the number of bars,
@@ -241,7 +246,13 @@ fn fields(data: &[u8]) -> Option<Vec<Field<'_>>> {
             }
             _ => return None,
         }
-        out.push(Field { number, wire, value, body, raw: &data[start..at] });
+        out.push(Field {
+            number,
+            wire,
+            value,
+            body,
+            raw: &data[start..at],
+        });
     }
     Some(out)
 }
@@ -277,7 +288,9 @@ fn tick_of(time: &[u8]) -> Option<u32> {
 
 /// The spacing of each bar of a view, in the bars' order.
 pub fn bar_spacing(view: &[u8]) -> Vec<BarSpacing> {
-    let Some(top) = fields(view) else { return vec![] };
+    let Some(top) = fields(view) else {
+        return vec![];
+    };
     top.iter()
         .filter(|f| f.number == 3)
         .map(|bar| {
@@ -295,7 +308,10 @@ pub fn bar_spacing(view: &[u8]) -> Vec<BarSpacing> {
                 } else if f.number == 6 {
                     for beat in inner.iter().filter(|b| b.number == 1) {
                         let parts = fields(beat.body).unwrap_or_default();
-                        let tick = parts.iter().find(|p| p.number == 1).and_then(|p| tick_of(p.body));
+                        let tick = parts
+                            .iter()
+                            .find(|p| p.number == 1)
+                            .and_then(|p| tick_of(p.body));
                         let place = parts.iter().find(|p| p.number == 2).and_then(read_float);
                         if let (Some(tick), Some(place)) = (tick, place) {
                             s.beats.push((tick, place.clamp(-1.0, 2.0)));
@@ -361,7 +377,9 @@ fn respaced(bar: &[u8], s: &BarSpacing) -> Option<Vec<u8>> {
 /// one whose spacing is already this.
 pub fn with_bar_spacing(view: &[u8], spacing: &[BarSpacing]) -> Vec<u8> {
     let now = bar_spacing(view);
-    let Some(top) = fields(view) else { return view.to_vec() };
+    let Some(top) = fields(view) else {
+        return view.to_vec();
+    };
     let mut out = vec![];
     let mut bar = 0;
     for f in top {
@@ -390,14 +408,24 @@ mod tests {
     #[test]
     fn writes_spacing_as_guitar_pro_does() {
         let entry = |s: &BarSpacing| respaced(&[0x10, 0x01, 0x32, 0x00], s).unwrap();
-        let wide = BarSpacing { width: 58.24, by_hand: true, beats: vec![] };
+        let wide = BarSpacing {
+            width: 58.24,
+            by_hand: true,
+            beats: vec![],
+        };
         let mut want = vec![0x10, 0x01, 0x22, 0x07, 0x0d];
         want.extend_from_slice(&58.24f32.to_le_bytes());
         want.extend_from_slice(&[0x10, 0x01, 0x32, 0x00]);
         assert_eq!(entry(&wide), want);
         // The beat at seven halves of a quarter.
-        let moved = BarSpacing { width: 0.0, by_hand: false, beats: vec![(QUARTER * 7 / 2, 0.9494)] };
-        let mut want = vec![0x10, 0x01, 0x32, 0x0d, 0x0a, 0x0b, 0x0a, 0x04, 0x08, 0x07, 0x10, 0x02, 0x15];
+        let moved = BarSpacing {
+            width: 0.0,
+            by_hand: false,
+            beats: vec![(QUARTER * 7 / 2, 0.9494)],
+        };
+        let mut want = vec![
+            0x10, 0x01, 0x32, 0x0d, 0x0a, 0x0b, 0x0a, 0x04, 0x08, 0x07, 0x10, 0x02, 0x15,
+        ];
         want.extend_from_slice(&0.9494f32.to_le_bytes());
         assert_eq!(entry(&moved), want);
     }
@@ -407,12 +435,23 @@ mod tests {
         let plain = view("Full score", &[(0, 0)], 3, &[3]);
         assert_eq!(bar_spacing(&plain), vec![BarSpacing::default(); 3]);
         let mut spaced = vec![BarSpacing::default(); 3];
-        spaced[0] = BarSpacing { width: 58.24, by_hand: false, beats: vec![(0, 0.1), (QUARTER * 7 / 2, 0.9494)] };
-        spaced[1] = BarSpacing { width: 68.5496, by_hand: true, beats: vec![] };
+        spaced[0] = BarSpacing {
+            width: 58.24,
+            by_hand: false,
+            beats: vec![(0, 0.1), (QUARTER * 7 / 2, 0.9494)],
+        };
+        spaced[1] = BarSpacing {
+            width: 68.5496,
+            by_hand: true,
+            beats: vec![],
+        };
         let written = with_bar_spacing(&plain, &spaced);
         assert_eq!(bar_spacing(&written), spaced);
         // Taking it away again gives the view as it was.
-        assert_eq!(with_bar_spacing(&written, &vec![BarSpacing::default(); 3]), plain);
+        assert_eq!(
+            with_bar_spacing(&written, &vec![BarSpacing::default(); 3]),
+            plain
+        );
         // Nothing to change: not a byte differs. Rubbish is left alone.
         assert_eq!(with_bar_spacing(&written, &spaced), written);
         assert_eq!(with_bar_spacing(&[0xff, 0xff], &spaced), vec![0xff, 0xff]);
@@ -432,8 +471,14 @@ mod tests {
     /// more there than Adua writes).
     #[test]
     fn matches_views_saved_by_guitar_pro() {
-        assert_eq!(view("Steel Guitar", &[], 0, &[]), part("Content/ScoreViews/2.gpsv"));
-        assert_eq!(view("Electric Bass", &[], 0, &[]), part("Content/ScoreViews/3.gpsv"));
+        assert_eq!(
+            view("Steel Guitar", &[], 0, &[]),
+            part("Content/ScoreViews/2.gpsv")
+        );
+        assert_eq!(
+            view("Electric Bass", &[], 0, &[]),
+            part("Content/ScoreViews/3.gpsv")
+        );
         let full = part("Content/ScoreViews/1.gpsv");
         let ours = view("Full score", &[], 12, &uniform(12, 4));
         assert!(full.starts_with(&ours), "the name and the 12 bars differ");

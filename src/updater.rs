@@ -1,11 +1,13 @@
 //! Getting and installing a newer Adua (the window is in `app/update.rs`). Only a copy put there
 //! by the Windows installer updates itself.
 //!
-//! The installer can't replace a running program, so Adua downloads it, checks it against the
-//! release's `SHA256SUMS.txt`, copies itself to a folder of its own under the temporary files and
+//! The installer can't replace a running program, so Adua first checks that the release's
+//! `SHA256SUMS.txt` is signed with the owner's minisign key (`update-key.pub`, signed by hand with
+//! `tools/sign-release.ps1`), downloads the installer, checks it against those sums, copies itself to a folder of its own under the temporary files and
 //! starts that copy as a helper (`--finish-update`). Adua then closes; the helper waits for that,
 //! runs the installer and starts Adua again with `--after-update=<the installer's exit code>`.
 
+use minisign_verify::{PublicKey, Signature};
 use sha2::{Digest, Sha256};
 use std::ffi::OsString;
 use std::io::Read;
@@ -18,6 +20,14 @@ use std::time::Duration;
 pub const DOWNLOADS: &str = "https://github.com/CodeGator/Adua/releases/download/";
 /// The name of a release's list of checksums.
 pub const SUMS: &str = "SHA256SUMS.txt";
+/// The release file holding the owner's signature of [`SUMS`].
+pub const SIGNATURE: &str = "SHA256SUMS.txt.minisig";
+/// The key that signs releases (minisign's `.pub` file). Only sums it signed are believed.
+const UPDATE_KEY: &str = include_str!("update-key.pub");
+/// The longest list of sums that is read. An SLH-DSA signature, which `minisign` 2 makes, is
+/// about 10 000 bytes written out as text, so that file's limit is larger.
+const MOST_SUMS: u64 = 64 * 1024;
+const MOST_SIGNATURE: u64 = 32 * 1024;
 /// The first argument of a run that is the helper.
 pub const FINISH: &str = "--finish-update";
 /// Starts the argument that tells a restarted Adua how the installer ended.
@@ -34,6 +44,7 @@ pub struct Package {
     pub name: String,
     pub url: String,
     pub sums_url: String,
+    pub signature_url: String,
     /// In bytes, for showing how far the download is.
     pub size: u64,
 }
@@ -67,7 +78,11 @@ impl Ready {
     /// For tests: one whose helper doesn't exist, so nothing can be run.
     pub fn sample() -> Ready {
         let nowhere = std::env::temp_dir().join("adua-no-such-folder");
-        Ready { msi: nowhere.join("a.msi"), helper: nowhere.join("adua-update.exe"), scope: Scope::User }
+        Ready {
+            msi: nowhere.join("a.msi"),
+            helper: nowhere.join("adua-update.exe"),
+            scope: Scope::User,
+        }
     }
 }
 
@@ -76,7 +91,8 @@ pub fn expected_sum(sums: &str, name: &str) -> Option<String> {
     sums.lines().find_map(|line| {
         let (sum, file) = line.split_once(char::is_whitespace)?;
         let file = file.trim().trim_start_matches('*');
-        (file == name && sum.len() == 64 && sum.bytes().all(|b| b.is_ascii_hexdigit())).then(|| sum.to_ascii_lowercase())
+        (file == name && sum.len() == 64 && sum.bytes().all(|b| b.is_ascii_hexdigit()))
+            .then(|| sum.to_ascii_lowercase())
     })
 }
 
@@ -93,33 +109,78 @@ fn sha256_of(path: &Path) -> std::io::Result<String> {
     }
 }
 
+/// Checks that `signature` is `key`'s signature of exactly `sums`. Only sums that pass are
+/// believed.
+fn verify_sums(sums: &str, signature: &str, key: &str) -> Result<(), String> {
+    let key = PublicKey::decode(key).map_err(|_| {
+        "This copy of Adua has no valid key to check updates with, so none was installed."
+            .to_string()
+    })?;
+    let signature = Signature::decode(signature)
+        .map_err(|_| "The release's signature couldn't be read, so it wasn't installed.")?;
+    // Not `allow_legacy`: only the signatures `minisign` makes today.
+    key.verify(sums.as_bytes(), &signature, false).map_err(|_| {
+        "The release's checksums aren't signed with Adua's key, so it wasn't installed.".to_string()
+    })
+}
+
 /// Whether the file at `path` is the one the list of sums names `name`.
 fn check(path: &Path, sums: &str, name: &str) -> Result<(), String> {
     let Some(want) = expected_sum(sums, name) else {
-        return Err("The release's list of checksums doesn't name the installer, so it wasn't installed.".into());
+        return Err(
+            "The release's list of checksums doesn't name the installer, so it wasn't installed."
+                .into(),
+        );
     };
     match sha256_of(path) {
         Ok(got) if got == want => Ok(()),
-        Ok(_) => Err("The download doesn't match the release's checksum, so it wasn't installed.".into()),
+        Ok(_) => {
+            Err("The download doesn't match the release's checksum, so it wasn't installed.".into())
+        }
         Err(e) => Err(format!("The download couldn't be read: {e}")),
     }
 }
 
 /// Fetches `url` into the file `to` with `curl`, calling `progress` with the bytes so far.
-fn fetch_file(url: &str, to: &Path, cancel: &AtomicBool, progress: &dyn Fn(u64)) -> Result<(), String> {
+fn fetch_file(
+    url: &str,
+    to: &Path,
+    most: u64,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(u64),
+) -> Result<(), String> {
     if !url.starts_with(DOWNLOADS) {
         return Err("The release's files aren't where Adua expects them.".into());
     }
     let mut cmd = Command::new(crate::programs::curl());
     // As for the version check; a download that stalls for a minute is given up.
-    cmd.args(["--disable", "--proto", "=https", "--proto-redir", "=https", "--max-filesize"])
-        .arg(LARGEST.to_string())
-        .args(["--silent", "--location", "--fail", "--connect-timeout", "20", "--speed-limit", "100", "--speed-time", "60"])
-        .args(["--header", "User-Agent: Adua", "--output"])
-        .arg(to)
-        .arg(url);
+    cmd.args([
+        "--disable",
+        "--proto",
+        "=https",
+        "--proto-redir",
+        "=https",
+        "--max-filesize",
+    ])
+    .arg(most.to_string())
+    .args([
+        "--silent",
+        "--location",
+        "--fail",
+        "--connect-timeout",
+        "20",
+        "--speed-limit",
+        "100",
+        "--speed-time",
+        "60",
+    ])
+    .args(["--header", "User-Agent: Adua", "--output"])
+    .arg(to)
+    .arg(url);
     no_console(&mut cmd);
-    let mut child = cmd.spawn().map_err(|_| "Adua couldn't start the program it uses to go online (curl).".to_string())?;
+    let mut child = cmd
+        .spawn()
+        .map_err(|_| "Adua couldn't start the program it uses to go online (curl).".to_string())?;
     loop {
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
@@ -130,7 +191,12 @@ fn fetch_file(url: &str, to: &Path, cancel: &AtomicBool, progress: &dyn Fn(u64))
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
             Ok(None) => std::thread::sleep(Duration::from_millis(150)),
-            _ => return Err("The download didn't finish. Check the internet connection and try again.".into()),
+            _ => {
+                return Err(
+                    "The download didn't finish. Check the internet connection and try again."
+                        .into(),
+                );
+            }
         }
     }
 }
@@ -154,7 +220,9 @@ fn new_folder() -> std::io::Result<PathBuf> {
             let _ = std::fs::remove_dir_all(old.path());
         }
     }
-    let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_nanos());
+    let stamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_nanos());
     let folder = temp.join(format!("{FOLDER}{}-{stamp}", std::process::id()));
     std::fs::create_dir(&folder)?;
     Ok(folder)
@@ -162,7 +230,12 @@ fn new_folder() -> std::io::Result<PathBuf> {
 
 /// Downloads the installer and its checksum, checks one against the other and sets out the
 /// helper. Takes a while: call it away from the window's thread.
-pub fn download(package: &Package, scope: Scope, cancel: &AtomicBool, progress: &dyn Fn(u64)) -> Result<Ready, String> {
+pub fn download(
+    package: &Package,
+    scope: Scope,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(u64),
+) -> Result<Ready, String> {
     let folder = new_folder().map_err(|e| format!("There was nowhere to put the download: {e}"))?;
     let made = prepare(package, scope, &folder, cancel, progress);
     if made.is_err() {
@@ -171,12 +244,38 @@ pub fn download(package: &Package, scope: Scope, cancel: &AtomicBool, progress: 
     made
 }
 
-fn prepare(package: &Package, scope: Scope, folder: &Path, cancel: &AtomicBool, progress: &dyn Fn(u64)) -> Result<Ready, String> {
+fn prepare(
+    package: &Package,
+    scope: Scope,
+    folder: &Path,
+    cancel: &AtomicBool,
+    progress: &dyn Fn(u64),
+) -> Result<Ready, String> {
     let sums = folder.join(SUMS);
-    fetch_file(&package.sums_url, &sums, cancel, &|_| {})?;
+    fetch_file(&package.sums_url, &sums, MOST_SUMS, cancel, &|_| {})?;
+    let signature = folder.join(SIGNATURE);
+    fetch_file(
+        &package.signature_url,
+        &signature,
+        MOST_SIGNATURE,
+        cancel,
+        &|_| {},
+    )
+    .map_err(|e| {
+        if e == "Cancelled." {
+            e
+        } else {
+            "The release isn't signed, so it wasn't installed.".into()
+        }
+    })?;
+    let sums = std::fs::read_to_string(&sums)
+        .map_err(|e| format!("The checksums couldn't be read: {e}"))?;
+    let signature = std::fs::read_to_string(&signature)
+        .map_err(|e| format!("The signature couldn't be read: {e}"))?;
+    // Before the installer is fetched: unsigned sums are not believed.
+    verify_sums(&sums, &signature, UPDATE_KEY)?;
     let msi = folder.join(&package.name);
-    fetch_file(&package.url, &msi, cancel, progress)?;
-    let sums = std::fs::read_to_string(&sums).map_err(|e| format!("The checksums couldn't be read: {e}"))?;
+    fetch_file(&package.url, &msi, LARGEST, cancel, progress)?;
     check(&msi, &sums, &package.name)?;
     let helper = folder.join("adua-update.exe");
     std::env::current_exe()
@@ -189,7 +288,11 @@ fn prepare(package: &Package, scope: Scope, folder: &Path, cancel: &AtomicBool, 
 pub fn start_helper(ready: &Ready) -> Result<(), String> {
     let own = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut cmd = Command::new(&ready.helper);
-    cmd.arg(FINISH).arg(std::process::id().to_string()).arg(ready.scope.word()).arg(&ready.msi).arg(own);
+    cmd.arg(FINISH)
+        .arg(std::process::id().to_string())
+        .arg(ready.scope.word())
+        .arg(&ready.msi)
+        .arg(own);
     if let Some(folder) = ready.helper.parent() {
         // Not the program's folder, which the installer is about to change.
         cmd.current_dir(folder);
@@ -200,7 +303,12 @@ pub fn start_helper(ready: &Ready) -> Result<(), String> {
 /// What the installer is run with: a progress bar and no questions, but for Windows' own
 /// permission question when the copy is everyone's.
 fn installer_args(msi: &Path, scope: Scope) -> Vec<OsString> {
-    let mut args: Vec<OsString> = vec!["/i".into(), msi.into(), "/passive".into(), "/norestart".into()];
+    let mut args: Vec<OsString> = vec![
+        "/i".into(),
+        msi.into(),
+        "/passive".into(),
+        "/norestart".into(),
+    ];
     if scope == Scope::Machine {
         // Without it the installer refuses to put a second copy beside everyone's.
         args.push("ALLUSERS=1".into());
@@ -210,14 +318,24 @@ fn installer_args(msi: &Path, scope: Scope) -> Vec<OsString> {
 
 /// The helper's whole run (`--finish-update <process> <user|machine> <installer> <program>`).
 pub fn finish(args: &[OsString]) {
-    let [process, scope, msi, program] = args else { return };
-    let Some(process) = process.to_str().and_then(|p| p.parse::<u32>().ok()) else { return };
-    let scope = if scope == "machine" { Scope::Machine } else { Scope::User };
+    let [process, scope, msi, program] = args else {
+        return;
+    };
+    let Some(process) = process.to_str().and_then(|p| p.parse::<u32>().ok()) else {
+        return;
+    };
+    let scope = if scope == "machine" {
+        Scope::Machine
+    } else {
+        Scope::User
+    };
     // Adua is still there after a good while: leave everything as it is.
     if !windows::wait_for(process, Duration::from_secs(120)) {
         return;
     }
-    let status = Command::new(windows::msiexec()).args(installer_args(Path::new(msi), scope)).status();
+    let status = Command::new(windows::msiexec())
+        .args(installer_args(Path::new(msi), scope))
+        .status();
     let code = status.ok().and_then(|s| s.code()).unwrap_or(-1);
     let program = Path::new(program);
     let mut again = Command::new(program);
@@ -248,10 +366,20 @@ mod windows {
     use std::os::windows::ffi::OsStringExt;
     use std::path::{Path, PathBuf};
     use std::time::Duration;
-    use windows_sys::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, INVALID_HANDLE_VALUE, WAIT_OBJECT_0};
-    use windows_sys::Win32::System::Diagnostics::ToolHelp::{CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW, TH32CS_SNAPPROCESS};
-    use windows_sys::Win32::System::Registry::{HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW};
-    use windows_sys::Win32::System::Threading::{OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE, QueryFullProcessImageNameW, WaitForSingleObject};
+    use windows_sys::Win32::Foundation::{
+        CloseHandle, ERROR_SUCCESS, INVALID_HANDLE_VALUE, WAIT_OBJECT_0,
+    };
+    use windows_sys::Win32::System::Diagnostics::ToolHelp::{
+        CreateToolhelp32Snapshot, PROCESSENTRY32W, Process32FirstW, Process32NextW,
+        TH32CS_SNAPPROCESS,
+    };
+    use windows_sys::Win32::System::Registry::{
+        HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, RRF_RT_REG_SZ, RegGetValueW,
+    };
+    use windows_sys::Win32::System::Threading::{
+        OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION, PROCESS_SYNCHRONIZE,
+        QueryFullProcessImageNameW, WaitForSingleObject,
+    };
 
     pub fn msiexec() -> PathBuf {
         let root = std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into());
@@ -269,7 +397,15 @@ mod windows {
         let mut bytes = 2048u32;
         // SAFETY: both names end in a zero, and `bytes` is the size of `text`.
         let result = unsafe {
-            RegGetValueW(root, key.as_ptr(), name.as_ptr(), RRF_RT_REG_SZ, std::ptr::null_mut(), text.as_mut_ptr().cast(), &raw mut bytes)
+            RegGetValueW(
+                root,
+                key.as_ptr(),
+                name.as_ptr(),
+                RRF_RT_REG_SZ,
+                std::ptr::null_mut(),
+                text.as_mut_ptr().cast(),
+                &raw mut bytes,
+            )
         };
         if result != ERROR_SUCCESS {
             return None;
@@ -287,10 +423,13 @@ mod windows {
     pub fn installed_scope() -> Option<Scope> {
         let exe = std::env::current_exe().ok()?;
         let folder = exe.parent()?;
-        [(HKEY_CURRENT_USER, Scope::User), (HKEY_LOCAL_MACHINE, Scope::Machine)]
-            .into_iter()
-            .find(|&(root, _)| install_dir(root).is_some_and(|dir| same_place(&dir, folder)))
-            .map(|(_, scope)| scope)
+        [
+            (HKEY_CURRENT_USER, Scope::User),
+            (HKEY_LOCAL_MACHINE, Scope::Machine),
+        ]
+        .into_iter()
+        .find(|&(root, _)| install_dir(root).is_some_and(|dir| same_place(&dir, folder)))
+        .map(|(_, scope)| scope)
     }
 
     /// The program file of a running process, where Windows will say.
@@ -303,7 +442,8 @@ mod windows {
         let mut text = vec![0u16; 4096];
         let mut length = 4096u32;
         // SAFETY: `handle` is open, and `length` is the size of `text`.
-        let ok = unsafe { QueryFullProcessImageNameW(handle, 0, text.as_mut_ptr(), &raw mut length) };
+        let ok =
+            unsafe { QueryFullProcessImageNameW(handle, 0, text.as_mut_ptr(), &raw mut length) };
         // SAFETY: `handle` was opened above and isn't used again.
         unsafe { CloseHandle(handle) };
         (ok != 0).then(|| PathBuf::from(OsString::from_wide(&text[..length as usize])))
@@ -311,7 +451,9 @@ mod windows {
 
     /// Whether another Adua is running from the same program file.
     pub fn others_running() -> bool {
-        let Ok(own) = std::env::current_exe() else { return false };
+        let Ok(own) = std::env::current_exe() else {
+            return false;
+        };
         // SAFETY: a snapshot of the processes needs no arguments of ours.
         let list = unsafe { CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) };
         if list == INVALID_HANDLE_VALUE {
@@ -325,7 +467,8 @@ mod windows {
         let mut found = false;
         while more != 0 && !found {
             let process = entry.th32ProcessID;
-            found = process != std::process::id() && program_of(process).is_some_and(|p| same_place(&p, &own));
+            found = process != std::process::id()
+                && program_of(process).is_some_and(|p| same_place(&p, &own));
             // SAFETY: as for the first.
             more = unsafe { Process32NextW(list, &raw mut entry) };
         }
@@ -383,8 +526,15 @@ mod tests {
 
     #[test]
     fn the_sum_of_the_named_file_is_found() {
-        let sums = format!("{}  adua-1.0.0-windows-x64-portable.zip\n{}  adua-1.0.0-windows-x64.msi\n", "0".repeat(64), ABC.to_uppercase());
-        assert_eq!(expected_sum(&sums, "adua-1.0.0-windows-x64.msi").as_deref(), Some(ABC));
+        let sums = format!(
+            "{}  adua-1.0.0-windows-x64-portable.zip\n{}  adua-1.0.0-windows-x64.msi\n",
+            "0".repeat(64),
+            ABC.to_uppercase()
+        );
+        assert_eq!(
+            expected_sum(&sums, "adua-1.0.0-windows-x64.msi").as_deref(),
+            Some(ABC)
+        );
         assert_eq!(expected_sum(&sums, "adua-2.0.0-windows-x64.msi"), None);
         assert_eq!(expected_sum("short  a.msi", "a.msi"), None);
     }
@@ -401,11 +551,40 @@ mod tests {
         let _ = std::fs::remove_file(&file);
     }
 
+    /// The test vector of the `minisign-verify` crate: a key, and its signature of the bytes `test`.
+    const TEST_KEY: &str = "untrusted comment: minisign public key E7620F1842B4E81F\n\
+RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
+    const TEST_SIGNATURE: &str = "untrusted comment: signature from minisign secret key\n\
+RUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\n\
+trusted comment: timestamp:1556193335\tfile:test\n\
+y/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==";
+
+    #[test]
+    fn only_the_keys_own_signature_of_the_exact_sums_is_believed() {
+        assert!(verify_sums("test", TEST_SIGNATURE, TEST_KEY).is_ok());
+        let flipped = TEST_SIGNATURE.replace("y/rUw2y8", "y/rUw2y9");
+        for (sums, signature, key, why) in [
+            ("Test", TEST_SIGNATURE, TEST_KEY, "aren't signed"),
+            ("test", flipped.as_str(), TEST_KEY, "aren't signed"),
+            ("test", "nonsense", TEST_KEY, "couldn't be read"),
+            ("test", TEST_SIGNATURE, "REPLACE_ME", "no valid key"),
+        ] {
+            let problem = verify_sums(sums, signature, key).unwrap_err();
+            assert!(problem.contains(why), "{why}: {problem}");
+        }
+        // The key that ships is a key, once `tools/sign-release.ps1 -Init` has made it (this
+        // signature isn't its, so only the signature is refused).
+        if !UPDATE_KEY.contains("REPLACE_ME") {
+            let shipped = verify_sums("test", TEST_SIGNATURE, UPDATE_KEY).unwrap_err();
+            assert!(!shipped.contains("no valid key"), "{shipped}");
+        }
+    }
+
     #[test]
     fn only_adua_s_own_releases_are_downloaded_from() {
         let nowhere = std::env::temp_dir().join("adua-never-written");
         let no = AtomicBool::new(false);
-        assert!(fetch_file("https://example.com/adua.msi", &nowhere, &no, &|_| {}).is_err());
+        assert!(fetch_file("https://example.com/adua.msi", &nowhere, 1, &no, &|_| {}).is_err());
         assert!(!nowhere.exists());
     }
 
@@ -413,7 +592,10 @@ mod tests {
     fn the_installer_is_told_who_the_copy_is_for() {
         let args = |scope| installer_args(Path::new("a.msi"), scope);
         assert_eq!(args(Scope::User), ["/i", "a.msi", "/passive", "/norestart"]);
-        assert_eq!(args(Scope::Machine).last(), Some(&OsString::from("ALLUSERS=1")));
+        assert_eq!(
+            args(Scope::Machine).last(),
+            Some(&OsString::from("ALLUSERS=1"))
+        );
     }
 
     #[test]

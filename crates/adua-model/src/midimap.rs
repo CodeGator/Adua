@@ -2,8 +2,8 @@
 //! on, the messages that choose a sound, pitch bends, and reading what a device sends
 //! (controls, notes, chords). Nothing here opens a device (see `adua-audio`).
 
-use crate::num;
 use crate::model::{InstrumentType, MidiSetup, Patch, Track};
+use crate::num;
 use std::time::{Duration, Instant};
 
 /// The channel (0-based) that carries drums.
@@ -31,7 +31,12 @@ pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
             port[STRING_CHANNEL as usize..].fill(true);
         }
     }
-    for m in tracks.iter().filter(|t| !is_drums(t)).filter_map(|t| t.midi).filter(|m| !m.per_string) {
+    for m in tracks
+        .iter()
+        .filter(|t| !is_drums(t))
+        .filter_map(|t| t.midi)
+        .filter(|m| !m.per_string)
+    {
         let port = &mut taken[(m.port as usize).min(PORTS - 1)];
         port[(m.channel & 15) as usize] = true;
         port[(m.effects & 15) as usize] = true;
@@ -41,11 +46,20 @@ pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
         .enumerate()
         .map(|(ti, t)| match t.midi {
             Some(m) => m,
-            None if is_drums(t) => MidiSetup { port: 0, channel: DRUM_CHANNEL, effects: DRUM_CHANNEL, per_string: false },
+            None if is_drums(t) => MidiSetup {
+                port: 0,
+                channel: DRUM_CHANNEL,
+                effects: DRUM_CHANNEL,
+                per_string: false,
+            },
             None => {
-                let free = |port: &[bool; 16]| (0..16u8).filter(|&c| !port[c as usize]).collect::<Vec<_>>();
+                let free = |port: &[bool; 16]| {
+                    (0..16u8).filter(|&c| !port[c as usize]).collect::<Vec<_>>()
+                };
                 // A port with two channels left, else one with one.
-                let found = [2, 1].iter().find_map(|&want| (0..PORTS).find(|&p| free(&taken[p]).len() >= want));
+                let found = [2, 1]
+                    .iter()
+                    .find_map(|&want| (0..PORTS).find(|&p| free(&taken[p]).len() >= want));
                 let (port, channel, effects) = match found {
                     Some(p) => {
                         let f = free(&taken[p]);
@@ -59,7 +73,12 @@ pub fn connections(tracks: &[Track]) -> Vec<MidiSetup> {
                 };
                 taken[port][channel as usize] = true;
                 taken[port][effects as usize] = true;
-                MidiSetup { port: num::fit::<u8>(port), channel, effects, per_string: false }
+                MidiSetup {
+                    port: num::fit::<u8>(port),
+                    channel,
+                    effects,
+                    per_string: false,
+                }
             }
         })
         .collect()
@@ -91,7 +110,9 @@ impl Playing {
     /// Every channel the track uses, each once.
     pub fn all(&self, strings: usize) -> Vec<u8> {
         if self.per_string {
-            return (0..num::fit::<u8>(strings.min(6))).map(|s| self.of(s, false)).collect();
+            return (0..num::fit::<u8>(strings.min(6)))
+                .map(|s| self.of(s, false))
+                .collect();
         }
         let mut all = vec![self.channel, self.effects];
         all.dedup();
@@ -103,8 +124,16 @@ impl Playing {
 /// ports are moved apart, giving up the second channels if there aren't enough.
 pub fn playing(tracks: &[Track]) -> Vec<Playing> {
     let set = connections(tracks);
-    let melodic = || tracks.iter().zip(&set).filter(|(t, m)| !is_drums(t) && !m.per_string).map(|(_, m)| *m);
-    let mut keys: Vec<(u8, u8)> = melodic().flat_map(|m| [(m.port, m.channel), (m.port, m.effects)]).collect();
+    let melodic = || {
+        tracks
+            .iter()
+            .zip(&set)
+            .filter(|(t, m)| !is_drums(t) && !m.per_string)
+            .map(|(_, m)| *m)
+    };
+    let mut keys: Vec<(u8, u8)> = melodic()
+        .flat_map(|m| [(m.port, m.channel), (m.port, m.effects)])
+        .collect();
     keys.sort_unstable();
     keys.dedup();
     let one_each = keys.len() > 15;
@@ -138,18 +167,30 @@ pub fn playing(tracks: &[Track]) -> Vec<Playing> {
         .zip(&set)
         .map(|(t, m)| {
             if is_drums(t) {
-                return Playing { channel: DRUM_CHANNEL, effects: DRUM_CHANNEL, per_string: false };
+                return Playing {
+                    channel: DRUM_CHANNEL,
+                    effects: DRUM_CHANNEL,
+                    per_string: false,
+                };
             }
             let at = |c: u8| *to.get(&(m.port, c)).unwrap_or(&(c & 15));
             let effects = if one_each { m.channel } else { m.effects };
-            Playing { channel: at(m.channel), effects: at(effects), per_string: m.per_string }
+            Playing {
+                channel: at(m.channel),
+                effects: at(effects),
+                per_string: m.per_string,
+            }
         })
         .collect()
 }
 
 /// What chooses a sound on a channel: the bank (controllers 0 and 32), then the program.
 pub fn sound_messages(ch: u8, patch: &Patch) -> [Vec<u8>; 3] {
-    [vec![0xB0 | ch, 0, patch.msb & 127], vec![0xB0 | ch, 32, patch.lsb & 127], vec![0xC0 | ch, patch.program & 127]]
+    [
+        vec![0xB0 | ch, 0, patch.msb & 127],
+        vec![0xB0 | ch, 32, patch.lsb & 127],
+        vec![0xC0 | ch, patch.program & 127],
+    ]
 }
 
 /// The pitch of a Note On message (any channel, velocity above 0), if that is what this is.
@@ -207,7 +248,9 @@ impl Control {
     /// is a switch that sends nothing on letting go. With `every`, for a switch that sends on
     /// and off by turns, each message is a press.
     pub fn is_press(self, value: u8, last: Option<u8>, every: bool) -> bool {
-        self.kind != ControlKind::Controller || every || (value >= 64 && last.is_none_or(|l| l < 64 || l == value))
+        self.kind != ControlKind::Controller
+            || every
+            || (value >= 64 && last.is_none_or(|l| l < 64 || l == value))
     }
 }
 
@@ -232,7 +275,14 @@ pub fn control_message(bytes: &[u8]) -> Option<(Control, u8)> {
         (0xC0, &[_, number, ..]) => (ControlKind::Program, number, 127),
         _ => return None,
     };
-    (number < 128 && value < 128).then_some((Control { kind, channel: status & 15, number }, value))
+    (number < 128 && value < 128).then_some((
+        Control {
+            kind,
+            channel: status & 15,
+            number,
+        },
+        value,
+    ))
 }
 
 /// The string and fret that play `pitch` on a track, or None when the track can't play it.
@@ -240,19 +290,28 @@ pub fn control_message(bytes: &[u8]) -> Option<(Control, u8)> {
 /// `used` are the strings already carrying a note in the beat, which are avoided when
 /// another will do. Instruments without strings keep their notes on virtual strings that
 /// start at pitch 0, so the fret is the pitch and the string is any free one.
-pub fn string_and_fret(track: &Track, pitch: u8, prefer: usize, used: &[u8]) -> Option<(usize, u8)> {
+pub fn string_and_fret(
+    track: &Track,
+    pitch: u8,
+    prefer: usize,
+    used: &[u8],
+) -> Option<(usize, u8)> {
     let n = track.strings();
     if n == 0 {
         return None;
     }
     if !track.has_strings() {
-        let free = (0..n).find(|s| !used.contains(&num::fit::<u8>(*s))).unwrap_or(0);
+        let free = (0..n)
+            .find(|s| !used.contains(&num::fit::<u8>(*s)))
+            .unwrap_or(0);
         return Some((free, pitch));
     }
     let fret_on = |s: usize| -> Option<u8> {
         let base = track.tuning[s] as i32 + track.capo_at(s) as i32;
         let f = pitch as i32 - base;
-        (0..=track.frets as i32).contains(&f).then_some(num::fit::<u8>(f))
+        (0..=track.frets as i32)
+            .contains(&f)
+            .then_some(num::fit::<u8>(f))
     };
     // The cursor's string, unless another note of the beat already sits on it.
     if prefer < n
@@ -274,12 +333,19 @@ pub const CHORD_WINDOW: Duration = Duration::from_millis(60);
 /// The next chord from the notes played, once its window has closed: the first note and every
 /// note within `window` of it, lowest first and without repeats. None while the window is still
 /// open (more notes may come) or when nothing was played.
-pub fn take_ready_chord(pending: &mut Vec<(u8, Instant)>, now: Instant, window: Duration) -> Option<Vec<u8>> {
+pub fn take_ready_chord(
+    pending: &mut Vec<(u8, Instant)>,
+    now: Instant,
+    window: Duration,
+) -> Option<Vec<u8>> {
     let first = pending.first()?.1;
     if now.saturating_duration_since(first) < window {
         return None;
     }
-    let n = pending.iter().take_while(|p| p.1.saturating_duration_since(first) < window).count();
+    let n = pending
+        .iter()
+        .take_while(|p| p.1.saturating_duration_since(first) < window)
+        .count();
     let mut pitches: Vec<u8> = pending.drain(..n).map(|p| p.0).collect();
     pitches.sort_unstable();
     pitches.dedup();
@@ -324,7 +390,11 @@ pub const BEND_RANGE: f32 = 12.0;
 
 /// The pitch bend message value for a bend in semitones (8192 is no bend).
 pub fn bend_value(semis: f32) -> u16 {
-    num::whole::<u16>((8192.0 + semis / BEND_RANGE * 8192.0).round().clamp(0.0, 16383.0))
+    num::whole::<u16>(
+        (8192.0 + semis / BEND_RANGE * 8192.0)
+            .round()
+            .clamp(0.0, 16383.0),
+    )
 }
 
 /// A bend as the built-in sound plays it: (seconds, semitones) points, for the shapes
@@ -346,7 +416,10 @@ pub fn bend_curve(semis: f32, shape: u8, len_secs: f32) -> Vec<(f32, f32)> {
 /// note, a slide out of it (over its last 40%) and vibrato (5.5 Hz, fading in), as
 /// (seconds, semitones) points. A bend alone keeps its few points; anything else is sampled every
 /// 10 ms, which is how often the MIDI thread moves the pitch wheel.
-#[expect(clippy::too_many_arguments, reason = "each is a separate way a pitch moves")]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each is a separate way a pitch moves"
+)]
 pub fn pitch_curve(
     bend: f32,
     shape: u8,
@@ -365,11 +438,24 @@ pub fn pitch_curve(
     let bends = match whammy {
         Some(w) => {
             // The bar's own turns that fall within the note, and the note's two ends.
-            let turns = w.curve.points().iter().map(|p| p.0 * w.span - w.from).filter(|&t| t > 0.0 && t < len_secs);
-            let mut times: Vec<f32> = bends.iter().map(|p| p.0).chain(turns).chain([0.0, len_secs]).collect();
+            let turns = w
+                .curve
+                .points()
+                .iter()
+                .map(|p| p.0 * w.span - w.from)
+                .filter(|&t| t > 0.0 && t < len_secs);
+            let mut times: Vec<f32> = bends
+                .iter()
+                .map(|p| p.0)
+                .chain(turns)
+                .chain([0.0, len_secs])
+                .collect();
             times.sort_by(f32::total_cmp);
             times.dedup();
-            times.into_iter().map(|t| (t, curve_at(&bends, t) + w.at(t))).collect()
+            times
+                .into_iter()
+                .map(|t| (t, curve_at(&bends, t) + w.at(t)))
+                .collect()
         }
         None => bends,
     };
@@ -434,9 +520,21 @@ mod tests {
         // Up a whole tone, back to rest, then up a half tone.
         n.set_bend_points(&[(0, 0), (15, 100), (30, 0), (60, 50)]);
         let curve = n.bend_curve().expect("a custom bend");
-        let pts = pitch_curve(n.bend as f32 / 2.0, n.bend_kind, Some(&curve), None, 0.0, 0.0, None, 2.0);
+        let pts = pitch_curve(
+            n.bend as f32 / 2.0,
+            n.bend_kind,
+            Some(&curve),
+            None,
+            0.0,
+            0.0,
+            None,
+            2.0,
+        );
         assert_eq!(pts.len(), 4);
-        assert!((pts[1].0 - 0.5).abs() < 1e-4 && (pts[1].1 - 2.0).abs() < 1e-4, "{pts:?}");
+        assert!(
+            (pts[1].0 - 0.5).abs() < 1e-4 && (pts[1].1 - 2.0).abs() < 1e-4,
+            "{pts:?}"
+        );
         assert!(pts[2].1.abs() < 1e-4);
         assert!((pts[3].0 - 2.0).abs() < 1e-4 && (pts[3].1 - 1.0).abs() < 1e-4);
         // A plain bend with timing of its own is played as timed, though it isn't an own shape.
@@ -456,7 +554,10 @@ mod tests {
         let bar = crate::model::WhammyBar::new(w, 0.0, 2.0);
         let pts = pitch_curve(0.0, 0, None, Some(&bar), 0.0, 0.0, None, 2.0);
         assert_eq!(pts.len(), 3);
-        assert!((pts[1].0 - 1.0).abs() < 1e-4 && (pts[1].1 + 4.0).abs() < 1e-4, "{pts:?}");
+        assert!(
+            (pts[1].0 - 1.0).abs() < 1e-4 && (pts[1].1 + 4.0).abs() < 1e-4,
+            "{pts:?}"
+        );
         assert!(pts[2].1.abs() < 1e-4);
         // With a bend up a tone held for the note, the two add.
         let both = pitch_curve(2.0, 2, None, Some(&bar), 0.0, 0.0, None, 2.0);
@@ -464,11 +565,18 @@ mod tests {
         // A note that is half the beat's length stops halfway down: the curve is the beat's.
         let short = crate::model::WhammyBar::new(w, 0.0, 4.0);
         let pts = pitch_curve(0.0, 0, None, Some(&short), 0.0, 0.0, None, 2.0);
-        assert!((pts.last().unwrap().0 - 2.0).abs() < 1e-4 && (pts.last().unwrap().1 + 4.0).abs() < 1e-4, "{pts:?}");
+        assert!(
+            (pts.last().unwrap().0 - 2.0).abs() < 1e-4
+                && (pts.last().unwrap().1 + 4.0).abs() < 1e-4,
+            "{pts:?}"
+        );
         // The second half of that beat starts at the bottom and comes back up.
         let later = crate::model::WhammyBar::new(w, 2.0, 4.0);
         let pts = pitch_curve(0.0, 0, None, Some(&later), 0.0, 0.0, None, 2.0);
-        assert!((pts[0].1 + 4.0).abs() < 1e-4 && pts.last().unwrap().1.abs() < 1e-4, "{pts:?}");
+        assert!(
+            (pts[0].1 + 4.0).abs() < 1e-4 && pts.last().unwrap().1.abs() < 1e-4,
+            "{pts:?}"
+        );
         // All at rest is no whammy bar at all.
         fx.set_whammy_points(&[(0, 0), (60, 0)]);
         assert!(!fx.whammy && fx.whammy_curve().is_none());
@@ -482,7 +590,10 @@ mod tests {
             (n.bend, n.bend_kind, n.has_own_shape())
         };
         assert_eq!(kind(&[(0, 0), (10, 100), (60, 100)]), (4, 0, false));
-        assert_eq!(kind(&[(0, 0), (10, 100), (30, 100), (40, 0)]), (4, 1, false));
+        assert_eq!(
+            kind(&[(0, 0), (10, 100), (30, 100), (40, 0)]),
+            (4, 1, false)
+        );
         assert_eq!(kind(&[(0, 100), (60, 100)]), (4, 2, false));
         assert_eq!(kind(&[(0, 100), (30, 100), (60, 0)]), (4, 3, false));
         // Bend, release, bend; and a bend by halves.
@@ -491,7 +602,9 @@ mod tests {
         // No bend at all.
         assert_eq!(kind(&[(0, 0), (60, 0)]), (0, 0, false));
         // More points than the player follows are spread over it.
-        let many: Vec<(u8, i16)> = (0..=30).map(|i| (i * 2, if i % 2 == 0 { 0 } else { 100 })).collect();
+        let many: Vec<(u8, i16)> = (0..=30)
+            .map(|i| (i * 2, if i % 2 == 0 { 0 } else { 100 }))
+            .collect();
         let mut n = Note::new(0, 7);
         n.set_bend_points(&many);
         let c = n.bend_curve().expect("a custom bend");
@@ -503,7 +616,11 @@ mod tests {
     fn only_notes_pressed_are_taken_from_the_input() {
         assert_eq!(note_on_pitch(&[0x90, 60, 100]), Some(60));
         assert_eq!(note_on_pitch(&[0x95, 72, 1]), Some(72), "any channel");
-        assert_eq!(note_on_pitch(&[0x90, 60, 0]), None, "velocity 0 is a note off");
+        assert_eq!(
+            note_on_pitch(&[0x90, 60, 0]),
+            None,
+            "velocity 0 is a note off"
+        );
         assert_eq!(note_on_pitch(&[0x80, 60, 64]), None);
         assert_eq!(note_on_pitch(&[0xB0, 64, 127]), None, "the sustain pedal");
         assert_eq!(note_on_pitch(&[0x90, 60]), None, "too short");
@@ -513,16 +630,37 @@ mod tests {
     #[test]
     fn controls_are_read_from_notes_controllers_and_programs() {
         let read = |b: &[u8]| control_message(b).map(|(c, v)| (c.kind, c.channel, c.number, v));
-        assert_eq!(read(&[0x92, 60, 100]), Some((ControlKind::Note, 2, 60, 100)));
-        assert_eq!(read(&[0xB0, 64, 0]), Some((ControlKind::Controller, 0, 64, 0)));
+        assert_eq!(
+            read(&[0x92, 60, 100]),
+            Some((ControlKind::Note, 2, 60, 100))
+        );
+        assert_eq!(
+            read(&[0xB0, 64, 0]),
+            Some((ControlKind::Controller, 0, 64, 0))
+        );
         assert_eq!(read(&[0xCF, 5]), Some((ControlKind::Program, 15, 5, 127)));
         // A note let go, the pitch wheel and a message cut short are nothing.
-        assert_eq!((read(&[0x80, 60, 0]), read(&[0x90, 60, 0]), read(&[0xE0, 0, 64]), read(&[0xB0, 64]), read(&[])), (None, None, None, None, None));
+        assert_eq!(
+            (
+                read(&[0x80, 60, 0]),
+                read(&[0x90, 60, 0]),
+                read(&[0xE0, 0, 64]),
+                read(&[0xB0, 64]),
+                read(&[])
+            ),
+            (None, None, None, None, None)
+        );
         let c = control_message(&[0xB1, 80, 127]).unwrap().0;
         assert_eq!(c.label(), "Controller 80, channel 2");
         assert!(c.can_be_learned());
-        assert!(!control_message(&[0xB0, 0, 1]).unwrap().0.can_be_learned(), "a bank select");
-        assert!(control_message(&[0xC0, 0]).unwrap().0.can_be_learned(), "program 0 is a switch like any");
+        assert!(
+            !control_message(&[0xB0, 0, 1]).unwrap().0.can_be_learned(),
+            "a bank select"
+        );
+        assert!(
+            control_message(&[0xC0, 0]).unwrap().0.can_be_learned(),
+            "program 0 is a switch like any"
+        );
     }
 
     #[test]
@@ -530,7 +668,10 @@ mod tests {
         let c = control_message(&[0xB0, 64, 127]).unwrap().0;
         let presses = |values: &[u8], every: bool| {
             let mut last = None;
-            values.iter().filter(|&&v| c.is_press(v, last.replace(v), every)).count()
+            values
+                .iter()
+                .filter(|&&v| c.is_press(v, last.replace(v), every))
+                .count()
         };
         // Pressed and let go twice.
         assert_eq!(presses(&[127, 0, 127, 0], false), 2);
@@ -560,21 +701,36 @@ mod tests {
         assert_eq!(string_and_fret(&g, 30, 0, &[]), None);
         assert_eq!(string_and_fret(&g, 127, 0, &[]), None);
         // The highest fret works, the next does not.
-        assert_eq!(string_and_fret(&g, 64 + g.frets, 0, &[]), Some((0, g.frets)));
+        assert_eq!(
+            string_and_fret(&g, 64 + g.frets, 0, &[]),
+            Some((0, g.frets))
+        );
     }
 
     #[test]
     fn notes_pressed_together_form_one_chord() {
         let t0 = Instant::now();
         let ms = |n: u64| t0 + Duration::from_millis(n);
-        let mut p = vec![(64, ms(0)), (60, ms(20)), (67, ms(45)), (72, ms(300)), (60, ms(310))];
+        let mut p = vec![
+            (64, ms(0)),
+            (60, ms(20)),
+            (67, ms(45)),
+            (72, ms(300)),
+            (60, ms(310)),
+        ];
         // Still inside the first window: wait for more notes.
         assert_eq!(take_ready_chord(&mut p, ms(30), CHORD_WINDOW), None);
         // The window has closed: the three notes in it, lowest first.
-        assert_eq!(take_ready_chord(&mut p, ms(70), CHORD_WINDOW), Some(vec![60, 64, 67]));
+        assert_eq!(
+            take_ready_chord(&mut p, ms(70), CHORD_WINDOW),
+            Some(vec![60, 64, 67])
+        );
         // The later notes wait for their own window, and a repeated pitch counts once.
         assert_eq!(take_ready_chord(&mut p, ms(320), CHORD_WINDOW), None);
-        assert_eq!(take_ready_chord(&mut p, ms(400), CHORD_WINDOW), Some(vec![60, 72]));
+        assert_eq!(
+            take_ready_chord(&mut p, ms(400), CHORD_WINDOW),
+            Some(vec![60, 72])
+        );
         assert_eq!(take_ready_chord(&mut p, ms(500), CHORD_WINDOW), None);
     }
 
@@ -599,7 +755,10 @@ mod tests {
     fn slides_and_vibrato_follow_the_built_in_sound() {
         // Nothing moving, nothing sent; a bend alone keeps its few points.
         assert!(pitch_curve(0.0, 0, None, None, 0.0, 0.0, None, 1.0).is_empty());
-        assert_eq!(pitch_curve(2.0, 0, None, None, 0.0, 0.0, None, 1.0), bend_curve(2.0, 0, 1.0));
+        assert_eq!(
+            pitch_curve(2.0, 0, None, None, 0.0, 0.0, None, 1.0),
+            bend_curve(2.0, 0, 1.0)
+        );
         // A slide up 5 stays put for 60% of the note, then ends 5 up.
         let s = pitch_curve(0.0, 0, None, None, 5.0, 0.0, None, 1.0);
         assert_eq!(curve_at(&s, 0.5), 0.0);
@@ -612,7 +771,11 @@ mod tests {
         // Vibrato: still at the start, then swings about 0.35 either way once faded in.
         let v = pitch_curve(0.0, 0, None, None, 0.0, 0.0, Some(0.35), 2.0);
         assert_eq!(curve_at(&v, 0.05), 0.0);
-        let peak = v.iter().filter(|p| p.0 > 0.5).map(|p| p.1.abs()).fold(0.0, f32::max);
+        let peak = v
+            .iter()
+            .filter(|p| p.0 > 0.5)
+            .map(|p| p.1.abs())
+            .fold(0.0, f32::max);
         assert!(peak > 0.3 && peak <= 0.35 + 1e-4, "{peak}");
         // A bend and vibrato add together.
         let b = pitch_curve(2.0, 2, None, None, 0.0, 0.0, Some(0.35), 1.0);
@@ -631,7 +794,10 @@ mod tests {
         assert_eq!(curve_at(&bend_curve(2.0, 2, 1.0), 0.0), 2.0);
         // Pre-bend and release starts bent and ends at rest.
         let c = bend_curve(2.0, 3, 1.0);
-        assert_eq!((curve_at(&c, 0.0), curve_at(&c, 0.5), curve_at(&c, 5.0)), (2.0, 0.0, 0.0));
+        assert_eq!(
+            (curve_at(&c, 0.0), curve_at(&c, 0.5), curve_at(&c, 5.0)),
+            (2.0, 0.0, 0.0)
+        );
         // Halfway up the bend.
         assert!((curve_at(&bend_curve(2.0, 0, 1.0), 0.25) - 1.0).abs() < 1e-5);
     }
@@ -652,7 +818,10 @@ mod tests {
     #[test]
     fn tracks_get_two_channels_each_leaving_out_the_drums() {
         let mut tracks = guitars(8);
-        tracks.insert(1, Track::of_instrument(crate::model::Instrument::Drums, "Drums"));
+        tracks.insert(
+            1,
+            Track::of_instrument(crate::model::Instrument::Drums, "Drums"),
+        );
         let set = connections(&tracks);
         let of = |t: usize| (set[t].port, set[t].channel, set[t].effects);
         assert_eq!([of(0), of(1), of(2)], [(0, 0, 1), (0, 9, 9), (0, 2, 3)]);
@@ -661,8 +830,19 @@ mod tests {
         assert_eq!(of(8), (1, 0, 1));
         // A track without settings keeps clear of the ones set.
         let mut tracks = guitars(2);
-        tracks[1].midi = Some(MidiSetup { port: 0, channel: 0, effects: 1, per_string: false });
-        assert_eq!((connections(&tracks)[0].channel, connections(&tracks)[0].effects), (2, 3));
+        tracks[1].midi = Some(MidiSetup {
+            port: 0,
+            channel: 0,
+            effects: 1,
+            per_string: false,
+        });
+        assert_eq!(
+            (
+                connections(&tracks)[0].channel,
+                connections(&tracks)[0].effects
+            ),
+            (2, 3)
+        );
     }
 
     #[test]
@@ -681,24 +861,44 @@ mod tests {
         // Tracks set to the same channels of one port share them.
         let mut two = guitars(2);
         for t in &mut two {
-            t.midi = Some(MidiSetup { port: 0, channel: 4, effects: 5, per_string: false });
+            t.midi = Some(MidiSetup {
+                port: 0,
+                channel: 4,
+                effects: 5,
+                per_string: false,
+            });
         }
         assert_eq!(playing(&two)[0], playing(&two)[1]);
         // On two ports they are kept apart.
         two[1].midi.as_mut().unwrap().port = 1;
         let p = playing(&two);
         assert_eq!((p[0].channel, p[0].effects), (4, 5));
-        assert!(![4, 5].contains(&p[1].channel) && ![4, 5].contains(&p[1].effects) && p[1].channel != p[1].effects);
+        assert!(
+            ![4, 5].contains(&p[1].channel)
+                && ![4, 5].contains(&p[1].effects)
+                && p[1].channel != p[1].effects
+        );
     }
 
     #[test]
     fn force_11_to_16_gives_each_string_a_channel() {
         let mut tracks = guitars(2);
-        tracks[0].midi = Some(MidiSetup { port: 0, channel: 0, effects: 1, per_string: true });
+        tracks[0].midi = Some(MidiSetup {
+            port: 0,
+            channel: 0,
+            effects: 1,
+            per_string: true,
+        });
         let p = playing(&tracks);
-        assert_eq!((p[0].of(0, false), p[0].of(5, true), p[0].of(7, false)), (10, 15, 15));
+        assert_eq!(
+            (p[0].of(0, false), p[0].of(5, true), p[0].of(7, false)),
+            (10, 15, 15)
+        );
         assert_eq!(p[0].all(6), vec![10, 11, 12, 13, 14, 15]);
         assert!(p[1].channel < 9);
-        assert_eq!((p[1].of(3, false), p[1].of(3, true)), (p[1].channel, p[1].effects));
+        assert_eq!(
+            (p[1].of(3, false), p[1].of(3, true)),
+            (p[1].channel, p[1].effects)
+        );
     }
 }

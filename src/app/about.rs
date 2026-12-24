@@ -81,8 +81,7 @@ impl App {
                     let gaps = ui.spacing().item_spacing.x * (TABS.len() - 1) as f32;
                     let w = (ui.available_width() - gaps) / TABS.len() as f32;
                     for (i, name) in TABS.iter().enumerate() {
-                        let (r, resp) =
-                            ui.allocate_exact_size(Vec2::new(w, 30.0), Sense::click());
+                        let (r, resp) = ui.allocate_exact_size(Vec2::new(w, 30.0), Sense::click());
                         let c = if st.tab == i {
                             Color32::WHITE
                         } else if resp.hovered() {
@@ -131,24 +130,32 @@ fn application_tab(ui: &mut egui::Ui, st: &mut AboutState) {
         })
         .clone();
     let h = ui.available_height();
-    ui.allocate_ui_with_layout(Vec2::new(ui.available_width(), h), Layout::top_down(Align::Center), |ui| {
-        ui.add_space(14.0);
-        ui.add(egui::Image::new((icon.id(), Vec2::splat(84.0))));
-        ui.add_space(6.0);
-        // The name as on the start screen.
-        let name = super::panels::name_galley(ui.painter());
-        let (r, _) = ui.allocate_exact_size(name.size(), Sense::hover());
-        ui.painter().galley(r.min, name, Color32::WHITE);
-        ui.label(RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION"))).color(Color32::from_gray(130)));
-        ui.hyperlink_to("Adua on GitHub \u{2197}", REPOSITORY).on_hover_text(REPOSITORY);
-        ui.add_space(18.0);
-        ui.label(RichText::new("A toolkit for musicians").color(Color32::from_gray(210)));
-        let rest = ui.available_height() - 30.0;
-        if rest > 0.0 {
-            ui.add_space(rest);
-        }
-        ui.label(RichText::new("\u{00A9} 2026 by CodeGator.").color(Color32::from_gray(120)));
-    });
+    ui.allocate_ui_with_layout(
+        Vec2::new(ui.available_width(), h),
+        Layout::top_down(Align::Center),
+        |ui| {
+            ui.add_space(14.0);
+            ui.add(egui::Image::new((icon.id(), Vec2::splat(84.0))));
+            ui.add_space(6.0);
+            // The name as on the start screen.
+            let name = super::panels::name_galley(ui.painter());
+            let (r, _) = ui.allocate_exact_size(name.size(), Sense::hover());
+            ui.painter().galley(r.min, name, Color32::WHITE);
+            ui.label(
+                RichText::new(format!("Version {}", env!("CARGO_PKG_VERSION")))
+                    .color(Color32::from_gray(130)),
+            );
+            ui.hyperlink_to("Adua on GitHub \u{2197}", REPOSITORY)
+                .on_hover_text(REPOSITORY);
+            ui.add_space(18.0);
+            ui.label(RichText::new("A toolkit for musicians").color(Color32::from_gray(210)));
+            let rest = ui.available_height() - 30.0;
+            if rest > 0.0 {
+                ui.add_space(rest);
+            }
+            ui.label(RichText::new("\u{00A9} 2026 by CodeGator.").color(Color32::from_gray(120)));
+        },
+    );
 }
 
 /// Someone credited: the name, a link for it or for a handle beside it, and what they did.
@@ -182,7 +189,12 @@ fn credit(line: &str) -> Option<Credit<'_>> {
         }
         None => (None, rest.strip_prefix(": ")?),
     };
-    Some(Credit { name, url, handle, role: role.trim() })
+    Some(Credit {
+        name,
+        url,
+        handle,
+        role: role.trim(),
+    })
 }
 
 /// The groups of the list, each with its heading and the people in it. Comments are passed over.
@@ -262,12 +274,19 @@ fn contributors_tab(ui: &mut egui::Ui) {
 }
 
 fn license_tab(ui: &mut egui::Ui) {
-    egui::ScrollArea::vertical().id_salt("about-license").auto_shrink([false, false]).show(ui, |ui| {
-        egui::Frame::new().fill(Color32::from_rgb(28, 30, 36)).corner_radius(4.0).inner_margin(egui::Margin::same(12)).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new(GPL).size(12.5).color(Color32::from_gray(205)));
+    egui::ScrollArea::vertical()
+        .id_salt("about-license")
+        .auto_shrink([false, false])
+        .show(ui, |ui| {
+            egui::Frame::new()
+                .fill(Color32::from_rgb(28, 30, 36))
+                .corner_radius(4.0)
+                .inner_margin(egui::Margin::same(12))
+                .show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.label(RichText::new(GPL).size(12.5).color(Color32::from_gray(205)));
+                });
         });
-    });
 }
 
 fn open_source_tab(ui: &mut egui::Ui, st: &mut AboutState) {
@@ -399,29 +418,79 @@ mod tests {
     #[test]
     fn contributors_are_read_from_the_list() {
         let groups = credits(CONTRIBUTORS);
-        assert_eq!(groups.iter().map(|g| g.0).collect::<Vec<_>>(), ["People", "AI models", "Tools"]);
+        assert_eq!(
+            groups.iter().map(|g| g.0).collect::<Vec<_>>(),
+            ["People", "AI models", "Tools"]
+        );
         // No line of the list is silently left out (the forms in the comment don't count).
-        let listed = CONTRIBUTORS.split("-->").last().unwrap().lines().filter(|l| l.starts_with('-')).count();
-        assert_eq!(groups.iter().map(|g| g.1.len()).sum::<usize>(), listed, "a line isn't in a form the app reads");
-        assert_eq!(groups[0].1[0], Credit { name: "Martin Cook", url: None, handle: Some(("@martycook", "https://github.com/martycook")), role: "Creator and developer" });
+        let listed = CONTRIBUTORS
+            .split("-->")
+            .last()
+            .unwrap()
+            .lines()
+            .filter(|l| l.starts_with('-'))
+            .count();
+        assert_eq!(
+            groups.iter().map(|g| g.1.len()).sum::<usize>(),
+            listed,
+            "a line isn't in a form the app reads"
+        );
+        assert_eq!(
+            groups[0].1[0],
+            Credit {
+                name: "Martin Cook",
+                url: None,
+                handle: Some(("@martycook", "https://github.com/martycook")),
+                role: "Creator and developer"
+            }
+        );
         assert!(groups.iter().all(|g| !g.1.is_empty()));
     }
 
     #[test]
     fn the_grab_bag_shows_handles_in_alphabetical_order() {
-        let lines = ["- **Zed**: a", "- **Bea** ([@amy](https://a.example)): b", "- **carl**: c"];
+        let lines = [
+            "- **Zed**: a",
+            "- **Bea** ([@amy](https://a.example)): b",
+            "- **carl**: c",
+        ];
         let people = super::alphabetical(lines.iter().map(|l| credit(l).unwrap()).collect());
-        assert_eq!(people.iter().map(Credit::shown).collect::<Vec<_>>(), ["@amy", "carl", "Zed"]);
-        assert_eq!((people[0].about().as_str(), people[1].about().as_str()), ("Bea: b", "c"));
+        assert_eq!(
+            people.iter().map(Credit::shown).collect::<Vec<_>>(),
+            ["@amy", "carl", "Zed"]
+        );
+        assert_eq!(
+            (people[0].about().as_str(), people[1].about().as_str()),
+            ("Bea: b", "c")
+        );
     }
 
     #[test]
     fn a_contributor_line_takes_these_forms() {
         let who = |l| credit(l).map(|c| (c.name, c.url, c.handle, c.role));
-        assert_eq!(who("- **Ann**: Testing"), Some(("Ann", None, None, "Testing")));
-        assert_eq!(who("- **[Ann](https://a.example)**: Testing"), Some(("Ann", Some("https://a.example"), None, "Testing")));
-        assert_eq!(who("- **Ann** ([@ann](https://a.example)): Bug reports: many"), Some(("Ann", None, Some(("@ann", "https://a.example")), "Bug reports: many")));
-        for bad in ["- Ann: Testing", "- **Ann** Testing", "- **Ann** (@ann): Testing", "Ann"] {
+        assert_eq!(
+            who("- **Ann**: Testing"),
+            Some(("Ann", None, None, "Testing"))
+        );
+        assert_eq!(
+            who("- **[Ann](https://a.example)**: Testing"),
+            Some(("Ann", Some("https://a.example"), None, "Testing"))
+        );
+        assert_eq!(
+            who("- **Ann** ([@ann](https://a.example)): Bug reports: many"),
+            Some((
+                "Ann",
+                None,
+                Some(("@ann", "https://a.example")),
+                "Bug reports: many"
+            ))
+        );
+        for bad in [
+            "- Ann: Testing",
+            "- **Ann** Testing",
+            "- **Ann** (@ann): Testing",
+            "Ann",
+        ] {
             assert_eq!(who(bad), None, "{bad}");
         }
     }

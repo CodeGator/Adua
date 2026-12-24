@@ -23,9 +23,16 @@ pub struct Recovery {
 fn item(song: &Song, chart: Option<&ChartState>, path: Option<&PathBuf>) -> Option<Item> {
     let (data, ending) = match chart {
         Some(c) => (c.doc.to_json().ok()?.into_bytes(), chart::EXT),
-        None => (crate::gpifwrite::export_gp(song).ok()?, crate::fileio::GP_EXT),
+        None => (
+            crate::gpifwrite::export_gp(song).ok()?,
+            crate::fileio::GP_EXT,
+        ),
     };
-    Some(Item { data, ending, from: path.cloned() })
+    Some(Item {
+        data,
+        ending,
+        from: path.cloned(),
+    })
 }
 
 impl App {
@@ -51,10 +58,18 @@ impl App {
             }
         }
         if !failed.is_empty() {
-            self.status = super::notice::failed(format!("Some unsaved work from the last run couldn't be opened. It is still in {}.", failed.join(", ")));
+            self.status = super::notice::failed(format!(
+                "Some unsaved work from the last run couldn't be opened. It is still in {}.",
+                failed.join(", ")
+            ));
         } else if found > 0 {
-            let files = if found == 1 { "an unsaved file".into() } else { format!("{found} unsaved files") };
-            self.status = format!("Recovered {files} from the last run. Save what you want to keep.");
+            let files = if found == 1 {
+                "an unsaved file".into()
+            } else {
+                format!("{found} unsaved files")
+            };
+            self.status =
+                format!("Recovered {files} from the last run. Save what you want to keep.");
         }
     }
 
@@ -62,18 +77,28 @@ impl App {
     /// where it came from is only suggested.
     fn recover(&mut self, file: &Path, from: Option<PathBuf>) -> bool {
         if chart::is_chart_path(file) {
-            let Ok(doc) = ChordChart::load(file) else { return false };
+            let Ok(doc) = ChordChart::load(file) else {
+                return false;
+            };
             self.begin_new_doc();
             self.chart = Some(ChartState::new(doc));
             self.file.path = None;
         } else {
-            let Ok(song) = crate::fileio::load_song(file) else { return false };
+            let Ok(song) = crate::fileio::load_song(file) else {
+                return false;
+            };
             self.begin_new_doc();
             self.file.song = song;
             self.file.path = None;
             self.reset_after_load();
         }
-        self.file.save_hint = from.map(|p| p.with_extension(if self.chart.is_some() { chart::EXT } else { crate::fileio::GP_EXT }));
+        self.file.save_hint = from.map(|p| {
+            p.with_extension(if self.chart.is_some() {
+                chart::EXT
+            } else {
+                crate::fileio::GP_EXT
+            })
+        });
         self.file.dirty = true;
         self.browse.show = false;
         true
@@ -86,15 +111,29 @@ impl App {
         }
         let mut items = vec![];
         let mut whole = true;
-        let shown = (self.file.dirty && !self.open.tabs.is_empty()).then(|| item(&self.file.song, self.chart.as_ref(), self.file.path.as_ref()));
-        let parked = self.open.tabs.iter().flatten().filter(|d| d.dirty).map(|d| item(&d.song, d.chart.as_ref(), d.path.as_ref()));
+        let shown = (self.file.dirty && !self.open.tabs.is_empty()).then(|| {
+            item(
+                &self.file.song,
+                self.chart.as_ref(),
+                self.file.path.as_ref(),
+            )
+        });
+        let parked = self
+            .open
+            .tabs
+            .iter()
+            .flatten()
+            .filter(|d| d.dirty)
+            .map(|d| item(&d.song, d.chart.as_ref(), d.path.as_ref()));
         for made in shown.into_iter().chain(parked) {
             match made {
                 Some(i) => items.push(i),
                 None => whole = false,
             }
         }
-        let Some(session) = &mut self.recovery.session else { return false };
+        let Some(session) = &mut self.recovery.session else {
+            return false;
+        };
         session.keep(&items).is_ok() && whole
     }
 
@@ -107,12 +146,16 @@ impl App {
         if now - self.recovery.last >= EVERY {
             self.recovery.last = now;
             if !self.keep_unsaved() && self.any_dirty() {
-                self.status = super::notice::failed("Couldn't keep a recovery copy of your unsaved work. Save it soon.".to_string());
+                self.status = super::notice::failed(
+                    "Couldn't keep a recovery copy of your unsaved work. Save it soon.".to_string(),
+                );
             }
         }
         // An untouched window still gets its turn.
         if self.any_dirty() {
-            ctx.request_repaint_after(std::time::Duration::from_secs_f64((self.recovery.last + EVERY - now).max(1.0)));
+            ctx.request_repaint_after(std::time::Duration::from_secs_f64(
+                (self.recovery.last + EVERY - now).max(1.0),
+            ));
         }
     }
 

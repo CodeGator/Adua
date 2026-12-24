@@ -10,7 +10,10 @@
 //! a .gp or .gpx file; `gpkeep` holds what Adua doesn't use of such a file, to write it back.
 
 // What the formats use of the model crate, under the names they have always had here.
-use adua_model::{chordname, drums, gm, kept, limits, midimap as midi, model, notation, num, safefile, sounds, style, trackicon};
+use adua_model::{
+    chordname, drums, gm, kept, limits, midimap as midi, model, notation, num, safefile, sounds,
+    style, trackicon,
+};
 
 pub mod error;
 pub mod extras;
@@ -37,6 +40,8 @@ pub use error::FormatError;
 /// (tests/fixtures/README.md says what each file is).
 #[cfg(test)]
 pub(crate) fn fixture(path: &str) -> Vec<u8> {
-    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../tests/fixtures").join(path);
+    let p = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../tests/fixtures")
+        .join(path);
     std::fs::read(&p).unwrap_or_else(|e| panic!("test fixture {} missing: {e}", p.display()))
 }

@@ -46,7 +46,10 @@ pub fn whole<T: Int>(x: impl Into<f64>) -> T {
 
 /// A double as a single-precision float, losing digits.
 #[inline]
-#[expect(clippy::cast_possible_truncation, reason = "losing digits is what is asked for")]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "losing digits is what is asked for"
+)]
 pub fn single(x: f64) -> f32 {
     x as f32
 }

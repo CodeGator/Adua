@@ -41,12 +41,24 @@ pub struct Session {
 
 impl Session {
     pub fn start(root: &Path) -> io::Result<Session> {
-        let stamp = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_nanos()).unwrap_or_default();
+        let stamp = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or_default();
         let dir = root.join(format!("{}-{stamp}", std::process::id()));
         fs::create_dir_all(&dir)?;
-        let lock = OpenOptions::new().write(true).create(true).truncate(false).open(dir.join(LOCK))?;
+        let lock = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(dir.join(LOCK))?;
         lock.try_lock().map_err(io::Error::other)?;
-        Ok(Session { dir, lock, written: None, round: 0 })
+        Ok(Session {
+            dir,
+            lock,
+            written: None,
+            round: 0,
+        })
     }
 
     /// Makes the folder hold these files and no others.
@@ -63,7 +75,10 @@ impl Session {
         for (k, item) in items.iter().enumerate() {
             let file = format!("{}-{k}.{}", self.round, item.ending);
             crate::safefile::write(&self.dir.join(&file), &item.data)?;
-            list.push(Listed { file, from: item.from.clone() });
+            list.push(Listed {
+                file,
+                from: item.from.clone(),
+            });
         }
         crate::safefile::write(&self.dir.join(LIST), serde_json::to_vec(&list)?)?;
         for entry in fs::read_dir(&self.dir)?.flatten() {
@@ -102,21 +117,36 @@ impl Left {
 /// The folders under `root` that no running Adua holds, with files to recover.
 /// Those with nothing in them are cleared away.
 pub fn left_behind(root: &Path) -> Vec<Left> {
-    let Ok(folders) = fs::read_dir(root) else { return vec![] };
-    let mut folders: Vec<PathBuf> = folders.flatten().map(|e| e.path()).filter(|p| p.is_dir()).collect();
+    let Ok(folders) = fs::read_dir(root) else {
+        return vec![];
+    };
+    let mut folders: Vec<PathBuf> = folders
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
     folders.sort();
     let mut out = vec![];
     for dir in folders {
         // Without a lock file it may be a run just starting.
-        let Ok(lock) = OpenOptions::new().write(true).open(dir.join(LOCK)) else { continue };
+        let Ok(lock) = OpenOptions::new().write(true).open(dir.join(LOCK)) else {
+            continue;
+        };
         if lock.try_lock().is_err() {
             continue;
         }
-        let list: Vec<Listed> = fs::read(dir.join(LIST)).ok().and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
+        let list: Vec<Listed> = fs::read(dir.join(LIST))
+            .ok()
+            .and_then(|d| serde_json::from_slice(&d).ok())
+            .unwrap_or_default();
         let files: Vec<(PathBuf, Option<PathBuf>)> = list
             .into_iter()
             // Only files of the folder itself, whatever the list says.
-            .filter(|l| Path::new(&l.file).file_name().is_some_and(|n| n == l.file.as_str()))
+            .filter(|l| {
+                Path::new(&l.file)
+                    .file_name()
+                    .is_some_and(|n| n == l.file.as_str())
+            })
             .map(|l| (dir.join(l.file), l.from))
             .filter(|f| f.0.is_file())
             .collect();
@@ -135,7 +165,11 @@ mod tests {
     use super::*;
 
     fn item(text: &str) -> Item {
-        Item { data: text.into(), ending: "gcx", from: Some("C:/songs/one.gcx".into()) }
+        Item {
+            data: text.into(),
+            ending: "gcx",
+            from: Some("C:/songs/one.gcx".into()),
+        }
     }
 
     #[test]
@@ -154,7 +188,10 @@ mod tests {
         let one = left.remove(0);
         assert_eq!(one.files.len(), 1);
         assert_eq!(fs::read_to_string(&one.files[0].0).unwrap(), "changed");
-        assert_eq!(one.files[0].1.as_deref(), Some(Path::new("C:/songs/one.gcx")));
+        assert_eq!(
+            one.files[0].1.as_deref(),
+            Some(Path::new("C:/songs/one.gcx"))
+        );
         // Held while it is being recovered.
         assert!(left_behind(&root).is_empty());
         one.remove();

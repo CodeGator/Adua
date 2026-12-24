@@ -14,8 +14,8 @@
 //! The compression here uses only literal runs (no back-references): plain to
 //! write, and read like any other. The layout mirrors what `gpif::import_gpx` reads.
 
-use crate::num;
 use crate::model::Song;
+use crate::num;
 
 const SECTOR: usize = 0x1000;
 /// How many data sectors an entry sector can list (a zero ends the list).
@@ -74,7 +74,10 @@ fn bcfs(files: &[(&str, Vec<u8>)]) -> Vec<u8> {
             fs[k / 8] |= 1 << (k % 8);
         }
     }
-    let list: Vec<u8> = entry_at.iter().flat_map(|s| num::fit::<u32>(*s).to_le_bytes()).collect();
+    let list: Vec<u8> = entry_at
+        .iter()
+        .flat_map(|s| num::fit::<u32>(*s).to_le_bytes())
+        .collect();
     fs[SECTOR..2 * SECTOR].copy_from_slice(&entry("/", list.len(), &[folder_data], 1));
     fs[folder_data * SECTOR..folder_data * SECTOR + list.len()].copy_from_slice(&list);
     for (k, (name, d)) in files.iter().enumerate() {
@@ -155,8 +158,14 @@ pub fn files(song: &Song) -> Vec<(&'static str, Vec<u8>)> {
     );
     vec![
         ("score.gpif", xml.into_bytes()),
-        ("PartConfiguration", crate::gpifwrite::part_configuration(song)),
-        ("LayoutConfiguration", crate::gpifwrite::LAYOUT_CONFIGURATION.to_vec()),
+        (
+            "PartConfiguration",
+            crate::gpifwrite::part_configuration(song),
+        ),
+        (
+            "LayoutConfiguration",
+            crate::gpifwrite::LAYOUT_CONFIGURATION.to_vec(),
+        ),
         ("BinaryStylesheet", crate::gpstyle::write(&song.style)),
         ("misc.xml", misc.into_bytes()),
     ]
@@ -171,7 +180,9 @@ pub fn files(song: &Song) -> Vec<(&'static str, Vec<u8>)> {
 pub fn export_gpx(song: &Song) -> Result<Vec<u8>, crate::error::FormatError> {
     let files = files(song);
     if files.iter().any(|(_, data)| data.len() > MAX_FILE) {
-        return Err(crate::error::FormatError::TooLarge("This song is too large for a .gpx file. Save it as .gp instead.".into()));
+        return Err(crate::error::FormatError::TooLarge(
+            "This song is too large for a .gpx file. Save it as .gp instead.".into(),
+        ));
     }
     Ok(pack(&files))
 }
@@ -189,10 +200,26 @@ mod tests {
         assert_eq!(back.title, song.title);
         assert_eq!(back.tracks.len(), song.tracks.len());
         assert_eq!(back.bar_count(), song.bar_count());
-        assert_eq!(back.tracks[0].bars[0].beats[0].notes, song.tracks[0].bars[0].beats[0].notes);
+        assert_eq!(
+            back.tracks[0].bars[0].beats[0].notes,
+            song.tracks[0].bars[0].beats[0].notes
+        );
         // Every file comes back out, under the folder, as Guitar Pro lays them out.
-        let names: Vec<String> = crate::gpif::gpx_files(&data).unwrap().into_iter().map(|f| f.0).collect();
-        assert_eq!(names, ["score.gpif", "PartConfiguration", "LayoutConfiguration", "BinaryStylesheet", "misc.xml"]);
+        let names: Vec<String> = crate::gpif::gpx_files(&data)
+            .unwrap()
+            .into_iter()
+            .map(|f| f.0)
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "score.gpif",
+                "PartConfiguration",
+                "LayoutConfiguration",
+                "BinaryStylesheet",
+                "misc.xml"
+            ]
+        );
     }
 
     /// The demo song with its bars repeated to this many.
@@ -215,7 +242,10 @@ mod tests {
         d.extend_from_slice(&i32::MAX.to_le_bytes());
         d.extend_from_slice(&[0; 4]);
         let why = crate::gpif::import_gpx(&d).err().unwrap();
-        assert!(matches!(&why, crate::FormatError::TooLarge(m) if m.contains("too large")), "{why}");
+        assert!(
+            matches!(&why, crate::FormatError::TooLarge(m) if m.contains("too large")),
+            "{why}"
+        );
         // Entries naming one sector over and over, each claiming a huge size.
         let mut fs = vec![0u8; 64 * SECTOR];
         for k in 1..64 {
@@ -238,7 +268,10 @@ mod tests {
         let back = crate::gpif::import_gpx(&export_gpx(&song).unwrap()).unwrap();
         assert_eq!(back.bar_count(), 200);
         let why = export_gpx(&long_song(600)).unwrap_err();
-        assert!(matches!(&why, crate::FormatError::TooLarge(m) if m.contains(".gp instead")), "{why}");
+        assert!(
+            matches!(&why, crate::FormatError::TooLarge(m) if m.contains(".gp instead")),
+            "{why}"
+        );
     }
 
     #[test]
@@ -253,7 +286,14 @@ mod tests {
         assert_eq!(int(SECTOR + 0x8C), 8);
         assert_eq!(int(SECTOR + 0x94), 3);
         assert_eq!((int(3 * SECTOR), int(3 * SECTOR + 4)), (2, 5));
-        assert_eq!((int(2 * SECTOR), int(2 * SECTOR + 0x88), int(2 * SECTOR + 0x94)), (2, 1, 4));
+        assert_eq!(
+            (
+                int(2 * SECTOR),
+                int(2 * SECTOR + 0x88),
+                int(2 * SECTOR + 0x94)
+            ),
+            (2, 1, 4)
+        );
         assert_eq!((int(5 * SECTOR + 0x94), int(5 * SECTOR + 0x98)), (6, 7));
         // The map: sectors 1 to 7 in use, the rest free.
         assert_eq!(&fs[..2], &[0x80, 0xff]);

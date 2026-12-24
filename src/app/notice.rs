@@ -6,7 +6,10 @@
 //! window to hand: the message is queued, and [`show`] draws the oldest one each frame until
 //! it is dismissed. Routine feedback ("Undone.", "Pasted 3 beats.") stays in the status bar.
 
-use egui::{Align, Align2, Color32, Context, FontId, Frame, Id, Key, Layout, Margin, RichText, Sense, Ui, Vec2};
+use egui::{
+    Align, Align2, Color32, Context, FontId, Frame, Id, Key, Layout, Margin, RichText, Sense, Ui,
+    Vec2,
+};
 use std::cell::RefCell;
 
 /// Width of every box's content (points).
@@ -117,33 +120,42 @@ struct Layout4<'a> {
 fn draw(ctx: &Context, b: Layout4, body: impl FnOnce(&mut Ui)) -> Option<usize> {
     let mut answer = None;
     let frame = Frame::popup(&ctx.global_style()).inner_margin(Margin::same(20));
-    egui::Modal::new(Id::new(b.id)).frame(frame).show(ctx, |ui| {
-        ui.set_width(WIDTH);
-        ui.horizontal(|ui| {
-            let (rect, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
-            ui.painter().circle_filled(rect.center(), 17.0, b.kind.color());
-            ui.painter().text(rect.center(), Align2::CENTER_CENTER, b.kind.glyph(), FontId::proportional(22.0), Color32::WHITE);
-            ui.add_space(6.0);
-            ui.label(RichText::new(b.title).size(19.0).strong());
-        });
-        ui.add_space(12.0);
-        body(ui);
-        ui.add_space(18.0);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            // Right to left, so the last button is added first.
-            for (i, label) in b.buttons.iter().enumerate().rev() {
-                let text = RichText::new(*label).size(14.5);
-                let button = if i == b.default {
-                    egui::Button::new(text.strong()).fill(ui.visuals().selection.bg_fill)
-                } else {
-                    egui::Button::new(text)
-                };
-                if ui.add(button.min_size(BUTTON)).clicked() {
-                    answer = Some(i);
+    egui::Modal::new(Id::new(b.id))
+        .frame(frame)
+        .show(ctx, |ui| {
+            ui.set_width(WIDTH);
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(Vec2::splat(34.0), Sense::hover());
+                ui.painter()
+                    .circle_filled(rect.center(), 17.0, b.kind.color());
+                ui.painter().text(
+                    rect.center(),
+                    Align2::CENTER_CENTER,
+                    b.kind.glyph(),
+                    FontId::proportional(22.0),
+                    Color32::WHITE,
+                );
+                ui.add_space(6.0);
+                ui.label(RichText::new(b.title).size(19.0).strong());
+            });
+            ui.add_space(12.0);
+            body(ui);
+            ui.add_space(18.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                // Right to left, so the last button is added first.
+                for (i, label) in b.buttons.iter().enumerate().rev() {
+                    let text = RichText::new(*label).size(14.5);
+                    let button = if i == b.default {
+                        egui::Button::new(text.strong()).fill(ui.visuals().selection.bg_fill)
+                    } else {
+                        egui::Button::new(text)
+                    };
+                    if ui.add(button.min_size(BUTTON)).clicked() {
+                        answer = Some(i);
+                    }
                 }
-            }
+            });
         });
-    });
     if answer.is_none() {
         if ctx.input(|i| i.key_pressed(Key::Enter)) {
             answer = Some(b.default);
@@ -161,12 +173,23 @@ pub fn show(ctx: &Context) -> bool {
         return false;
     };
     let more = QUEUE.with(|q| q.borrow().len()) - 1;
-    let b = Layout4 { id: "notice", kind, title: kind.title(), buttons: &["OK"], default: 0, cancel: Some(0) };
+    let b = Layout4 {
+        id: "notice",
+        kind,
+        title: kind.title(),
+        buttons: &["OK"],
+        default: 0,
+        cancel: Some(0),
+    };
     let answered = draw(ctx, b, |ui| {
         ui.label(RichText::new(&text).size(14.5));
         if more > 0 {
             ui.add_space(8.0);
-            ui.label(RichText::new(format!("{more} more after this one.")).size(12.5).weak());
+            ui.label(
+                RichText::new(format!("{more} more after this one."))
+                    .size(12.5)
+                    .weak(),
+            );
         }
     });
     if answered.is_some() {
@@ -183,7 +206,11 @@ pub fn unsaved(ctx: &Context, name: &str, more: &str) -> Option<Unsaved> {
     {
         let queued = ANSWERS.with(|a| {
             let mut a = a.borrow_mut();
-            if a.is_empty() { None } else { Some(a.remove(0)) }
+            if a.is_empty() {
+                None
+            } else {
+                Some(a.remove(0))
+            }
         });
         if queued.is_some() {
             return queued;
@@ -198,7 +225,12 @@ pub fn unsaved(ctx: &Context, name: &str, more: &str) -> Option<Unsaved> {
         cancel: Some(2),
     };
     let answer = draw(ctx, b, |ui| {
-        ui.label(RichText::new(format!("\u{201C}{name}\u{201D} has changes that haven't been saved.")).size(14.5));
+        ui.label(
+            RichText::new(format!(
+                "\u{201C}{name}\u{201D} has changes that haven't been saved."
+            ))
+            .size(14.5),
+        );
         if !more.is_empty() {
             ui.add_space(8.0);
             ui.label(RichText::new(more).size(12.5).weak());
@@ -210,7 +242,12 @@ pub fn unsaved(ctx: &Context, name: &str, more: &str) -> Option<Unsaved> {
 /// For tests: the messages waiting, as (kind, text), emptied.
 #[cfg(test)]
 pub fn take_shown() -> Vec<(&'static str, String)> {
-    QUEUE.with(|q| std::mem::take(&mut *q.borrow_mut()).into_iter().map(|(k, t)| (k.name(), t)).collect())
+    QUEUE.with(|q| {
+        std::mem::take(&mut *q.borrow_mut())
+            .into_iter()
+            .map(|(k, t)| (k.name(), t))
+            .collect()
+    })
 }
 
 /// For tests: what the next unsaved-changes questions are answered with.
@@ -225,7 +262,13 @@ mod tests {
 
     fn key(key: Key) -> egui::RawInput {
         let mut input = egui::RawInput::default();
-        input.events.push(egui::Event::Key { key, physical_key: None, pressed: true, repeat: false, modifiers: egui::Modifiers::NONE });
+        input.events.push(egui::Event::Key {
+            key,
+            physical_key: None,
+            pressed: true,
+            repeat: false,
+            modifiers: egui::Modifiers::NONE,
+        });
         input
     }
 
@@ -242,11 +285,19 @@ mod tests {
         warning("Careful");
         assert!(pending());
         let mut showing = false;
-        run(&ctx, egui::RawInput::default(), |ui| showing = show(&ui.ctx().clone()));
+        run(&ctx, egui::RawInput::default(), |ui| {
+            showing = show(&ui.ctx().clone())
+        });
         assert!(showing, "the first message is on screen");
-        assert_eq!(QUEUE.with(|q| q.borrow().len()), 2, "it stays until answered");
+        assert_eq!(
+            QUEUE.with(|q| q.borrow().len()),
+            2,
+            "it stays until answered"
+        );
         // Enter dismisses the first; the second is still waiting.
-        run(&ctx, key(Key::Enter), |ui| showing = show(&ui.ctx().clone()));
+        run(&ctx, key(Key::Enter), |ui| {
+            showing = show(&ui.ctx().clone())
+        });
         assert_eq!(take_shown(), vec![("warning", "Careful".to_string())]);
         assert!(!pending());
     }
@@ -256,7 +307,9 @@ mod tests {
         let ctx = Context::default();
         let run = |input: egui::RawInput| {
             let mut answer = None;
-            run(&ctx, input, |ui| answer = unsaved(&ui.ctx().clone(), "Song", ""));
+            run(&ctx, input, |ui| {
+                answer = unsaved(&ui.ctx().clone(), "Song", "")
+            });
             answer
         };
         assert_eq!(run(egui::RawInput::default()), None);

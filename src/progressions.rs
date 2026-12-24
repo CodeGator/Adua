@@ -28,8 +28,19 @@ struct Loan {
     numeral: &'static str,
 }
 
-const fn loan(degree: usize, flat: bool, triad: &'static str, seventh: &'static str, numeral: &'static str) -> Loan {
-    Loan { degree, flat, suffix: [triad, seventh], numeral }
+const fn loan(
+    degree: usize,
+    flat: bool,
+    triad: &'static str,
+    seventh: &'static str,
+    numeral: &'static str,
+) -> Loan {
+    Loan {
+        degree,
+        flat,
+        suffix: [triad, seventh],
+        numeral,
+    }
 }
 
 const MAJOR_LOANS: [Loan; 4] = [
@@ -65,9 +76,19 @@ pub fn chord(step: Step, key: i8, minor: bool, sevenths: bool) -> KeyChord {
                 (root, name) = flatten(root, &name);
             }
             let suffix = loan.suffix[sevenths as usize];
-            let kind = theory::CHORDS.iter().position(|c| c.suffix == suffix).unwrap_or(0);
+            let kind = theory::CHORDS
+                .iter()
+                .position(|c| c.suffix == suffix)
+                .unwrap_or(0);
             let written = format!("{}{suffix}", theory::ascii(&name));
-            KeyChord { root, kind, numeral: loan.numeral, shown: format!("{name}{suffix}"), written, name }
+            KeyChord {
+                root,
+                kind,
+                numeral: loan.numeral,
+                shown: format!("{name}{suffix}"),
+                written,
+                name,
+            }
         }
     }
 }
@@ -118,7 +139,11 @@ const MINOR_PRESETS: [Preset; 6] = [
 ];
 
 pub fn presets(minor: bool) -> &'static [Preset] {
-    if minor { &MINOR_PRESETS } else { &MAJOR_PRESETS }
+    if minor {
+        &MINOR_PRESETS
+    } else {
+        &MAJOR_PRESETS
+    }
 }
 
 /// Chords as a chart's line of bars, one to a bar: "| D | A | Bm | G |".
@@ -135,16 +160,31 @@ mod tests {
     use super::*;
 
     fn written(steps: &[Step], key: i8, minor: bool) -> Vec<String> {
-        steps.iter().map(|&s| chord(s, key, minor, false).written).collect()
+        steps
+            .iter()
+            .map(|&s| chord(s, key, minor, false).written)
+            .collect()
     }
 
     #[test]
     fn presets_are_spelled_in_the_chosen_key() {
-        assert_eq!(written(presets(false)[1].steps, 2, false), ["D", "A", "Bm", "G"]);
-        assert_eq!(written(presets(false)[5].steps, 2, false), ["D", "C", "G", "D"]);
+        assert_eq!(
+            written(presets(false)[1].steps, 2, false),
+            ["D", "A", "Bm", "G"]
+        );
+        assert_eq!(
+            written(presets(false)[5].steps, 2, false),
+            ["D", "C", "G", "D"]
+        );
         // A minor: Am G F E.
-        assert_eq!(written(presets(true)[3].steps, 0, true), ["Am", "G", "F", "E"]);
-        assert_eq!(bar_line(presets(false)[4].steps, 0, false, true), "| Dm7 | G7 | Cmaj7 |");
+        assert_eq!(
+            written(presets(true)[3].steps, 0, true),
+            ["Am", "G", "F", "E"]
+        );
+        assert_eq!(
+            bar_line(presets(false)[4].steps, 0, false, true),
+            "| Dm7 | G7 | Cmaj7 |"
+        );
     }
 
     #[test]
@@ -167,9 +207,21 @@ mod tests {
                 for sevenths in [false, true] {
                     for step in (0..7).map(Own).chain(borrowed(minor)) {
                         let c = chord(step, key, minor, sevenths);
-                        let (root, suffix, _) = crate::chart::split_chord(&c.written).unwrap_or_else(|| panic!("{}", c.written));
-                        assert_eq!((root.rem_euclid(12), suffix.as_str()), (c.root as i32, theory::CHORDS[c.kind].suffix), "{}", c.written);
-                        let shapes = crate::chordshape::voicings(&tuning, c.root as i32, theory::CHORDS[c.kind].suffix, None, 17);
+                        let (root, suffix, _) = crate::chart::split_chord(&c.written)
+                            .unwrap_or_else(|| panic!("{}", c.written));
+                        assert_eq!(
+                            (root.rem_euclid(12), suffix.as_str()),
+                            (c.root as i32, theory::CHORDS[c.kind].suffix),
+                            "{}",
+                            c.written
+                        );
+                        let shapes = crate::chordshape::voicings(
+                            &tuning,
+                            c.root as i32,
+                            theory::CHORDS[c.kind].suffix,
+                            None,
+                            17,
+                        );
                         assert!(!shapes.is_empty(), "{}", c.written);
                     }
                 }
@@ -181,7 +233,12 @@ mod tests {
     fn every_preset_chord_is_in_the_key_or_borrowed() {
         for minor in [false, true] {
             let all: Vec<Step> = (0..7).map(Own).chain(borrowed(minor)).collect();
-            assert!(presets(minor).iter().flat_map(|p| p.steps).all(|s| all.contains(s)));
+            assert!(
+                presets(minor)
+                    .iter()
+                    .flat_map(|p| p.steps)
+                    .all(|s| all.contains(s))
+            );
         }
     }
 }

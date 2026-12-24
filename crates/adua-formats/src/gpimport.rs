@@ -1,10 +1,10 @@
 //! Reads Guitar Pro 3, 4 and 5 song files (.gp3/.gp4/.gp5), following the
 //! community-documented layout of these formats. Drum tracks are skipped.
 
-use crate::num;
-use std::mem;
 use crate::error::FormatError;
 use crate::model::*;
+use crate::num;
+use std::mem;
 
 struct R<'a> {
     d: &'a [u8],
@@ -141,7 +141,9 @@ pub fn import(data: &[u8]) -> Res<Song> {
     let measures = r.i32()?;
     let ntracks = r.i32()?;
     if !(0..=4096).contains(&measures) || !(1..=128).contains(&ntracks) {
-        return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
+        return Err(FormatError::Damaged(
+            "This file has an unexpected layout.".into(),
+        ));
     }
     let measures = measures as usize;
     let ntracks = ntracks as usize;
@@ -168,7 +170,9 @@ pub fn import(data: &[u8]) -> Res<Song> {
     }
     song.tracks = tracks;
     if song.tracks.is_empty() {
-        return Err(FormatError::Empty("This file only has drum tracks, which this app can't show yet.".into()));
+        return Err(FormatError::Empty(
+            "This file only has drum tracks, which this app can't show yet.".into(),
+        ));
     }
     song.normalize();
     Ok(song)
@@ -205,7 +209,11 @@ fn read_information(r: &mut R, v: V, song: &mut Song) -> Res<Option<(usize, usiz
             let from = r.i32()?;
             let text = r.int_str()?;
             if k == 0 && lt > 0 && !text.trim().is_empty() {
-                lyrics = Some((lt as usize - 1, from.saturating_sub(1).max(0) as usize, text));
+                lyrics = Some((
+                    lt as usize - 1,
+                    from.saturating_sub(1).max(0) as usize,
+                    text,
+                ));
             }
         }
     }
@@ -319,7 +327,12 @@ fn place_directions(master: &mut [MasterBar], dirs: &[i16; 19]) {
 }
 
 /// Reads the tracks, and the MIDI program each starts with.
-fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> Res<(Vec<Track>, Vec<u8>)> {
+fn read_tracks(
+    r: &mut R,
+    v: V,
+    ntracks: usize,
+    channels: &[(i32, u8, u8)],
+) -> Res<(Vec<Track>, Vec<u8>)> {
     let mut tracks = vec![];
     let mut programs = vec![];
     for i in 0..ntracks {
@@ -368,7 +381,12 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
                 r.int_byte_str()?;
             }
         }
-        let idx = (port.saturating_sub(1).max(0).saturating_mul(16).saturating_add(ch.saturating_sub(1).max(0)) as usize).min(63);
+        let idx = (port
+            .saturating_sub(1)
+            .max(0)
+            .saturating_mul(16)
+            .saturating_add(ch.saturating_sub(1).max(0)) as usize)
+            .min(63);
         let (inst, vol, bal) = channels[idx];
         let is_drum = flags & 0x01 != 0 || ch == 10;
         let instrument = Instrument::from_midi_program(inst.clamp(0, 127) as u8);
@@ -425,7 +443,10 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
         }
         if !is_drum {
             // The exact sound, not just the family of instruments it belongs to.
-            t.set_patch(Patch { program: inst.clamp(0, 127) as u8, ..Patch::default() });
+            t.set_patch(Patch {
+                program: inst.clamp(0, 127) as u8,
+                ..Patch::default()
+            });
         }
         programs.push(inst.clamp(0, 127) as u8);
         tracks.push(t);
@@ -433,7 +454,13 @@ fn read_tracks(r: &mut R, v: V, ntracks: usize, channels: &[(i32, u8, u8)]) -> R
     Ok((tracks, programs))
 }
 
-fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track], programs: &[u8]) -> Res<()> {
+fn read_measures(
+    r: &mut R,
+    v: V,
+    master: &mut [MasterBar],
+    tracks: &mut [Track],
+    programs: &[u8],
+) -> Res<()> {
     let ntracks = tracks.len();
     let mut last_fret = vec![[0u8; 8]; ntracks];
     // Where each track changes its instrument: the bar, the beat in it and the program.
@@ -445,12 +472,16 @@ fn read_measures(r: &mut R, v: V, master: &mut [MasterBar], tracks: &mut [Track]
             for voice in 0..voices {
                 let nb = r.i32()?;
                 if !(0..=512).contains(&nb) {
-                    return Err(FormatError::Damaged("This file has an unexpected layout.".into()));
+                    return Err(FormatError::Damaged(
+                        "This file has an unexpected layout.".into(),
+                    ));
                 }
                 for k in 0..nb {
                     let mut program = None;
                     let beat = read_beat(r, v, &tracks[ti], &mut last_fret[ti], mb, &mut program)?;
-                    if let Some(p) = program.filter(|_| voice == 0 && tracks[ti].instrument != Instrument::Drums) {
+                    if let Some(p) =
+                        program.filter(|_| voice == 0 && tracks[ti].instrument != Instrument::Drums)
+                    {
                         changes[ti].push((bi, k as usize, p));
                     }
                     if voice == 0 {
@@ -537,7 +568,10 @@ fn read_bend_points(r: &mut R) -> Res<BendPoints> {
         let at = r.i32()?;
         let val = r.i32()?;
         r.u8()?;
-        pts.push((num::fit::<u8>(at.clamp(0, 60)), num::fit::<i16>(val.clamp(-1200, 1200))));
+        pts.push((
+            num::fit::<u8>(at.clamp(0, 60)),
+            num::fit::<i16>(val.clamp(-1200, 1200)),
+        ));
     }
     Ok((kind, total, pts))
 }
@@ -612,7 +646,11 @@ fn read_chord(r: &mut R, v: V) -> Res<Chord> {
         for k in 0..count {
             let (fret, from, to) = (bytes[0][k], bytes[1][k], bytes[2][k]);
             if (1..=6).contains(&from) && (1..=6).contains(&to) && fret > 0 {
-                look.barres.push(ChordBarre { fret, from: 6 - from.max(to), to: 6 - from.min(to) });
+                look.barres.push(ChordBarre {
+                    fret,
+                    from: 6 - from.max(to),
+                    to: 6 - from.min(to),
+                });
             }
         }
         r.skip(8)?; // the omitted strings (7) and one blank
@@ -622,15 +660,30 @@ fn read_chord(r: &mut R, v: V) -> Res<Chord> {
         }
         look.show_fingers = r.u8()? != 0;
         if fingers[..6].iter().any(|&f| f >= 0) {
-            look.fingers = fingers[..6].iter().rev().map(|&f| if (0..=4).contains(&f) { f } else { -1 }).collect();
+            look.fingers = fingers[..6]
+                .iter()
+                .rev()
+                .map(|&f| if (0..=4).contains(&f) { f } else { -1 })
+                .collect();
         }
     }
     frets.iter_mut().for_each(|f| *f = (*f).clamp(-1, 96));
-    Ok((Some(name), Some(frets).filter(|f| f.iter().any(|&x| x >= 0)), look))
+    Ok((
+        Some(name),
+        Some(frets).filter(|f| f.iter().any(|&x| x >= 0)),
+        look,
+    ))
 }
 
 /// Reads a beat. A change of the track's instrument that comes with it is left in `program`.
-fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut MasterBar, program: &mut Option<u8>) -> Res<Beat> {
+fn read_beat(
+    r: &mut R,
+    v: V,
+    track: &Track,
+    last: &mut [u8; 8],
+    mb: &mut MasterBar,
+    program: &mut Option<u8>,
+) -> Res<Beat> {
     let flags = r.u8()?;
     let mut beat = Beat::rest(Dur::Quarter);
     if flags & 0x40 != 0 {
@@ -641,7 +694,10 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
     beat.dotted = flags & 0x01 != 0;
     if flags & 0x20 != 0 {
         let t = r.i32()?;
-        beat.tuplet = u8::try_from(t).ok().filter(|&n| tuplet_time(n) > 0).unwrap_or(0);
+        beat.tuplet = u8::try_from(t)
+            .ok()
+            .filter(|&n| tuplet_time(n) > 0)
+            .unwrap_or(0);
     }
     let mut diagram: Option<Vec<i32>> = None;
     let mut look = ChordLook::default();
@@ -757,7 +813,12 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
             tremolo: set(5),
             over,
         };
-        if mix != (MixChange { over, ..MixChange::default() }) {
+        if mix
+            != (MixChange {
+                over,
+                ..MixChange::default()
+            })
+        {
             beat.fx.mix = Some(mix);
         }
         if tempo >= 0 {
@@ -784,7 +845,11 @@ fn read_beat(r: &mut R, v: V, track: &Track, last: &mut [u8; 8], mb: &mut Master
     let mut grace_on_beat = false;
     for s in 0..7usize {
         if sflags & (1 << (6 - s)) != 0 {
-            let open = track.tuning.get(s).copied().map_or(40, |t| num::fit::<u8>(i32::from(t).clamp(0, 127)));
+            let open = track
+                .tuning
+                .get(s)
+                .copied()
+                .map_or(40, |t| num::fit::<u8>(i32::from(t).clamp(0, 127)));
             let note = read_note(r, v, s, open, last, &mut tremolo, &mut grace_on_beat)?;
             if let Some((mut note, dynv)) = note {
                 if beat_vibrato {
@@ -888,7 +953,12 @@ fn read_note(
     }
     if flags & 0x80 != 0 {
         // Fingering: Guitar Pro numbers the thumb 0 to the little finger 4 (-1 for none).
-        let finger = |x: i8| u8::try_from(x + 1).ok().filter(|f| (1..=5).contains(f)).unwrap_or(0);
+        let finger = |x: i8| {
+            u8::try_from(x + 1)
+                .ok()
+                .filter(|f| (1..=5).contains(f))
+                .unwrap_or(0)
+        };
         n.fx.lh_finger = finger(r.i8()?);
         n.fx.rh_finger = finger(r.i8()?);
     }
@@ -987,12 +1057,20 @@ fn read_note(
                             target += 12;
                         }
                         let delta = (target - played).clamp(0, 127);
-                        n.fx.harmonic_fret = if delta == 12 { 0 } else { num::fit::<u8>(delta) };
+                        n.fx.harmonic_fret = if delta == 12 {
+                            0
+                        } else {
+                            num::fit::<u8>(delta)
+                        };
                     } else if h == 3 {
                         // The fret it is tapped at, which is 12 above the note's for the usual one
                         // (`harmonics.gp5` has 14 on a note at fret 2, where its `.gp` has 12).
                         let tapped = r.u8()?;
-                        let place = if tapped >= n.fret { tapped - n.fret } else { tapped };
+                        let place = if tapped >= n.fret {
+                            tapped - n.fret
+                        } else {
+                            tapped
+                        };
                         n.fx.harmonic_fret = if place == 12 { 0 } else { place };
                     }
                 }
@@ -1014,7 +1092,11 @@ mod tests {
     use super::*;
 
     fn bar(repeat_open: bool, endings: u8) -> MasterBar {
-        MasterBar { repeat_open, endings, ..MasterBar::default() }
+        MasterBar {
+            repeat_open,
+            endings,
+            ..MasterBar::default()
+        }
     }
 
     #[test]
@@ -1033,8 +1115,19 @@ mod tests {
 
     fn beat_with(version: V, bytes: &[u8]) -> (Beat, usize) {
         let mut r = R { d: bytes, p: 0 };
-        let track = Track { tuning: vec![64, 59, 55, 50, 45, 40], ..Track::default() };
-        let beat = read_beat(&mut r, version, &track, &mut [0; 8], &mut MasterBar::default(), &mut None).expect("a beat");
+        let track = Track {
+            tuning: vec![64, 59, 55, 50, 45, 40],
+            ..Track::default()
+        };
+        let beat = read_beat(
+            &mut r,
+            version,
+            &track,
+            &mut [0; 8],
+            &mut MasterBar::default(),
+            &mut None,
+        )
+        .expect("a beat");
         (beat, r.p)
     }
 
@@ -1044,7 +1137,11 @@ mod tests {
         let (fade, used) = beat_with(V::Gp3, &[0x08, 0x00, 0x10, 0x00]);
         assert!(fade.fade_in);
         assert_eq!(used, 4);
-        for (code, want) in [(1u8, Technique::Tap), (2, Technique::Slap), (3, Technique::Pop)] {
+        for (code, want) in [
+            (1u8, Technique::Tap),
+            (2, Technique::Slap),
+            (3, Technique::Pop),
+        ] {
             let (b, used) = beat_with(V::Gp3, &[0x08, 0x00, 0x20, code, 0, 0, 0, 0, 0x00]);
             assert_eq!(b.technique, want);
             assert_eq!(used, 9);
@@ -1067,8 +1164,14 @@ mod tests {
         for (tapped, place) in [(14u8, 0u8), (9, 7)] {
             let bytes = [0x28u8, 0x01, 0x02, 0x00, 0x00, 0x10, 0x03, tapped];
             let mut r = R { d: &bytes, p: 0 };
-            let (n, _) = read_note(&mut r, V::Gp50, 0, 40, &mut [0; 8], &mut false, &mut false).expect("a note").expect("kept");
-            assert_eq!((n.fx.art_harmonic, n.fx.harmonic_fret), (2, place), "tapped {tapped}");
+            let (n, _) = read_note(&mut r, V::Gp50, 0, 40, &mut [0; 8], &mut false, &mut false)
+                .expect("a note")
+                .expect("kept");
+            assert_eq!(
+                (n.fx.art_harmonic, n.fx.harmonic_fret),
+                (2, place),
+                "tapped {tapped}"
+            );
         }
     }
 
@@ -1077,8 +1180,14 @@ mod tests {
         for (code, place) in [(15u8, 5u8), (17, 7), (22, 0)] {
             let bytes = [0x28u8, 0x01, 0x05, 0x00, 0x10, code];
             let mut r = R { d: &bytes, p: 0 };
-            let (n, _) = read_note(&mut r, V::Gp4, 0, 40, &mut [0; 8], &mut false, &mut false).expect("a note").expect("kept");
-            assert_eq!((n.fx.art_harmonic, n.fx.harmonic_fret), (1, place), "code {code}");
+            let (n, _) = read_note(&mut r, V::Gp4, 0, 40, &mut [0; 8], &mut false, &mut false)
+                .expect("a note")
+                .expect("kept");
+            assert_eq!(
+                (n.fx.art_harmonic, n.fx.harmonic_fret),
+                (1, place),
+                "code {code}"
+            );
         }
     }
 
@@ -1086,18 +1195,42 @@ mod tests {
     fn gp4_harmonic_types_are_told_apart() {
         // A note with effects (flags 0x28: effects and a fret), then the second effect byte's
         // harmonic flag and the harmonic's type.
-        for (code, natural, pinch, art) in [(1i8, true, false, 0u8), (3, false, false, 2), (4, false, true, 0), (5, false, false, 3), (15, false, false, 1), (17, false, false, 1), (22, false, false, 1)] {
+        for (code, natural, pinch, art) in [
+            (1i8, true, false, 0u8),
+            (3, false, false, 2),
+            (4, false, true, 0),
+            (5, false, false, 3),
+            (15, false, false, 1),
+            (17, false, false, 1),
+            (22, false, false, 1),
+        ] {
             let bytes = [0x28u8, 0x01, 0x05, 0x00, 0x10, code as u8];
             let mut r = R { d: &bytes, p: 0 };
-            let (n, _) = read_note(&mut r, V::Gp4, 0, 40, &mut [0; 8], &mut false, &mut false).expect("a note").expect("kept");
-            assert_eq!((n.harmonic, n.pinch_harmonic, n.fx.art_harmonic), (natural, pinch, art), "type {code}");
+            let (n, _) = read_note(&mut r, V::Gp4, 0, 40, &mut [0; 8], &mut false, &mut false)
+                .expect("a note")
+                .expect("kept");
+            assert_eq!(
+                (n.harmonic, n.pinch_harmonic, n.fx.art_harmonic),
+                (natural, pinch, art),
+                "type {code}"
+            );
         }
     }
 
     fn note_with(version: V, bytes: &[u8]) -> (Note, bool, usize) {
         let mut r = R { d: bytes, p: 0 };
         let mut tremolo = false;
-        let (n, _) = read_note(&mut r, version, 0, 40, &mut [0; 8], &mut tremolo, &mut false).expect("a note").expect("kept");
+        let (n, _) = read_note(
+            &mut r,
+            version,
+            0,
+            40,
+            &mut [0; 8],
+            &mut tremolo,
+            &mut false,
+        )
+        .expect("a note")
+        .expect("kept");
         (n, tremolo, r.p)
     }
 
@@ -1215,7 +1348,10 @@ mod tests {
     fn bends_keep_whether_they_release_or_start_bent() {
         let kind = |t: u8, pts: &[(i32, i32)]| {
             let n = bent_note(t, pts);
-            assert!(!n.has_own_shape(), "a plain bend, though it keeps its timing");
+            assert!(
+                !n.has_own_shape(),
+                "a plain bend, though it keeps its timing"
+            );
             (n.bend, n.bend_kind)
         };
         // Bend, bend and release, pre-bend, pre-bend and release.
@@ -1248,7 +1384,12 @@ mod tests {
         let (beat, used) = beat_with(V::Gp4, &b);
         assert!(beat.fx.whammy);
         assert_eq!(used, b.len());
-        assert!(!beat_with(V::Gp4, &[0x08, 0x00, 0x00, 0x00, 0x00]).0.fx.whammy);
+        assert!(
+            !beat_with(V::Gp4, &[0x08, 0x00, 0x00, 0x00, 0x00])
+                .0
+                .fx
+                .whammy
+        );
     }
 
     #[test]
@@ -1276,22 +1417,46 @@ mod tests {
         b.extend((-1i32).to_le_bytes());
         b.push(0x00);
         let mut r = R { d: &b, p: 0 };
-        let track = Track { tuning: vec![64, 59, 55, 50, 45, 40], ..Track::default() };
+        let track = Track {
+            tuning: vec![64, 59, 55, 50, 45, 40],
+            ..Track::default()
+        };
         let mut program = None;
-        read_beat(&mut r, V::Gp3, &track, &mut [0; 8], &mut MasterBar::default(), &mut program).expect("a beat");
+        read_beat(
+            &mut r,
+            V::Gp3,
+            &track,
+            &mut [0; 8],
+            &mut MasterBar::default(),
+            &mut program,
+        )
+        .expect("a beat");
         assert_eq!((program, r.p), (Some(25), b.len()));
     }
 
     #[test]
     fn instrument_changes_become_the_tracks_sounds() {
-        let mut t = Track { bars: vec![Bar::new(vec![]); 12], ..Track::default() };
+        let mut t = Track {
+            bars: vec![Bar::new(vec![]); 12],
+            ..Track::default()
+        };
         // Starts on 30; goes to 48 at bar 3, to 48 again (nothing), back to 30, then to 27 and 48.
-        place_sound_changes(&mut t, 30, &[(2, 0, 48), (4, 0, 48), (6, 0, 30), (8, 0, 27), (10, 0, 48)]);
-        assert_eq!(t.sounds.iter().map(|s| s.patch.program).collect::<Vec<_>>(), [48, 27]);
+        place_sound_changes(
+            &mut t,
+            30,
+            &[(2, 0, 48), (4, 0, 48), (6, 0, 30), (8, 0, 27), (10, 0, 48)],
+        );
+        assert_eq!(
+            t.sounds.iter().map(|s| s.patch.program).collect::<Vec<_>>(),
+            [48, 27]
+        );
         let heard: Vec<_> = (0..12).map(|b| t.sound_at(b)).collect();
         assert_eq!(heard, [0, 0, 1, 1, 1, 1, 0, 0, 2, 2, 1, 1]);
         // A change at the very start sets how the song begins.
-        let mut t = Track { bars: vec![Bar::new(vec![]); 2], ..Track::default() };
+        let mut t = Track {
+            bars: vec![Bar::new(vec![]); 2],
+            ..Track::default()
+        };
         place_sound_changes(&mut t, 30, &[(0, 0, 48)]);
         assert_eq!(t.first_sound(), 1);
     }

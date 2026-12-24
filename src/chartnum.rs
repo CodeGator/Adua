@@ -2,8 +2,8 @@
 //! numbers (1, 4, 5, 6m) or Roman numerals (I, IV, V, vi), so that players can follow in
 //! any key. Only what is printed changes: the chart keeps its chord names.
 
-use crate::num;
 use crate::chart::{split_chord, split_key};
+use crate::num;
 use serde::{Deserialize, Serialize};
 
 /// How a chart's chords are written on its pages.
@@ -34,7 +34,9 @@ const ROMAN: [&str; 7] = ["I", "II", "III", "IV", "V", "VI", "VII"];
 
 /// A note letter's place from C: C 0, D 1 ... B 6.
 fn letter(name: &str) -> Option<i32> {
-    "CDEFGAB".find(name.trim().chars().next()?).map(num::fit::<i32>)
+    "CDEFGAB"
+        .find(name.trim().chars().next()?)
+        .map(num::fit::<i32>)
 }
 
 /// The key that degrees are counted from.
@@ -51,9 +53,21 @@ impl Tonic {
         let (pitch, minor) = split_key(key)?;
         let letter = letter(key)?;
         Some(match (minor, how) {
-            (true, ChordsAs::Numbers) => Tonic { letter: (letter + 2) % 7, pitch: (pitch + 3) % 12, scale: MAJOR },
-            (true, _) => Tonic { letter, pitch, scale: MINOR },
-            (false, _) => Tonic { letter, pitch, scale: MAJOR },
+            (true, ChordsAs::Numbers) => Tonic {
+                letter: (letter + 2) % 7,
+                pitch: (pitch + 3) % 12,
+                scale: MAJOR,
+            },
+            (true, _) => Tonic {
+                letter,
+                pitch,
+                scale: MINOR,
+            },
+            (false, _) => Tonic {
+                letter,
+                pitch,
+                scale: MAJOR,
+            },
         })
     }
 
@@ -92,10 +106,15 @@ fn roman(numeral: &str, rest: &str) -> String {
     if let Some(r) = rest.strip_prefix("aug") {
         return format!("{numeral}+{r}");
     }
-    let minor = rest.strip_prefix("min").or_else(|| rest.strip_prefix('-')).or_else(|| rest.strip_prefix('m').filter(|_| !rest.starts_with("maj")));
+    let minor = rest
+        .strip_prefix("min")
+        .or_else(|| rest.strip_prefix('-'))
+        .or_else(|| rest.strip_prefix('m').filter(|_| !rest.starts_with("maj")));
     match minor {
         // A minor chord with a major seventh.
-        Some(r) if r.to_ascii_lowercase().starts_with("maj") => format!("{small}({})", r.to_ascii_lowercase()),
+        Some(r) if r.to_ascii_lowercase().starts_with("maj") => {
+            format!("{small}({})", r.to_ascii_lowercase())
+        }
         Some(r) => format!("{small}{r}"),
         None => format!("{numeral}{rest}"),
     }
@@ -113,7 +132,9 @@ pub fn chord_number(name: &str, key: &str, how: ChordsAs) -> Option<String> {
     let mut out = match how {
         ChordsAs::Roman => format!("{sign}{}", roman(ROMAN[step], &rest)),
         // "5(7)": without the brackets, G7 in C would read as fifty-seven.
-        _ if rest.starts_with(|c: char| c.is_ascii_digit()) => format!("{sign}{}({rest})", step + 1),
+        _ if rest.starts_with(|c: char| c.is_ascii_digit()) => {
+            format!("{sign}{}({rest})", step + 1)
+        }
         _ => format!("{sign}{}{rest}", step + 1),
     };
     if let Some(bass) = bass {
@@ -129,34 +150,76 @@ mod tests {
     use super::*;
 
     fn all(names: &[&str], key: &str, how: ChordsAs) -> Vec<String> {
-        names.iter().map(|n| chord_number(n, key, how).unwrap_or_else(|| n.to_string())).collect()
+        names
+            .iter()
+            .map(|n| chord_number(n, key, how).unwrap_or_else(|| n.to_string()))
+            .collect()
     }
 
     #[test]
     fn numbers_in_a_major_key() {
-        let chords = ["C", "Dm", "Em7", "F", "G7", "Am", "Bdim", "Cmaj7", "Gsus4", "G/B"];
-        assert_eq!(all(&chords, "C", ChordsAs::Numbers), ["1", "2m", "3m7", "4", "5(7)", "6m", "7dim", "1maj7", "5sus4", "5/7"]);
-        assert_eq!(all(&chords, "C", ChordsAs::Roman), ["I", "ii", "iii7", "IV", "V7", "vi", "vii\u{00B0}", "Imaj7", "Vsus4", "V/7"]);
+        let chords = [
+            "C", "Dm", "Em7", "F", "G7", "Am", "Bdim", "Cmaj7", "Gsus4", "G/B",
+        ];
+        assert_eq!(
+            all(&chords, "C", ChordsAs::Numbers),
+            [
+                "1", "2m", "3m7", "4", "5(7)", "6m", "7dim", "1maj7", "5sus4", "5/7"
+            ]
+        );
+        assert_eq!(
+            all(&chords, "C", ChordsAs::Roman),
+            [
+                "I",
+                "ii",
+                "iii7",
+                "IV",
+                "V7",
+                "vi",
+                "vii\u{00B0}",
+                "Imaj7",
+                "Vsus4",
+                "V/7"
+            ]
+        );
     }
 
     #[test]
     fn the_numbers_are_the_same_in_every_key() {
-        assert_eq!(all(&["E", "B", "C#m", "A"], "E", ChordsAs::Numbers), ["1", "5", "6m", "4"]);
-        assert_eq!(all(&["Eb", "Bb", "Cm", "Ab/C"], "Eb major", ChordsAs::Numbers), ["1", "5", "6m", "4/6"]);
+        assert_eq!(
+            all(&["E", "B", "C#m", "A"], "E", ChordsAs::Numbers),
+            ["1", "5", "6m", "4"]
+        );
+        assert_eq!(
+            all(&["Eb", "Bb", "Cm", "Ab/C"], "Eb major", ChordsAs::Numbers),
+            ["1", "5", "6m", "4/6"]
+        );
     }
 
     #[test]
     fn chords_outside_the_key_keep_their_spelling() {
-        assert_eq!(all(&["Bb", "F#", "Gb", "D/F#", "Ab"], "C", ChordsAs::Numbers), ["b7", "#4", "b5", "2/#4", "b6"]);
-        assert_eq!(all(&["Bb", "F#m7b5"], "C", ChordsAs::Roman), ["bVII", "#iv\u{00F8}7"]);
+        assert_eq!(
+            all(&["Bb", "F#", "Gb", "D/F#", "Ab"], "C", ChordsAs::Numbers),
+            ["b7", "#4", "b5", "2/#4", "b6"]
+        );
+        assert_eq!(
+            all(&["Bb", "F#m7b5"], "C", ChordsAs::Roman),
+            ["bVII", "#iv\u{00F8}7"]
+        );
     }
 
     #[test]
     fn a_minor_key() {
         let chords = ["Am", "C", "Dm", "E7", "G", "G#dim"];
         // Numbers count from the relative major, numerals from the minor tonic.
-        assert_eq!(all(&chords, "Am", ChordsAs::Numbers), ["6m", "1", "2m", "3(7)", "5", "#5dim"]);
-        assert_eq!(all(&chords, "Am", ChordsAs::Roman), ["i", "III", "iv", "V7", "VII", "#vii\u{00B0}"]);
+        assert_eq!(
+            all(&chords, "Am", ChordsAs::Numbers),
+            ["6m", "1", "2m", "3(7)", "5", "#5dim"]
+        );
+        assert_eq!(
+            all(&chords, "Am", ChordsAs::Roman),
+            ["i", "III", "iv", "V7", "VII", "#vii\u{00B0}"]
+        );
     }
 
     #[test]
@@ -165,16 +228,34 @@ mod tests {
         let mut chart = ChordChart::sample();
         chart.chords_as = ChordsAs::Numbers;
         let before = chart.clone();
-        let items: Vec<Item> = layout(&chart, &rough_measure).into_iter().flatten().map(|p| p.item).collect();
+        let items: Vec<Item> = layout(&chart, &rough_measure)
+            .into_iter()
+            .flatten()
+            .map(|p| p.item)
+            .collect();
         // The intro's bars, "| E /// | B //// | ...", and the first line of words.
         assert!(items.iter().any(|i| matches!(i, Item::Bars { text, .. } if text.starts_with("| 1 /// | 5 //// | 6m /// |"))));
-        assert!(items.iter().any(|i| matches!(i, Item::Chords { chords, .. } if chords[0].1 == "1")));
-        assert!(!items.iter().any(|i| matches!(i, Item::Chords { chords, .. } if chords.iter().any(|c| c.1 == "E"))));
+        assert!(
+            items
+                .iter()
+                .any(|i| matches!(i, Item::Chords { chords, .. } if chords[0].1 == "1"))
+        );
+        assert!(!items.iter().any(
+            |i| matches!(i, Item::Chords { chords, .. } if chords.iter().any(|c| c.1 == "E"))
+        ));
         assert_eq!(chart, before);
         // The choice is saved with the chart; older files have none and show names.
         let saved = serde_json::to_string(&chart).unwrap();
-        assert_eq!(serde_json::from_str::<ChordChart>(&saved).unwrap().chords_as, ChordsAs::Numbers);
-        assert_eq!(serde_json::from_str::<ChordChart>("{}").unwrap().chords_as, ChordsAs::Names);
+        assert_eq!(
+            serde_json::from_str::<ChordChart>(&saved)
+                .unwrap()
+                .chords_as,
+            ChordsAs::Numbers
+        );
+        assert_eq!(
+            serde_json::from_str::<ChordChart>("{}").unwrap().chords_as,
+            ChordsAs::Names
+        );
     }
 
     #[test]
@@ -182,6 +263,9 @@ mod tests {
         assert_eq!(chord_number("N.C.", "C", ChordsAs::Numbers), None);
         assert_eq!(chord_number("C", "", ChordsAs::Numbers), None);
         assert_eq!(chord_number("C", "C", ChordsAs::Names), None);
-        assert_eq!(all(&["Cm(maj7)", "Caug", "Cmmaj7"], "C", ChordsAs::Roman), ["i(maj7)", "I+", "i(maj7)"]);
+        assert_eq!(
+            all(&["Cm(maj7)", "Caug", "Cmmaj7"], "C", ChordsAs::Roman),
+            ["i(maj7)", "I+", "i(maj7)"]
+        );
     }
 }

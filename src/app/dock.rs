@@ -45,8 +45,19 @@ pub enum Pane {
 impl Pane {
     /// Every panel that can be switched on and off, for the tests to go through.
     #[cfg(test)]
-    pub const PANELS: [Pane; 11] = [Pane::Palette, Pane::Inspector, Pane::Ai, Pane::Tracks, Pane::Fretboard, Pane::Bass, Pane::Mandolin, Pane::Banjo, Pane::Keyboard, Pane::Kit, Pane::Drums];
-
+    pub const PANELS: [Pane; 11] = [
+        Pane::Palette,
+        Pane::Inspector,
+        Pane::Ai,
+        Pane::Tracks,
+        Pane::Fretboard,
+        Pane::Bass,
+        Pane::Mandolin,
+        Pane::Banjo,
+        Pane::Keyboard,
+        Pane::Kit,
+        Pane::Drums,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -93,11 +104,17 @@ impl Pane {
 pub struct Layout {
     pub dock: DockState<Pane>,
     pub popped: Vec<Pane>,
+    /// Where each panel's window was last (x, y, width, height, in points; see `float.rs`).
+    pub places: Vec<(Pane, [f32; 4])>,
 }
 
 impl Default for Layout {
     fn default() -> Self {
-        Layout { dock: default_layout(), popped: Vec::new() }
+        Layout {
+            dock: default_layout(),
+            popped: Vec::new(),
+            places: Vec::new(),
+        }
     }
 }
 
@@ -122,9 +139,14 @@ const DRUMS_SHARE: f32 = 0.42;
 pub fn default_layout() -> DockState<Pane> {
     let mut state = DockState::new(vec![Pane::Score]);
     let tree = state.main_surface_mut();
-    let [upper, _tracks] = tree.split_below(NodeIndex::root(), 1.0 - TRACKS_SHARE, vec![Pane::Tracks]);
+    let [upper, _tracks] =
+        tree.split_below(NodeIndex::root(), 1.0 - TRACKS_SHARE, vec![Pane::Tracks]);
     let [middle, _palette] = tree.split_left(upper, PALETTE_SHARE, vec![Pane::Palette]);
-    let [_score, _inspector] = tree.split_right(middle, 1.0 - INSPECTOR_SHARE / (1.0 - PALETTE_SHARE), vec![Pane::Inspector]);
+    let [_score, _inspector] = tree.split_right(
+        middle,
+        1.0 - INSPECTOR_SHARE / (1.0 - PALETTE_SHARE),
+        vec![Pane::Inspector],
+    );
     state
 }
 
@@ -159,18 +181,48 @@ pub fn open(dock: &mut DockState<Pane>, pane: Pane) {
         // Along the bottom, beside the tracks if they are there.
         Pane::Fretboard | Pane::Bass | Pane::Mandolin | Pane::Banjo | Pane::Keyboard => {
             // `pane` isn't open, so it never finds itself.
-            if !join(dock, &[Pane::Tracks, Pane::Fretboard, Pane::Bass, Pane::Mandolin, Pane::Banjo, Pane::Keyboard], pane) {
-                dock.main_surface_mut().split_below(NodeIndex::root(), 1.0 - TRACKS_SHARE, vec![pane]);
+            if !join(
+                dock,
+                &[
+                    Pane::Tracks,
+                    Pane::Fretboard,
+                    Pane::Bass,
+                    Pane::Mandolin,
+                    Pane::Banjo,
+                    Pane::Keyboard,
+                ],
+                pane,
+            ) {
+                dock.main_surface_mut().split_below(
+                    NodeIndex::root(),
+                    1.0 - TRACKS_SHARE,
+                    vec![pane],
+                );
             }
         }
         Pane::Tracks => {
-            if !join(dock, &[Pane::Fretboard, Pane::Bass, Pane::Mandolin, Pane::Banjo, Pane::Keyboard], pane) {
-                dock.main_surface_mut().split_below(NodeIndex::root(), 1.0 - TRACKS_SHARE, vec![pane]);
+            if !join(
+                dock,
+                &[
+                    Pane::Fretboard,
+                    Pane::Bass,
+                    Pane::Mandolin,
+                    Pane::Banjo,
+                    Pane::Keyboard,
+                ],
+                pane,
+            ) {
+                dock.main_surface_mut().split_below(
+                    NodeIndex::root(),
+                    1.0 - TRACKS_SHARE,
+                    vec![pane],
+                );
             }
         }
         // Across the bottom, with a place of its own: it is much taller than the other views.
         Pane::Kit | Pane::Drums => {
-            dock.main_surface_mut().split_below(NodeIndex::root(), 1.0 - DRUMS_SHARE, vec![pane]);
+            dock.main_surface_mut()
+                .split_below(NodeIndex::root(), 1.0 - DRUMS_SHARE, vec![pane]);
         }
         // On the right, as another tab of the inspector's group when that is there.
         Pane::Ai => {
@@ -187,7 +239,15 @@ pub fn open(dock: &mut DockState<Pane>, pane: Pane) {
 fn split_score(dock: &mut DockState<Pane>, side: Split, fraction: f32, pane: Pane) {
     match dock.find_tab(&Pane::Score) {
         Some(at) => {
-            dock.split(NodePath { surface: at.surface, node: at.node }, side, fraction, Node::leaf(pane));
+            dock.split(
+                NodePath {
+                    surface: at.surface,
+                    node: at.node,
+                },
+                side,
+                fraction,
+                Node::leaf(pane),
+            );
         }
         None => dock.push_to_first_leaf(pane),
     }
@@ -198,7 +258,10 @@ fn join(dock: &mut DockState<Pane>, group: &[Pane], pane: Pane) -> bool {
     let Some(at) = group.iter().find_map(|p| dock.find_tab(p)) else {
         return false;
     };
-    let path = NodePath { surface: at.surface, node: at.node };
+    let path = NodePath {
+        surface: at.surface,
+        node: at.node,
+    };
     dock.set_focused_node_and_surface(path);
     dock.push_to_focused_leaf(pane);
     true
@@ -221,11 +284,17 @@ pub fn load() -> Layout {
 struct LayoutRef<'a> {
     dock: &'a DockState<Pane>,
     popped: &'a [Pane],
+    places: &'a [(Pane, [f32; 4])],
 }
 
 /// The layout as the text that is saved.
-pub fn to_json(dock: &DockState<Pane>, popped: &[Pane]) -> String {
-    serde_json::to_string_pretty(&LayoutRef { dock, popped }).unwrap_or_default()
+pub fn to_json(dock: &DockState<Pane>, popped: &[Pane], places: &[(Pane, [f32; 4])]) -> String {
+    serde_json::to_string_pretty(&LayoutRef {
+        dock,
+        popped,
+        places,
+    })
+    .unwrap_or_default()
 }
 
 pub fn save(json: &str) {
@@ -251,8 +320,18 @@ pub fn tidy_score_bar(dock: &mut DockState<Pane>) {
 /// tab; a popped-out pane isn't also docked; and a layout with no score, or with the score in a
 /// floating window, is replaced by the default.
 pub fn sanitize(mut layout: Layout) -> Layout {
-    layout.popped.retain(|p| p.closeable() && *p != Pane::Retired);
+    layout
+        .popped
+        .retain(|p| p.closeable() && *p != Pane::Retired);
     layout.popped.dedup();
+    // One place for each panel that can have one; the first wins.
+    let mut placed: Vec<Pane> = Vec::new();
+    layout.places.retain(|(p, _)| {
+        p.closeable() && *p != Pane::Retired && !placed.contains(p) && {
+            placed.push(*p);
+            true
+        }
+    });
     let popped = layout.popped.clone();
     let mut seen: Vec<Pane> = Vec::new();
     layout.dock.retain_tabs(|p| {
@@ -265,7 +344,13 @@ pub fn sanitize(mut layout: Layout) -> Layout {
     });
     let emptied: Vec<SurfaceIndex> = (1..layout.dock.surfaces_count())
         .map(SurfaceIndex)
-        .filter(|&i| layout.dock.get_surface(i).and_then(|s| s.node_tree()).is_some_and(|tree| tree.num_tabs() == 0))
+        .filter(|&i| {
+            layout
+                .dock
+                .get_surface(i)
+                .and_then(|s| s.node_tree())
+                .is_some_and(|tree| tree.num_tabs() == 0)
+        })
         .collect();
     for surface in emptied.into_iter().rev() {
         layout.dock.remove_surface(surface);
@@ -299,7 +384,13 @@ mod tests {
     /// numbers, which a saved file can't hold.
     fn drawn(mut l: Layout) -> Layout {
         let ctx = egui::Context::default();
-        let input = egui::RawInput { screen_rect: Some(egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1200.0, 800.0))), ..Default::default() };
+        let input = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(1200.0, 800.0),
+            )),
+            ..Default::default()
+        };
         let mut out = ctx.run_ui(input, |ui| {
             egui_dock::DockArea::new(&mut l.dock).show_inside(ui, &mut Blank);
         });
@@ -331,7 +422,10 @@ mod tests {
         open(&mut d, Pane::Keyboard);
         assert!(is_open(&d, Pane::Fretboard) && is_open(&d, Pane::Keyboard));
         open(&mut d, Pane::Fretboard);
-        assert_eq!(panes(&d).iter().filter(|p| **p == Pane::Fretboard).count(), 1);
+        assert_eq!(
+            panes(&d).iter().filter(|p| **p == Pane::Fretboard).count(),
+            1
+        );
         for p in Pane::PANELS {
             close(&mut d, p);
         }
@@ -347,11 +441,30 @@ mod tests {
     fn panels_start_with_sensible_proportions() {
         let l = drawn(Layout::default());
         let tree = l.dock.main_surface();
-        let width = |p: Pane| tree[l.dock.find_tab(&p).unwrap().node].rect().unwrap().width();
-        let height = |p: Pane| tree[l.dock.find_tab(&p).unwrap().node].rect().unwrap().height();
-        assert!(width(Pane::Palette) < width(Pane::Score) / 3.0, "the palette is a narrow side panel");
-        assert!(width(Pane::Inspector) < width(Pane::Score) / 3.0, "so is the inspector");
-        assert!(height(Pane::Tracks) < height(Pane::Score) / 2.0, "the tracks are a strip along the bottom");
+        let width = |p: Pane| {
+            tree[l.dock.find_tab(&p).unwrap().node]
+                .rect()
+                .unwrap()
+                .width()
+        };
+        let height = |p: Pane| {
+            tree[l.dock.find_tab(&p).unwrap().node]
+                .rect()
+                .unwrap()
+                .height()
+        };
+        assert!(
+            width(Pane::Palette) < width(Pane::Score) / 3.0,
+            "the palette is a narrow side panel"
+        );
+        assert!(
+            width(Pane::Inspector) < width(Pane::Score) / 3.0,
+            "so is the inspector"
+        );
+        assert!(
+            height(Pane::Tracks) < height(Pane::Score) / 2.0,
+            "the tracks are a strip along the bottom"
+        );
     }
 
     #[test]
@@ -360,8 +473,8 @@ mod tests {
         open(&mut l.dock, Pane::Keyboard);
         close(&mut l.dock, Pane::Palette);
         l.popped.push(Pane::Palette);
-        let l = drawn(l);
-        let json = to_json(&l.dock, &l.popped);
+        let mut l = drawn(l);
+        let json = to_json(&l.dock, &l.popped, &l.places);
         let back = sanitize(serde_json::from_str::<Layout>(&json).unwrap());
         let mut a = panes(&l.dock);
         let mut b = panes(&back.dock);
@@ -369,6 +482,13 @@ mod tests {
         b.sort_by_key(|p| p.title());
         assert_eq!(a, b);
         assert_eq!(back.popped, vec![Pane::Palette]);
+        // Where its window was comes back too.
+        l.places.push((Pane::Palette, [10.0, 20.0, 300.0, 400.0]));
+        let back = sanitize(serde_json::from_str(&to_json(&l.dock, &l.popped, &l.places)).unwrap());
+        assert_eq!(
+            back.places,
+            vec![(Pane::Palette, [10.0, 20.0, 300.0, 400.0])]
+        );
     }
 
     #[test]
@@ -379,7 +499,10 @@ mod tests {
         let fixed = sanitize(drawn(l));
         assert!(!is_open(&fixed.dock, Pane::Tracks));
         let l = drawn(Layout::default());
-        let old: Layout = serde_json::from_str(&to_json(&l.dock, &l.popped).replace("\"Tracks\"", "\"Gone\"")).unwrap();
+        let old: Layout = serde_json::from_str(
+            &to_json(&l.dock, &l.popped, &l.places).replace("\"Tracks\"", "\"Gone\""),
+        )
+        .unwrap();
         assert!(!is_open(&sanitize(old).dock, Pane::Retired));
         // No score: the default comes back.
         let mut none = Layout::default();
@@ -398,7 +521,10 @@ mod tests {
         let at = d.find_tab(&Pane::Score).unwrap();
         assert!(d.main_surface()[at.node].is_tab_bar_hidden());
         let at = d.find_tab(&Pane::Score).unwrap();
-        d.set_focused_node_and_surface(NodePath { surface: at.surface, node: at.node });
+        d.set_focused_node_and_surface(NodePath {
+            surface: at.surface,
+            node: at.node,
+        });
         d.push_to_focused_leaf(Pane::Keyboard);
         tidy_score_bar(&mut d);
         let at = d.find_tab(&Pane::Score).unwrap();

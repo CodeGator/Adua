@@ -32,13 +32,17 @@ impl Track {
 
     /// Sound `k`: 0 is the track's first, 1 onwards the further ones.
     pub fn sound_patch(&self, k: usize) -> Patch {
-        k.checked_sub(1).and_then(|i| self.sounds.get(i)).map_or_else(|| self.patch(), |s| s.patch.clone())
+        k.checked_sub(1)
+            .and_then(|i| self.sounds.get(i))
+            .map_or_else(|| self.patch(), |s| s.patch.clone())
     }
 
     /// The beats the sound changes are on: the first voice's, which while another voice is swapped in
     /// (as when it is played) is the one swapped out.
     fn sound_beats(&self, bar: usize) -> &[crate::model::Beat] {
-        let Some(b) = self.bars.get(bar) else { return &[] };
+        let Some(b) = self.bars.get(bar) else {
+            return &[];
+        };
         match self.swapped.checked_sub(1).and_then(|i| b.voices.get(i)) {
             Some(v) => v,
             None => &b.beats,
@@ -48,9 +52,26 @@ impl Track {
     /// The name of sound `k` as the track shows it: a drum track's kit by its own name, any other
     /// sound by its General MIDI instrument.
     pub fn sound_name(&self, k: usize) -> String {
-        let own = if k == 0 { self.patch().label } else { k.checked_sub(1).and_then(|i| self.sounds.get(i)).map(|s| if s.name.trim().is_empty() { s.patch.label.clone() } else { s.name.clone() }).unwrap_or_default() };
+        let own = if k == 0 {
+            self.patch().label
+        } else {
+            k.checked_sub(1)
+                .and_then(|i| self.sounds.get(i))
+                .map(|s| {
+                    if s.name.trim().is_empty() {
+                        s.patch.label.clone()
+                    } else {
+                        s.name.clone()
+                    }
+                })
+                .unwrap_or_default()
+        };
         if self.kind() == crate::model::InstrumentType::Drums {
-            return if own.trim().is_empty() { "Drum Kit".to_string() } else { own };
+            return if own.trim().is_empty() {
+                "Drum Kit".to_string()
+            } else {
+                own
+            };
         }
         crate::gm::name(self.sound_patch(k).program).to_string()
     }
@@ -58,7 +79,11 @@ impl Track {
     /// A change that names a sound the track has. (A bar pasted from another track may name
     /// one it doesn't.)
     fn change_at(&self, bar: usize) -> Option<usize> {
-        self.bars.get(bar).and_then(|b| b.sound).map(usize::from).filter(|&k| k < self.sound_count())
+        self.bars
+            .get(bar)
+            .and_then(|b| b.sound)
+            .map(usize::from)
+            .filter(|&k| k < self.sound_count())
     }
 
     /// The sound a track changes to part-way through bar `bar`, on or inside its beat `beat`. (On
@@ -75,32 +100,50 @@ impl Track {
     /// The ticks from the start of bar `bar` to the change on its beat `beat`: where the beat begins,
     /// and the part of it before the change when that falls between this voice's beats.
     fn change_tick(&self, bar: usize, beat: usize) -> u32 {
-        let inside = self.sound_beats(bar).get(beat).map_or(0, |x| u32::from(x.fx.sound_offset).min(x.ticks().saturating_sub(1)));
+        let inside = self.sound_beats(bar).get(beat).map_or(0, |x| {
+            u32::from(x.fx.sound_offset).min(x.ticks().saturating_sub(1))
+        });
         self.beat_start(bar, beat) + inside
     }
 
     /// The changes inside bar `bar` (not at its start), as (ticks from its start, sound), in order.
     pub fn changes_in_bar(&self, bar: usize) -> Vec<(u32, usize)> {
         let beats = self.sound_beats(bar).len();
-        (0..beats).filter_map(|j| self.change_on_beat(bar, j).map(|k| (self.change_tick(bar, j), k))).collect()
+        (0..beats)
+            .filter_map(|j| {
+                self.change_on_beat(bar, j)
+                    .map(|k| (self.change_tick(bar, j), k))
+            })
+            .collect()
     }
 
     /// The sound that plays `tick` ticks into bar `bar`: that of the last change at or before it,
     /// or the one the bar begins with.
     pub fn sound_at_tick(&self, bar: usize, tick: u32) -> usize {
-        self.changes_in_bar(bar).into_iter().rev().find(|&(at, _)| at <= tick).map_or_else(|| self.sound_at(bar), |(_, k)| k)
+        self.changes_in_bar(bar)
+            .into_iter()
+            .rev()
+            .find(|&(at, _)| at <= tick)
+            .map_or_else(|| self.sound_at(bar), |(_, k)| k)
     }
 
     /// The last sound bar `bar` changes to, whether at its start or inside it.
     fn last_change_in(&self, bar: usize) -> Option<usize> {
         let beats = self.sound_beats(bar).len();
-        (0..beats).rev().find_map(|j| self.change_on_beat(bar, j)).or_else(|| self.change_at(bar))
+        (0..beats)
+            .rev()
+            .find_map(|j| self.change_on_beat(bar, j))
+            .or_else(|| self.change_at(bar))
     }
 
     /// The sound the song starts with. A change on the first bar takes the place of the
     /// starting choice, as when bars before it are deleted.
     pub fn first_sound(&self) -> usize {
-        self.change_at(0).unwrap_or_else(|| Some(self.start_sound as usize).filter(|&k| k < self.sound_count()).unwrap_or(0))
+        self.change_at(0).unwrap_or_else(|| {
+            Some(self.start_sound as usize)
+                .filter(|&k| k < self.sound_count())
+                .unwrap_or(0)
+        })
     }
 
     /// The sound bar `bar` begins with: that of the last change before it, or on its first beat.
@@ -117,13 +160,21 @@ impl Track {
     pub fn sound_in(&self, bar: usize, beat: usize) -> usize {
         let beats = self.sound_beats(bar).len();
         // Past its last beat is the end of the bar, which counts every change in it.
-        let at = if beat >= beats { u32::MAX } else { self.beat_start(bar, beat) };
+        let at = if beat >= beats {
+            u32::MAX
+        } else {
+            self.beat_start(bar, beat)
+        };
         self.sound_at_tick(bar, at)
     }
 
     /// The ticks from the start of bar `bar` to where its beat `beat` begins.
     pub fn beat_start(&self, bar: usize, beat: usize) -> u32 {
-        self.sound_beats(bar).iter().take(beat).map(|x| x.ticks()).sum()
+        self.sound_beats(bar)
+            .iter()
+            .take(beat)
+            .map(|x| x.ticks())
+            .sum()
     }
 
     /// Whether any bar is played with another sound than the track's first.
@@ -131,7 +182,9 @@ impl Track {
         !self.sounds.is_empty()
             && (self.first_sound() != 0
                 || (1..self.bars.len()).any(|b| self.change_at(b).is_some())
-                || (0..self.bars.len()).any(|b| (0..self.sound_beats(b).len()).any(|j| self.change_on_beat(b, j).is_some())))
+                || (0..self.bars.len()).any(|b| {
+                    (0..self.sound_beats(b).len()).any(|j| self.change_on_beat(b, j).is_some())
+                }))
     }
 
     /// Every change after the start, as (bar, beat, sound), in song order. Beat 0 is the bar's own.
@@ -140,7 +193,11 @@ impl Track {
         for (i, b) in self.bars.iter().enumerate() {
             for j in 0..b.beats.len().max(1) {
                 // The first beat lists the bar's own change, or else one inside that beat.
-                let k = if j == 0 { self.change_at(i).or_else(|| self.change_on_beat(i, 0)) } else { self.change_on_beat(i, j) };
+                let k = if j == 0 {
+                    self.change_at(i).or_else(|| self.change_on_beat(i, 0))
+                } else {
+                    self.change_on_beat(i, j)
+                };
                 if let Some(k) = k.filter(|_| (i, j) != (0, 0)) {
                     all.push((i, j, k));
                 }
@@ -154,10 +211,16 @@ impl Track {
     pub fn change_list(&self) -> Vec<(usize, u32, usize)> {
         let mut all = Vec::new();
         for i in 0..self.bars.len() {
-            if i > 0 && let Some(k) = self.change_at(i) {
+            if i > 0
+                && let Some(k) = self.change_at(i)
+            {
                 all.push((i, 0, k));
             }
-            all.extend(self.changes_in_bar(i).into_iter().map(|(tick, k)| (i, tick, k)));
+            all.extend(
+                self.changes_in_bar(i)
+                    .into_iter()
+                    .map(|(tick, k)| (i, tick, k)),
+            );
         }
         all
     }
@@ -190,7 +253,9 @@ impl Track {
             return;
         }
         let k = k.map(crate::num::fit::<u8>);
-        let Some(b) = self.bars.get_mut(bar) else { return };
+        let Some(b) = self.bars.get_mut(bar) else {
+            return;
+        };
         if beat == 0 {
             b.sound = k;
             // One inside the first beat goes too: this is the change at the first beat.
@@ -221,16 +286,33 @@ impl Track {
             _ => self.sound_name(k),
         };
         // The copy of a copy is a copy of the first.
-        let base = base.rsplit_once('(').filter(|(_, n)| n.trim_end_matches(')').parse::<u32>().is_ok() && n.ends_with(')')).map_or(base.clone(), |(b, _)| b.to_string());
+        let base = base
+            .rsplit_once('(')
+            .filter(|(_, n)| n.trim_end_matches(')').parse::<u32>().is_ok() && n.ends_with(')'))
+            .map_or(base.clone(), |(b, _)| b.to_string());
         let mut n = 1;
         while self.sounds.iter().any(|s| s.name == format!("{base}({n})")) {
             n += 1;
         }
         let (path, role, source) = match original {
-            Some(s) => (s.path.clone(), s.role.clone(), Some(if s.path.is_empty() { s.name } else { format!("{};{};{}", s.path, s.name, s.role) })),
+            Some(s) => (
+                s.path.clone(),
+                s.role.clone(),
+                Some(if s.path.is_empty() {
+                    s.name
+                } else {
+                    format!("{};{};{}", s.path, s.name, s.role)
+                }),
+            ),
             None => (String::new(), String::new(), Some(String::new())),
         };
-        self.sounds.push(TrackSound { patch: self.sound_patch(k), path, name: format!("{base}({n})"), role, copy_of: source });
+        self.sounds.push(TrackSound {
+            patch: self.sound_patch(k),
+            path,
+            name: format!("{base}({n})"),
+            role,
+            copy_of: source,
+        });
         self.sounds.len()
     }
 
@@ -259,7 +341,13 @@ impl Track {
 
     /// Adds a further sound and returns its number.
     pub fn add_sound(&mut self, program: u8) -> usize {
-        self.sounds.push(TrackSound { patch: Patch { program, ..Patch::default() }, ..TrackSound::default() });
+        self.sounds.push(TrackSound {
+            patch: Patch {
+                program,
+                ..Patch::default()
+            },
+            ..TrackSound::default()
+        });
         self.sounds.len()
     }
 
@@ -271,7 +359,11 @@ impl Track {
         self.sounds.remove(k - 1);
         // The sounds after it move up a place.
         let after = |s: u8| if s as usize > k { s - 1 } else { s };
-        self.start_sound = if self.start_sound as usize == k { 0 } else { after(self.start_sound) };
+        self.start_sound = if self.start_sound as usize == k {
+            0
+        } else {
+            after(self.start_sound)
+        };
         for b in &mut self.bars {
             b.sound = b.sound.filter(|&s| s as usize != k).map(after);
             for beat in &mut b.beats {
@@ -290,7 +382,10 @@ impl Track {
         t.patch = Some(self.sound_patch(k));
         // A drum track's other sounds are other kits, which its first sound's label names.
         if self.kind() == crate::model::InstrumentType::Drums {
-            t.patch = Some(Patch { label: self.sound_name(k), ..self.sound_patch(k) });
+            t.patch = Some(Patch {
+                label: self.sound_name(k),
+                ..self.sound_patch(k)
+            });
         }
         std::borrow::Cow::Owned(t)
     }
@@ -312,7 +407,11 @@ pub fn place(track: &mut Track, changes: &[(usize, u8)]) {
 /// into it). A change at the first beat's start is the bar's own, placed from its start.
 pub fn place_inside(track: &mut Track, changes: &[(usize, f64, u8)]) {
     for &(bar, quarters, k) in changes {
-        track.put_at_tick(bar, crate::num::whole::<u32>((quarters * f64::from(crate::model::QUARTER)).round()), k);
+        track.put_at_tick(
+            bar,
+            crate::num::whole::<u32>((quarters * f64::from(crate::model::QUARTER)).round()),
+            k,
+        );
     }
 }
 
@@ -320,7 +419,9 @@ impl Track {
     /// Puts a change to sound `k` `want` ticks into bar `bar`: at the bar's start it is the bar's
     /// own, else on the beat that begins there or the one it falls inside (with how far into it).
     fn put_at_tick(&mut self, bar: usize, want: u32, k: u8) {
-        let Some(b) = self.bars.get_mut(bar) else { return };
+        let Some(b) = self.bars.get_mut(bar) else {
+            return;
+        };
         if want == 0 {
             b.sound = Some(k);
             return;
@@ -340,9 +441,9 @@ impl Track {
 
 #[cfg(test)]
 mod tests {
-    use crate::num;
     use super::*;
     use crate::model::Song;
+    use crate::num;
 
     /// The demo song with a trombone on its guitar from bar 5 to bar 8.
     fn changing() -> Song {
@@ -396,7 +497,10 @@ mod tests {
         t.set_change(2, 1, Some(1));
         t.set_change(0, 0, Some(1));
         assert_eq!(t.changes(), [(2, 1, 1), (4, 0, 1), (8, 0, 0)]);
-        assert_eq!((t.sound_in(2, 0), t.sound_in(2, 1), t.sound_at(3)), (0, 1, 1));
+        assert_eq!(
+            (t.sound_in(2, 0), t.sound_in(2, 1), t.sound_at(3)),
+            (0, 1, 1)
+        );
         t.set_change(2, 1, None);
         assert_eq!(t.changes().len(), 2);
     }
@@ -406,7 +510,12 @@ mod tests {
         use crate::model::{Beat, Dur, Note};
         let mut t = Track::default();
         let trombone = t.add_sound(57);
-        let beats = (0..4).map(|_| Beat { notes: vec![Note::new(0, 3)], ..Beat::rest(Dur::Quarter) }).collect();
+        let beats = (0..4)
+            .map(|_| Beat {
+                notes: vec![Note::new(0, 3)],
+                ..Beat::rest(Dur::Quarter)
+            })
+            .collect();
         t.bars = vec![crate::model::Bar::new(beats), crate::model::Bar::empty()];
         (t, trombone)
     }
@@ -422,18 +531,36 @@ mod tests {
         assert_eq!((fx.sound, u32::from(fx.sound_offset)), (Some(k), q / 2));
         assert_eq!(t.changes_in_bar(0), [(q + q / 2, trombone)]);
         // It sounds from where it falls: not at the start of its beat, but from the next beat on.
-        assert_eq!((t.sound_at_tick(0, q + q / 2 - 1), t.sound_at_tick(0, q + q / 2)), (0, trombone));
-        assert_eq!((t.sound_in(0, 1), t.sound_in(0, 2), t.sound_at(1)), (0, trombone, trombone));
+        assert_eq!(
+            (
+                t.sound_at_tick(0, q + q / 2 - 1),
+                t.sound_at_tick(0, q + q / 2)
+            ),
+            (0, trombone)
+        );
+        assert_eq!(
+            (t.sound_in(0, 1), t.sound_in(0, 2), t.sound_at(1)),
+            (0, trombone, trombone)
+        );
         assert!(t.switches());
         // One on a beat has no offset.
         let (mut t, trombone) = four_quarters();
         let k = num::fit::<u8>(trombone);
         place_inside(&mut t, &[(0, 2.0, k)]);
-        assert_eq!((t.bars[0].beats[2].fx.sound, t.bars[0].beats[2].fx.sound_offset), (Some(k), 0));
+        assert_eq!(
+            (
+                t.bars[0].beats[2].fx.sound,
+                t.bars[0].beats[2].fx.sound_offset
+            ),
+            (Some(k), 0)
+        );
         // One inside the first beat is kept there, apart from the bar's own change.
         place_inside(&mut t, &[(0, 0.5, k)]);
         assert_eq!(t.changes_in_bar(0), [(q / 2, trombone), (2 * q, trombone)]);
-        assert_eq!((t.sound_at_tick(0, q / 2 - 1), t.sound_at_tick(0, q / 2)), (0, trombone));
+        assert_eq!(
+            (t.sound_at_tick(0, q / 2 - 1), t.sound_at_tick(0, q / 2)),
+            (0, trombone)
+        );
         // The window lists one inside a later bar's first beat as at that beat, and setting that beat clears it.
         place_inside(&mut t, &[(1, 0.5, k)]);
         assert_eq!(t.changes(), [(0, 2, trombone), (1, 0, trombone)]);
@@ -454,13 +581,22 @@ mod tests {
         let (mut t, trombone) = four_quarters();
         // A change at the start of the second bar, one a beat and a half into the first, and one
         // inside the first beat of the second.
-        t.set_changes(0, &[(1, 0, trombone), (0, q + q / 2, trombone), (1, q / 2, 0)]);
-        assert_eq!(t.change_list(), [(0, q + q / 2, trombone), (1, 0, trombone), (1, q / 2, 0)]);
+        t.set_changes(
+            0,
+            &[(1, 0, trombone), (0, q + q / 2, trombone), (1, q / 2, 0)],
+        );
+        assert_eq!(
+            t.change_list(),
+            [(0, q + q / 2, trombone), (1, 0, trombone), (1, q / 2, 0)]
+        );
         assert_eq!(t.sound_at_tick(0, q + q / 2), trombone);
         assert_eq!(t.sound_at_tick(1, q / 2), 0);
         // Setting a list replaces what was there, and the starting sound.
         t.set_changes(trombone, &[(0, 2 * q, 0)]);
-        assert_eq!((t.first_sound(), t.change_list()), (trombone, vec![(0, 2 * q, 0)]));
+        assert_eq!(
+            (t.first_sound(), t.change_list()),
+            (trombone, vec![(0, 2 * q, 0)])
+        );
         assert_eq!(t.bar_ticks(0), 4 * q);
     }
 
@@ -473,7 +609,15 @@ mod tests {
         assert_eq!(DrumKit::of_name("Jazz(1)"), DrumKit::Jazz);
         assert_eq!(DrumKit::of_name("Metal(12)"), DrumKit::Metal);
         // Anything else (Guitar Pro 8's library kits, an empty name) is the standard kit.
-        for other in ["", "Drumkit", "Drum Kit", "Kit Samba", "Jazz()", "Jazz(x)", "Jazzy"] {
+        for other in [
+            "",
+            "Drumkit",
+            "Drum Kit",
+            "Kit Samba",
+            "Jazz()",
+            "Jazz(x)",
+            "Jazzy",
+        ] {
             assert_eq!(DrumKit::of_name(other), DrumKit::Standard, "{other:?}");
         }
         let mut t = Track::of_instrument(Instrument::Drums, "Drums");
@@ -482,8 +626,14 @@ mod tests {
         let jazz = t.add_kit(DrumKit::Jazz);
         let metal = t.add_kit(DrumKit::Metal);
         let again = t.add_kit(DrumKit::Jazz);
-        assert_eq!([t.sound_name(jazz), t.sound_name(metal), t.sound_name(again)], ["Jazz", "Metal", "Jazz(1)"]);
-        assert_eq!([t.kit_of(jazz), t.kit_of(metal), t.kit_of(again)], [DrumKit::Jazz, DrumKit::Metal, DrumKit::Jazz]);
+        assert_eq!(
+            [t.sound_name(jazz), t.sound_name(metal), t.sound_name(again)],
+            ["Jazz", "Metal", "Jazz(1)"]
+        );
+        assert_eq!(
+            [t.kit_of(jazz), t.kit_of(metal), t.kit_of(again)],
+            [DrumKit::Jazz, DrumKit::Metal, DrumKit::Jazz]
+        );
         // Heard in a bar that changes to Metal, a single note is on that kit.
         t.bars[1].sound = Some(num::fit::<u8>(metal));
         assert_eq!(t.as_heard_at(0).kit_of(0), DrumKit::Standard);

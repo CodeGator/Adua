@@ -32,7 +32,8 @@ already set on the branch. The steps:
    green. It makes a **draft** release `Adua vX.Y.Z` with the MSI, the portable zip and
    `SHA256SUMS.txt`.
 6. **Check the checksums**: download the assets into a new, empty folder under `target/` and run
-   `sha256sum -c SHA256SUMS.txt` there. Don't run what was downloaded.
+   `sha256sum -c SHA256SUMS.txt` there. Don't run what was downloaded; delete that folder once
+   the check has passed.
 7. **Publish the draft**: `gh release edit vX.Y.Z --draft=false --latest`. A draft left unpublished
    is a failed release. Check the tag `vX.Y.Z` is on the pushed commit (`git ls-remote --tags origin`).
 8. **Make the next branch** from the updated `main`: `git checkout main && git pull`, then

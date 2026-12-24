@@ -19,7 +19,7 @@ Also "commit and release to github". It means every step below, in order, **with
 in between** unless a step fails (then stop and say which, with the output). The version is
 already set on the branch. The steps:
 
-1. **Check** the branch is clean but for what is meant to go, and that `cargo test --workspace` and
+1. **Check** the branch is clean but for what is meant to go, and that `cargo fmt --all --check`, `cargo test --workspace` and
    `cargo clippy --workspace --all-targets -- -D warnings` pass. Update the handoff's "Where things
    stand" for the new release.
 2. **Commit and push the version branch**: `git push -u origin X.Y.0`.

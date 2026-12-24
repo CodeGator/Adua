@@ -32,13 +32,16 @@ jobs:
         env:
           RUST_VERSION: 1.100.1
         run: |
-          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy
+          rustup toolchain install "$RUST_VERSION" --profile minimal --component clippy --component rustfmt
           rustup default "$RUST_VERSION"
 
       - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
 
       - name: Test
         run: cargo test --workspace --locked
+
+      - name: Format
+        run: cargo fmt --all --check
 
       - name: Lint
         run: cargo clippy --workspace --all-targets --locked -- -D warnings

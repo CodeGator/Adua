@@ -31,6 +31,7 @@ git history if a detail is missed.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.
+- **Format:** run `cargo fmt --all` before committing; CI refuses unformatted code.
 - **Tests:** `cargo test --workspace` and `cargo clippy --workspace --all-targets -- -D warnings`
   were clean at the last release. Some tests are `#[ignore]`d live tests needing a model, a key or a
   Claude Code sign-in. `cargo test` takes one name filter.

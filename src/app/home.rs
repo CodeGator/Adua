@@ -11,44 +11,6 @@ use std::path::{Path, PathBuf};
 
 pub(super) use crate::surroundings::settings_dir as app_dir;
 
-/// Run at start: brings the settings saved under the app's old name into our folder.
-pub fn bring_old_settings() {
-    let Some(new) = app_dir() else { return };
-    if let Err(e) = copy_old_settings(&new.with_file_name(crate::OLD_NAME), &new) {
-        eprintln!(
-            "The settings saved as {} couldn't be copied: {e}",
-            crate::OLD_NAME
-        );
-    }
-}
-
-/// Copies the folder `old` to `new`, once: only while there is no `new`. The old folder is
-/// left as it was.
-fn copy_old_settings(old: &Path, new: &Path) -> std::io::Result<()> {
-    if new.exists() || !old.is_dir() {
-        return Ok(());
-    }
-    // Copied beside it first and renamed when whole, so a copy cut short is made again.
-    let part = new.with_extension("copying");
-    let _ = std::fs::remove_dir_all(&part);
-    copy_dir(old, &part)?;
-    std::fs::rename(&part, new)
-}
-
-fn copy_dir(from: &Path, to: &Path) -> std::io::Result<()> {
-    std::fs::create_dir_all(to)?;
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let target = to.join(entry.file_name());
-        if entry.file_type()?.is_dir() {
-            copy_dir(&entry.path(), &target)?;
-        } else {
-            std::fs::copy(entry.path(), target)?;
-        }
-    }
-    Ok(())
-}
-
 /// The files in `dir` ending in `.ext`, sorted (none if there is no folder).
 pub(super) fn files_with_ext(dir: Option<PathBuf>, ext: &str) -> Vec<PathBuf> {
     let Some(d) = dir else { return vec![] };
@@ -1178,40 +1140,6 @@ mod tests {
             vec![there]
         );
         assert!(only_existing(vec![gone]).is_empty());
-        let _ = std::fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn settings_saved_under_the_old_name_are_copied_once() {
-        let dir = std::env::temp_dir().join(format!("adua-old-settings-{}", std::process::id()));
-        let _ = std::fs::remove_dir_all(&dir);
-        let (old, new) = (dir.join(crate::OLD_NAME), dir.join("Adua"));
-        // Nothing to bring: no folder is made.
-        copy_old_settings(&old, &new).unwrap();
-        assert!(!new.exists());
-        std::fs::create_dir_all(old.join("My Templates")).unwrap();
-        std::fs::write(old.join("preferences.json"), "old").unwrap();
-        std::fs::write(old.join("My Templates").join("Band.gpt"), "band").unwrap();
-        copy_old_settings(&old, &new).unwrap();
-        assert_eq!(
-            std::fs::read_to_string(new.join("preferences.json")).unwrap(),
-            "old"
-        );
-        assert_eq!(
-            std::fs::read_to_string(new.join("My Templates").join("Band.gpt")).unwrap(),
-            "band"
-        );
-        assert!(
-            old.join("preferences.json").exists(),
-            "the old folder is left as it was"
-        );
-        // What has been saved since is not written over.
-        std::fs::write(new.join("preferences.json"), "new").unwrap();
-        copy_old_settings(&old, &new).unwrap();
-        assert_eq!(
-            std::fs::read_to_string(new.join("preferences.json")).unwrap(),
-            "new"
-        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

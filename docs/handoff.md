@@ -21,8 +21,11 @@ git history if a detail is missed.
   drafts (tags kept). MSI and portable zip, not Authenticode-signed, with GitHub's generated notes;
   the downloads were not installed by hand (checksums checked). The ribbon and the backstage were
   not clicked through by hand. The per-view Design layout has not been opened in Guitar Pro 8.
-- **Working branch:** `0.34.0`, made from `main` after 0.33.0; version bumped to 0.34.0.
-  **Branches on GitHub:** `main`, `release`, `0.34.0`.
+- **In 0.35.0:** the installer's wizard shows the licence, which must be accepted; settings are in
+  `%APPDATA%\CodeGator\Adua`. Nothing is copied from `%APPDATA%\Adua` or `%APPDATA%\GuitarCraft`
+  (the owner chose this: they are the only user). Neither was tried in an installed copy.
+- **Working branch:** `0.35.0`, made from `main` after 0.34.0; version bumped to 0.35.0.
+  **Branches on GitHub:** `main`, `release`, `0.35.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.
@@ -35,7 +38,7 @@ git history if a detail is missed.
   install was never run (it needs an administrator). Three SYSTEM-owned `*.rbf` files are left in the
   owner's install folder from old failed updates. A write-up of the problem for the owner's other
   repositories: https://claude.ai/artifact/Pzdxd4tQevGEGFYvXgpoSK
-- **Signed updates** (built on 0.34.0, **not yet used by a release**): the updater installs only if
+- **Signed updates** (first used by v0.34.0, signed 2026-12-24): the updater installs only if
   `SHA256SUMS.txt` has a minisign signature from the key in `src/update-key.pub` (made 2026-12-24,
   public key id B5B454C43A4B108B; the secret key is `~/.minisign/adua.key`, the owner's passphrase,
   which I never ask for or type). Each release needs the signing stop in `CLAUDE.md` step 7. Not
@@ -131,7 +134,7 @@ git history if a detail is missed.
 - **The user guide** (`GUIDE` in `src/app/tools.rs`, Help > User Guide): **keep it up to date** when
   a feature changes (the AI Assistant answers from it). Pictures: `GUIDE_PICTURES` in `tools.rs`,
   files in `docs/readme/` and `docs/guide/`; how to retake them is in `docs/development.md`.
-- **Don't edit files in `%APPDATA%\Adua` by hand** without the owner's say-so; tell them what to
+- **Don't edit files in `%APPDATA%\CodeGator\Adua` by hand** without the owner's say-so; tell them what to
   change instead.
 - **The app locks its own exe on Windows** while open: `cargo build --release` fails with "Access
   is denied". Ask the owner to quit it (it may have unsaved work; don't force it), build, then start

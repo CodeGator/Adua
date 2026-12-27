@@ -320,7 +320,7 @@ installer isn't signed: change that once it is.
 
 - The person chooses **Only for me** (the default; no administrator;
   `%LOCALAPPDATA%\Programs\CodeGator\Adua\`) or **Everyone on this computer** (elevated;
-  `Program Files\CodeGator\Adua\`), and can change the folder. There is no licence page.
+  `Program Files\CodeGator\Adua\`), and can change the folder. The wizard first shows the licence, which must be accepted.
 - Silently, `msiexec /i adua-<version>-windows-x64.msi /qn` installs for the current user.
   Add `ALLUSERS=1`, from an elevated prompt, to install for everyone.
 - An update replaces the older version, reuses its folder and preselects its scope. A silent
@@ -328,7 +328,7 @@ installer isn't signed: change that once it is.
 - A second copy in the other scope is refused. Repair and uninstall are never blocked.
 - It installs `adua.exe`, `LICENSE` and a Start menu shortcut. `.gcx` charts open in Adua;
   Guitar Pro and MIDI files only list it under *Open with*. `adua` works in Win+R.
-- Uninstalling leaves the settings in `%APPDATA%\Adua`.
+- Uninstalling leaves the settings in `%APPDATA%\CodeGator\Adua`.
 
 Never change the UpgradeCode or the exe's component GUID in `adua.wxs`.
 
@@ -348,8 +348,6 @@ because the app isn't only about guitars). `cargo xtask icons` renders it to the
 
 Up to 0.14.0 the app was called GuitarCraft. These must stay:
 
-- Settings are copied once from `%APPDATA%\GuitarCraft`, leaving the old folder
-  (`bring_old_settings` in `src/app/home.rs`).
 - The Claude API key is moved in Windows Credential Manager when first read (`src/app/ai.rs`).
 - `.gp` files saved then are still read for their hidden notes (`crates/adua-formats/src/extras.rs`,
   `crates/adua-formats/src/gpifwrite.rs`), and `.gcx` charts open as before.

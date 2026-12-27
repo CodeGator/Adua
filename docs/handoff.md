@@ -9,23 +9,17 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.34.0, 2026-12-24 (https://github.com/CodeGator/Adua/releases/tag/v0.34.0):
-  **signed updates** (an installed copy updates only if the release's `SHA256SUMS.txt` carries a
-  minisign signature from `src/update-key.pub`; copies from 0.24.0 to 0.33.0 have no check, so the
-  chain is proven only by updating from 0.34.0 to the next release); markup mode hides the panels,
-  floating windows reopen where they were left; the code is formatted with rustfmt again, checked in
-  CI. 0.33.0 added the **Markup** ribbon tab (see "The markup layer" in `docs/development.md`); the
-  companion-file format for lyric colour is written in `docs/development.md` but not built. None of
-  the chords on the other instruments was tried by a player; the `.gp` diagrams for them were not
-  opened in Guitar Pro 8. Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished
-  drafts (tags kept). MSI and portable zip, not Authenticode-signed, with GitHub's generated notes;
-  the downloads were not installed by hand (checksums checked). The ribbon and the backstage were
-  not clicked through by hand. The per-view Design layout has not been opened in Guitar Pro 8.
-- **In 0.35.0:** the installer's wizard shows the licence, which must be accepted; settings are in
-  `%APPDATA%\CodeGator\Adua`. Nothing is copied from `%APPDATA%\Adua` or `%APPDATA%\GuitarCraft`
-  (the owner chose this: they are the only user). Neither was tried in an installed copy.
-- **Working branch:** `0.35.0`, made from `main` after 0.34.0; version bumped to 0.35.0.
-  **Branches on GitHub:** `main`, `release`, `0.35.0`.
+- **Released:** v0.35.0, 2026-12-27 (https://github.com/CodeGator/Adua/releases/tag/v0.35.0): the
+  installer's wizard shows the licence, which must be accepted, and settings are in
+  `%APPDATA%\CodeGator\Adua`. Nothing is copied from `%APPDATA%\Adua` or `%APPDATA%\GuitarCraft` (the
+  owner chose this: they are the only user). Neither was tried in an installed copy. Releases 0.16.0
+  and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip,
+  not Authenticode-signed; the downloads were not installed by hand (checksums checked). The ribbon
+  and the backstage were not clicked through by hand. The per-view Design layout has not been opened
+  in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the companion-file format
+  for lyric colour is written in `docs/development.md` but not built.
+- **Working branch:** `0.36.0`, made from `main` after 0.35.0; version bumped to 0.36.0.
+  **Branches on GitHub:** `main`, `release`, `0.36.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.

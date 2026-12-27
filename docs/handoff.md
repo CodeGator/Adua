@@ -21,6 +21,9 @@ git history if a detail is missed.
   drafts (tags kept). MSI and portable zip, not Authenticode-signed, with GitHub's generated notes;
   the downloads were not installed by hand (checksums checked). The ribbon and the backstage were
   not clicked through by hand. The per-view Design layout has not been opened in Guitar Pro 8.
+- **In 0.35.0:** the installer's wizard shows the licence, which must be accepted; settings are in
+  `%APPDATA%\CodeGator\Adua`. Nothing is copied from `%APPDATA%\Adua` or `%APPDATA%\GuitarCraft`
+  (the owner chose this: they are the only user). Neither was tried in an installed copy.
 - **Working branch:** `0.35.0`, made from `main` after 0.34.0; version bumped to 0.35.0.
   **Branches on GitHub:** `main`, `release`, `0.35.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints

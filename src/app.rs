@@ -76,7 +76,6 @@ mod widgets;
 mod zoom;
 
 use crate::num;
-pub use home::bring_old_settings;
 
 use crate::audio::{self, Audio, ScheduleOptions, TimelineBar};
 use crate::fileio;

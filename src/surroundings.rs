@@ -7,7 +7,8 @@
 
 use std::path::PathBuf;
 
-/// Adua's settings folder: in APPDATA, otherwise in HOME. Tests get a folder of their own.
+/// Adua's settings folder: `CodeGator\Adua` in APPDATA, otherwise in HOME. Tests get a folder of
+/// their own.
 pub fn settings_dir() -> Option<PathBuf> {
     if cfg!(test) {
         static TIDIED: std::sync::Once = std::sync::Once::new();
@@ -15,7 +16,7 @@ pub fn settings_dir() -> Option<PathBuf> {
         return Some(std::env::temp_dir().join(format!("Adua-tests-{}", std::process::id())));
     }
     let base = std::env::var_os("APPDATA").or_else(|| std::env::var_os("HOME"))?;
-    Some(PathBuf::from(base).join("Adua"))
+    Some(PathBuf::from(base).join("CodeGator").join("Adua"))
 }
 
 /// How old a test run's settings folder must be before it is deleted: certainly no longer in use.

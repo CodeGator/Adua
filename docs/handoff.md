@@ -131,7 +131,7 @@ git history if a detail is missed.
 - **The user guide** (`GUIDE` in `src/app/tools.rs`, Help > User Guide): **keep it up to date** when
   a feature changes (the AI Assistant answers from it). Pictures: `GUIDE_PICTURES` in `tools.rs`,
   files in `docs/readme/` and `docs/guide/`; how to retake them is in `docs/development.md`.
-- **Don't edit files in `%APPDATA%\Adua` by hand** without the owner's say-so; tell them what to
+- **Don't edit files in `%APPDATA%\CodeGator\Adua` by hand** without the owner's say-so; tell them what to
   change instead.
 - **The app locks its own exe on Windows** while open: `cargo build --release` fails with "Access
   is denied". Ask the owner to quit it (it may have unsaved work; don't force it), build, then start

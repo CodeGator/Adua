@@ -309,7 +309,6 @@ fn main() -> eframe::Result {
         }));
     }
     // Before anything reads the settings.
-    app::bring_old_settings();
     // The splash screen is a program of its own, run to its end before the real window is made:
     // eframe shows a window as soon as it has painted once, so a window made first would flash.
     // (A picture for a check, or a file to open, has no splash: the person is waiting for it.)

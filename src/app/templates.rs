@@ -5,7 +5,7 @@
 //! As Template, which keeps the song's tracks, tunings and styles with empty
 //! bars, and saves it, through the standard Save dialog, as a .gpt file (as Guitar
 //! Pro 8 names templates), starting in the `My Templates` folder of Adua's
-//! settings folder (on Windows `%APPDATA%\Adua\My Templates`). Only your
+//! settings folder (on Windows `%APPDATA%\CodeGator\Adua\My Templates`). Only your
 //! own templates are kept there; the standard ones are part of the program.
 
 use super::App;

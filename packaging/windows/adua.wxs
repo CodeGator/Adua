@@ -3,6 +3,7 @@
   Adua's installer (WiX 5). Build it with package.ps1, which passes
     Version  the numeric X.Y.Z
     ExePath  the adua.exe to install
+    License  the license as rich text, which the wizard asks to have accepted
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
   <?define Repository = "https://github.com/CodeGator/Adua" ?>
@@ -173,9 +174,10 @@
     </Feature>
 
     <!--
-      The wizard: Welcome, Scope, Folder, Ready. No licence page. It is the UI extension's
-      "install folder" set with the scope page in place of the licence.
+      The wizard: Welcome, License (which must be accepted), Scope, Folder, Ready. It is the UI
+      extension's "install folder" set with a scope page added after the license.
     -->
+    <WixVariable Id="WixUILicenseRtf" Value="$(License)" />
     <Property Id="ADUASCOPE" Value="user" />
     <Property Id="WIXUI_INSTALLDIR" Value="INSTALLFOLDER" />
     <Property Id="DefaultUIFont" Value="WixUI_Font_Normal" />
@@ -189,6 +191,7 @@
       <DialogRef Id="ErrorDlg" />
       <DialogRef Id="FatalError" />
       <DialogRef Id="FilesInUse" />
+      <DialogRef Id="LicenseAgreementDlg" />
       <DialogRef Id="MsiRMFilesInUse" />
       <DialogRef Id="PrepareDlg" />
       <DialogRef Id="ProgressDlg" />
@@ -197,7 +200,10 @@
 
       <Publish Dialog="ExitDialog" Control="Finish" Event="EndDialog" Value="Return" Order="999" />
 
-      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="ScopeDlg" Condition="NOT Installed" />
+      <Publish Dialog="WelcomeDlg" Control="Next" Event="NewDialog" Value="LicenseAgreementDlg" Condition="NOT Installed" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Back" Event="NewDialog" Value="WelcomeDlg" />
+      <Publish Dialog="LicenseAgreementDlg" Control="Next" Event="NewDialog" Value="ScopeDlg" Condition='LicenseAccepted="1"' />
+      <Publish Dialog="LicenseAgreementDlg" Control="Print" Event="DoAction" Value="WixUIPrintEula_X64" />
       <Publish Dialog="InstallDirDlg" Control="Back" Event="NewDialog" Value="ScopeDlg" />
       <Publish Dialog="InstallDirDlg" Control="Next" Event="SetTargetPath" Value="[WIXUI_INSTALLDIR]" Order="1" />
       <Publish Dialog="InstallDirDlg" Control="Next" Event="DoAction" Value="WixUIValidatePath_X64" Order="2" />
@@ -233,7 +239,7 @@
         </Control>
         <Control Id="BottomLine" Type="Line" X="0" Y="234" Width="370" Height="0" />
         <Control Id="Back" Type="PushButton" X="180" Y="243" Width="56" Height="17" Text="!(loc.WixUIBack)">
-          <Publish Event="NewDialog" Value="WelcomeDlg" />
+          <Publish Event="NewDialog" Value="LicenseAgreementDlg" />
         </Control>
         <Control Id="Next" Type="PushButton" X="236" Y="243" Width="56" Height="17" Default="yes" Text="!(loc.WixUINext)">
           <Publish Event="SpawnDialog" Value="ScopeTakenDlg" Condition="$(Taken)" />

@@ -107,8 +107,12 @@ try {
 
     $msi = Join-Path $output "$name.msi"
     $msiVersion = $version -replace '[-+].*$'   # an MSI version is numbers only
+    # The installer shows the license as rich text.
+    $license = Join-Path $work 'license.rtf'
+    $body = (Get-Content -LiteralPath 'LICENSE' -Raw) -replace '([\\{}])', '\$1' -replace '\r?\n\r?\n', '\par\par ' -replace '\r?\n', ' '
+    Set-Content -LiteralPath $license -Encoding ascii -Value "{\rtf1\ansi{\fonttbl{\f0 Segoe UI;}}\f0\fs18 $body}"
     Invoke-Native {
-        & $wix build "$PSScriptRoot\adua.wxs" -arch $Arch -d "Version=$msiVersion" -d "ExePath=$staged" `
+        & $wix build "$PSScriptRoot\adua.wxs" -arch $Arch -d "Version=$msiVersion" -d "ExePath=$staged" -d "License=$license" `
             -ext "$extension/$wixVersion" -pdbtype none -intermediatefolder "$work\obj" -out $msi
     }
     & $sign $msi

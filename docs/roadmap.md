@@ -117,6 +117,29 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   floating text, volume swells, tremolo bars, triplet feel, the bass score's own bar lines (its
   basses are read as if they lined up with the guitars' bars), and files older than 1.5.
 
+## Comparing scores
+
+- [ ] A diff view of two scores (idea, 2026-12-29). Not built. It compares the music, not the files:
+  File > Compare With... opens another score (`.gp` or anything else Adua reads) against the current
+  one; a list of differences in plain words ("Steel Guitar, bar 7, beat 2: fret 3 → 5") jumps to
+  the bar clicked; changed bars are tinted in the score, with next and previous. Read-only. The hard
+  part is lining up: bars have to be matched as a text diff matches lines, so an inserted bar reads
+  "bar 5 added" and not every later bar as changed, and tracks paired when one is added, renamed or
+  moved. The list has to stay readable when there are hundreds of small changes. Only what Adua
+  reads is compared, so it doesn't replace opening a saved file in Guitar Pro. Not in this first
+  form: scores side by side with linked scrolling, layout and stylesheet differences, copying a bar
+  across, merging.
+
+## Fingering
+
+- [ ] Re-finger, what is left (built in 0.36.0: Tools > Re-finger, `refinger.rs`): its costs were set
+  by reasoning and tried on two small pieces, not by a player and not against a body of good tabs
+  (strip their places, re-finger, see what differs). On `Morning Walk.gp` it opens one fretted E in bar 7 to make a
+  shift, which a player may not want for the sound. Not built: the same placing on import (today
+  pitches are placed beat by beat, lowest fret first: `place_pitches` in `textmidi.rs`), pinning
+  notes and recalculating around them, which finger to use, a look at where the other voices hold
+  the hand, and bowed instruments (violin).
+
 ## Playing and recording
 
 - [ ] MIDI capture: real-time recording against the metronome isn't built. Note entry from a MIDI

@@ -3305,3 +3305,41 @@ fn a_previewed_song_plays_from_the_start_screen_alone_or_one_track_at_a_time() {
     r.app.stop_listening();
     assert!(!r.app.browse.listening);
 }
+
+#[test]
+fn refingering_keeps_the_pitches_and_undoes() {
+    let mut r = on_the_demo();
+    // A note far up the neck to start the demo with.
+    let far = crate::model::Note::new(2, 19);
+    r.app.file.song.tracks[0].bars[0].beats[0].notes = vec![far];
+    let before = r.app.file.song.clone();
+    r.app.open_refinger();
+    r.frames(3);
+    assert!(r.app.dialog_open());
+    // Escape changes nothing.
+    r.key(Key::Escape, Modifiers::NONE);
+    assert!(r.app.refinger.is_none() && r.app.file.song == before);
+    r.app.open_refinger();
+    r.frames(3);
+    let dlg = r.app.refinger.take().unwrap();
+    let made = r.app.refingered(&dlg);
+    assert!(made.moved > 0);
+    r.app.apply_refinger(made);
+    r.frames(3);
+    let pitches = |s: &Song| -> Vec<Vec<u8>> {
+        let t = &s.tracks[0];
+        t.bars
+            .iter()
+            .flat_map(|b| &b.beats)
+            .map(|b| {
+                let mut p: Vec<u8> = b.notes.iter().map(|n| t.pitch(n)).collect();
+                p.sort_unstable();
+                p
+            })
+            .collect()
+    };
+    assert!(r.app.file.song != before);
+    assert_eq!(pitches(&r.app.file.song), pitches(&before));
+    r.app.do_undo();
+    assert!(r.app.file.song == before);
+}

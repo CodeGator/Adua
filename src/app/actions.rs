@@ -17,6 +17,7 @@ impl App {
             || self.pop.which.is_some()
             || self.voice_ui.open
             || self.harm.open.is_some()
+            || self.refinger.is_some()
             || self.autom.open
             || self.tools.special_paste.is_some()
             || self.tools.export_dlg.is_some()

@@ -21,6 +21,7 @@ mod pitch;
 mod programs;
 mod progressions;
 mod recovery;
+mod refinger;
 mod render;
 mod score;
 mod setlist;

@@ -52,6 +52,7 @@ mod popups;
 mod prefs;
 mod printing;
 mod recover;
+mod refingerui;
 mod ribbon;
 mod ribbonchart;
 mod ribbontabs;
@@ -198,6 +199,8 @@ pub struct App {
     view: state::ViewState,
     /// The Add Harmony window and the choices last made.
     harm: state::HarmonyState,
+    /// The Re-finger window, when open.
+    refinger: Option<refingerui::RefingerDlg>,
     /// The small editing windows (time signature, key, clef, text...) and what they edit.
     pop: state::PopupState,
     /// The Go To Bar window.
@@ -431,6 +434,7 @@ impl App {
                 score_rect: egui::Rect::NOTHING,
                 tracks_rect: None,
             },
+            refinger: None,
             harm: state::HarmonyState {
                 open: None,
                 last: Default::default(),
@@ -1150,6 +1154,7 @@ impl App {
             "tab1" => app.cursor.string = 1,
             "voicetool" => app.voice_ui.open = true,
             // Add Harmony over the demo, with bars 5 to 8 selected.
+            "refinger" => app.open_refinger(),
             "harmony" => {
                 app.cursor.sel_anchor = Some((4, 0));
                 app.cursor.bar = 7;

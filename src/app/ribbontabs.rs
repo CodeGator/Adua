@@ -825,6 +825,9 @@ impl App {
             if big(ui, ph::USERS_THREE, "Add Harmony", song).clicked() {
                 self.open_harmony();
             }
+            if big(ui, ph::HAND, "Re-finger", song).clicked() {
+                self.open_refinger();
+            }
             if big(ui, ph::SHUFFLE, "Move / Swap Voices", song).clicked() {
                 self.voice_ui.from = self.cursor.voice;
                 self.voice_ui.to = if self.cursor.voice == 0 { 1 } else { 0 };

@@ -48,6 +48,7 @@ git history if a detail is missed.
   and the owner has none; Bluetooth MIDI may not show on Windows; a device plugged in after Adua
   starts has to be chosen again), the app icon beside the name on the start screen, and Help >
   Help Center being gone (F1 is under "Interface and help" in the roadmap).
+- **Re-finger (0.36.0)** was tried by the owner on Bach's Preludio (BWV 1006) on mandolin and looked right; no player of any instrument has judged it.
 - **Never tried with hardware:** a MIDI keyboard (note entry; real-time recording isn't built), the
   tuner (the owner's microphone isn't working), Key & Capo's singing. **Don't ask the owner to test
   anything with the microphone until they say it works.**

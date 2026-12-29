@@ -22,6 +22,7 @@ Add a person only with their agreement, under the name they want to be shown by.
 
 - **Claude Opus 5.5**: Co-author of the code
 - **Claude Sonnet 5.5**: Co-author of the code
+- **Claude Sonnet 5.6**: Co-author of the code
 
 ## Tools
 

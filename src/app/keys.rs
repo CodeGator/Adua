@@ -227,6 +227,7 @@ impl App {
             CommandPalette => {
                 self.cmdbar.open = !self.cmdbar.open;
                 self.cmdbar.text.clear();
+                self.cmdbar.shown = false;
             }
             ActionList => self.open_palette_with("@"),
             ExpressionText => self.open_palette_with(">"),

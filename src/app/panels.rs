@@ -765,6 +765,7 @@ impl App {
         self.zoom_custom_window(&ctx);
         self.voices_window(&ctx);
         self.harmony_window(&ctx);
+        self.refinger_window(&ctx);
         self.sound_changes_window(&ctx);
         self.automation_window(&ctx);
         self.tour_overlay(&ctx);

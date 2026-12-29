@@ -171,6 +171,9 @@ pub(super) struct CommandBar {
     pub(super) open: bool,
     pub(super) text: String,
     pub(super) sel: usize,
+    /// Drawn since it was opened, so a click outside it closes it (the click that
+    /// opened it doesn't).
+    pub(super) shown: bool,
 }
 
 /// How the score is shown: zoom, layout, scrolling.

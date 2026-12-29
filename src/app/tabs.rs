@@ -154,6 +154,7 @@ impl App {
         self.lyrics.open = false;
         self.voice_ui.open = false;
         self.harm.open = None;
+        self.refinger = None;
         self.autom.open = false;
         self.tools.export_dlg = None;
         self.tools.print_preview = None;

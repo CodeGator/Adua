@@ -654,6 +654,7 @@ impl App {
             self.cmdbar.text = prefix.to_string();
         }
         self.cmdbar.sel = 0;
+        self.cmdbar.shown = false;
     }
 
     fn command_palette(&mut self, ctx: &egui::Context) {
@@ -736,7 +737,7 @@ impl App {
         let list_h = (ctx.content_rect().height() - 220.0).clamp(150.0, 400.0);
         let mut run: Option<usize> = None;
         let mut close = false;
-        egui::Window::new("Command palette")
+        let window = egui::Window::new("Command palette")
             .title_bar(false)
             .resizable(false)
             .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 90.0))
@@ -784,6 +785,10 @@ impl App {
                     close = true;
                 }
             });
+        if self.cmdbar.shown && window.is_some_and(|w| w.response.clicked_elsewhere()) {
+            close = true;
+        }
+        self.cmdbar.shown = true;
         if let Some(k) = run {
             self.cmdbar.open = false;
             self.cmdbar.text.clear();

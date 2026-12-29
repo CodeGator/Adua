@@ -140,6 +140,15 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   notes and recalculating around them, which finger to use, a look at where the other voices hold
   the hand, and bowed instruments (violin).
 
+- [ ] Violin fingerboard view (idea, 2026-12-29): a read-only view of the four strings, without
+  frets, lighting each note as the song plays with its string, position and finger, worked out as
+  it is viewed, so the file doesn't change. Finger numbers already in the score come first. It can
+  build on `refinger.rs` (a violin is tuned as a mandolin), which still needs: a first placing
+  from pitches alone, with no leaning towards a written one; which finger, by position and high or
+  low placing; double stops on neighbouring strings; a preference for first position, fewer open
+  strings in slow passages, and bowing. Label it a suggestion, and compare it with a published
+  fingered edition (Bach's Preludio, BWV 1006) before relying on it.
+
 ## Playing and recording
 
 - [ ] MIDI capture: real-time recording against the metronome isn't built. Note entry from a MIDI

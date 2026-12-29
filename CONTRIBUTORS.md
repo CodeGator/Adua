@@ -18,12 +18,6 @@ Add a person only with their agreement, under the name they want to be shown by.
 
 - **Martin Cook** ([@martycook](https://github.com/martycook)): Creator and developer
 
-## AI models
-
-- **Claude Opus 5.5**: Co-author of the code
-- **Claude Sonnet 5.5**: Co-author of the code
-- **Claude Sonnet 5.6**: Co-author of the code
-
 ## Tools
 
 - **[Craft Anything](https://github.com/storytold/craft-anything)**: Generated the project

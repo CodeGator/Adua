@@ -52,7 +52,10 @@ impl App {
             return;
         }
         if !self.tr().has_strings() {
-            self.refuse("Re-fingering is for stringed instruments.");
+            let name = self.tr().instrument.name();
+            self.refuse(format!(
+                "Re-finger needs tablature, which this track doesn\u{2019}t have ({name})."
+            ));
             return;
         }
         self.refinger = Some(RefingerDlg {

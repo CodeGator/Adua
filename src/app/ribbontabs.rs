@@ -849,6 +849,7 @@ impl App {
             if big(ui, ph::TERMINAL_WINDOW, "Command Palette", song).clicked() {
                 self.cmdbar.open = true;
                 self.cmdbar.text.clear();
+                self.cmdbar.shown = false;
             }
             if big(ui, ph::LIST_BULLETS, "Action List", song).clicked() {
                 self.open_palette_with("@");

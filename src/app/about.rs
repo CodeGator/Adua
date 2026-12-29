@@ -1,7 +1,7 @@
 //! Help > About Adua, laid out like the original's About window but with
 //! Adua's own content: the Application tab (icon, name, version, a link
-//! to the project on GitHub, copyright), the Contributors tab (the people,
-//! AI models and tools in the project's CONTRIBUTORS.md, built into the program), the License tab (Adua is free software under the GNU GPL,
+//! to the project on GitHub, copyright), the Contributors tab (the people
+//! and tools in the project's CONTRIBUTORS.md, built into the program), the License tab (Adua is free software under the GNU GPL,
 //! version 3 or later: a plain-English summary, then the full text from the
 //! project's LICENSE file) and the Open Source tab (every component Adua
 //! is built from, with its license; the list is made by build.rs from
@@ -420,7 +420,7 @@ mod tests {
         let groups = credits(CONTRIBUTORS);
         assert_eq!(
             groups.iter().map(|g| g.0).collect::<Vec<_>>(),
-            ["People", "AI models", "Tools"]
+            ["People", "Tools"]
         );
         // No line of the list is silently left out (the forms in the comment don't count).
         let listed = CONTRIBUTORS

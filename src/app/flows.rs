@@ -3343,3 +3343,19 @@ fn refingering_keeps_the_pitches_and_undoes() {
     r.app.do_undo();
     assert!(r.app.file.song == before);
 }
+
+#[test]
+fn a_click_outside_the_command_palette_closes_it() {
+    let mut r = on_the_demo();
+    let before = r.app.file.song.clone();
+    for prefix in ["@", ">"] {
+        r.app.open_palette_with(prefix);
+        r.frames(3);
+        // A click inside it (on its text box) leaves it open.
+        r.click(r.width / 2.0, 105.0);
+        assert!(r.app.cmdbar.open, "{prefix}");
+        r.click(30.0, 500.0);
+        assert!(!r.app.cmdbar.open, "{prefix}");
+    }
+    assert!(r.app.file.song == before);
+}

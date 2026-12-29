@@ -9,15 +9,16 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.35.0, 2026-12-27 (https://github.com/CodeGator/Adua/releases/tag/v0.35.0): the
-  installer's wizard shows the licence, which must be accepted, and settings are in
-  `%APPDATA%\CodeGator\Adua`. Nothing is copied from `%APPDATA%\Adua` or `%APPDATA%\GuitarCraft` (the
-  owner chose this: they are the only user). Neither was tried in an installed copy. Releases 0.16.0
-  and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip,
-  not Authenticode-signed; the downloads were not installed by hand (checksums checked). The ribbon
-  and the backstage were not clicked through by hand. The per-view Design layout has not been opened
-  in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the companion-file format
-  for lyric colour is written in `docs/development.md` but not built.
+- **Released:** v0.36.0, 2026-12-29 (https://github.com/CodeGator/Adua/releases/tag/v0.36.0):
+  Tools > Re-finger, a click outside the command palette closes it, and no AI models in the
+  Contributors tab. Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from
+  `%APPDATA%\Adua` or `%APPDATA%\GuitarCraft` (the owner chose this: they are the only user).
+  Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI
+  and portable zip, not Authenticode-signed; the downloads were not installed by hand (checksums
+  checked). Not tried: the installer's licence page and the settings folder in an installed copy,
+  and the ribbon and backstage clicked through by hand. The per-view Design layout has not been
+  opened in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the companion-file
+  format for lyric colour is written in `docs/development.md` but not built.
 - **Working branch:** `0.36.0`, made from `main` after 0.35.0; version bumped to 0.36.0.
   **Branches on GitHub:** `main`, `release`, `0.36.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
@@ -103,8 +104,8 @@ git history if a detail is missed.
   requirements. The signing variables are `ADUA_SIGN_*` (none set). The GitHub environment `release`
   admits only the `release` branch, so the workflow asks for it only there.
 - **Contributors tab** (Help > About, `CONTRIBUTORS.md` built in and parsed in `about.rs`): credits
-  the owner, the Claude models named in `Co-Authored-By` lines and Craft Anything. **Add a new
-  model when one starts co-authoring**, and a person only with their agreement.
+  the owner and Craft Anything. **No AI models in the list** (the owner had them taken out,
+  2026-12-29; commits keep their `Co-Authored-By` lines). Add a person only with their agreement.
 - **The name's colour:** "Adua" is the logo's orange (`LOGO_ORANGE` in `panels.rs`); use the
   constant wherever the name is drawn in colour.
 

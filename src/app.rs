@@ -420,6 +420,7 @@ impl App {
                 open: false,
                 text: String::new(),
                 sel: 0,
+                shown: false,
             },
             view: state::ViewState {
                 zoom: 1.0,

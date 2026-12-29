@@ -19,8 +19,8 @@ git history if a detail is missed.
   and the ribbon and backstage clicked through by hand. The per-view Design layout has not been
   opened in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the companion-file
   format for lyric colour is written in `docs/development.md` but not built.
-- **Working branch:** `0.36.0`, made from `main` after 0.35.0; version bumped to 0.36.0.
-  **Branches on GitHub:** `main`, `release`, `0.36.0`.
+- **Working branch:** `0.37.0`, made from `main` after 0.36.0; version bumped to 0.37.0.
+  **Branches on GitHub:** `main`, `release`, `0.37.0`.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.

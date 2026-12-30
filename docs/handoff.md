@@ -9,24 +9,25 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.36.0, 2026-12-29 (https://github.com/CodeGator/Adua/releases/tag/v0.36.0):
-  Tools > Re-finger, a click outside the command palette closes it, and no AI models in the
-  Contributors tab. Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from
+- **Released:** v0.37.0, 2026-12-30 (https://github.com/CodeGator/Adua/releases/tag/v0.37.0):
+  effect pedals to a sound (graphic EQ, compressor, reverb, tape delay), saved in `.gp` as Guitar
+  Pro 8's own and matched to its audio exports (`docs/effects-design.md`; the owner finds them
+  fine), and Adua's own track equalizer presets by instrument (`EQ_PRESETS`, not copied from
+  Guitar Pro 8). Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from
   `%APPDATA%\Adua` or `%APPDATA%\GuitarCraft` (the owner chose this: they are the only user).
   Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI
   and portable zip, not Authenticode-signed; the downloads were not installed by hand (checksums
-  checked). Not tried: the installer's licence page and the settings folder in an installed copy,
-  and the ribbon and backstage clicked through by hand. The per-view Design layout has not been
-  opened in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the companion-file
-  format for lyric colour is written in `docs/development.md` but not built.
+  checked). Not tried: a file Adua saved with the G-EQ or compressor opened in Guitar Pro 8; the
+  new preset menu looked at by eye; the installer's licence page and the settings folder in an
+  installed copy, and the ribbon and backstage clicked through by hand. The per-view Design layout
+  has not been opened in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the
+  companion-file format for lyric colour is written in `docs/development.md` but not built.
 - **Working branch:** `0.37.0`, made from `main` after 0.36.0; version bumped to 0.37.0.
   **Branches on GitHub:** `main`, `release`, `0.37.0`.
-- **In progress:** the effect pedals (`effects.rs` in `adua-model` and `adua-audio`,
-  `gpeffects.rs`): reverb and tape delay, pushed, both matched to Guitar Pro 8's audio export (see
-  `docs/effects-design.md`; the owner finds the reverb about the same as Guitar Pro's). Then the
-  G-EQ and Classic compressor, fitted to its export too; the owner finds them fine. Then the track equalizer's presets: Adua's own, by instrument (`EQ_PRESETS`), not copied from Guitar Pro 8. Which saved number is which
-  control, for all its pedals: `tools/capture-gp8-pedals.ps1`. Test files: `target/make_probe.py` (git-ignored). Guitar Pro's export is by hand
-  (its export window resists automation): WAV, normalization off.
+- **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
+  `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
+  `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,
+  normalization off.
 - **Never read Guitar Pro's program files** (owner's rule, 2026-12-30): no names, labels or anything
   else from its `.exe` or `.dll`s. Learn from its screen, the files it saves, its audio exports and
   its public guide.

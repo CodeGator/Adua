@@ -24,7 +24,7 @@ git history if a detail is missed.
 - **In progress:** the effect pedals (`effects.rs` in `adua-model` and `adua-audio`,
   `gpeffects.rs`): reverb and tape delay, pushed, both matched to Guitar Pro 8's audio export (see
   `docs/effects-design.md`; the owner finds the reverb about the same as Guitar Pro's). Then the
-  G-EQ and Classic compressor, fitted to its export too; the owner finds them fine. Which saved number is which
+  G-EQ and Classic compressor, fitted to its export too; the owner finds them fine. Then the track equalizer's presets: Adua's own, by instrument (`EQ_PRESETS`), not copied from Guitar Pro 8. Which saved number is which
   control, for all its pedals: `tools/capture-gp8-pedals.ps1`. Test files: `target/make_probe.py` (git-ignored). Guitar Pro's export is by hand
   (its export window resists automation): WAV, normalization off.
 - **Never read Guitar Pro's program files** (owner's rule, 2026-12-30): no names, labels or anything

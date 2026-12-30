@@ -2016,20 +2016,46 @@ impl Equalizer {
     }
 }
 
-/// Equalizer presets: a name and the low, low medium, medium, high medium and high gains
-/// in dB (the Hz and Q knobs go back to their defaults).
-pub const EQ_PRESETS: [(&str, [f32; 5]); 10] = [
-    ("Flat", [0.0, 0.0, 0.0, 0.0, 0.0]),
-    ("Acoustic guitar", [-3.0, -2.0, 0.0, 2.0, 3.0]),
-    ("Clean electric guitar", [1.0, 0.0, -1.0, 2.0, 2.0]),
-    ("Distorted guitar", [-2.0, 1.0, 3.0, 1.0, -3.0]),
-    ("Bass", [4.0, 2.0, -1.0, -2.0, -3.0]),
-    ("Keys", [1.0, 0.0, -1.0, 1.0, 2.0]),
-    ("Drums", [3.0, -1.0, -3.0, 1.0, 3.0]),
-    ("Vocals and lead", [-3.0, -1.0, 2.0, 3.0, 1.0]),
-    ("Warmer", [3.0, 1.0, 0.0, -1.0, -3.0]),
-    ("Brighter", [-1.0, 0.0, 0.0, 2.0, 4.0]),
+/// Equalizer presets, Adua's own: the group each is under in the menu (none for "Flat"), its
+/// name, and what each knob is set to, in the order and units of `EQ_KNOBS` (dB, Hz or Q).
+/// The values are from ordinary mixing practice, not from another program.
+#[rustfmt::skip]
+pub const EQ_PRESETS: [(&str, &str, [f32; 9]); 25] = [
+    ("", "Flat", [0.0, 0.0, 367.0, 1.22, 0.0, 900.0, 0.0, 3000.0, 0.0]),
+    ("Acoustic guitar", "Open strum", [-3.0, -3.0, 250.0, 1.0, 0.0, 900.0, 2.0, 3000.0, 3.0]),
+    ("Acoustic guitar", "Warm fingerpicking", [1.0, 1.0, 200.0, 1.2, -2.0, 800.0, 1.0, 2500.0, 1.0]),
+    ("Acoustic guitar", "Cuts through", [-4.0, -2.0, 300.0, 1.4, 2.0, 1500.0, 4.0, 3500.0, 2.0]),
+    ("Clean electric", "Glassy", [-1.0, -3.0, 350.0, 1.2, -2.0, 800.0, 2.0, 3000.0, 4.0]),
+    ("Clean electric", "Round jazz", [2.0, 2.0, 250.0, 1.0, 0.0, 900.0, -3.0, 3000.0, -6.0]),
+    ("Clean electric", "Funk snap", [-4.0, -2.0, 300.0, 1.2, 1.0, 1200.0, 4.0, 2800.0, 2.0]),
+    ("Driven electric", "Crunch body", [-1.0, 2.0, 400.0, 1.0, 3.0, 900.0, 1.0, 2500.0, -2.0]),
+    ("Driven electric", "Scooped heavy", [4.0, -2.0, 350.0, 0.8, -6.0, 750.0, 2.0, 3500.0, 2.0]),
+    ("Driven electric", "Lead push", [-3.0, 0.0, 400.0, 1.2, 4.0, 1400.0, 2.0, 3000.0, -1.0]),
+    ("Bass", "Deep and round", [4.0, 1.0, 100.0, 1.0, -2.0, 600.0, -2.0, 2500.0, -4.0]),
+    ("Bass", "Finger growl", [1.0, 2.0, 200.0, 1.4, 3.0, 800.0, 0.0, 2500.0, -1.0]),
+    ("Bass", "Slap", [3.0, -3.0, 300.0, 1.0, -3.0, 700.0, 3.0, 3000.0, 3.0]),
+    ("Keys", "Clear piano", [-1.0, -2.0, 300.0, 1.0, 0.0, 900.0, 2.0, 3500.0, 2.0]),
+    ("Keys", "Soft electric piano", [1.0, 2.0, 250.0, 1.0, 0.0, 900.0, -1.0, 2500.0, -2.0]),
+    ("Keys", "Full organ", [1.0, 2.0, 400.0, 0.9, 1.0, 1000.0, 0.0, 3000.0, -1.0]),
+    ("Drums", "Punchy kit", [4.0, -3.0, 400.0, 1.2, -1.0, 900.0, 2.0, 4000.0, 3.0]),
+    ("Drums", "Old-record kit", [2.0, 2.0, 200.0, 1.0, 0.0, 900.0, -2.0, 4000.0, -5.0]),
+    ("Voice and lead", "Clear lead", [-6.0, -2.0, 250.0, 1.2, 1.0, 1200.0, 3.0, 3500.0, 2.0]),
+    ("Voice and lead", "Warm backing", [-3.0, 1.0, 250.0, 1.0, -1.0, 900.0, -2.0, 3000.0, 1.0]),
+    ("Tone", "Warmer", [3.0, 1.0, 250.0, 1.0, 0.0, 900.0, -1.0, 3000.0, -3.0]),
+    ("Tone", "Brighter", [-1.0, 0.0, 367.0, 1.22, 0.0, 900.0, 2.0, 4000.0, 4.0]),
+    ("Tone", "Less mud", [0.0, -4.0, 300.0, 1.2, 0.0, 900.0, 0.0, 3000.0, 0.0]),
+    ("Tone", "Less harsh", [0.0, 0.0, 367.0, 1.22, 0.0, 900.0, -4.0, 3500.0, -1.0]),
+    ("Tone", "Telephone", [-15.0, -9.0, 200.0, 0.5, 6.0, 1500.0, -6.0, 6000.0, -15.0]),
 ];
+
+/// The equalizer a preset's knob values make, switched on.
+pub fn eq_preset(values: [f32; 9]) -> Equalizer {
+    let mut knobs = [0.5; 9];
+    for (k, (knob, value)) in knobs.iter_mut().zip(values).enumerate() {
+        *knob = eq_knob_pos(k, value);
+    }
+    Equalizer { on: true, knobs }
+}
 
 /// A track's MIDI settings, as in Guitar Pro 8. Channels count from 0.
 #[derive(Clone, Copy, Serialize, Deserialize, Debug, Default, PartialEq, Eq)]
@@ -3447,6 +3473,23 @@ impl Song {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_equalizer_preset_fits_its_knobs() {
+        let mut names = std::collections::HashSet::new();
+        for (_, name, values) in EQ_PRESETS {
+            assert!(names.insert(name), "{name} twice");
+            let made = eq_preset(values);
+            for (k, value) in values.into_iter().enumerate() {
+                // The defaults are written rounded.
+                let is = eq_knob_value(k, made.knobs[k]);
+                assert!(
+                    (is - value).abs() <= value.abs() * 0.01 + 0.01,
+                    "{name}: {is} {value}"
+                );
+            }
+        }
+    }
 
     #[test]
     fn lines_are_pinned_and_read_back() {

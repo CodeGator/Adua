@@ -1293,18 +1293,21 @@ Right brings the selected track ({name}) forward by                          tur
     }
 }
 
-/// The preset (index into EQ_PRESETS) that suits an instrument.
-fn suggested_eq(i: crate::model::Instrument) -> usize {
+/// The name of the preset in EQ_PRESETS that suits an instrument.
+fn suggested_eq(i: crate::model::Instrument) -> &'static str {
     use crate::audio::Timbre as T;
     match T::of(i) {
-        T::Steel | T::Nylon | T::Uke | T::Banjo | T::Mandolin => 1,
-        T::Clean => 2,
-        T::Overdrive | T::Distortion => 3,
-        T::Bass => 4,
-        T::Piano | T::EPiano | T::Organ | T::Synth => 5,
-        T::Drum => 6,
-        T::Voice | T::Bowed | T::Brass | T::Reed | T::Flute => 7,
-        T::ClickHigh | T::ClickLow => 0,
+        T::Steel | T::Uke | T::Banjo | T::Mandolin => "Open strum",
+        T::Nylon => "Warm fingerpicking",
+        T::Clean => "Glassy",
+        T::Overdrive | T::Distortion => "Crunch body",
+        T::Bass => "Finger growl",
+        T::Piano => "Clear piano",
+        T::EPiano => "Soft electric piano",
+        T::Organ | T::Synth => "Full organ",
+        T::Drum => "Punchy kit",
+        T::Voice | T::Bowed | T::Brass | T::Reed | T::Flute => "Clear lead",
+        T::ClickHigh | T::ClickLow => "Flat",
     }
 }
 
@@ -1359,7 +1362,7 @@ impl App {
     /// The equalizer window for one track, laid out like Guitar Pro 8's: an On switch,
     /// presets, and Low, Low Medium, Medium, High Medium and High knobs.
     fn eq_window(&mut self, ctx: &egui::Context) {
-        use crate::model::{EQ_PRESETS, Equalizer};
+        use crate::model::{EQ_PRESETS, eq_preset};
         let Some(ti) = self.mixer.eq_track else {
             return;
         };
@@ -1369,14 +1372,6 @@ impl App {
         };
         let mut e = track.equalizer;
         let suggested = suggested_eq(track.instrument);
-        let preset = |g: [f32; 5]| {
-            let mut p = Equalizer {
-                on: true,
-                ..Equalizer::default()
-            };
-            p.set_gains_db(g);
-            p
-        };
         let mut open = true;
         egui::Window::new(format!("Equalizer: {}", track.name))
             .id(egui::Id::new("track-eq"))
@@ -1387,26 +1382,45 @@ impl App {
                 ui.horizontal(|ui| {
                     ui.checkbox(&mut e.on, "On");
                     ui.add_space(12.0);
+                    // By name while the knobs are where a preset put them.
                     let current = EQ_PRESETS
                         .iter()
-                        .find(|(_, g)| preset(*g).knobs == e.knobs)
-                        .map(|(n, _)| *n)
-                        .unwrap_or("Custom");
-                    egui::ComboBox::from_id_salt("eq-preset")
-                        .selected_text(current)
-                        .width(170.0)
-                        .show_ui(ui, |ui| {
-                            for (i, (name, g)) in EQ_PRESETS.iter().enumerate() {
-                                let label = if i == suggested && i != 0 {
-                                    format!("{name} (suggested)")
-                                } else {
-                                    name.to_string()
-                                };
-                                if ui.selectable_label(current == *name, label).clicked() {
-                                    e = preset(*g);
-                                }
+                        .find(|(_, _, v)| {
+                            let at = eq_preset(*v).knobs;
+                            at.iter().zip(e.knobs).all(|(a, b)| (a - b).abs() < 0.002)
+                        })
+                        .map_or("Custom", |(_, name, _)| *name);
+                    ui.menu_button(format!("{current}  \u{25BE}"), |ui| {
+                        let mut offer = |ui: &mut Ui, name: &str, values: [f32; 9]| {
+                            let label = if name == suggested {
+                                format!("{name} (suggested)")
+                            } else {
+                                name.to_string()
+                            };
+                            if ui.selectable_label(current == name, label).clicked() {
+                                e = eq_preset(values);
+                                ui.close();
                             }
-                        });
+                        };
+                        let mut groups: Vec<&str> = vec![];
+                        for (group, name, values) in EQ_PRESETS {
+                            if group.is_empty() {
+                                offer(ui, name, values);
+                            } else if !groups.contains(&group) {
+                                groups.push(group);
+                            }
+                        }
+                        for group in groups {
+                            ui.menu_button(group, |ui| {
+                                for (_, name, values) in EQ_PRESETS.iter().filter(|p| p.0 == group)
+                                {
+                                    offer(ui, name, *values);
+                                }
+                            });
+                        }
+                    })
+                    .response
+                    .on_hover_text("Presets");
                     if ui
                         .button("Flat")
                         .on_hover_text("Every knob back to its default")

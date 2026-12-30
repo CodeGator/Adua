@@ -211,10 +211,12 @@ its own in (`docs/guide/`; the list is `GUIDE_PICTURES` in `src/app/tools.rs`).
 ## Notes on Guitar Pro 8's effects
 
 `./tools/capture-gp8-pedals.ps1 -Song <scratch .gp>` takes a picture of each of Guitar Pro 8's
-effect pedals and writes their ids, starting numbers and labels to `shots\gp8-effects\`
-(git-ignored). It drives Guitar Pro's window, so leave the computer alone while it runs; what to set
-up first: `Get-Help ./tools/capture-gp8-pedals.ps1`. It learns only from Guitar Pro's screen and
-saved song, never its program files.
+effect pedals, notes its id and starting numbers, and finds which saved number each knob, slider and
+switch is. The results go in `shots\gp8-effects\` (git-ignored); read `pedals.md` there. It drives
+Guitar Pro's window for about a quarter of an hour, so leave the computer alone while it runs; what
+to set up first: `Get-Help ./tools/capture-gp8-pedals.ps1`. It learns only from Guitar Pro's screen
+and saved song, never its program files. The effect menu and the names the screen doesn't give away
+are written into the script, as of Guitar Pro 8.1.5: check both after a Guitar Pro update.
 
 ## Releasing
 

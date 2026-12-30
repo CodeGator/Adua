@@ -22,8 +22,8 @@ git history if a detail is missed.
   installed copy, and the ribbon and backstage clicked through by hand. The per-view Design layout
   has not been opened in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the
   companion-file format for lyric colour is written in `docs/development.md` but not built.
-- **Working branch:** `0.37.0`, made from `main` after 0.36.0; version bumped to 0.37.0.
-  **Branches on GitHub:** `main`, `release`, `0.37.0`.
+- **Working branch:** `0.38.0`, made from `main` after 0.37.0; version bumped to 0.38.0.
+  **Branches on GitHub:** `main`, `release`, `0.38.0`.
 - **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
   `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
   `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,

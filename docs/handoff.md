@@ -21,8 +21,14 @@ git history if a detail is missed.
   format for lyric colour is written in `docs/development.md` but not built.
 - **Working branch:** `0.37.0`, made from `main` after 0.36.0; version bumped to 0.37.0.
   **Branches on GitHub:** `main`, `release`, `0.37.0`.
-- **In progress:** the reverb pedal (`effects.rs` in `adua-model` and `adua-audio`,
-  `gpeffects.rs`). Built and tested; Guitar Pro 8 reads it on a steel guitar; the owner heard it and finds the level close enough.
+- **In progress:** the effect pedals (`effects.rs` in `adua-model` and `adua-audio`,
+  `gpeffects.rs`), committed, not pushed: reverb and tape delay. Both are matched to Guitar Pro 8's
+  audio export (see `docs/effects-design.md`), and the owner finds the reverb about the same as
+  Guitar Pro's. Test files: `target/make_probe.py` (git-ignored). Guitar Pro's export is by hand
+  (its export window resists automation): WAV, normalization off.
+- **Never read Guitar Pro's program files** (owner's rule, 2026-12-30): no names, labels or anything
+  else from its `.exe` or `.dll`s. Learn from its screen, the files it saves, its audio exports and
+  its public guide.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.
@@ -135,10 +141,10 @@ git history if a detail is missed.
 - **Don't edit files in `%APPDATA%\CodeGator\Adua` by hand** without the owner's say-so; tell them what to
   change instead.
 - **The app locks its own exe on Windows** while open: `cargo build --release` fails with "Access
-  is denied". Ask the owner to quit it (it may have unsaved work; don't force it), build, then start
-  it again for them. To check a change while it is open, build into another target directory
-  (`CARGO_TARGET_DIR=<scratch> cargo build --release`) and take a picture with `--screenshot`;
-  `--show ai`, `--show fretboard,keyboard` and others open panels (`--show tour`, `tourN`, `ear`,
+  is denied". A copy you started: stop it by its process id, rebuild, start it again, without
+  asking. One the owner is working in: ask them to quit it (it may have unsaved work). Never build
+  a second copy into another target directory to get round it. To check a change, take a picture
+  with `--screenshot`; `--show ai`, `--show fretboard,keyboard` and others open panels (`--show tour`, `tourN`, `ear`,
   `pitch`, `stage`, `setlist`, `circle`, `keyfit`, `capofit`, `progressions`, `harmony`, `numbers`,
   `playing`, `kit`, `drums`, `band`...).
 - **Edit with small, exact edits.** `sed` with `\n` or `{}` in the pattern often silently does

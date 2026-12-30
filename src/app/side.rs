@@ -907,12 +907,17 @@ fn effects_heading(
         .iter()
         .filter_map(|slot| match slot {
             ChainSlot::NotPlayed(name) => Some(name.as_str()),
-            ChainSlot::Reverb => effects.first().map(|e| e.kind.name()),
+            ChainSlot::Pedal(i) => effects.get(*i).map(|e| e.kind.name()),
         })
         .collect();
-    if !chain.contains(&ChainSlot::Reverb) {
-        names.extend(effects.first().map(|e| e.kind.name()));
-    }
+    // Those just added aren't in the chain until the next frame.
+    names.extend(
+        effects
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !chain.contains(&ChainSlot::Pedal(*i)))
+            .map(|(_, e)| e.kind.name()),
+    );
     let arrow = if open { "\u{25BE}" } else { "\u{25B8}" };
     let list = if names.is_empty() {
         "No effects yet".to_string()
@@ -959,8 +964,9 @@ fn label_and_bank(ui: &mut Ui, t: &mut Track, width: f32) -> bool {
 }
 
 /// The slots of sound number `sound` (from 0), in the order of its `chain` as saved: Adua's
-/// pedal, which opens on its knobs and has a switch and a button that takes it off; Guitar
-/// Pro's others by name; and an empty slot to add to. Returns whether they were changed.
+/// pedals, which open on their knobs and have a switch and a menu to move them or take them
+/// off; Guitar Pro's others by name; and an empty slot to add to. Returns whether they were
+/// changed.
 fn effect_slots(
     ui: &mut Ui,
     effects: &mut Vec<Effect>,
@@ -969,9 +975,14 @@ fn effect_slots(
     sound: usize,
 ) -> bool {
     let mut changed = false;
-    let mut remove = false;
-    let mut shown = false;
-    for (i, slot) in chain.iter().enumerate() {
+    let mut wanted = None;
+    let count = effects.len();
+    let used: Vec<EffectKind> = effects.iter().map(|e| e.kind).collect();
+    // Those just added aren't in the chain until the next frame.
+    let new = (0..count)
+        .filter(|i| !chain.contains(&ChainSlot::Pedal(*i)))
+        .map(ChainSlot::Pedal);
+    for (i, slot) in chain.iter().cloned().chain(new).enumerate() {
         ui.push_id(("effect", sound, i), |ui| match slot {
             ChainSlot::NotPlayed(name) => {
                 ui.add_enabled(
@@ -985,65 +996,119 @@ fn effect_slots(
                     "A Guitar Pro effect that Adua doesn't have. It is kept in the file.",
                 );
             }
-            ChainSlot::Reverb => {
-                if let Some(effect) = effects.first_mut() {
-                    shown = true;
-                    changed |= pedal_slot(ui, effect, width, &mut remove);
+            ChainSlot::Pedal(k) => {
+                if let Some(effect) = effects.get_mut(k) {
+                    changed |= pedal_slot(ui, effect, width, (k, count), &used, &mut wanted);
                 }
             }
         });
     }
-    // One just added isn't in the chain until the next frame.
-    if !shown && let Some(effect) = effects.first_mut() {
-        ui.push_id(("effect", sound), |ui| {
-            changed |= pedal_slot(ui, effect, width, &mut remove);
-        });
-    }
-    if remove {
-        effects.clear();
+    if let Some((k, change)) = wanted {
+        match change {
+            PedalChange::Up if k > 0 => effects.swap(k, k - 1),
+            PedalChange::Down if k + 1 < effects.len() => effects.swap(k, k + 1),
+            PedalChange::Off if k < effects.len() => {
+                effects.remove(k);
+            }
+            _ => return changed,
+        }
         changed = true;
     }
-    // One reverb to a sound.
-    if !effects.iter().any(|e| e.kind == EffectKind::Reverb) {
+    // One of each kind to a sound.
+    let absent: Vec<EffectKind> = EffectKind::ALL
+        .into_iter()
+        .filter(|kind| !effects.iter().any(|e| e.kind == *kind))
+        .collect();
+    if !absent.is_empty() {
         let add = ui.add(
             egui::Button::new(RichText::new("+ Add effect").color(Color32::from_gray(170)))
                 .min_size(Vec2::new(width, 22.0)),
         );
         egui::Popup::menu(&add).show(|ui| {
-            if ui.button(EffectKind::Reverb.name()).clicked() {
-                effects.push(Effect::new(EffectKind::Reverb));
-                changed = true;
+            for kind in absent {
+                if ui.button(kind.name()).clicked() {
+                    effects.push(Effect::new(kind));
+                    changed = true;
+                }
             }
         });
     }
     changed
 }
 
-/// One pedal's slot: its name, which opens its knobs, its power button and the button that
-/// takes it off (which sets `remove`). Returns whether it was changed.
-fn pedal_slot(ui: &mut Ui, effect: &mut Effect, width: f32, remove: &mut bool) -> bool {
+/// What a pedal's menu asks for.
+#[derive(Clone, Copy)]
+enum PedalChange {
+    Up,
+    Down,
+    Off,
+}
+
+/// One pedal's slot, laid out as Guitar Pro 8's: its picture, which opens the pedal itself;
+/// its name, on a list to change it for another of those not `used`; its power button; and its
+/// menu, which sets `wanted`. `place` is its place among the pedals and how many there are.
+/// Returns whether it was changed.
+fn pedal_slot(
+    ui: &mut Ui,
+    effect: &mut Effect,
+    width: f32,
+    place: (usize, usize),
+    used: &[EffectKind],
+    wanted: &mut Option<(usize, PedalChange)>,
+) -> bool {
+    let (k, count) = place;
     let mut changed = false;
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 3.0;
+        let (r, picture) = ui.allocate_exact_size(Vec2::new(24.0, 22.0), Sense::click());
+        ui.painter().rect_filled(
+            r,
+            3.0,
+            Color32::from_gray(if picture.hovered() { 85 } else { 62 }),
+        );
+        let body = Rect::from_center_size(r.center(), Vec2::new(12.0, 17.0));
+        ui.painter()
+            .rect_filled(body, 2.0, pedal_colour(effect.kind));
+        for x in [-2.5, 2.5] {
+            ui.painter().circle_filled(
+                body.center() + Vec2::new(x, -4.5),
+                1.6,
+                Color32::from_gray(235),
+            );
+        }
+        ui.painter().rect_filled(
+            Rect::from_center_size(body.center() + Vec2::new(0.0, 4.0), Vec2::new(6.0, 4.0)),
+            1.0,
+            Color32::from_gray(40),
+        );
+        let picture = picture.on_hover_text("Show the pedal");
+        egui::Popup::menu(&picture)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| changed |= pedal_face(ui, effect));
+
         let name = ui
             .add(
                 egui::Button::new(RichText::new(effect.kind.name()).strong())
-                    .right_text("\u{25B8}")
-                    .min_size(Vec2::new(width - 50.0, 22.0)),
+                    .right_text("\u{25BE}")
+                    .min_size(Vec2::new(width - 76.0, 22.0)),
             )
-            .on_hover_text("Open the knobs");
-        egui::Popup::menu(&name)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .show(|ui| {
-                egui::Grid::new("knobs").num_columns(2).show(ui, |ui| {
-                    for (name, knob) in effect.kind.knob_names().into_iter().zip(&mut effect.knobs)
-                    {
-                        field_label(ui, name);
-                        changed |= ui.add(egui::Slider::new(knob, 0..=100)).changed();
-                        ui.end_row();
-                    }
-                });
-            });
+            .on_hover_text("Change it for another effect");
+        egui::Popup::menu(&name).show(|ui| {
+            for kind in EffectKind::ALL {
+                let now = kind == effect.kind;
+                let free = now || !used.contains(&kind);
+                if ui
+                    .add_enabled(free, egui::Button::selectable(now, kind.name()))
+                    .on_disabled_hover_text("Already on this sound")
+                    .clicked()
+                    && !now
+                {
+                    *effect = Effect::new(kind);
+                    changed = true;
+                }
+            }
+        });
+
         let (r, power) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
         ui.painter().rect_filled(
             r,
@@ -1062,15 +1127,126 @@ fn pedal_slot(ui: &mut Ui, effect: &mut Effect, width: f32, remove: &mut bool) -
             effect.on = !effect.on;
             changed = true;
         }
-        if ui
-            .small_button("\u{2715}")
-            .on_hover_text("Take this pedal off")
-            .clicked()
-        {
-            *remove = true;
+        // Three dots, one above the other.
+        let (r, more) = ui.allocate_exact_size(Vec2::new(18.0, 22.0), Sense::click());
+        ui.painter().rect_filled(r, 3.0, Color32::from_gray(62));
+        for y in [-5.0, 0.0, 5.0] {
+            ui.painter().circle_filled(
+                r.center() + Vec2::new(0.0, y),
+                1.7,
+                Color32::from_gray(235),
+            );
         }
+        let more = more.on_hover_text("Move or take off");
+        egui::Popup::menu(&more).show(|ui| {
+            for (label, possible, change) in [
+                ("Move up", k > 0, PedalChange::Up),
+                ("Move down", k + 1 < count, PedalChange::Down),
+                ("Take off", true, PedalChange::Off),
+            ] {
+                if ui.add_enabled(possible, egui::Button::new(label)).clicked() {
+                    *wanted = Some((k, change));
+                }
+            }
+        });
     });
     changed
+}
+
+/// The colour a pedal is painted.
+fn pedal_colour(kind: EffectKind) -> Color32 {
+    match kind {
+        EffectKind::Reverb => Color32::from_rgb(52, 92, 140),
+        EffectKind::Delay => Color32::from_rgb(130, 74, 86),
+    }
+}
+
+/// The pedal itself: its knobs, its name and its On/Off switch. Returns whether it was changed.
+fn pedal_face(ui: &mut Ui, effect: &mut Effect) -> bool {
+    let mut changed = false;
+    egui::Frame::new()
+        .fill(pedal_colour(effect.kind))
+        .corner_radius(10.0)
+        .inner_margin(12.0)
+        .show(ui, |ui| {
+            ui.set_width(186.0);
+            let names = effect.kind.knob_names();
+            let start = effect.kind.knob_defaults();
+            // Rows of two or three, the last one as long as is left.
+            let across = if names.len() == 4 { 2 } else { 3 };
+            for (row, names) in names.chunks(across).enumerate() {
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 0.0;
+                    let cell = 186.0 / num::fit::<u8>(across) as f32;
+                    ui.add_space(cell * num::fit::<u8>(across - names.len()) as f32 / 2.0);
+                    for (i, name) in names.iter().enumerate() {
+                        let at = row * across + i;
+                        changed |= rotary(ui, name, &mut effect.knobs[at], start[at], cell);
+                    }
+                });
+            }
+            ui.vertical_centered(|ui| {
+                ui.add_space(4.0);
+                ui.label(
+                    RichText::new(effect.kind.name().to_uppercase())
+                        .size(18.0)
+                        .family(FontFamily::Name("bold".into()))
+                        .color(Color32::WHITE),
+                );
+                ui.add_space(4.0);
+                let label = if effect.on { "On" } else { "Off" };
+                if ui
+                    .add(egui::Button::selectable(effect.on, label).min_size(Vec2::new(70.0, 24.0)))
+                    .clicked()
+                {
+                    effect.on = !effect.on;
+                    changed = true;
+                }
+            });
+        });
+    changed
+}
+
+/// A pedal's knob, `width` wide with its name over it, turned by dragging up or right and back
+/// by dragging down or left; a double click puts it at `start`. Returns whether it was turned.
+fn rotary(ui: &mut Ui, name: &str, value: &mut u8, start: u8, width: f32) -> bool {
+    let (r, resp) = ui.allocate_exact_size(Vec2::new(width, 66.0), Sense::click_and_drag());
+    let was = *value;
+    // The part of a step a drag has made so far.
+    let id = resp.id.with("turn");
+    if resp.drag_started() {
+        ui.data_mut(|d| d.insert_temp(id, f32::from(was)));
+    }
+    if resp.dragged() {
+        let d = resp.drag_delta();
+        let turned = (ui.data(|d| d.get_temp(id)).unwrap_or(f32::from(was)) + (d.x - d.y) * 0.7)
+            .clamp(0.0, 100.0);
+        ui.data_mut(|d| d.insert_temp(id, turned));
+        *value = num::whole::<u8>(turned.round());
+    }
+    if resp.double_clicked() {
+        *value = start;
+    }
+    let p = ui.painter();
+    p.text(
+        Pos2::new(r.center().x, r.top() + 8.0),
+        Align2::CENTER_CENTER,
+        name,
+        FontId::proportional(13.0),
+        Color32::WHITE,
+    );
+    let c = Pos2::new(r.center().x, r.top() + 40.0);
+    p.circle_filled(c, 18.0, Color32::from_gray(28));
+    p.circle_stroke(c, 18.0, egui::Stroke::new(1.5, Color32::from_gray(200)));
+    // From seven o'clock round to five.
+    let angle = (f32::from(*value) / 100.0 * 270.0 - 135.0).to_radians();
+    let to = Vec2::new(angle.sin(), -angle.cos());
+    p.line_segment(
+        [c + to * 6.0, c + to * 16.0],
+        egui::Stroke::new(3.0, Color32::WHITE),
+    );
+    resp.on_hover_text(format!("{name}: {value}"));
+    *value != was
 }
 
 /// What a track's channel list says beside a channel of its port.

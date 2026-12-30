@@ -2112,6 +2112,8 @@ pub struct Track {
     pub pan: f32,
     /// The track's equalizer.
     pub equalizer: Equalizer,
+    /// The effect pedals of its first sound, in order (the others' are in `sounds`).
+    pub effects: Vec<crate::effects::Effect>,
     /// Muted.
     pub mute: bool,
     /// Soloed.
@@ -2203,6 +2205,7 @@ impl Default for Track {
             volume: 0.8,
             pan: 0.0,
             equalizer: Equalizer::default(),
+            effects: Vec::new(),
             mute: false,
             solo: false,
             visible: true,

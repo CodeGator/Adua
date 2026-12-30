@@ -8,6 +8,7 @@
 use adua_model::{drums, model, num};
 
 pub mod audio;
+pub mod effects;
 pub mod midi;
 pub mod sound_changes;
 pub mod synth;

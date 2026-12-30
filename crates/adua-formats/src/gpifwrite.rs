@@ -266,7 +266,37 @@ fn with_further_sounds(first: &str, t: &Track) -> (String, Vec<String>) {
         }
     }
     out.push_str("\n</Sounds>");
+    let out = with_effects(&out, t, &mut names);
     (out, names)
+}
+
+/// A track's `<Sounds>` with the effect pedals each sound has now. A sound given Guitar Pro's
+/// name for their sake is called by it in `names` too.
+fn with_effects(sounds: &str, t: &Track, names: &mut [String]) -> String {
+    let Ok(doc) = roxmltree::Document::parse(sounds) else {
+        return sounds.to_string();
+    };
+    let mut out = sounds.to_string();
+    let each = doc
+        .root_element()
+        .children()
+        .filter(|c| c.has_tag_name("Sound"));
+    // From the last, so that the places of those before stay.
+    for (k, sound) in each.enumerate().collect::<Vec<_>>().into_iter().rev() {
+        let range = sound.range();
+        let effects = t.sound_effects(k);
+        let mut new = crate::gpeffects::write(&sounds[range.clone()], effects);
+        if let Some((renamed, path)) = crate::gpeffects::renamed_for_pedals(&new, effects) {
+            new = renamed;
+            if let Some(name) = names.get_mut(k)
+                && let Some((_, rest)) = name.split_once(';')
+            {
+                *name = format!("{path};{rest}");
+            }
+        }
+        out.replace_range(range, &new);
+    }
+    out
 }
 
 /// Guitar Pro's name for its drum kit sound.
@@ -1048,12 +1078,13 @@ fn write_track_look(
     );
 }
 
-fn write_sounds(
-    x: &mut String,
+/// A track's `<Sounds>` as it is saved, how a change names each sound, and the name of the
+/// first should there be none.
+pub(crate) fn sounds_element(
     t: &Track,
     kept: Option<&crate::gpkeep::KeptTrack>,
     pitched: &Option<crate::gpinstr::GpInstrument>,
-) -> (Vec<SoundAt>, Vec<String>) {
+) -> (String, Vec<String>, String) {
     let (_, label) = inst_type(t.instrument);
     let drum = t.instrument == Instrument::Drums;
     // Keyboards, voices and orchestra take Guitar Pro's sounds too; Guitar Pro 8 finds the
@@ -1091,12 +1122,19 @@ fn write_sounds(
         }
     };
     let (element, names) = with_further_sounds(&element, t);
+    (element, names, format!("{sound};{sound_name};Factory"))
+}
+
+fn write_sounds(
+    x: &mut String,
+    t: &Track,
+    kept: Option<&crate::gpkeep::KeptTrack>,
+    pitched: &Option<crate::gpinstr::GpInstrument>,
+) -> (Vec<SoundAt>, Vec<String>) {
+    let (element, names, unnamed) = sounds_element(t, kept, pitched);
     x.push_str(&element);
     // How the changes name the sounds: at the start, then on the bars that change.
-    let first_name = names
-        .first()
-        .cloned()
-        .unwrap_or_else(|| format!("{sound};{sound_name};Factory"));
+    let first_name = names.first().cloned().unwrap_or(unnamed);
     let name_of = |k: usize| names.get(k).cloned().unwrap_or_else(|| first_name.clone());
     let mut wanted = vec![(0, 0, name_of(t.first_sound()))];
     wanted.extend(t.bars.iter().enumerate().skip(1).filter_map(|(i, b)| {
@@ -1134,9 +1172,20 @@ fn write_playback(
     } else {
         "Default"
     };
+    // Guitar Pro plays pedals only with its own sounds. Its electric guitar is clean without
+    // the amps we don't write, so an overdriven one stays on MIDI, which sounds it as it is.
+    let driven = matches!(
+        t.instrument,
+        Instrument::OverdriveGuitar | Instrument::DistortionGuitar
+    );
+    let pedals = (0..t.sound_count()).any(|k| t.sound_effects(k).iter().any(|e| e.on));
     let engine = kept
         .and_then(|k| k.engine(t))
-        .unwrap_or("<AudioEngineState>MIDI</AudioEngineState>");
+        .unwrap_or(if pedals && !driven {
+            "<AudioEngineState>RSE</AudioEngineState>"
+        } else {
+            "<AudioEngineState>MIDI</AudioEngineState>"
+        });
     let _ = write!(x, "<PlaybackState>{state}</PlaybackState>{engine}");
     // Lyrics: the first of five lines.
     x.push_str("<Lyrics dispatched=\"true\">");
@@ -3491,6 +3540,32 @@ mod tests {
 
     /// From the owner's check in Guitar Pro 8: sound 27 with bank 1 and 2 chosen on the steel
     /// guitar, which stays a steel guitar.
+    #[test]
+    fn each_sounds_reverb_is_saved_with_it() {
+        use adua_model::effects::{Effect, EffectKind};
+        let mut song = Song::demo();
+        let reverb = Effect::new(EffectKind::Reverb);
+        let t = &mut song.tracks[0];
+        let other = t.add_sound(57);
+        t.sounds[other - 1].effects = vec![Effect {
+            on: false,
+            ..reverb
+        }];
+        song.tracks[1].effects = vec![reverb];
+        let xml = gpif_xml(&song);
+        // By Guitar Pro's names, so that it keeps the pedals.
+        assert!(xml.contains("<Path>Stringed/Basses/Clean Bass</Path>"));
+        assert!(xml.contains("<SoundbankPatch>Pre-Bass</SoundbankPatch>"));
+        assert!(xml.contains("<AudioEngineState>RSE</AudioEngineState>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert_eq!(back.tracks[0].sound_count(), song.tracks[0].sound_count());
+        for (was, is) in song.tracks.iter().zip(&back.tracks) {
+            for k in 0..was.sound_count() {
+                assert_eq!(is.sound_effects(k), was.sound_effects(k), "sound {k}");
+            }
+        }
+    }
+
     #[test]
     fn the_sound_and_its_bank_are_kept() {
         let mut song = Song::demo();

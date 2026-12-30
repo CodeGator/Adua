@@ -1416,6 +1416,8 @@ pub struct Voice {
     pub len: u64,
     /// The track it belongs to, by place in the song.
     pub track: usize,
+    /// Which of the track's sounds plays it.
+    pub sound: u8,
     /// Its string, 0 being the highest.
     pub string: u8,
     /// Its fret.
@@ -1551,6 +1553,7 @@ impl Voice {
             t: 0,
             len: e.len,
             track: e.track,
+            sound: e.sound,
             string: e.string,
             fret: e.fret,
             click,
@@ -1872,6 +1875,7 @@ mod tests {
             fade_in: false,
             midi: None,
             kit: crate::drums::DrumKit::Standard,
+            sound: 0,
         }
     }
 

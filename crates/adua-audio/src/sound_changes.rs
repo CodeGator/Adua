@@ -64,6 +64,7 @@ pub fn apply_to_events(
             .get(e.track)
             .and_then(|c| c.iter().rev().find(|(at, _)| *at <= e.start))
             .map_or_else(|| track.sound_at(bar), |&(_, k)| k);
+        e.sound = num::fit::<u8>(k);
         // A drum track changes kit, which the MIDI device plays as the one kit on channel 10.
         if let Some(kits) = drum_kits {
             e.kit = kits.get(k).copied().unwrap_or_default();

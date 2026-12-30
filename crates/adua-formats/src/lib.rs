@@ -19,6 +19,7 @@ pub mod error;
 pub mod extras;
 pub mod fileio;
 pub mod gp5write;
+pub mod gpeffects;
 pub mod gpif;
 pub mod gpifwrite;
 pub mod gpimport;

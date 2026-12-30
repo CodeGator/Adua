@@ -3,6 +3,7 @@
 //! saved (`tests/fixtures/gp8/Sound change.gp`): a track lists its `<Sound>`s, and each
 //! change is a `Sound` automation whose value names one as "path;name;role".
 
+use crate::effects::Effect;
 use crate::model::{Patch, Track};
 use serde::{Deserialize, Serialize};
 
@@ -22,9 +23,19 @@ pub struct TrackSound {
     /// For a copy made here of another of the track's sounds, how the copy is told from it: Guitar
     /// Pro's "path;name;role" of the original, or empty for the track's first sound.
     pub copy_of: Option<String>,
+    /// Its effect pedals, in order.
+    pub effects: Vec<Effect>,
 }
 
 impl Track {
+    /// The effect pedals of sound `k`, in order.
+    pub fn sound_effects(&self, k: usize) -> &[Effect] {
+        match k.checked_sub(1) {
+            None => &self.effects,
+            Some(i) => self.sounds.get(i).map_or(&[], |s| &s.effects),
+        }
+    }
+
     /// How many sounds the track has.
     pub fn sound_count(&self) -> usize {
         1 + self.sounds.len()
@@ -312,6 +323,7 @@ impl Track {
             name: format!("{base}({n})"),
             role,
             copy_of: source,
+            effects: self.sound_effects(k).to_vec(),
         });
         self.sounds.len()
     }

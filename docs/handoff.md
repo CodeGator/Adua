@@ -21,6 +21,8 @@ git history if a detail is missed.
   format for lyric colour is written in `docs/development.md` but not built.
 - **Working branch:** `0.37.0`, made from `main` after 0.36.0; version bumped to 0.37.0.
   **Branches on GitHub:** `main`, `release`, `0.37.0`.
+- **In progress:** the reverb pedal (`effects.rs` in `adua-model` and `adua-audio`,
+  `gpeffects.rs`). Built and tested; Guitar Pro 8 reads it on a steel guitar; the owner heard it and finds the level close enough.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.

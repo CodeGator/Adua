@@ -1,9 +1,11 @@
 //! The sequencer: turns a song into timed notes and plays them with the built-in
 //! instruments (see synth.rs), so songs can be heard without any sound bank.
 
+use crate::effects::Chain;
 use crate::model::*;
 use crate::num;
 use crate::synth::{Pool, TrackEq, Voice};
+use adua_model::effects::Effect;
 use cpal::traits::{DeviceTrait, HostTrait, StreamTrait};
 use std::cell::Cell;
 use std::sync::Arc;
@@ -166,6 +168,8 @@ pub struct NoteEvent {
     pub midi: Option<MidiNote>,
     /// The kit a drum note is played on (the standard kit for any other note).
     pub kit: crate::drums::DrumKit,
+    /// Which of its track's sounds it is played in (0 is the first), whose effects it goes through.
+    pub sound: u8,
 }
 
 impl NoteEvent {
@@ -205,6 +209,10 @@ impl MidiNote {
         })
     }
 }
+
+/// What is played through the sound device is turned down by this (about 11 dB): as rendered it
+/// is far louder than other programs. Set by the owner's ear against Guitar Pro 8 (2026-12-30).
+const DEVICE_LEVEL: f32 = 0.27;
 
 /// Room made ahead of time for sounding notes; more than this allocates.
 const VOICE_ROOM: usize = 512;
@@ -328,6 +336,8 @@ pub struct Mix {
     eq: Vec<TrackEq>,
     gain: Vec<f32>,
     bus: Vec<(f32, f32)>,
+    /// The effects of each sound that has any.
+    chains: Vec<Chain>,
 }
 
 impl Mix {
@@ -351,8 +361,40 @@ impl Mix {
             eq,
             gain: if any_gain { gains.to_vec() } else { vec![] },
             bus: vec![(0.0, 0.0); n],
+            chains: vec![],
         }
     }
+
+    /// The same mix with the effect pedals of every sound of `tracks`, which are each track's
+    /// sounds' chains, in order.
+    pub fn with_effects(mut self, tracks: &[TrackEffects], sr: f32) -> Mix {
+        self.chains = tracks
+            .iter()
+            .enumerate()
+            .flat_map(|(t, sounds)| {
+                sounds
+                    .iter()
+                    .enumerate()
+                    .filter_map(move |(k, effects)| Chain::new(t, num::fit::<u8>(k), effects, sr))
+            })
+            .collect();
+        self
+    }
+}
+
+/// The effect pedals of each sound of a track, the first sound's first.
+pub type TrackEffects = Vec<Vec<Effect>>;
+
+/// Every track's effect pedals, in track order.
+pub fn effects_of(tracks: &[Track]) -> Vec<TrackEffects> {
+    tracks
+        .iter()
+        .map(|t| {
+            (0..t.sound_count())
+                .map(|k| t.sound_effects(k).to_vec())
+                .collect()
+        })
+        .collect()
 }
 
 /// How much louder than scheduled a track's notes are played now, and its pan.
@@ -469,6 +511,12 @@ impl PlayerState {
         for (new, old) in mix.eq.iter_mut().zip(&self.mix.eq) {
             new.carry_on_from(old);
         }
+        for new in &mut mix.chains {
+            let same = |old: &&mut Chain| (old.track, old.sound) == (new.track, new.sound);
+            if let Some(old) = self.mix.chains.iter_mut().find(same) {
+                new.carry_on_from(old);
+            }
+        }
         std::mem::swap(&mut self.mix, &mut mix);
         mix
     }
@@ -563,6 +611,7 @@ impl PlayerState {
             }
             let (mut l, mut r) = (0.0f32, 0.0f32);
             let bus = &mut self.mix.bus;
+            let chains = &mut self.mix.chains;
             let pool = &mut self.pool;
             let mute_song = self.midi.mute_builtin;
             self.voices.retain_mut(|v| {
@@ -570,8 +619,16 @@ impl PlayerState {
                 if mute_song && !v.preview {
                     (a, b) = (0.0, 0.0);
                 }
-                match bus.get_mut(v.track) {
-                    Some(t) if !v.click => {
+                // Through its sound's effects first, when it has any.
+                let through = chains
+                    .iter_mut()
+                    .find(|c| !v.click && (c.track, c.sound) == (v.track, v.sound));
+                match (through, bus.get_mut(v.track)) {
+                    (Some(c), _) => {
+                        c.input.0 += a;
+                        c.input.1 += b;
+                    }
+                    (None, Some(t)) if !v.click => {
                         t.0 += a;
                         t.1 += b;
                     }
@@ -585,6 +642,20 @@ impl PlayerState {
                 }
                 alive
             });
+            // Every chain runs, so that it rings on after its notes have ended.
+            for c in &mut self.mix.chains {
+                let (a, b) = c.run();
+                match self.mix.bus.get_mut(c.track) {
+                    Some(t) => {
+                        t.0 += a;
+                        t.1 += b;
+                    }
+                    None => {
+                        l += a;
+                        r += b;
+                    }
+                }
+            }
             for (k, t) in self.mix.bus.iter_mut().enumerate() {
                 let (mut a, mut b) = *t;
                 if let Some(eq) = self.mix.eq.get_mut(k)
@@ -766,6 +837,9 @@ impl Feed {
     fn fill(&mut self, out: &mut [f32], channels: usize) {
         self.take_commands();
         self.state.render(out, channels);
+        for x in out.iter_mut() {
+            *x *= DEVICE_LEVEL;
+        }
         self.publish();
     }
 }
@@ -881,9 +955,11 @@ impl Audio {
         self.send(Command::Midi(midi));
     }
 
-    /// Sets every track's equalizer and extra gain, in track order.
-    pub fn set_track_mix(&self, eqs: &[Equalizer], gains: &[f32]) {
-        self.send(Command::Mix(Mix::new(eqs, gains, self.sample_rate())));
+    /// Sets every track's equalizer, extra gain and effect pedals, in track order.
+    pub fn set_track_mix(&self, eqs: &[Equalizer], gains: &[f32], effects: &[TrackEffects]) {
+        let sr = self.sample_rate();
+        let mix = Mix::new(eqs, gains, sr).with_effects(effects, sr);
+        self.send(Command::Mix(mix));
     }
 
     /// Plays notes by themselves, each `start` samples from now.
@@ -1106,6 +1182,7 @@ pub fn note_preview(track: &Track, ti: usize, n: &Note, sr: f32) -> NoteEvent {
         fade_in: false,
         midi: MidiNote::of(track, p),
         kit: track.kit_of(0),
+        sound: 0,
     }
 }
 
@@ -1571,6 +1648,7 @@ fn note_events(song: &Song, at: &BeatAt, k: usize, n: &Note, events: &mut Vec<No
         midi: MidiNote::of(track, p),
         // Set for a drum track's notes when the bar's sounds are given (`sound_changes`).
         kit: crate::drums::DrumKit::Standard,
+        sound: 0,
     };
     // Grace note just before the beat.
     if let Some(g) = n.grace {
@@ -1697,6 +1775,7 @@ fn click(at: u64, strong: bool, sr: f32) -> NoteEvent {
         fade_in: false,
         midi: None,
         kit: crate::drums::DrumKit::Standard,
+        sound: 0,
     }
 }
 
@@ -1742,13 +1821,16 @@ pub fn render_song(song: &Song, sr: f32, speed: f32) -> Vec<f32> {
         only_bars: None,
     };
     let sch = build_schedule(song, sr, &opt);
-    let end = sch.end + num::whole::<u64>(sr * 2.0);
+    let effects = effects_of(&song.tracks);
+    let pedals = effects.iter().flatten().flatten().any(|e| e.on);
+    // Room for a reverb to die away.
+    let end = sch.end + num::whole::<u64>(sr * if pedals { 8.0 } else { 2.0 });
     let mut st = PlayerState::new(sr);
     st.load(Program::new(sch.events, sr), 0);
     st.end = sch.end;
     st.playing = true;
     let eqs: Vec<_> = song.tracks.iter().map(|t| t.equalizer).collect();
-    st.set_mix(Mix::new(&eqs, &[], sr));
+    st.set_mix(Mix::new(&eqs, &[], sr).with_effects(&effects, sr));
     let frames = num::fit::<usize>(end.min(num::whole::<u64>(sr * 60.0 * 30.0)));
     let mut out = vec![0.0f32; frames * 2];
     for chunk in out.chunks_mut(2048) {
@@ -1763,6 +1845,25 @@ pub fn render_song(song: &Song, sr: f32, speed: f32) -> Vec<f32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// A pedal reaches the notes of its own sound and no others.
+    #[test]
+    fn a_reverb_rings_after_the_notes_of_its_own_sound() {
+        use adua_model::effects::{Effect, EffectKind};
+        let mut song = Song::demo();
+        song.tracks.truncate(1);
+        let dry = render_song(&song, 8000.0, 1.0);
+        let t = &mut song.tracks[0];
+        let other = t.add_sound(57);
+        let reverb = vec![Effect::new(EffectKind::Reverb)];
+        t.sounds[other - 1].effects = reverb.clone();
+        // The other sound is never played, so its pedal changes nothing.
+        assert_eq!(render_song(&song, 8000.0, 1.0), dry);
+        song.tracks[0].effects = reverb;
+        let wet = render_song(&song, 8000.0, 1.0);
+        assert!(wet.len() > dry.len(), "{} {}", wet.len(), dry.len());
+        assert_ne!(wet[..dry.len()], dry[..]);
+    }
 
     /// The mixer's Focus gains and equalizers reach the sound, track by track, while the
     /// metronome stays as it is.
@@ -2468,7 +2569,7 @@ mod feed_tests {
         let mut buf = vec![0.0f32; 4096];
         let track = Track::of_instrument(Instrument::SteelGuitar, "G");
         audio.preview(vec![note_preview(&track, 0, &Note::new(0, 3), 44100.0)]);
-        audio.set_track_mix(&[Equalizer::default()], &[0.5]);
+        audio.set_track_mix(&[Equalizer::default()], &[0.5], &[]);
         feed.fill(&mut buf, 2);
         assert!(buf.iter().any(|x| x.abs() > 0.01));
         assert_eq!(audio.sounding(), vec![(0, 0, 3)]);

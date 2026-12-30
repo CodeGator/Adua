@@ -4,6 +4,7 @@
 //! - `model`: songs, tracks, bars, beats and notes, and the rules that belong to them
 //! - `style`: how a score looks on the page (the stylesheet)
 //! - `sounds`: a track that changes instrument during a song
+//! - `effects`: the effect pedals on a sound
 //! - `kept`: what a file format keeps of a song that the model doesn't hold
 //! - `midimap`: the channels a song plays on, and what a MIDI device sends
 //! - `chordname`: reading a chord's name
@@ -14,6 +15,7 @@
 
 pub mod chordname;
 pub mod drums;
+pub mod effects;
 pub mod gm;
 pub mod kept;
 pub mod limits;

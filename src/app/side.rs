@@ -4,7 +4,12 @@ use super::panels::BLUE;
 use super::{App, InspectorTab};
 use crate::model::*;
 use crate::num;
+use adua_formats::gpeffects::ChainSlot;
+use adua_model::effects::{Effect, EffectKind};
 use egui::{Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Ui, Vec2};
+
+/// The ground of a sound's card.
+const CARD: Color32 = Color32::from_rgb(58, 62, 74);
 
 fn heading(ui: &mut Ui, t: &str) {
     ui.add_space(6.0);
@@ -399,7 +404,7 @@ impl App {
             super::actions::refit_track(t, &old_tuning, old_capo);
         }
         changed |= sounds_heading(ui, t, &mut self.tools.sound_changes_open);
-        changed |= sound_rows(ui, t, fw, &mut self.show_bank);
+        changed |= sound_rows(ui, t, fw, &mut self.open_sound);
         heading(ui, "INTERPRETATION");
         egui::Grid::new("interp")
             .num_columns(2)
@@ -695,12 +700,18 @@ fn transposition_rows(ui: &mut Ui, t: &mut Track) -> bool {
     new != now
 }
 
-/// The menu of every General MIDI sound by family, on a button naming sound `number` of the
-/// track. Returns the program chosen, if another.
-fn sound_menu(ui: &mut Ui, number: usize, now: u8) -> Option<u8> {
+/// The menu of every General MIDI sound by family, on a button `width` wide naming sound
+/// `number` of the track. Returns the program chosen, if another.
+fn sound_menu(ui: &mut Ui, number: usize, now: u8, width: f32) -> Option<u8> {
     let mut chosen = None;
-    let title = format!("{number}. [{now}] - {}  \u{25BE}", crate::gm::name(now));
-    ui.menu_button(title, |ui| {
+    let title = egui::Button::new(format!("{number}. {}", crate::gm::name(now)))
+        .truncate()
+        .right_text("\u{25BE}")
+        .min_size(Vec2::new(width, 22.0));
+    let button = ui
+        .add(title)
+        .on_hover_text(format!("General MIDI sound {now}"));
+    egui::Popup::menu(&button).show(|ui| {
         for (f, family) in crate::gm::FAMILIES.iter().enumerate() {
             let first = num::fit::<u8>(f) * 8;
             ui.menu_button(
@@ -775,95 +786,290 @@ fn sounds_heading(ui: &mut Ui, t: &mut Track, changes_open: &mut bool) -> bool {
     changed
 }
 
-/// The track's sounds, as in Guitar Pro 8: each chosen by family, the first with its bank and
-/// score label under the second row. Returns whether the track was changed.
-fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, show_bank: &mut bool) -> bool {
-    if t.kind() == InstrumentType::Drums {
-        // The track's kits, which change during the song (the sounds a file names that aren't ours play as the standard kit).
-        let mut remove = None;
-        for k in 0..t.sound_count() {
-            ui.horizontal(|ui| {
-                let room = if k == 0 { 10.0 } else { 36.0 };
-                ui.add_enabled(false, egui::Button::new(format!("{}. {}", k + 1, t.sound_name(k))).min_size(Vec2::new(width - room, 0.0)))
-                    .on_disabled_hover_text("The kit the built-in sound plays; a MIDI device plays the one kit on channel 10");
-                if k > 0 && ui.small_button("✕").on_hover_text("Take this sound and its changes off the track").clicked() {
-                    remove = Some(k);
+/// The track's sounds, as in Guitar Pro 8: a card for each, with its choice and its chain of
+/// effects, which opens (one at a time: `open`) on the chain's slots and, for the first sound,
+/// its score label and bank. Returns whether the track was changed.
+fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, open: &mut Option<usize>) -> bool {
+    // Each sound's chain as it would be saved.
+    let chains = adua_formats::gpeffects::chains(t);
+    let drums = t.kind() == InstrumentType::Drums;
+    let inner = width - 30.0;
+    let mut changed = false;
+    let mut remove = None;
+    for k in 0..t.sound_count() {
+        let chain = chains.get(k).map_or(&[][..], Vec::as_slice);
+        let is_open = *open == Some(k);
+        egui::Frame::new()
+            .fill(CARD)
+            .corner_radius(4.0)
+            .inner_margin(6.0)
+            .show(ui, |ui| {
+                ui.set_width(inner);
+                ui.horizontal(|ui| {
+                    changed |= sound_choice(ui, t, k, inner);
+                    if k > 0
+                        && ui
+                            .small_button("\u{2715}")
+                            .on_hover_text("Take this sound and its changes off the track")
+                            .clicked()
+                    {
+                        remove = Some(k);
+                    }
+                });
+                let effects = match k.checked_sub(1) {
+                    None => &t.effects,
+                    Some(i) => match t.sounds.get(i) {
+                        Some(s) => &s.effects,
+                        None => return,
+                    },
+                };
+                if effects_heading(ui, chain, effects, inner, is_open) {
+                    *open = if is_open { None } else { Some(k) };
+                }
+                if !is_open {
+                    return;
+                }
+                if k == 0 && !drums {
+                    changed |= label_and_bank(ui, t, inner);
+                }
+                let effects = match k.checked_sub(1) {
+                    None => Some(&mut t.effects),
+                    Some(i) => t.sounds.get_mut(i).map(|s| &mut s.effects),
+                };
+                if let Some(effects) = effects {
+                    changed |= effect_slots(ui, effects, chain, inner, k);
                 }
             });
-        }
-        if let Some(k) = remove {
-            t.remove_sound(k);
-            return true;
-        }
+        ui.add_space(2.0);
+    }
+    if let Some(k) = remove {
+        t.remove_sound(k);
+        *open = None;
+        changed = true;
+    }
+    changed
+}
+
+/// The top of a sound's card: its number and name, on a menu where it can be chosen (a drum
+/// track's kits are not). Returns whether another was chosen.
+fn sound_choice(ui: &mut Ui, t: &mut Track, k: usize, width: f32) -> bool {
+    let room = if k == 0 { width } else { width - 28.0 };
+    if t.kind() == InstrumentType::Drums {
+        ui.add_sized(
+            Vec2::new(room, 22.0),
+            egui::Label::new(format!("{}. {}", k + 1, t.sound_name(k))).truncate(),
+        )
+        .on_hover_text(
+            "The kit the built-in sound plays; a MIDI device plays the one kit on channel 10",
+        );
         return false;
     }
-    let was = t.patch();
-    let mut new = was.clone();
-    if let Some(program) = sound_menu(ui, 1, new.program) {
-        new.program = program;
-        // The label belongs to the sound it was typed for.
-        new.label.clear();
-    }
-    let arrow = if *show_bank { "\u{25B4}" } else { "\u{25BE}" };
-    let bank = format!("MSB: {} - LSB: {}  {arrow}", new.msb, new.lsb);
-    if ui
-        .add(egui::Button::new(bank).min_size(Vec2::new(width - 10.0, 0.0)))
-        .on_hover_text("Bank and score label")
-        .clicked()
-    {
-        *show_bank = !*show_bank;
-    }
-    if *show_bank {
-        field_label(ui, "Displayed label on score");
-        ui.add(egui::TextEdit::singleline(&mut new.label).desired_width(width - 20.0));
-        field_label(ui, "Bank");
-        for (label, number) in [("MSB:", &mut new.msb), ("LSB:", &mut new.lsb)] {
-            ui.horizontal(|ui| {
-                field_label(ui, label);
-                if let (Some(n), _, _) = super::audionotes::spin_box(
-                    ui,
-                    label,
-                    *number as i32,
-                    0..=127,
-                    number.to_string(),
-                ) {
-                    *number = num::fit::<u8>(n);
-                }
-            });
+    let now = t.sound_patch(k).program;
+    let Some(program) = sound_menu(ui, k + 1, now, room) else {
+        return false;
+    };
+    match k.checked_sub(1) {
+        None => {
+            let mut patch = t.patch();
+            patch.program = program;
+            // The label belongs to the sound it was typed for.
+            patch.label.clear();
+            t.set_patch(patch);
         }
-    }
-    let mut changed = new != was;
-    if changed {
-        t.set_patch(new);
-    }
-    // The further sounds.
-    let mut remove = None;
-    for (i, sound) in t.sounds.iter_mut().enumerate() {
-        ui.horizontal(|ui| {
-            if let Some(program) = sound_menu(ui, i + 2, sound.patch.program) {
-                // Another sound altogether: Guitar Pro's name for the old one goes.
+        Some(i) => {
+            if let Some(sound) = t.sounds.get_mut(i) {
+                // Another sound altogether: Guitar Pro's name for the old one goes. Its
+                // pedals stay.
                 *sound = crate::sounds::TrackSound {
+                    effects: std::mem::take(&mut sound.effects),
                     patch: Patch {
                         program,
                         ..Patch::default()
                     },
                     ..Default::default()
                 };
-                changed = true;
             }
-            if ui
-                .small_button("\u{2715}")
-                .on_hover_text("Take this sound and its changes off the track")
-                .clicked()
+        }
+    }
+    true
+}
+
+/// The heading of a sound's effects, with how many there are, which opens or closes the card.
+/// Returns whether it was clicked.
+fn effects_heading(
+    ui: &mut Ui,
+    chain: &[ChainSlot],
+    effects: &[Effect],
+    width: f32,
+    open: bool,
+) -> bool {
+    let mut names: Vec<&str> = chain
+        .iter()
+        .filter_map(|slot| match slot {
+            ChainSlot::NotPlayed(name) => Some(name.as_str()),
+            ChainSlot::Reverb => effects.first().map(|e| e.kind.name()),
+        })
+        .collect();
+    if !chain.contains(&ChainSlot::Reverb) {
+        names.extend(effects.first().map(|e| e.kind.name()));
+    }
+    let arrow = if open { "\u{25BE}" } else { "\u{25B8}" };
+    let list = if names.is_empty() {
+        "No effects yet".to_string()
+    } else {
+        names.join("\n")
+    };
+    // No button's ground, so that it doesn't pass for a choice like the one above.
+    ui.add(
+        egui::Button::new(
+            RichText::new(format!("{arrow}  Effects ({})", names.len()))
+                .size(13.0)
+                .color(Color32::from_gray(225)),
+        )
+        .frame(false)
+        .min_size(Vec2::new(width, 22.0))
+        .right_text(""),
+    )
+    .on_hover_cursor(egui::CursorIcon::PointingHand)
+    .on_hover_text(list)
+    .clicked()
+}
+
+/// The first sound's score label and bank. Returns whether they were changed.
+fn label_and_bank(ui: &mut Ui, t: &mut Track, width: f32) -> bool {
+    let was = t.patch();
+    let mut new = was.clone();
+    field_label(ui, "Label displayed on the score");
+    ui.add(egui::TextEdit::singleline(&mut new.label).desired_width(width - 10.0));
+    for (label, number) in [("MSB:", &mut new.msb), ("LSB:", &mut new.lsb)] {
+        ui.horizontal(|ui| {
+            field_label(ui, label);
+            if let (Some(n), _, _) =
+                super::audionotes::spin_box(ui, label, *number as i32, 0..=127, number.to_string())
             {
-                remove = Some(i + 1);
+                *number = num::fit::<u8>(n);
             }
         });
     }
-    if let Some(k) = remove {
-        t.remove_sound(k);
+    if new == was {
+        return false;
+    }
+    t.set_patch(new);
+    true
+}
+
+/// The slots of sound number `sound` (from 0), in the order of its `chain` as saved: Adua's
+/// pedal, which opens on its knobs and has a switch and a button that takes it off; Guitar
+/// Pro's others by name; and an empty slot to add to. Returns whether they were changed.
+fn effect_slots(
+    ui: &mut Ui,
+    effects: &mut Vec<Effect>,
+    chain: &[ChainSlot],
+    width: f32,
+    sound: usize,
+) -> bool {
+    let mut changed = false;
+    let mut remove = false;
+    let mut shown = false;
+    for (i, slot) in chain.iter().enumerate() {
+        ui.push_id(("effect", sound, i), |ui| match slot {
+            ChainSlot::NotPlayed(name) => {
+                ui.add_enabled(
+                    false,
+                    egui::Button::new(RichText::new(name).italics())
+                        .truncate()
+                        .right_text(RichText::new("not played").size(11.0))
+                        .min_size(Vec2::new(width, 22.0)),
+                )
+                .on_disabled_hover_text(
+                    "A Guitar Pro effect that Adua doesn't have. It is kept in the file.",
+                );
+            }
+            ChainSlot::Reverb => {
+                if let Some(effect) = effects.first_mut() {
+                    shown = true;
+                    changed |= pedal_slot(ui, effect, width, &mut remove);
+                }
+            }
+        });
+    }
+    // One just added isn't in the chain until the next frame.
+    if !shown && let Some(effect) = effects.first_mut() {
+        ui.push_id(("effect", sound), |ui| {
+            changed |= pedal_slot(ui, effect, width, &mut remove);
+        });
+    }
+    if remove {
+        effects.clear();
         changed = true;
     }
+    // One reverb to a sound.
+    if !effects.iter().any(|e| e.kind == EffectKind::Reverb) {
+        let add = ui.add(
+            egui::Button::new(RichText::new("+ Add effect").color(Color32::from_gray(170)))
+                .min_size(Vec2::new(width, 22.0)),
+        );
+        egui::Popup::menu(&add).show(|ui| {
+            if ui.button(EffectKind::Reverb.name()).clicked() {
+                effects.push(Effect::new(EffectKind::Reverb));
+                changed = true;
+            }
+        });
+    }
+    changed
+}
+
+/// One pedal's slot: its name, which opens its knobs, its power button and the button that
+/// takes it off (which sets `remove`). Returns whether it was changed.
+fn pedal_slot(ui: &mut Ui, effect: &mut Effect, width: f32, remove: &mut bool) -> bool {
+    let mut changed = false;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 3.0;
+        let name = ui
+            .add(
+                egui::Button::new(RichText::new(effect.kind.name()).strong())
+                    .right_text("\u{25B8}")
+                    .min_size(Vec2::new(width - 50.0, 22.0)),
+            )
+            .on_hover_text("Open the knobs");
+        egui::Popup::menu(&name)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                egui::Grid::new("knobs").num_columns(2).show(ui, |ui| {
+                    for (name, knob) in effect.kind.knob_names().into_iter().zip(&mut effect.knobs)
+                    {
+                        field_label(ui, name);
+                        changed |= ui.add(egui::Slider::new(knob, 0..=100)).changed();
+                        ui.end_row();
+                    }
+                });
+            });
+        let (r, power) = ui.allocate_exact_size(Vec2::splat(22.0), Sense::click());
+        ui.painter().rect_filled(
+            r,
+            3.0,
+            if effect.on {
+                BLUE
+            } else {
+                Color32::from_gray(62)
+            },
+        );
+        let ink = egui::Stroke::new(1.6, Color32::from_gray(235));
+        ui.painter().circle_stroke(r.center(), 6.0, ink);
+        ui.painter()
+            .line_segment([r.center() - Vec2::new(0.0, 9.0), r.center()], ink);
+        if power.on_hover_text("On or off").clicked() {
+            effect.on = !effect.on;
+            changed = true;
+        }
+        if ui
+            .small_button("\u{2715}")
+            .on_hover_text("Take this pedal off")
+            .clicked()
+        {
+            *remove = true;
+        }
+    });
     changed
 }
 

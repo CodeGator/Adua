@@ -539,15 +539,10 @@ impl App {
             if (vresp.dragged() || vresp.clicked())
                 && let Some(pp) = vresp.interact_pointer_pos()
             {
-                *vol = ((pp.x - vr.left()) / vr.width())
-                    .clamp(0.0, if is_master { 1.5 } else { 1.0 })
-                    * if is_master { 1.5 } else { 1.0 };
-                if is_master {
-                    *vol = ((pp.x - vr.left()) / vr.width()).clamp(0.0, 1.0) * 1.5;
-                }
+                *vol = ((pp.x - vr.left()) / vr.width()).clamp(0.0, 1.0);
                 ev.changed = true;
             }
-            let frac = if is_master { *vol / 1.5 } else { *vol };
+            let frac = *vol;
             p.rect_filled(vr, 2.0, Color32::from_rgb(24, 26, 30));
             p.rect_filled(
                 Rect::from_min_size(
@@ -584,7 +579,7 @@ impl App {
             knob(p, kc, 8.0, value);
             if is_master {
                 // Focus / Unfocus: the selected track against the others (not saved).
-                let fc = row.min + Vec2::new(446.0, ROW_H * 0.5);
+                let fc = row.min + Vec2::new(232.0, ROW_H * 0.5);
                 let fr = Rect::from_center_size(fc, Vec2::splat(18.0));
                 let name = self
                     .file

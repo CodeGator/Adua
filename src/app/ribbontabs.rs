@@ -790,7 +790,7 @@ impl App {
                         .suffix("%")
                         .text("Speed"),
                 );
-                ui.add(egui::Slider::new(&mut self.play.master_volume, 0.0..=1.5).text("Volume"));
+                ui.add(egui::Slider::new(&mut self.play.master_volume, 0.0..=1.0).text("Volume"));
             });
             if big(ui, ph::GRADUATION_CAP, "Speed Trainer", true).clicked() {
                 self.trainer.open = true;

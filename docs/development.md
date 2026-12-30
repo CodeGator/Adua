@@ -208,6 +208,14 @@ its own in (`docs/guide/`; the list is `GUIDE_PICTURES` in `src/app/tools.rs`).
 | `guide/palette.png` | the palette, 231 by 610 at 0,203, cut from a taller picture: `--show ribbonnote --height 1000` |
 | other guide windows | cropped from `--show` `bend`, `whammy`, `audionotes`, `chord,quiet`, `directions`, `section`, `tempo`, `addtrack,quiet`, `tuner`, `voicetool`, `specialpaste`, `batch`, `printpreview,quiet`, `fretboard,keyboard`, `palette-cmd`, `chartsuggest`, `ai` |
 
+## Notes on Guitar Pro 8's effects
+
+`./tools/capture-gp8-pedals.ps1 -Song <scratch .gp>` takes a picture of each of Guitar Pro 8's
+effect pedals and writes their ids, starting numbers and labels to `shots\gp8-effects\`
+(git-ignored). It drives Guitar Pro's window, so leave the computer alone while it runs; what to set
+up first: `Get-Help ./tools/capture-gp8-pedals.ps1`. It learns only from Guitar Pro's screen and
+saved song, never its program files.
+
 ## Releasing
 
 ### The version

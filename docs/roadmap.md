@@ -165,6 +165,37 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   MIDI device has heard them.
 - [ ] Tracks added or removed during playback are heard from the next Play (a removed one plays on).
 
+## Sound and effects
+
+Ideas from the owner and from talking them through (2026-12-30), after Guitar Pro 8's sound engine
+(RSE) and its effect chain. Adua's instruments are modelled in code (`synth.rs`), with no
+recordings. The effects need none either. How they work: `docs/effects-design.md`. The pedals are to be Adua's own, with their own names
+and drawings, not copies of Guitar Pro's.
+
+- [ ] Effect chain (begun 2026-12-30: graphic EQ, compressor, reverb and tape delay to a sound, in
+  the Track panel, heard in the built-in sound, saved in `.gp` as Guitar Pro 8's own; the EQ and
+  compressor fitted to its audio export, the compressor at loud playing only; checked in Guitar Pro 8 for a steel guitar only, the
+  one instrument that gets its usual chain; an overdriven guitar stays on MIDI, and orchestral
+  further sounds keep our names): simulated effect pedals on a sound, in an order, each added,
+  removed, moved,
+  switched off and adjusted. As in Guitar Pro 8 it belongs to a sound, not the whole track, so a
+  track that changes sound can change chain. Reverb, chorus, delay and EQ first (`synth.rs` already
+  applies an `Equalizer`); distortion, compressor, phaser, tremolo, wah and pitch could follow, and
+  guitar and bass amps (the electric sounds' overdrive and cabinet are built in today and could
+  become pedals). Edited in the Track panel as slots under the sound, each with a picker, on/off
+  and a menu, with a row of small icons when closed. Before designing it, look at what a `.gp`
+  from Guitar Pro 8 stores for its chain, and whether pedals can carry over either way.
+- [ ] Pedalboard window: floats, opened on demand. A full editor of the same chain as the Track
+  panel: drawn pedals whose knobs and switches work, add from a shelf of pedals, remove, reorder,
+  copy and paste, for each track's sounds. A change in either place shows in the other. Needs the
+  effect chain.
+- [ ] Mastering chain: one chain over the whole song (Guitar Pro 8's "Mastering" beside "Current
+  track"), for instance a shared room reverb. Needs the effect chain.
+- [ ] SoundFont (`.sf2`) instruments: recorded instruments from a bank, for sounds closer to real
+  ones (piano, drums and orchestral most of all). The built-in sound stays the default. Open: ship
+  a bank (its licence must allow it, and good ones can be hundreds of MB) or only let people choose
+  their own file.
+
 ## Learning tools
 
 - [ ] Chord fingerings for strings other than six, outside Chords & Scales: the chord search

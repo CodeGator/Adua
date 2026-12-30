@@ -9,18 +9,28 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.36.0, 2026-12-29 (https://github.com/CodeGator/Adua/releases/tag/v0.36.0):
-  Tools > Re-finger, a click outside the command palette closes it, and no AI models in the
-  Contributors tab. Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from
+- **Released:** v0.37.0, 2026-12-30 (https://github.com/CodeGator/Adua/releases/tag/v0.37.0):
+  effect pedals to a sound (graphic EQ, compressor, reverb, tape delay), saved in `.gp` as Guitar
+  Pro 8's own and matched to its audio exports (`docs/effects-design.md`; the owner finds them
+  fine), and Adua's own track equalizer presets by instrument (`EQ_PRESETS`, not copied from
+  Guitar Pro 8). Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from
   `%APPDATA%\Adua` or `%APPDATA%\GuitarCraft` (the owner chose this: they are the only user).
   Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI
   and portable zip, not Authenticode-signed; the downloads were not installed by hand (checksums
-  checked). Not tried: the installer's licence page and the settings folder in an installed copy,
-  and the ribbon and backstage clicked through by hand. The per-view Design layout has not been
-  opened in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the companion-file
-  format for lyric colour is written in `docs/development.md` but not built.
-- **Working branch:** `0.36.0`, made from `main` after 0.35.0; version bumped to 0.36.0.
-  **Branches on GitHub:** `main`, `release`, `0.36.0`.
+  checked). Not tried: a file Adua saved with the G-EQ or compressor opened in Guitar Pro 8; the
+  new preset menu looked at by eye; the installer's licence page and the settings folder in an
+  installed copy, and the ribbon and backstage clicked through by hand. The per-view Design layout
+  has not been opened in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the
+  companion-file format for lyric colour is written in `docs/development.md` but not built.
+- **Working branch:** `0.37.0`, made from `main` after 0.36.0; version bumped to 0.37.0.
+  **Branches on GitHub:** `main`, `release`, `0.37.0`.
+- **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
+  `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
+  `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,
+  normalization off.
+- **Never read Guitar Pro's program files** (owner's rule, 2026-12-30): no names, labels or anything
+  else from its `.exe` or `.dll`s. Learn from its screen, the files it saves, its audio exports and
+  its public guide.
 - **Rust here matches CI's** (1.100.1 as default, as `ci.yml`): the older default let through lints
   CI refused. When raising CI's version, change the default with it (`rustup default X`).
   `release.yml` still builds with the newest stable.
@@ -133,10 +143,10 @@ git history if a detail is missed.
 - **Don't edit files in `%APPDATA%\CodeGator\Adua` by hand** without the owner's say-so; tell them what to
   change instead.
 - **The app locks its own exe on Windows** while open: `cargo build --release` fails with "Access
-  is denied". Ask the owner to quit it (it may have unsaved work; don't force it), build, then start
-  it again for them. To check a change while it is open, build into another target directory
-  (`CARGO_TARGET_DIR=<scratch> cargo build --release`) and take a picture with `--screenshot`;
-  `--show ai`, `--show fretboard,keyboard` and others open panels (`--show tour`, `tourN`, `ear`,
+  is denied". A copy you started: stop it by its process id, rebuild, start it again, without
+  asking. One the owner is working in: ask them to quit it (it may have unsaved work). Never build
+  a second copy into another target directory to get round it. To check a change, take a picture
+  with `--screenshot`; `--show ai`, `--show fretboard,keyboard` and others open panels (`--show tour`, `tourN`, `ear`,
   `pitch`, `stage`, `setlist`, `circle`, `keyfit`, `capofit`, `progressions`, `harmony`, `numbers`,
   `playing`, `kit`, `drums`, `band`...).
 - **Edit with small, exact edits.** `sed` with `\n` or `{}` in the pattern often silently does

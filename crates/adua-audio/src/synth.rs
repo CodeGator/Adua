@@ -1416,6 +1416,8 @@ pub struct Voice {
     pub len: u64,
     /// The track it belongs to, by place in the song.
     pub track: usize,
+    /// Which of the track's sounds plays it.
+    pub sound: u8,
     /// Its string, 0 being the highest.
     pub string: u8,
     /// Its fret.
@@ -1551,6 +1553,7 @@ impl Voice {
             t: 0,
             len: e.len,
             track: e.track,
+            sound: e.sound,
             string: e.string,
             fret: e.fret,
             click,
@@ -1695,7 +1698,7 @@ impl Voice {
 
 /// A stereo biquad filter (transposed direct form II), coefficients from the RBJ cookbook.
 #[derive(Clone, Copy, Default)]
-struct Biquad {
+pub(crate) struct Biquad {
     b: [f32; 3],
     a: [f32; 2],
     z: [[f32; 2]; 2],
@@ -1703,7 +1706,7 @@ struct Biquad {
 
 impl Biquad {
     /// kind: 0 low shelf, 1 peak, 2 high shelf.
-    fn set(&mut self, kind: u8, fc: f32, db: f32, q: f32, sr: f32) {
+    pub(crate) fn set(&mut self, kind: u8, fc: f32, db: f32, q: f32, sr: f32) {
         let a = 10f32.powf(db / 40.0);
         let w = TAU * (fc / sr).min(0.45);
         let (sn, cs) = w.sin_cos();
@@ -1744,7 +1747,12 @@ impl Biquad {
         self.a = [a1 / a0, a2 / a0];
     }
 
-    fn run(&mut self, ch: usize, x: f32) -> f32 {
+    /// Takes over what the filter this one replaces was holding.
+    pub(crate) fn carry_on_from(&mut self, old: &Biquad) {
+        self.z = old.z;
+    }
+
+    pub(crate) fn run(&mut self, ch: usize, x: f32) -> f32 {
         let z = &mut self.z[ch];
         let y = self.b[0] * x + z[0];
         z[0] = self.b[1] * x - self.a[0] * y + z[1];
@@ -1872,6 +1880,7 @@ mod tests {
             fade_in: false,
             midi: None,
             kit: crate::drums::DrumKit::Standard,
+            sound: 0,
         }
     }
 

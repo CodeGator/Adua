@@ -156,8 +156,8 @@ pub struct App {
     keep_pitch: bool,
     /// The track settings show the transposition (More).
     show_transposition: bool,
-    /// The track settings show the sound's bank and score label.
-    show_bank: bool,
+    /// The sound whose card is open in the track settings (0 is the first).
+    open_sound: Option<usize>,
     /// The slow work under way, if any.
     job: Option<jobs::Job>,
     /// The chord chart being edited, when one is open (instead of a score).
@@ -306,7 +306,7 @@ impl App {
             ai: Default::default(),
             keep_pitch: true,
             show_transposition: false,
-            show_bank: false,
+            open_sound: None,
             job: None,
             chart: None,
             ins_down: false,
@@ -333,7 +333,7 @@ impl App {
                 count_in: false,
                 looping: false,
                 speed: 100.0,
-                master_volume: 0.9,
+                master_volume: crate::midi::USUAL_MASTER,
                 sounding: vec![],
                 last_pos: 0,
                 metro_flash: false,
@@ -345,6 +345,7 @@ impl App {
                 eq_track: None,
                 focus: 0.0,
                 sent: (vec![], vec![]),
+                sent_effects: vec![],
                 sent_levels: (vec![], -1.0),
             },
             trainer: state::Trainer {
@@ -647,7 +648,7 @@ impl App {
                 "popout" => app.pop_out(dock::Pane::Palette),
                 "track" => app.inspector = InspectorTab::Track,
                 // The track settings without the track list under them, to see all of them.
-                "bank" => app.show_bank = true,
+                "bank" => app.open_sound = Some(0),
                 "midi" => {
                     app.inspector = InspectorTab::Track;
                     app.hide_panel(dock::Pane::Tracks);
@@ -2367,6 +2368,7 @@ impl App {
                 level: levels[k],
                 eq: t.equalizer,
                 gain: gains[k],
+                effects: audio::effects_of(std::slice::from_ref(t)).remove(0),
             })
             .collect()
     }
@@ -2434,24 +2436,31 @@ impl App {
         self.sync_levels();
         let mut eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
         let mut gains = self.focus_gains();
+        let mut effects = audio::effects_of(&self.file.song.tracks);
         if self.play.playing {
             // In the player's order, whatever has been moved since.
             let places = self.places();
             for (slot, place) in self.play.slots.iter_mut().zip(&places) {
                 if let &Some(k) = place {
                     (slot.eq, slot.gain) = (eqs[k], gains[k]);
+                    slot.effects.clone_from(&effects[k]);
                 }
             }
             eqs = self.play.slots.iter().map(|s| s.eq).collect();
             gains = self.play.slots.iter().map(|s| s.gain).collect();
+            effects = self.play.slots.iter().map(|s| s.effects.clone()).collect();
         }
-        if self.mixer.sent.0 == eqs && self.mixer.sent.1 == gains {
+        if self.mixer.sent.0 == eqs
+            && self.mixer.sent.1 == gains
+            && self.mixer.sent_effects == effects
+        {
             return;
         }
         if let Some(a) = &self.play.audio {
-            a.set_track_mix(&eqs, &gains);
+            a.set_track_mix(&eqs, &gains, &effects);
         }
         self.mixer.sent = (eqs, gains);
+        self.mixer.sent_effects = effects;
     }
 
     fn pause(&mut self) {

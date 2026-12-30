@@ -1224,6 +1224,7 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                 // Our own files name the sound where no label was chosen.
                 let ours = text(child(el, "Path")).starts_with("Midi/")
                     && patch.label == text(child(el, "Name"));
+                tr.effects = crate::gpeffects::read(el);
                 tr.set_patch(if ours {
                     Patch {
                         label: String::new(),

@@ -1349,7 +1349,11 @@ mod tests {
             !changed.contains("D-Steel") && changed.contains("<Type>banjo</Type>"),
             "{changed}"
         );
-        assert!(changed.contains("<AudioEngineState>MIDI</AudioEngineState>"));
+        // The file's reverb is still on it, which only the other engine plays; without it, MIDI.
+        assert!(changed.contains("<AudioEngineState>RSE</AudioEngineState>"));
+        let reverb = std::mem::take(&mut song.tracks[0].effects);
+        assert!(first_track(&song).contains("<AudioEngineState>MIDI</AudioEngineState>"));
+        song.tracks[0].effects = reverb;
         // Changing back brings them back.
         song.tracks[0].set_instrument(Instrument::SteelGuitar);
         assert!(first_track(&song).contains("D-Steel"));

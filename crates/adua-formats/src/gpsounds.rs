@@ -51,6 +51,7 @@ pub fn read(track: Node) -> (Vec<TrackSound>, Vec<(usize, u8)>, Vec<Inside>) {
                     .min(127)
             };
             TrackSound {
+                effects: crate::gpeffects::read(s),
                 patch: Patch {
                     program: number("Program"),
                     msb: number("MSB"),

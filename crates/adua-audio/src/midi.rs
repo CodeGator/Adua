@@ -17,7 +17,7 @@ use std::time::{Duration, Instant};
 const CLIENT: &str = "Adua";
 /// The master volume Adua starts with, and the channel volume sent for it. The velocities
 /// already carry each track's volume, so the channels sit at this comfortable level.
-const USUAL_MASTER: f32 = 0.9;
+pub const USUAL_MASTER: f32 = 0.76;
 const USUAL_VOLUME: u8 = 100;
 
 // What a device is sent and sends, which needs no device to work out.
@@ -432,7 +432,7 @@ impl Midi {
 
 /// The channel volume (0 to 127) for a master volume. A device's loudness goes by the square
 /// of this controller, so the root makes the slider act as it does on the built-in sound. The
-/// controller stops at 127, a little short of the slider's top.
+/// controller stops at 127.
 fn volume_for(master: f32) -> u8 {
     let v = f32::from(USUAL_VOLUME) * (master.max(0.0) / USUAL_MASTER).sqrt();
     num::whole::<u8>(v.round().min(127.0))
@@ -511,7 +511,7 @@ mod tests {
                 .all(|b| b[2] == 0)
         );
         assert_eq!(
-            [volume_for(0.225), volume_for(USUAL_MASTER), volume_for(1.5)],
+            [volume_for(0.19), volume_for(USUAL_MASTER), volume_for(1.5)],
             [50, 100, 127]
         );
     }

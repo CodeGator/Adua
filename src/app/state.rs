@@ -42,6 +42,7 @@ pub(super) struct Slot {
     pub(super) level: crate::audio::Level,
     pub(super) eq: crate::model::Equalizer,
     pub(super) gain: f32,
+    pub(super) effects: crate::audio::TrackEffects,
 }
 
 /// The mixer: the equalizer window, the Focus knob, what the player was last sent.
@@ -53,6 +54,8 @@ pub(super) struct Mixer {
     pub(super) focus: f32,
     /// The equalizers and track gains last sent to the player.
     pub(super) sent: (Vec<crate::model::Equalizer>, Vec<f32>),
+    /// And the effect pedals.
+    pub(super) sent_effects: Vec<crate::audio::TrackEffects>,
     /// The tracks' levels and the master volume last sent to the player.
     pub(super) sent_levels: (Vec<crate::audio::Level>, f32),
 }

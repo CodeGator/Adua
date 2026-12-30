@@ -172,11 +172,12 @@ Ideas from the owner and from talking them through (2026-12-30), after Guitar Pr
 recordings. The effects need none either. How they work: `docs/effects-design.md`. The pedals are to be Adua's own, with their own names
 and drawings, not copies of Guitar Pro's.
 
-- [ ] Effect chain (begun 2026-12-30: a reverb and a tape delay to a sound, in the Track panel, heard in the
-  built-in sound; saved in `.gp` as Guitar Pro 8's Ambience (`gpeffects.rs`), its only effect read; checked there for a
-  steel guitar, under Guitar Pro's own sound name; not checked for other instruments or `<ByPass />`
-  as "off"; only the steel guitar gets Guitar Pro's EQ and compressor with it (others may be quiet
-  there); an overdriven guitar stays on MIDI, and orchestral further sounds keep our names): simulated effect pedals on a sound, in an order, each added, removed, moved,
+- [ ] Effect chain (begun 2026-12-30: graphic EQ, compressor, reverb and tape delay to a sound, in
+  the Track panel, heard in the built-in sound, saved in `.gp` as Guitar Pro 8's own; the EQ and
+  compressor fitted to its audio export, the compressor at loud playing only; checked in Guitar Pro 8 for a steel guitar only, the
+  one instrument that gets its usual chain; an overdriven guitar stays on MIDI, and orchestral
+  further sounds keep our names): simulated effect pedals on a sound, in an order, each added,
+  removed, moved,
   switched off and adjusted. As in Guitar Pro 8 it belongs to a sound, not the whole track, so a
   track that changes sound can change chain. Reverb, chorus, delay and EQ first (`synth.rs` already
   applies an `Equalizer`); distortion, compressor, phaser, tremolo, wah and pitch could follow, and

@@ -22,9 +22,10 @@ git history if a detail is missed.
 - **Working branch:** `0.37.0`, made from `main` after 0.36.0; version bumped to 0.37.0.
   **Branches on GitHub:** `main`, `release`, `0.37.0`.
 - **In progress:** the effect pedals (`effects.rs` in `adua-model` and `adua-audio`,
-  `gpeffects.rs`), committed, not pushed: reverb and tape delay. Both are matched to Guitar Pro 8's
-  audio export (see `docs/effects-design.md`), and the owner finds the reverb about the same as
-  Guitar Pro's. Test files: `target/make_probe.py` (git-ignored). Guitar Pro's export is by hand
+  `gpeffects.rs`): reverb and tape delay, pushed, both matched to Guitar Pro 8's audio export (see
+  `docs/effects-design.md`; the owner finds the reverb about the same as Guitar Pro's). Then the
+  G-EQ and Classic compressor, fitted to its export too; the owner finds them fine. Which saved number is which
+  control, for all its pedals: `tools/capture-gp8-pedals.ps1`. Test files: `target/make_probe.py` (git-ignored). Guitar Pro's export is by hand
   (its export window resists automation): WAV, normalization off.
 - **Never read Guitar Pro's program files** (owner's rule, 2026-12-30): no names, labels or anything
   else from its `.exe` or `.dll`s. Learn from its screen, the files it saves, its audio exports and

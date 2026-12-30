@@ -1,7 +1,8 @@
-//! A sound's effect pedals in a `.gp` file: the `<EffectChain>` in its `<RSE>`. Adua has two of
+//! A sound's effect pedals in a `.gp` file: the `<EffectChain>` in its `<RSE>`. Adua has four of
 //! Guitar Pro 8's effects (see `PEDALS`), whose numbers (each 0 to 1) are the pedal's knobs in
 //! order: its studio reverb "Ambience" (Dry, Wet, Time, Colour, Decay; matched in Guitar Pro 8
-//! on `tests/fixtures/gp8/Sound change.gp`) and its "Tape Delay" (D-Time, Regen, Tape, Mix).
+//! on `tests/fixtures/gp8/Sound change.gp`), its "Tape Delay" (D-Time, Regen, Tape, Mix), its
+//! "G-EQ" (100 Hz to 6.4 kHz and Level) and its "Classic" compressor (Gain, Ratio, Level).
 //! `<Bypass />` means switched off (the master chain spells it `<ByPass />`, which Guitar Pro 8
 //! ignores on a sound). Every other effect is left as the file had it, where it was.
 
@@ -13,11 +14,15 @@ use std::ops::Range;
 
 const AMBIENCE: &str = "M04_StudioReverbRoomAmbience";
 const TAPE_DELAY: &str = "M11_DelayTapeDelay";
+const G_EQ: &str = "E30_EqGEq";
+const CLASSIC: &str = "M07_DynamicClassicDynamic";
 
 /// Adua's pedals: the kind, Guitar Pro's id for it and how many numbers it has.
-const PEDALS: [(EffectKind, &str, usize); 2] = [
+const PEDALS: [(EffectKind, &str, usize); 4] = [
     (EffectKind::Reverb, AMBIENCE, 5),
     (EffectKind::Delay, TAPE_DELAY, 4),
+    (EffectKind::GraphicEq, G_EQ, 8),
+    (EffectKind::Compressor, CLASSIC, 3),
 ];
 
 fn child<'a>(n: Node<'a, 'a>, tag: &str) -> Option<Node<'a, 'a>> {
@@ -199,16 +204,35 @@ pub(crate) fn renamed_for_pedals(
         &format!("<Path>{new}</Path>"),
         1,
     );
-    if program == 25 && had != "Midi/Mandolin" {
-        out = out.replacen("<EffectChain>", &format!("<EffectChain>{STEEL_CHAIN}"), 1);
-    }
     Some((out, new))
 }
 
-/// What Guitar Pro 8 puts ahead of the reverb on its steel guitar, its "G-EQ" and "Classic"
-/// compressor, as `tests/fixtures/gp8/Sound change.gp` has them. Without them it plays the bare
-/// guitar, very quietly. What it has for other instruments isn't known.
-const STEEL_CHAIN: &str = "<Effect id=\"E30_EqGEq\">\n<Parameters>0.131313 0.494949 0.494949 0.494949 0.494949 0.585859 0.585859 0.525253</Parameters>\n</Effect>\n<Effect id=\"M07_DynamicClassicDynamic\">\n<Parameters>0.5 0.5 0.33805</Parameters>\n</Effect>\n";
+/// The pedals to start sound number `k` of a track with, when the first is put on it: Guitar
+/// Pro's own two for its steel guitar, so that what is saved for it is what is heard. None for
+/// another sound, or one a file already names as Guitar Pro does.
+pub fn usual_pedals(t: &Track, k: usize) -> Vec<Effect> {
+    let pitched = crate::gpinstr::pitched(t.instrument);
+    let (element, ..) = crate::gpifwrite::sounds_element(t, crate::gpkeep::of_track(t), &pitched);
+    let Ok(doc) = roxmltree::Document::parse(&element) else {
+        return vec![];
+    };
+    let steel = doc
+        .root_element()
+        .children()
+        .filter(|c| c.has_tag_name("Sound"))
+        .nth(k)
+        .is_some_and(|sound| {
+            let text = |n: Option<Node>| n.and_then(|n| n.text()).unwrap_or("").to_string();
+            let path = text(child(sound, "Path"));
+            let program = text(child(sound, "MIDI").and_then(|m| child(m, "Program")));
+            path.starts_with("Midi/") && path != "Midi/Mandolin" && program == "25"
+        });
+    if steel {
+        Effect::steel_guitars().to_vec()
+    } else {
+        vec![]
+    }
+}
 
 /// One place in a sound's chain as it is saved.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -284,7 +308,7 @@ mod tests {
     fn a_reverb_is_written_wherever_the_sound_has_room_for_it_and_read_back() {
         let reverb = Effect {
             on: false,
-            knobs: [90, 30, 40, 50, 20],
+            knobs: [90, 30, 40, 50, 20, 0, 0, 0],
             ..Effect::new(EffectKind::Reverb)
         };
         for sound in [
@@ -292,37 +316,50 @@ mod tests {
             "<Sound><RSE /></Sound>",
             "<Sound><RSE><SoundbankPatch>x</SoundbankPatch></RSE></Sound>",
             "<Sound><RSE><EffectChain /></RSE></Sound>",
-            "<Sound><RSE><EffectChain><Effect id=\"E30_EqGEq\"/></EffectChain></RSE></Sound>",
+            "<Sound><RSE><EffectChain><Effect id=\"E01_Other\"/></EffectChain></RSE></Sound>",
         ] {
             let written = write(sound, &[reverb]);
             assert_eq!(of(&written), [reverb], "{written}");
             // Guitar Pro 8's own spelling on a sound; any other leaves the pedal playing.
             assert!(written.contains("<Bypass />"), "{written}");
             assert!(of(&write(&written, &[])).is_empty());
-            assert_eq!(written.contains("E30_EqGEq"), sound.contains("E30_EqGEq"));
+            assert_eq!(written.contains("E01_Other"), sound.contains("E01_Other"));
         }
     }
 
     #[test]
-    fn a_steel_guitar_gets_guitar_pros_name_and_its_usual_chain() {
-        let reverb = [Effect::new(EffectKind::Reverb)];
+    fn a_steel_guitar_gets_guitar_pros_name_and_keeps_the_chain_it_has() {
+        let [eq, compressor] = Effect::steel_guitars();
+        let effects = [eq, compressor, Effect::new(EffectKind::Reverb)];
         let ours =
             "<Sound><Path>Midi/Steel Guitar</Path><MIDI><Program>25</Program></MIDI></Sound>";
-        let (new, path) = renamed_for_pedals(&write(ours, &reverb), &reverb).unwrap();
+        let (new, path) = renamed_for_pedals(&write(ours, &effects), &effects).unwrap();
         assert_eq!(path, "Stringed/Acoustic Guitars/Steel Guitar");
-        let at = |id: &str| new.find(id).unwrap_or_else(|| panic!("{id}: {new}"));
-        assert!(at("E30_EqGEq") < at("M07_") && at("M07_") < at(AMBIENCE));
+        assert_eq!(of(&new), effects);
+        // Taken off, they stay off.
+        let reverb = [Effect::new(EffectKind::Reverb)];
+        let (new, _) = renamed_for_pedals(&write(ours, &reverb), &reverb).unwrap();
         assert_eq!(of(&new), reverb);
+    }
+
+    #[test]
+    fn only_a_steel_guitar_starts_with_the_usual_pedals() {
+        let mut song = adua_model::model::Song::demo();
+        let t = &mut song.tracks[0];
+        t.set_instrument(adua_model::model::Instrument::SteelGuitar);
+        assert_eq!(usual_pedals(t, 0), Effect::steel_guitars());
+        assert_eq!(usual_pedals(&song.tracks[1], 0), []);
     }
 
     #[test]
     fn guitar_pros_other_effects_are_listed_where_they_are() {
         use ChainSlot::{NotPlayed, Pedal};
         let song = crate::gpif::import_gp(&crate::fixture("gp8/Sound change.gp")).unwrap();
-        let other = |n: &str| NotPlayed(n.to_string());
         let found = chains(&song.tracks[0]);
-        assert_eq!(found[0], [other("G-EQ"), other("Classic"), Pedal(0)]);
-        assert_eq!(found[1], [other("Graphic EQ 10 Band"), other("Classic")]);
+        assert_eq!(found[0], [Pedal(0), Pedal(1), Pedal(2)]);
+        let ten = NotPlayed("Graphic EQ 10 Band".to_string());
+        assert_eq!(found[1], [ten, Pedal(0)]);
+        assert_eq!(song.tracks[0].effects[0].kind, EffectKind::GraphicEq);
         assert_eq!(name_of("M08_GraphicEQ10Band"), "Graphic EQ 10 Band");
         assert_eq!(name_of("Something"), "Something");
     }
@@ -332,13 +369,13 @@ mod tests {
         let reverb = Effect::new(EffectKind::Reverb);
         let delay = Effect::new(EffectKind::Delay);
         let sound =
-            "<Sound><RSE><EffectChain><Effect id=\"E30_EqGEq\"/></EffectChain></RSE></Sound>";
+            "<Sound><RSE><EffectChain><Effect id=\"E01_Other\"/></EffectChain></RSE></Sound>";
         let first = write(sound, &[reverb, delay]);
         assert_eq!(of(&first), [reverb, delay]);
         let swapped = write(&first, &[delay, reverb]);
         assert_eq!(of(&swapped), [delay, reverb], "{swapped}");
         let at = |id: &str| swapped.find(id).unwrap();
-        assert!(at("E30_EqGEq") < at(TAPE_DELAY) && at(TAPE_DELAY) < at(AMBIENCE));
+        assert!(at("E01_Other") < at(TAPE_DELAY) && at(TAPE_DELAY) < at(AMBIENCE));
         assert_eq!(of(&write(&swapped, &[reverb])), [reverb]);
         assert!(of(&write(&swapped, &[])).is_empty());
     }
@@ -349,7 +386,7 @@ mod tests {
             "<Sound><RSE><EffectChain><Effect id=\"{AMBIENCE}\"><Parameters>1 0.29523 0.4 0.5 0.2</Parameters></Effect></EffectChain></RSE></Sound>"
         );
         let mut effects = of(&sound);
-        assert_eq!(effects[0].knobs, [100, 30, 40, 50, 20]);
+        assert_eq!(effects[0].knobs, [100, 30, 40, 50, 20, 0, 0, 0]);
         assert_eq!(write(&sound, &effects), sound);
         effects[0].knobs[2] = 70;
         let written = write(&sound, &effects);

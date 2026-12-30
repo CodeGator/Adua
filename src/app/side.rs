@@ -792,6 +792,10 @@ fn sounds_heading(ui: &mut Ui, t: &mut Track, changes_open: &mut bool) -> bool {
 fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, open: &mut Option<usize>) -> bool {
     // Each sound's chain as it would be saved.
     let chains = adua_formats::gpeffects::chains(t);
+    // What each sound starts with when its first pedal is added.
+    let usual: Vec<Vec<Effect>> = (0..t.sound_count())
+        .map(|k| adua_formats::gpeffects::usual_pedals(t, k))
+        .collect();
     let drums = t.kind() == InstrumentType::Drums;
     let inner = width - 30.0;
     let mut changed = false;
@@ -837,7 +841,8 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, open: &mut Option<usize>) 
                     Some(i) => t.sounds.get_mut(i).map(|s| &mut s.effects),
                 };
                 if let Some(effects) = effects {
-                    changed |= effect_slots(ui, effects, chain, inner, k);
+                    let usual = usual.get(k).map_or(&[][..], Vec::as_slice);
+                    changed |= effect_slots(ui, effects, chain, usual, inner, k);
                 }
             });
         ui.add_space(2.0);
@@ -971,6 +976,7 @@ fn effect_slots(
     ui: &mut Ui,
     effects: &mut Vec<Effect>,
     chain: &[ChainSlot],
+    usual: &[Effect],
     width: f32,
     sound: usize,
 ) -> bool {
@@ -1027,7 +1033,12 @@ fn effect_slots(
         egui::Popup::menu(&add).show(|ui| {
             for kind in absent {
                 if ui.button(kind.name()).clicked() {
-                    effects.push(Effect::new(kind));
+                    if effects.is_empty() {
+                        effects.extend_from_slice(usual);
+                    }
+                    if !effects.iter().any(|e| e.kind == kind) {
+                        effects.push(Effect::new(kind));
+                    }
                     changed = true;
                 }
             }
@@ -1158,6 +1169,8 @@ fn pedal_colour(kind: EffectKind) -> Color32 {
     match kind {
         EffectKind::Reverb => Color32::from_rgb(52, 92, 140),
         EffectKind::Delay => Color32::from_rgb(130, 74, 86),
+        EffectKind::GraphicEq => Color32::from_rgb(70, 112, 82),
+        EffectKind::Compressor => Color32::from_rgb(140, 104, 48),
     }
 }
 

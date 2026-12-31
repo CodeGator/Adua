@@ -624,6 +624,14 @@ impl App {
                 "mandolin" => app.show_panel(dock::Pane::Mandolin),
                 "bass" => app.show_panel(dock::Pane::Bass),
                 "banjo" => app.show_panel(dock::Pane::Banjo),
+                // The violin view, on the song's first violin track.
+                "violin" => {
+                    let of = |t: &Track| t.instrument == Instrument::Violin;
+                    if let Some(i) = app.file.song.tracks.iter().position(of) {
+                        app.cursor.track = i;
+                    }
+                    app.show_panel(dock::Pane::Violin);
+                }
                 // The Audio Note Settings window.
                 "audionotes" => app.open_audio_notes(),
                 // The drum staff view, or the drum kit view, on the song's first drum track.
@@ -1318,7 +1326,7 @@ impl App {
             );
         }
         self.ensure_audio();
-        if self.mute_builtin() {
+        if self.device_plays(self.cursor.track) {
             return;
         }
         if let Some(a) = &self.play.audio
@@ -2063,7 +2071,7 @@ impl App {
                     self.status = format!("Saved {}.", p.display());
                     if !lost.is_empty() {
                         self.refuse(format!(
-                            "Saved {}, but Guitar Pro 5 can't keep: {}.",
+                            "Saved {}, but Guitar Pro 5 can't keep: {}. Save as .gp to keep them.",
                             p.display(),
                             lost.join(", ")
                         ));
@@ -2127,7 +2135,7 @@ impl App {
             let lost = fileio::gp5_losses(&self.file.song);
             if !lost.is_empty() && self.status.starts_with("Exported") {
                 self.refuse(format!(
-                    "{} Guitar Pro 5 can't keep: {}.",
+                    "{} Guitar Pro 5 can't keep: {}. Save as .gp to keep them.",
                     self.status,
                     lost.join(", ")
                 ));
@@ -2366,7 +2374,7 @@ impl App {
                 id: t.id,
                 channels: channels[k].all(t.tuning.len()).into_iter().collect(),
                 level: levels[k],
-                eq: t.equalizer,
+                eq: audio::heard_equalizer(t),
                 gain: gains[k],
                 effects: audio::effects_of(std::slice::from_ref(t)).remove(0),
             })
@@ -2434,7 +2442,8 @@ impl App {
             return;
         }
         self.sync_levels();
-        let mut eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
+        let tracks = &self.file.song.tracks;
+        let mut eqs: Vec<_> = tracks.iter().map(audio::heard_equalizer).collect();
         let mut gains = self.focus_gains();
         let mut effects = audio::effects_of(&self.file.song.tracks);
         if self.play.playing {

@@ -404,6 +404,7 @@ impl App {
             super::actions::refit_track(t, &old_tuning, old_capo);
         }
         changed |= sounds_heading(ui, t, &mut self.tools.sound_changes_open);
+        changed |= engine_switch(ui, t);
         changed |= sound_rows(ui, t, fw, &mut self.open_sound);
         heading(ui, "INTERPRETATION");
         egui::Grid::new("interp")
@@ -460,8 +461,11 @@ impl App {
                     .on_disabled_hover_text("Only stringed instruments");
                 ui.end_row();
             });
-        heading(ui, "MIDI SETTINGS");
-        changed |= midi_rows(ui, &mut self.file.song.tracks, ti);
+        // Only a MIDI device has any use for these.
+        if self.file.song.tracks[ti].plays_midi {
+            heading(ui, "MIDI SETTINGS");
+            changed |= midi_rows(ui, &mut self.file.song.tracks, ti);
+        }
         if play_tune {
             self.play_tuning();
         }
@@ -786,9 +790,27 @@ fn sounds_heading(ui: &mut Ui, t: &mut Track, changes_open: &mut bool) -> bool {
     changed
 }
 
+/// What plays the track, as Guitar Pro 8's RSE and MIDI buttons: the built-in sound, with its
+/// equalizer and effects, or a MIDI device, with its channels and banks. Returns whether it was
+/// changed.
+fn engine_switch(ui: &mut Ui, t: &mut Track) -> bool {
+    let was = t.plays_midi;
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 2.0;
+        ui.selectable_value(&mut t.plays_midi, false, "Built-in")
+            .on_hover_text("The built-in sound plays the track, with its equalizer and effects");
+        ui.selectable_value(&mut t.plays_midi, true, "MIDI").on_hover_text(
+            "The MIDI device chosen in Preferences plays the track (with none, the built-in sound, without equalizer or effects)",
+        );
+    });
+    ui.add_space(2.0);
+    t.plays_midi != was
+}
+
 /// The track's sounds, as in Guitar Pro 8: a card for each, with its choice and its chain of
 /// effects, which opens (one at a time: `open`) on the chain's slots and, for the first sound,
-/// its score label and bank. Returns whether the track was changed.
+/// its score label and bank. A MIDI track's cards have no effects, and only its bank and label
+/// to open. Returns whether the track was changed.
 fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, open: &mut Option<usize>) -> bool {
     // Each sound's chain as it would be saved.
     let chains = adua_formats::gpeffects::chains(t);
@@ -820,6 +842,17 @@ fn sound_rows(ui: &mut Ui, t: &mut Track, width: f32, open: &mut Option<usize>) 
                         remove = Some(k);
                     }
                 });
+                if t.plays_midi {
+                    if k == 0 && !drums {
+                        if card_heading(ui, "Label and bank", "", inner, is_open) {
+                            *open = if is_open { None } else { Some(k) };
+                        }
+                        if is_open {
+                            changed |= label_and_bank(ui, t, inner);
+                        }
+                    }
+                    return;
+                }
                 let effects = match k.checked_sub(1) {
                     None => &t.effects,
                     Some(i) => match t.sounds.get(i) {
@@ -923,35 +956,47 @@ fn effects_heading(
             .filter(|(i, _)| !chain.contains(&ChainSlot::Pedal(*i)))
             .map(|(_, e)| e.kind.name()),
     );
-    let arrow = if open { "\u{25BE}" } else { "\u{25B8}" };
     let list = if names.is_empty() {
         "No effects yet".to_string()
     } else {
         names.join("\n")
     };
-    // No button's ground, so that it doesn't pass for a choice like the one above.
-    ui.add(
-        egui::Button::new(
-            RichText::new(format!("{arrow}  Effects ({})", names.len()))
-                .size(13.0)
-                .color(Color32::from_gray(225)),
-        )
-        .frame(false)
-        .min_size(Vec2::new(width, 22.0))
-        .right_text(""),
-    )
-    .on_hover_cursor(egui::CursorIcon::PointingHand)
-    .on_hover_text(list)
-    .clicked()
+    let title = format!("Effects ({})", names.len());
+    card_heading(ui, &title, &list, width, open)
 }
 
-/// The first sound's score label and bank. Returns whether they were changed.
+/// A line of a sound's card that opens or closes it. Returns whether it was clicked.
+fn card_heading(ui: &mut Ui, title: &str, hover: &str, width: f32, open: bool) -> bool {
+    let arrow = if open { "\u{25BE}" } else { "\u{25B8}" };
+    // No button's ground, so that it doesn't pass for a choice like the one above.
+    let button = ui
+        .add(
+            egui::Button::new(
+                RichText::new(format!("{arrow}  {title}"))
+                    .size(13.0)
+                    .color(Color32::from_gray(225)),
+            )
+            .frame(false)
+            .min_size(Vec2::new(width, 22.0))
+            .right_text(""),
+        )
+        .on_hover_cursor(egui::CursorIcon::PointingHand);
+    if hover.is_empty() {
+        button.clicked()
+    } else {
+        button.on_hover_text(hover).clicked()
+    }
+}
+
+/// The first sound's score label and, on a MIDI track, bank. Returns whether they were changed.
 fn label_and_bank(ui: &mut Ui, t: &mut Track, width: f32) -> bool {
     let was = t.patch();
     let mut new = was.clone();
     field_label(ui, "Label displayed on the score");
     ui.add(egui::TextEdit::singleline(&mut new.label).desired_width(width - 10.0));
-    for (label, number) in [("MSB:", &mut new.msb), ("LSB:", &mut new.lsb)] {
+    // Only a MIDI device has banks.
+    let banks = [("MSB:", &mut new.msb), ("LSB:", &mut new.lsb)];
+    for (label, number) in banks.into_iter().filter(|_| t.plays_midi) {
         ui.horizontal(|ui| {
             field_label(ui, label);
             if let (Some(n), _, _) =

@@ -9,21 +9,26 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.37.0, 2026-12-30 (https://github.com/CodeGator/Adua/releases/tag/v0.37.0):
-  effect pedals to a sound (graphic EQ, compressor, reverb, tape delay), saved in `.gp` as Guitar
-  Pro 8's own and matched to its audio exports (`docs/effects-design.md`; the owner finds them
-  fine), and Adua's own track equalizer presets by instrument (`EQ_PRESETS`, not copied from
-  Guitar Pro 8). Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from
-  `%APPDATA%\Adua` or `%APPDATA%\GuitarCraft` (the owner chose this: they are the only user).
-  Releases 0.16.0 and later are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI
-  and portable zip, not Authenticode-signed; the downloads were not installed by hand (checksums
-  checked). Not tried: a file Adua saved with the G-EQ or compressor opened in Guitar Pro 8; the
-  new preset menu looked at by eye; the installer's licence page and the settings folder in an
-  installed copy, and the ribbon and backstage clicked through by hand. The per-view Design layout
-  has not been opened in Guitar Pro 8, nor have the `.gp` diagrams for the other instruments; the
-  companion-file format for lyric colour is written in `docs/development.md` but not built.
-- **Working branch:** `0.37.0`, made from `main` after 0.36.0; version bumped to 0.37.0.
-  **Branches on GitHub:** `main`, `release`, `0.37.0`.
+- **Released:** v0.38.0, 2026-12-31 (https://github.com/CodeGator/Adua/releases/tag/v0.38.0): a
+  Built-in / MIDI switch on each track, with `.gp` files saved to match and Guitar Pro 8's amps on
+  electric guitars (`docs/effects-design.md`); the first track of our `.gp` files no longer hidden in
+  Guitar Pro 8 (`layout_configuration`); a warning of everything a `.gp5` can't keep (a new song
+  feature goes into `gp5_losses` and its test); and a violin view with suggested fingering and
+  finger lines that can be set up. v0.37.0 brought the effect pedals and the equalizer presets.
+  Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from `%APPDATA%\Adua` or
+  `%APPDATA%\GuitarCraft` (the owner chose this: they are the only user). Releases 0.16.0 and later
+  are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip, not
+  Authenticode-signed; the downloads were not installed by hand (checksums checked).
+- **Not tried:** the Built-in / MIDI switch by ear, in Adua or Guitar Pro 8; a MIDI track with a real
+  device; steel, nylon and bass with no pedals in Guitar Pro 8; the longer `.gp5` warning on screen;
+  the violin view's clicks and line settings by hand (by me), and its fingering against a published
+  edition; a file Adua saved with the G-EQ or compressor in Guitar Pro 8; the installer's licence
+  page and the settings folder in an installed copy; the per-view Design layout and the other
+  instruments' diagrams in Guitar Pro 8. The companion-file format for lyric colour is written in
+  `docs/development.md` but not built. A `.gp` file Guitar Pro has saved with the first track hidden
+  stays so until its eye is clicked.
+- **Working branch:** `0.38.0`, released; next is `0.39.0`.
+  **Branches on GitHub:** `main`, `release`, `0.38.0`.
 - **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
   `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
   `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,

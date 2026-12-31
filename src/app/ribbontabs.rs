@@ -584,6 +584,7 @@ impl App {
                     (Pane::Bass, "Bass"),
                     (Pane::Mandolin, "Mandolin"),
                     (Pane::Banjo, "Banjo"),
+                    (Pane::Violin, "Violin"),
                     (Pane::Keyboard, "Keyboard"),
                     (Pane::Kit, "Drum Kit"),
                     (Pane::Drums, "Drum Staff"),

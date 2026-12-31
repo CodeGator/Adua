@@ -201,6 +201,9 @@ impl App {
             Pane::Banjo if !self.has_track_of(Instrument::Banjo) => {
                 Some("Add a banjo track to use this view")
             }
+            Pane::Violin if !self.has_track_of(Instrument::Violin) => {
+                Some("Add a violin track to use this view")
+            }
             _ => None,
         }
     }
@@ -257,8 +260,9 @@ impl App {
                 });
                 self.play.sounding = sounding;
             }
-            Pane::Bass | Pane::Mandolin | Pane::Banjo => {
+            Pane::Bass | Pane::Mandolin | Pane::Banjo | Pane::Violin => {
                 let instrument = match pane {
+                    Pane::Violin => Instrument::Violin,
                     Pane::Bass => Instrument::Bass,
                     Pane::Banjo => Instrument::Banjo,
                     _ => Instrument::Mandolin,

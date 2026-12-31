@@ -108,11 +108,6 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   effects, quintuplets, and files protected with a password or from TablEdit's older layouts
   (refused with a message). Bars are read from TablEdit's reading list, so a repeat that jumps
   around in ways Adua has no sign for is read as the nearest repeat.
-- [ ] Warn when saving as `.gp3`, `.gp4` or `.gp5` about what the format can't keep (idea from the
-  reference library `slundi/guitarpro`, which reports it when writing older formats): for `.gp3`/`.gp4`
-  every direction sign and any voice past the first, for `.gp5` any voice past the second, an ending
-  whose passes the one stored number can't give back (passes 1 and 3), and in the old chord layouts the chord
-  diagram's frets past the first. Check what the save already says before starting.
 - [ ] Power Tab import (`ptb.rs`, versions 1.5 and 1.7) leaves out rhythm slashes, chord diagrams,
   floating text, volume swells, tremolo bars, triplet feel, the bass score's own bar lines (its
   basses are read as if they lined up with the guitars' bars), and files older than 1.5.
@@ -140,14 +135,11 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   notes and recalculating around them, which finger to use, a look at where the other voices hold
   the hand, and bowed instruments (violin).
 
-- [ ] Violin fingerboard view (idea, 2026-12-29): a read-only view of the four strings, without
-  frets, lighting each note as the song plays with its string, position and finger, worked out as
-  it is viewed, so the file doesn't change. Finger numbers already in the score come first. It can
-  build on `refinger.rs` (a violin is tuned as a mandolin), which still needs: a first placing
-  from pitches alone, with no leaning towards a written one; which finger, by position and high or
-  low placing; double stops on neighbouring strings; a preference for first position, fewer open
-  strings in slow passages, and bowing. Label it a suggestion, and compare it with a published
-  fingered edition (Bach's Preludio, BWV 1006) before relying on it.
+- [ ] Violin view, what is left (built in 0.38.0: `violin.rs`, a fretless neck with suggested
+  fingers and positions): its costs are a first guess, to be compared with a published fingered
+  edition (Bach's Preludio, BWV 1006); it has no preference for fewer open strings in slow
+  passages and takes no account of bowing, and tells low from high finger placing only by where
+  the dot is.
 
 ## Playing and recording
 
@@ -175,8 +167,8 @@ and drawings, not copies of Guitar Pro's.
 - [ ] Effect chain (begun 2026-12-30: graphic EQ, compressor, reverb and tape delay to a sound, in
   the Track panel, heard in the built-in sound, saved in `.gp` as Guitar Pro 8's own; the EQ and
   compressor fitted to its audio export, the compressor at loud playing only; checked in Guitar Pro 8 for a steel guitar only, the
-  one instrument that gets its usual chain; an overdriven guitar stays on MIDI, and orchestral
-  further sounds keep our names): simulated effect pedals on a sound, in an order, each added,
+  one instrument that gets its usual chain; electric guitars are saved with Guitar Pro 8's amps,
+  and orchestral further sounds keep our names): simulated effect pedals on a sound, in an order, each added,
   removed, moved,
   switched off and adjusted. As in Guitar Pro 8 it belongs to a sound, not the whole track, so a
   track that changes sound can change chain. Reverb, chorus, delay and EQ first (`synth.rs` already

@@ -254,6 +254,8 @@ pub struct Level {
     pub volume: f32,
     /// Where it sits, from -1 (left) to 1 (right).
     pub pan: f32,
+    /// A MIDI track: silent here while a MIDI output is open, which plays it.
+    pub midi: bool,
 }
 
 /// Every track's level, in track order.
@@ -266,6 +268,7 @@ pub fn levels(tracks: &[Track]) -> Vec<Level> {
             Level {
                 volume: if heard { t.volume } else { 0.0 },
                 pan: t.pan,
+                midi: t.plays_midi,
             }
         })
         .collect()
@@ -385,13 +388,28 @@ impl Mix {
 /// The effect pedals of each sound of a track, the first sound's first.
 pub type TrackEffects = Vec<Vec<Effect>>;
 
-/// Every track's effect pedals, in track order.
+/// The equalizer a track is heard through: none for a MIDI track.
+pub fn heard_equalizer(t: &Track) -> Equalizer {
+    if t.plays_midi {
+        Equalizer::default()
+    } else {
+        t.equalizer
+    }
+}
+
+/// Every track's effect pedals, in track order; a MIDI track's are not heard.
 pub fn effects_of(tracks: &[Track]) -> Vec<TrackEffects> {
     tracks
         .iter()
         .map(|t| {
             (0..t.sound_count())
-                .map(|k| t.sound_effects(k).to_vec())
+                .map(|k| {
+                    if t.plays_midi {
+                        vec![]
+                    } else {
+                        t.sound_effects(k).to_vec()
+                    }
+                })
                 .collect()
         })
         .collect()
@@ -614,9 +632,12 @@ impl PlayerState {
             let chains = &mut self.mix.chains;
             let pool = &mut self.pool;
             let mute_song = self.midi.mute_builtin;
+            let output = self.midi.tx.is_some();
+            let levels = &self.levels;
             self.voices.retain_mut(|v| {
                 let (mut a, mut b, alive) = v.next(sr);
-                if mute_song && !v.preview {
+                let device = output && levels.get(v.track).is_some_and(|l| l.midi);
+                if (mute_song || device) && !v.preview {
                     (a, b) = (0.0, 0.0);
                 }
                 // Through its sound's effects first, when it has any.
@@ -1829,7 +1850,7 @@ pub fn render_song(song: &Song, sr: f32, speed: f32) -> Vec<f32> {
     st.load(Program::new(sch.events, sr), 0);
     st.end = sch.end;
     st.playing = true;
-    let eqs: Vec<_> = song.tracks.iter().map(|t| t.equalizer).collect();
+    let eqs: Vec<_> = song.tracks.iter().map(heard_equalizer).collect();
     st.set_mix(Mix::new(&eqs, &[], sr).with_effects(&effects, sr));
     let frames = num::fit::<usize>(end.min(num::whole::<u64>(sr * 60.0 * 30.0)));
     let mut out = vec![0.0f32; frames * 2];

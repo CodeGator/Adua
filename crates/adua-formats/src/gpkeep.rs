@@ -694,7 +694,6 @@ pub struct KeptTrack {
     tunings: Vec<Vec<u8>>,
     forced_sound: Option<String>,
     sounds: Option<String>,
-    engine: Option<String>,
     one_channel: Option<String>,
     /// The list of changes of sound, without those on bars, and the changes at the very start.
     automations: Option<(Template, Vec<Change>)>,
@@ -798,7 +797,6 @@ pub fn read_track(node: Node, xml: &str, track: &Track, bars: usize) -> (KeptTra
         },
         forced_sound: theirs("ForcedSound"),
         sounds: theirs("Sounds"),
-        engine: theirs("AudioEngineState"),
         one_channel: theirs("UseOneChannelPerString"),
         automations,
         mixer,
@@ -976,11 +974,6 @@ impl KeptTrack {
         let others = read.iter().filter(|(_, c)| c.sound.is_none());
         out.extend(others.map(|(b, c)| (*b, c.at(*b))));
         out
-    }
-
-    /// Which of Guitar Pro's sound engines plays the track.
-    pub fn engine(&self, track: &Track) -> Option<&str> {
-        self.engine.as_deref().filter(|_| self.fits(track))
     }
 
     /// The file's one-channel setting, while the track still has the sounds it had.
@@ -1349,15 +1342,16 @@ mod tests {
             !changed.contains("D-Steel") && changed.contains("<Type>banjo</Type>"),
             "{changed}"
         );
-        // The file's reverb is still on it, which only the other engine plays; without it, MIDI.
-        assert!(changed.contains("<AudioEngineState>RSE</AudioEngineState>"));
-        let reverb = std::mem::take(&mut song.tracks[0].effects);
-        assert!(first_track(&song).contains("<AudioEngineState>MIDI</AudioEngineState>"));
-        song.tracks[0].effects = reverb;
+        // The file's track is on MIDI, and stays there until its switch is moved.
+        assert!(changed.contains("<AudioEngineState>MIDI</AudioEngineState>"));
+        song.tracks[0].plays_midi = false;
+        assert!(first_track(&song).contains("<AudioEngineState>RSE</AudioEngineState>"));
+        song.tracks[0].plays_midi = true;
         // Changing back brings them back.
         song.tracks[0].set_instrument(Instrument::SteelGuitar);
         assert!(first_track(&song).contains("D-Steel"));
         // The engine chosen in Guitar Pro stays.
+        assert!(!drum_check().tracks[0].plays_midi);
         assert!(first_track(&drum_check()).contains("<AudioEngineState>RSE</AudioEngineState>"));
     }
 
@@ -1395,7 +1389,7 @@ mod tests {
                 .count(),
             2
         );
-        assert!(xml.contains("<Path>Midi/Electric Bass</Path>"));
+        assert!(xml.contains("<Path>Stringed/Basses/Clean Bass</Path>"));
     }
 
     #[test]
@@ -1436,12 +1430,8 @@ mod tests {
         let track = Track::of_instrument(Instrument::LeadVocals, "Voice");
         let kept = read_track(doc.root_element(), xml, &track, 1).0;
         assert_eq!(
-            (
-                kept.instrument_set(&track),
-                kept.sounds(&track),
-                kept.engine(&track)
-            ),
-            (None, None, None)
+            (kept.instrument_set(&track), kept.sounds(&track)),
+            (None, None)
         );
     }
 

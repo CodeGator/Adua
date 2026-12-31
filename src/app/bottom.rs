@@ -7,6 +7,7 @@ use crate::fretboard::{self, FretAction};
 use crate::model::{Instrument, Simile};
 use crate::num;
 use crate::score;
+use crate::violin;
 use egui::{
     Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Stroke as PStroke, Ui,
     UiBuilder, Vec2,
@@ -480,48 +481,51 @@ impl App {
                         Color32::from_gray(130)
                     },
                 );
-                // Equalizer button: lit while the track's EQ is not flat.
-                let er = Rect::from_center_size(
-                    row.min + Vec2::new(446.0, ROW_H * 0.5),
-                    Vec2::new(26.0, 16.0),
-                );
-                let eq_on = t.equalizer.on;
-                let eresp = ui
-                    .interact(er, ui.id().with(("eq", ti)), Sense::click())
-                    .on_hover_text(if eq_on {
-                        let g = t.equalizer.gains_db();
-                        format!(
-                            "Equalizer on: {:+.1} / {:+.1} / {:+.1} / {:+.1} / {:+.1} dB",
-                            g[0], g[1], g[2], g[3], g[4]
-                        )
-                    } else {
-                        "Equalizer (off)".into()
-                    });
-                if eresp.clicked() {
-                    ev.open_eq = Some(ti);
+                // A MIDI device's sound can't be equalized.
+                if !t.plays_midi {
+                    // Equalizer button: lit while the track's EQ is not flat.
+                    let er = Rect::from_center_size(
+                        row.min + Vec2::new(446.0, ROW_H * 0.5),
+                        Vec2::new(26.0, 16.0),
+                    );
+                    let eq_on = t.equalizer.on;
+                    let eresp = ui
+                        .interact(er, ui.id().with(("eq", ti)), Sense::click())
+                        .on_hover_text(if eq_on {
+                            let g = t.equalizer.gains_db();
+                            format!(
+                                "Equalizer on: {:+.1} / {:+.1} / {:+.1} / {:+.1} / {:+.1} dB",
+                                g[0], g[1], g[2], g[3], g[4]
+                            )
+                        } else {
+                            "Equalizer (off)".into()
+                        });
+                    if eresp.clicked() {
+                        ev.open_eq = Some(ti);
+                    }
+                    p.rect_filled(
+                        er,
+                        3.0,
+                        if eq_on {
+                            BLUE
+                        } else if eresp.hovered() {
+                            Color32::from_gray(80)
+                        } else {
+                            Color32::from_rgb(36, 38, 44)
+                        },
+                    );
+                    p.text(
+                        er.center(),
+                        Align2::CENTER_CENTER,
+                        "EQ",
+                        FontId::proportional(10.5),
+                        if eq_on {
+                            Color32::WHITE
+                        } else {
+                            Color32::from_gray(150)
+                        },
+                    );
                 }
-                p.rect_filled(
-                    er,
-                    3.0,
-                    if eq_on {
-                        BLUE
-                    } else if eresp.hovered() {
-                        Color32::from_gray(80)
-                    } else {
-                        Color32::from_rgb(36, 38, 44)
-                    },
-                );
-                p.text(
-                    er.center(),
-                    Align2::CENTER_CENTER,
-                    "EQ",
-                    FontId::proportional(10.5),
-                    if eq_on {
-                        Color32::WHITE
-                    } else {
-                        Color32::from_gray(150)
-                    },
-                );
                 (&mut t.volume, Some(&mut t.pan))
             };
             // Volume bar.
@@ -791,7 +795,11 @@ Right brings the selected track ({name}) forward by                          tur
         sounding: &[(usize, u8, u8)],
     ) {
         if self.tr().instrument == instrument {
-            self.fretboard_panel(ui, sounding);
+            if instrument == Instrument::Violin {
+                self.violin_panel(ui);
+            } else {
+                self.fretboard_panel(ui, sounding);
+            }
             return;
         }
         let kind = match instrument {
@@ -821,6 +829,168 @@ Right brings the selected track ({name}) forward by                          tur
                 }
             }
         });
+    }
+
+    /// The violin view's neck for the violin track being edited: the beat at the cursor, or
+    /// the one playing, with its suggested fingering.
+    fn violin_panel(&mut self, ui: &mut Ui) {
+        let tr = &self.file.song.tracks[self.cursor.track];
+        let voice = self.cursor.voice;
+        let now = match self.play.beat {
+            Some(at) if self.play.playing => at,
+            _ => (self.cursor.bar, self.cursor.beat),
+        };
+        // The whole line is fingered, so that the hand's place allows for what comes next.
+        let mut line = vec![];
+        let mut here = 0;
+        for (b, bar) in tr.bars.iter().enumerate() {
+            for (j, beat) in bar.voice(voice).iter().enumerate() {
+                if (b, j) == now {
+                    here = line.len();
+                }
+                let wanted = beat.notes.iter().map(|n| violin::Wanted {
+                    pitch: tr.pitch(n),
+                    // The score counts the thumb as 1.
+                    finger: (2..=5)
+                        .contains(&n.fx.lh_finger)
+                        .then(|| n.fx.lh_finger - 1),
+                });
+                line.push(wanted.collect::<Vec<_>>());
+            }
+        }
+        let mut marks = vec![];
+        if let Some((root, iv)) = self.tools.chord_scales.overlay_pattern() {
+            for (string, open) in (0u8..).zip(violin::OPEN) {
+                for place in 0..=19u8 {
+                    let rel = ((open + place) % 12 + 12 - root) % 12;
+                    if iv.contains(&rel) {
+                        let color = if rel == 0 {
+                            Color32::from_rgb(200, 120, 60)
+                        } else {
+                            Color32::from_rgb(80, 96, 120)
+                        };
+                        marks.push(violin::Mark {
+                            string,
+                            place,
+                            finger: None,
+                            color,
+                        });
+                    }
+                }
+            }
+        }
+        let placed = violin::place(&line)
+            .into_iter()
+            .nth(here)
+            .unwrap_or_default();
+        let color = if self.play.playing {
+            Color32::from_rgb(240, 130, 20)
+        } else {
+            BLUE
+        };
+        marks.extend(placed.stops.iter().flatten().map(|s| violin::Mark {
+            string: s.string,
+            place: s.place,
+            finger: Some(s.finger),
+            color,
+        }));
+        let missing = placed.stops.iter().any(|s| s.is_none());
+        let caption = match (placed.stops.is_empty(), missing) {
+            (true, _) => "Suggested fingering".to_string(),
+            (false, true) => "A note here can't be played on the violin".to_string(),
+            (false, false) => format!(
+                "{} \u{b7} suggested fingering",
+                violin::position_name(placed.position)
+            ),
+        };
+        // The pitch on each string, for what a click there replaces or takes off.
+        let on: Vec<(u8, u8)> = line
+            .get(here)
+            .into_iter()
+            .flatten()
+            .zip(&placed.stops)
+            .filter_map(|(n, s)| s.map(|s| (s.string, n.pitch)))
+            .collect();
+        let corner = ui.cursor().min;
+        let clicked = violin::neck(ui, &marks, &caption, &self.prefs.violin_lines);
+        self.violin_gear(
+            ui,
+            Rect::from_min_size(corner + Vec2::new(8.0, 3.0), Vec2::new(30.0, 22.0)),
+        );
+        let Some((string, pitch)) = clicked else {
+            return;
+        };
+        if self.play.playing {
+            return;
+        }
+        // A click takes off the note clicked, or else puts one there, in place of any on
+        // that string.
+        let old = on.iter().find(|o| o.0 == string).map(|o| o.1);
+        let there = self
+            .cur_beat()
+            .notes
+            .iter()
+            .any(|n| self.tr().pitch(n) == pitch);
+        let gone = if there { Some(pitch) } else { old };
+        if let Some(gone) = gone {
+            self.remove_pitch(gone);
+        }
+        if !there {
+            self.place_pitch(i32::from(pitch));
+        }
+    }
+
+    /// The violin view's gear button and the settings of its lines.
+    fn violin_gear(&mut self, ui: &mut Ui, r: Rect) {
+        let resp = ui
+            .interact(r, ui.id().with("violin-gear"), Sense::click())
+            .on_hover_text("Finger lines");
+        ui.painter().rect_filled(
+            r,
+            4.0,
+            Color32::from_gray(if resp.hovered() { 96 } else { 70 }),
+        );
+        ui.painter().text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            "\u{2699}",
+            FontId::proportional(17.0),
+            Color32::WHITE,
+        );
+        let mut v = self.prefs.violin_lines.clone();
+        egui::Popup::menu(&resp)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.checkbox(&mut v.show, "Show finger lines");
+                ui.add_enabled_ui(v.show, |ui| {
+                    ui.add(egui::Slider::new(&mut v.width, 1..=10).text("Width"));
+                    ui.add(
+                        egui::Slider::new(&mut v.transparency, 0..=90)
+                            .suffix("%")
+                            .text("Transparency"),
+                    );
+                    ui.horizontal(|ui| {
+                        for (name, color) in violin::LINE_COLORS {
+                            ui.radio_value(&mut v.color, color, name);
+                        }
+                    });
+                    ui.separator();
+                    ui.label(RichText::new("Lines at").strong());
+                    for (place, name) in violin::PLACES {
+                        let mut on = v.marks(place);
+                        if ui.checkbox(&mut on, name).changed() {
+                            v.set(place, on);
+                        }
+                    }
+                });
+                if ui.button("Reset").clicked() {
+                    v = violin::Lines::default();
+                }
+            });
+        if v != self.prefs.violin_lines {
+            self.prefs.violin_lines = v;
+            self.prefs.save();
+        }
     }
 
     pub(super) fn fretboard_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {
@@ -1366,7 +1536,7 @@ impl App {
         let Some(ti) = self.mixer.eq_track else {
             return;
         };
-        let Some(track) = self.file.song.tracks.get(ti) else {
+        let Some(track) = self.file.song.tracks.get(ti).filter(|t| !t.plays_midi) else {
             self.mixer.eq_track = None;
             return;
         };

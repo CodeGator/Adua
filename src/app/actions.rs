@@ -610,8 +610,24 @@ impl App {
         }
     }
 
+    /// Takes the notes of this pitch off the current beat.
+    pub(super) fn remove_pitch(&mut self, pitch: u8) {
+        self.edit(move |so, t, b, j, _| {
+            let track = &mut so.tracks[t];
+            let strings: Vec<u8> = track.bars[b].beats[j]
+                .notes
+                .iter()
+                .filter(|n| track.pitch(n) == pitch)
+                .map(|n| n.string)
+                .collect();
+            track.bars[b].beats[j]
+                .notes
+                .retain(|n| !strings.contains(&n.string));
+        });
+    }
+
     /// Puts a note of this pitch on the current beat, choosing a string it fits on.
-    fn place_pitch(&mut self, pitch: i32) {
+    pub(super) fn place_pitch(&mut self, pitch: i32) {
         let tr = self.tr().clone();
         let fret_on = |s: usize| pitch - tr.tuning[s] as i32 - tr.capo_at(s) as i32;
         let fits = |s: usize| (0..=tr.frets as i32).contains(&fret_on(s));

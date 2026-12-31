@@ -2189,6 +2189,10 @@ pub struct Track {
     /// `midi::connections`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub midi: Option<MidiSetup>,
+    /// Guitar Pro's "MIDI" switch: the track is played by a MIDI device rather than the built-in
+    /// sound, so it has no equalizer or effect pedals (those it had are kept).
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub plays_midi: bool,
     /// The track's sound where it isn't the instrument's usual one (see `patch`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub patch: Option<Patch>,
@@ -2251,6 +2255,7 @@ impl Default for Track {
             stringed: true,
             transpose: None,
             midi: None,
+            plays_midi: false,
             patch: None,
             sounds: vec![],
             start_sound: 0,

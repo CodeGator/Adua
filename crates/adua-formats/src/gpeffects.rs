@@ -29,11 +29,74 @@ fn child<'a>(n: Node<'a, 'a>, tag: &str) -> Option<Node<'a, 'a>> {
     n.children().find(|c| c.has_tag_name(tag))
 }
 
+/// What Guitar Pro 8 puts on a new electric guitar, as it saves it: the pedals and amp, then
+/// its G-EQ, of which only Level isn't flat.
+struct Electric {
+    path: &'static str,
+    bank: &'static str,
+    pickup: u8,
+    before_eq: &'static [(&'static str, &'static str)],
+    eq: &'static str,
+}
+
+const CLEAN: Electric = Electric {
+    path: "Stringed/Electric Guitars/Clean Guitar",
+    bank: "Strat-Guitar",
+    pickup: 1,
+    before_eq: &[("A01_ComboTop30", "0.61 0.59 0.38 0.511667 0.21 0.29 0 0")],
+    eq: "0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.541667",
+};
+
+const OVERDRIVE: Electric = Electric {
+    path: "Stringed/Electric Guitars/Overdrive Guitar",
+    bank: "Strat-Guitar",
+    pickup: 4,
+    before_eq: &[
+        ("E03_OverdriveScreamer", "0.84 0.5 0.84"),
+        ("A05_StackBritishVintage", "0.85 0.67 0.36 0.66 0.52"),
+    ],
+    eq: "0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.342857",
+};
+
+const DISTORTION: Electric = Electric {
+    path: "Stringed/Electric Guitars/Distortion Guitar",
+    bank: "Classic-Guitar",
+    pickup: 2,
+    before_eq: &[
+        ("E03_OverdriveScreamer", "0.85 0 0.67"),
+        ("A06_StackBritishStack", "1 0.91 0.67 0.32 0.69 0.51 0.95 0"),
+    ],
+    eq: "0.5 0.5 0.5 0.5 0.5 0.5 0.5 0.314286",
+};
+
+/// Whether an element of a chain is part of one of those, as Guitar Pro has it: that is the
+/// sound of the guitar itself, not a pedal somebody chose.
+fn comes_with_the_guitar(effect: Node) -> bool {
+    let id = effect.attribute("id").unwrap_or("");
+    let has_amp = effect.parent().is_some_and(|chain| {
+        chain
+            .children()
+            .any(|e| e.attribute("id").is_some_and(|id| id.starts_with('A')))
+    });
+    has_amp
+        && child(effect, "Bypass").is_none()
+        && [CLEAN, OVERDRIVE, DISTORTION].iter().any(|g| {
+            g.before_eq
+                .iter()
+                .copied()
+                .chain([(G_EQ, g.eq)])
+                .any(|(i, n)| i == id && numbers(effect).trim() == n)
+        })
+}
+
 /// The elements of a `<Sound>`'s chain that are Adua's pedals, in order: the first of each.
 fn ours<'a>(sound: Node<'a, 'a>) -> Vec<(Node<'a, 'a>, EffectKind)> {
     let mut found: Vec<(Node, EffectKind)> = vec![];
     let chain = child(sound, "RSE").and_then(|r| child(r, "EffectChain"));
     for e in chain.into_iter().flat_map(|c| c.children()) {
+        if comes_with_the_guitar(e) {
+            continue;
+        }
         let pedal = PEDALS.iter().find(|p| e.attribute("id") == Some(p.1));
         if let Some(p) = pedal
             && !found.iter().any(|f| f.1 == p.0)
@@ -149,12 +212,9 @@ pub(crate) fn write(sound: &str, effects: &[Effect]) -> String {
     out
 }
 
-/// Guitar Pro's sound, and a soundbank for it, in the place of one of ours named "Midi/...".
-/// Guitar Pro 8 doesn't know those names: it puts its own sound there, with its own pedals. So a
-/// sound with pedals is given one of its names. None for a sound we have no name for. The paths
+/// Guitar Pro's sound, and a soundbank for it, for one of ours named "Midi/...". The paths
 /// are those in Guitar Pro 8's program and the banks those in its sound library; the steel
-/// guitar's was checked in Guitar Pro 8. It has one electric guitar: overdrive and distortion
-/// there are pedals and amps.
+/// guitar's was checked in Guitar Pro 8.
 fn guitar_pros(path: &str, program: u8) -> Option<(&'static str, &'static str)> {
     const BANJO: (&str, &str) = ("Stringed/Other Stringed Instruments/Banjo", "5-Banjo");
     Some(match (path, program) {
@@ -166,21 +226,26 @@ fn guitar_pros(path: &str, program: u8) -> Option<(&'static str, &'static str)> 
         (_, 105) => BANJO,
         (_, 24) => ("Stringed/Acoustic Guitars/Nylon Guitar", "Concerto-Nylon"),
         (_, 25) => ("Stringed/Acoustic Guitars/Steel Guitar", "D-Steel"),
-        (_, 26..=31) => ("Stringed/Electric Guitars/Clean Guitar", "Strat-Guitar"),
         (_, 33..=37) => ("Stringed/Basses/Clean Bass", "Pre-Bass"),
         _ => return None,
     })
 }
 
-/// A `<Sound>` named as Guitar Pro knows it, with the new path; None when it needs no other
-/// name or we have none for it.
-pub(crate) fn renamed_for_pedals(
-    sound: &str,
-    effects: &[Effect],
-) -> Option<(String, &'static str)> {
-    if effects.is_empty() {
-        return None;
+/// Guitar Pro 8's electric guitar for one of ours, by its program.
+fn electric(program: u8) -> Option<Electric> {
+    match program {
+        29 => Some(OVERDRIVE),
+        30 => Some(DISTORTION),
+        26..=28 | 31 => Some(CLEAN),
+        _ => None,
     }
+}
+
+/// A `<Sound>` of ours as Guitar Pro knows it, with the new path: Guitar Pro 8 doesn't know the
+/// names "Midi/..." and puts its own sound, with its own pedals, in such a one's place. An
+/// electric guitar is given the pedals and amp that make it sound as it does there, ahead of
+/// those it has. None when we have no name for it.
+pub(crate) fn as_guitar_pros(sound: &str) -> Option<(String, &'static str)> {
     let doc = roxmltree::Document::parse(sound).ok()?;
     let root = doc.root_element();
     let path = child(root, "Path")?;
@@ -189,16 +254,55 @@ pub(crate) fn renamed_for_pedals(
         .text()?
         .parse()
         .ok()?;
-    let (new, bank) = guitar_pros(had, program)?;
-    let bank = format!("<SoundbankPatch>{bank}</SoundbankPatch>");
-    let (at, text) = match child(root, "RSE") {
-        Some(rse) => inside(sound, rse.range(), "RSE", ""),
-        None => inside(sound, root.range(), "Sound", "<RSE></RSE>"),
+    let rse = child(root, "RSE");
+    let pedals: String = rse
+        .and_then(|r| child(r, "EffectChain"))
+        .into_iter()
+        .flat_map(|c| c.children().filter(Node::is_element))
+        .map(|e| &sound[e.range()])
+        .collect::<Vec<_>>()
+        .join("\n");
+    let amp = electric(program).filter(|_| had != "Midi/Ukulele" && had != "Midi/Mandolin");
+    let (new, bank, pickup, mut chain) = match &amp {
+        Some(g) => {
+            let chain: String = g
+                .before_eq
+                .iter()
+                .copied()
+                .chain([(G_EQ, g.eq)])
+                .map(|(id, n)| {
+                    format!("<Effect id=\"{id}\">\n<Parameters>{n}</Parameters>\n</Effect>\n")
+                })
+                .collect();
+            (g.path, g.bank, g.pickup, chain)
+        }
+        None => {
+            let (new, bank) = guitar_pros(had, program)?;
+            (new, bank, 0, String::new())
+        }
     };
+    chain.push_str(&pedals);
+    let chain = if chain.is_empty() {
+        chain
+    } else {
+        format!("<EffectChain>{chain}</EffectChain>")
+    };
+    let pickups = if amp.is_some() {
+        format!(
+            "<Pickups><OverloudPosition>{pickup}</OverloudPosition><Volumes>1 1</Volumes><Tones>1 1</Tones></Pickups>"
+        )
+    } else {
+        String::new()
+    };
+    let new_rse = format!("<RSE><SoundbankPatch>{bank}</SoundbankPatch>{pickups}{chain}</RSE>");
     let mut out = sound.to_string();
-    out.replace_range(at, &text);
-    // The bank comes first in `<RSE>`.
-    out = out.replacen("<RSE>", &format!("<RSE>{bank}"), 1);
+    match rse {
+        Some(rse) => out.replace_range(rse.range(), &new_rse),
+        None => {
+            let (at, text) = inside(sound, root.range(), "Sound", &new_rse);
+            out.replace_range(at, &text);
+        }
+    }
     out = out.replacen(
         &format!("<Path>{had}</Path>"),
         &format!("<Path>{new}</Path>"),
@@ -209,7 +313,7 @@ pub(crate) fn renamed_for_pedals(
 
 /// The pedals to start sound number `k` of a track with, when the first is put on it: Guitar
 /// Pro's own two for its steel guitar, so that what is saved for it is what is heard. None for
-/// another sound, or one a file already names as Guitar Pro does.
+/// another sound, one that has a chain already, or one from another program's file.
 pub fn usual_pedals(t: &Track, k: usize) -> Vec<Effect> {
     let pitched = crate::gpinstr::pitched(t.instrument);
     let (element, ..) = crate::gpifwrite::sounds_element(t, crate::gpkeep::of_track(t), &pitched);
@@ -225,7 +329,13 @@ pub fn usual_pedals(t: &Track, k: usize) -> Vec<Effect> {
             let text = |n: Option<Node>| n.and_then(|n| n.text()).unwrap_or("").to_string();
             let path = text(child(sound, "Path"));
             let program = text(child(sound, "MIDI").and_then(|m| child(m, "Program")));
-            path.starts_with("Midi/") && path != "Midi/Mandolin" && program == "25"
+            // The second is what we save one as.
+            let ours = path.starts_with("Midi/") && path != "Midi/Mandolin";
+            let saved = path == "Stringed/Acoustic Guitars/Steel Guitar";
+            let bare = child(sound, "RSE")
+                .and_then(|r| child(r, "EffectChain"))
+                .is_none();
+            (ours || saved) && program == "25" && bare
         });
     if steel {
         Effect::steel_guitars().to_vec()
@@ -286,6 +396,7 @@ pub fn chains(t: &Track) -> Vec<Vec<ChainSlot>> {
             let ours = ours(sound);
             chain
                 .children()
+                .filter(|e| !comes_with_the_guitar(*e))
                 .filter_map(|e| Some((e, e.attribute("id")?)))
                 .map(|(e, id)| match ours.iter().position(|o| o.0 == e) {
                     Some(i) => ChainSlot::Pedal(i),
@@ -333,13 +444,41 @@ mod tests {
         let effects = [eq, compressor, Effect::new(EffectKind::Reverb)];
         let ours =
             "<Sound><Path>Midi/Steel Guitar</Path><MIDI><Program>25</Program></MIDI></Sound>";
-        let (new, path) = renamed_for_pedals(&write(ours, &effects), &effects).unwrap();
+        let (new, path) = as_guitar_pros(&write(ours, &effects)).unwrap();
         assert_eq!(path, "Stringed/Acoustic Guitars/Steel Guitar");
         assert_eq!(of(&new), effects);
         // Taken off, they stay off.
         let reverb = [Effect::new(EffectKind::Reverb)];
-        let (new, _) = renamed_for_pedals(&write(ours, &reverb), &reverb).unwrap();
+        let (new, _) = as_guitar_pros(&write(ours, &reverb)).unwrap();
         assert_eq!(of(&new), reverb);
+    }
+
+    #[test]
+    fn an_electric_guitar_gets_guitar_pros_amp_which_is_no_pedal_of_ours() {
+        for (program, path, amp) in [
+            (27, "Clean Guitar", "A01_ComboTop30"),
+            (29, "Overdrive Guitar", "A05_StackBritishVintage"),
+            (30, "Distortion Guitar", "A06_StackBritishStack"),
+        ] {
+            let ours = format!(
+                "<Sound><Path>Midi/x</Path><MIDI><Program>{program}</Program></MIDI></Sound>"
+            );
+            // Bare, and with an equalizer and a reverb of its own, which follow the amp.
+            let [eq, _] = Effect::steel_guitars();
+            for effects in [vec![], vec![eq, Effect::new(EffectKind::Reverb)]] {
+                let (new, _) = as_guitar_pros(&write(&ours, &effects)).unwrap();
+                assert!(new.contains(&format!("Stringed/Electric Guitars/{path}<")));
+                assert_eq!(of(&new), effects, "{new}");
+                let at = |id: &str| new.find(id).unwrap();
+                assert!(at(amp) < at(G_EQ));
+                if !effects.is_empty() {
+                    assert!(at(amp) < at(AMBIENCE));
+                }
+                // Saved again, it is left as it is.
+                assert_eq!(write(&new, &effects), new);
+                assert!(as_guitar_pros(&new).is_none());
+            }
+        }
     }
 
     #[test]

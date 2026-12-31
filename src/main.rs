@@ -11,6 +11,7 @@ mod chart;
 mod chartnum;
 mod chordpro;
 mod chordshape;
+mod crash;
 mod ear;
 mod fontspec;
 mod fretboard;
@@ -311,6 +312,10 @@ fn main() -> eframe::Result {
         options.event_loop_builder = Some(Box::new(|b| {
             b.with_activate_ignoring_other_apps(false);
         }));
+    }
+    // A crash leaves a note for the next start (not while taking a picture for a check).
+    if !screenshot && let Some(dir) = surroundings::settings_dir() {
+        crash::install(dir);
     }
     // Before anything reads the settings.
     // The splash screen is a program of its own, run to its end before the real window is made:

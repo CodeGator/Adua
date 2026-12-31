@@ -563,6 +563,12 @@ impl App {
         // Last, so that anything recovered is what shows.
         if own_settings && let Some(dir) = home::app_dir() {
             app.start_recovery(&dir.join("recovery"));
+            if let Some(note) = crate::crash::take(&dir) {
+                notice::error(&format!(
+                    "Adua closed unexpectedly the last time. Where it happened is noted in {}.",
+                    note.display()
+                ));
+            }
         }
         app
     }

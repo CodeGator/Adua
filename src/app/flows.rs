@@ -3382,3 +3382,22 @@ fn a_click_outside_the_command_palette_closes_it() {
     }
     assert!(r.app.doc.song == before);
 }
+
+#[test]
+fn unsaved_work_is_copied_as_time_passes() {
+    let root = std::env::temp_dir().join(format!("adua-autosave-flow-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    let mut r = on_the_demo();
+    r.app.start_recovery(&root);
+    r.app.ensure_tab();
+    r.app.doc.dirty = true;
+    r.time = 100.0;
+    r.frames(1);
+    // Lost right afterwards: the copy asked for is still written.
+    drop(r);
+    let left = crate::recovery::left_behind(&root);
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].files.len(), 1);
+    drop(left);
+    let _ = std::fs::remove_dir_all(&root);
+}

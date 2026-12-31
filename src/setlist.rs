@@ -77,7 +77,7 @@ pub fn load_song(p: &Path) -> Result<ChordChart, FormatError> {
 
 impl SetList {
     pub fn load(path: &Path) -> Result<SetList, FormatError> {
-        let data = std::fs::read(path)?;
+        let data = crate::limits::read_file(path, crate::limits::MAX_UNPACKED)?;
         let stored: Stored = serde_json::from_slice(&data)
             .map_err(|e| FormatError::Damaged(format!("Not a set list: {e}")))?;
         if stored.format != FORMAT {

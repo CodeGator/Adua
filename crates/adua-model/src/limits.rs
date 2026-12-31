@@ -6,6 +6,9 @@ use std::io::Read;
 
 /// The most one packed file (or all those taken from one archive) may unpack to.
 pub const MAX_UNPACKED: usize = 64 << 20;
+/// The most a song file itself may be. It is larger than `MAX_UNPACKED` because a .gp file
+/// can carry an audio track.
+pub const MAX_FILE: usize = 256 << 20;
 /// The most bars a song may have, counting every track's.
 pub const MAX_TRACK_BARS: usize = 200_000;
 /// The most beats a score's bars may add up to, where bars may share them.
@@ -50,6 +53,16 @@ pub fn read_capped(r: impl Read, most: usize) -> std::io::Result<Vec<u8>> {
         ));
     }
     Ok(out)
+}
+
+/// The whole of the file at `path`, if it is no more than `most` bytes: `std::fs::read` with
+/// an end to it.
+///
+/// # Errors
+///
+/// The file can't be read, or holds more than `most` bytes.
+pub fn read_file(path: &std::path::Path, most: usize) -> std::io::Result<Vec<u8>> {
+    read_capped(std::fs::File::open(path)?, most)
 }
 
 /// Everything `r` holds as text, within `MAX_UNPACKED`. What isn't text is an error of kind

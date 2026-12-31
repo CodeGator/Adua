@@ -35,7 +35,9 @@ mod violin;
 // What the app is built on, under the names its modules use (see `crates/`).
 use adua_audio::{audio, midi, tuner};
 use adua_formats::{fileio, gp5write, gpif, gpifwrite, gpx, musicxml, textmidi};
-use adua_model::{chordname, drums, gm, model, notation, num, safefile, sounds, style, trackicon};
+use adua_model::{
+    chordname, drums, gm, limits, model, notation, num, safefile, sounds, style, trackicon,
+};
 
 /// The name the app had up to version 0.14.0. What was made under it is still read: the
 /// settings folder, the saved Claude API key and the hidden notes in `.gp` files.

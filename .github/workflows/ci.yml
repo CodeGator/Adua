@@ -5,6 +5,9 @@ on:
   push:
     branches-ignore: [release]
   pull_request:
+  # Advisories appear without the code changing.
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read
@@ -14,6 +17,26 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  audit:
+    name: Check dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      # Fails on a published vulnerability; unmaintained and withdrawn crates only warn.
+      - name: Check Cargo.lock against the advisory database
+        run: |
+          cargo install cargo-audit --locked
+          cargo audit
+
   check:
     name: Test and lint
     runs-on: windows-latest

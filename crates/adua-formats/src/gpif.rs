@@ -1203,7 +1203,10 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
             // The semitones from written to sounding pitch.
             if let Some(el) = child(t, "Transpose") {
                 let number = |tag: &str| text(child(el, tag)).trim().parse::<i32>().unwrap_or(0);
-                let semitones = (number("Chromatic") + 12 * number("Octave")).clamp(-48, 48);
+                // A file may name any number, so the sum mustn't overflow.
+                let semitones = number("Chromatic")
+                    .saturating_add(number("Octave").saturating_mul(12))
+                    .clamp(-48, 48);
                 tr.set_transposition(num::fit::<i8>(semitones));
             }
             // An empty element when on.
@@ -1895,6 +1898,23 @@ fn trill_period_of(v: i32) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_transposition_past_all_sense_is_brought_into_range() {
+        let song = crate::model::Song::demo();
+        let xml = crate::gpifwrite::gpif_xml(&song);
+        let start = xml.find("<Transpose>").expect("written");
+        let end = start + xml[start..].find("</Transpose>").expect("closed");
+        let huge = format!(
+            "{}<Transpose><Chromatic>2147483647</Chromatic><Octave>2147483647</Octave>{}",
+            &xml[..start],
+            &xml[end..]
+        );
+        assert_eq!(
+            super::parse_gpif(&huge).unwrap().tracks[0].transposition(),
+            48
+        );
+    }
+
     use super::*;
 
     const SAMPLE: &str = r#"<?xml version="1.0" encoding="utf-8"?>

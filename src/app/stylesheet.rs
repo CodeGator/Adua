@@ -61,7 +61,7 @@ fn saved_styles() -> Vec<PathBuf> {
 }
 
 fn load_style(p: &std::path::Path) -> Result<Stylesheet, String> {
-    let d = std::fs::read(p).map_err(|e| e.to_string())?;
+    let d = crate::limits::read_file(p, crate::limits::MAX_UNPACKED).map_err(|e| e.to_string())?;
     serde_json::from_slice::<Stylesheet>(&d)
         .map(Stylesheet::fixed)
         .map_err(|e| format!("Not a stylesheet: {e}"))

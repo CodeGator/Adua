@@ -749,7 +749,7 @@ impl ChordChart {
     }
 
     pub fn load(path: &std::path::Path) -> Result<ChordChart, FormatError> {
-        let data = std::fs::read(path)?;
+        let data = crate::limits::read_file(path, crate::limits::MAX_UNPACKED)?;
         let mut c: ChordChart = serde_json::from_slice(&data)
             .map_err(|e| FormatError::Damaged(format!("Not a chord chart: {e}")))?;
         c.look.fix_kind_colors();

@@ -40,7 +40,7 @@ fn default_file() -> Option<PathBuf> {
 }
 
 fn read_style(p: &std::path::Path) -> Result<ChartLook, String> {
-    let d = std::fs::read(p).map_err(|e| e.to_string())?;
+    let d = crate::limits::read_file(p, crate::limits::MAX_UNPACKED).map_err(|e| e.to_string())?;
     let mut s = serde_json::from_slice::<ChartLook>(&d)
         .map_err(|e| format!("Not a chart stylesheet: {e}"))?;
     s.fix_kind_colors();

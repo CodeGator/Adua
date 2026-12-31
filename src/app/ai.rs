@@ -382,7 +382,8 @@ fn ask_until(a: &Ask, stop: &aicode::Stop) -> Answer {
                 "header = \"content-type: application/json\"\ndata = \"{}\"\n",
                 conf_quote(&body)
             );
-            read_ollama_chat(&curl_until(&url, &config, ASK_SECONDS, WEB, stop)?)
+            let protocols = protocols_for(&url);
+            read_ollama_chat(&curl_until(&url, &config, ASK_SECONDS, protocols, stop)?)
         }
         Provider::ClaudeCode => aicode::ask(
             &a.system,
@@ -410,7 +411,7 @@ fn ask_until(a: &Ask, stop: &aicode::Stop) -> Answer {
                 CLAUDE_MESSAGES_URL,
                 &config,
                 ASK_SECONDS,
-                WEB,
+                protocols_for(CLAUDE_MESSAGES_URL),
                 stop,
             )?)
         }
@@ -556,11 +557,22 @@ fn curl(url: &str, config: &str) -> Result<String, AskError> {
 /// [`curl`] that gives up after `secs` seconds. The address goes on standard input with the
 /// rest of the settings, so it isn't on the command line either.
 fn curl_for(url: &str, config: &str, secs: u32) -> Result<String, AskError> {
-    curl_until(url, config, secs, WEB, &aicode::Stop::default())
+    let protocols = protocols_for(url);
+    curl_until(url, config, secs, protocols, &aicode::Stop::default())
 }
 
 /// The protocols a request may use.
 const WEB: &str = "=http,https";
+
+/// What a request to `url` may use: an https address is never spoken to in the open, so a key
+/// sent to Anthropic can't be.
+fn protocols_for(url: &str) -> &'static str {
+    if url.starts_with("https://") {
+        "=https"
+    } else {
+        WEB
+    }
+}
 /// The most an answer may be, in bytes.
 const MOST_ANSWER: &str = "10485760";
 
@@ -689,6 +701,13 @@ mod tests {
             Err(AskError::Refused("invalid x-api-key".into()))
         );
         assert!(read_claude_message(r#"{"content":[]}"#).is_err());
+    }
+
+    #[test]
+    fn an_https_address_is_only_spoken_to_in_https() {
+        assert_eq!(protocols_for(CLAUDE_MESSAGES_URL), "=https");
+        assert_eq!(protocols_for(CLAUDE_MODELS_URL), "=https");
+        assert_eq!(protocols_for("http://localhost:11434/api/chat"), WEB);
     }
 
     #[test]

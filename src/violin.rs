@@ -7,6 +7,7 @@
 use crate::model::note_name_oct;
 use crate::num;
 use egui::{Align2, Color32, FontId, Pos2, Rect, Sense, Stroke, Ui, Vec2};
+use serde::{Deserialize, Serialize};
 
 /// The open strings, highest first: E5, A4, D4 and G3.
 pub const OPEN: [u8; 4] = [76, 69, 62, 55];
@@ -14,6 +15,79 @@ pub const OPEN: [u8; 4] = [76, 69, 62, 55];
 const POSITIONS: [i32; 11] = [2, 4, 5, 7, 9, 10, 12, 14, 16, 17, 19];
 /// The least of the neck that is drawn, in semitones.
 const NECK: u8 = 19;
+
+/// The places that can be marked with a line, as learners tape them: the semitones above the
+/// open string and what a violinist calls the place.
+pub const PLACES: [(u8, &str); 8] = [
+    (1, "Low 1st finger"),
+    (2, "1st finger"),
+    (3, "Low 2nd finger"),
+    (4, "High 2nd finger"),
+    (5, "3rd finger"),
+    (6, "High 3rd finger"),
+    (7, "4th finger"),
+    (12, "Octave (half the string)"),
+];
+
+/// The colors the lines can have.
+pub const LINE_COLORS: [(&str, [u8; 3]); 5] = [
+    ("White", [255, 255, 255]),
+    ("Yellow", [240, 205, 60]),
+    ("Red", [225, 75, 65]),
+    ("Green", [80, 190, 100]),
+    ("Blue", [70, 145, 230]),
+];
+
+/// The lines across the neck (the view's gear button), saved with the preferences.
+#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Lines {
+    pub show: bool,
+    /// In points.
+    pub width: u8,
+    /// In percent: 0 is solid.
+    pub transparency: u8,
+    pub color: [u8; 3],
+    /// The places marked, one bit for each semitone above the open string.
+    pub places: u16,
+}
+
+impl Default for Lines {
+    fn default() -> Self {
+        Lines {
+            show: true,
+            width: 3,
+            transparency: 80,
+            color: LINE_COLORS[0].1,
+            // The usual four tapes.
+            places: 1 << 2 | 1 << 4 | 1 << 5 | 1 << 7,
+        }
+    }
+}
+
+impl Lines {
+    pub fn marks(&self, place: u8) -> bool {
+        place < 16 && self.places & (1 << place) != 0
+    }
+
+    pub fn set(&mut self, place: u8, on: bool) {
+        if on {
+            self.places |= 1 << place;
+        } else {
+            self.places &= !(1 << place);
+        }
+    }
+
+    fn stroke(&self) -> Stroke {
+        let left = u32::from(100 - self.transparency.min(100));
+        let alpha = num::fit::<u8>(left * 255 / 100);
+        let [r, g, b] = self.color;
+        Stroke::new(
+            f32::from(self.width.max(1)),
+            Color32::from_rgba_unmultiplied(r, g, b, alpha),
+        )
+    }
+}
 
 /// A note to be placed: its pitch, and the finger (1 to 4) the score asks for, if it does.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -193,15 +267,16 @@ pub struct Mark {
     pub color: Color32,
 }
 
-/// Draws the neck with its dots and `caption` above it; returns the string and pitch clicked.
-pub fn neck(ui: &mut Ui, marks: &[Mark], caption: &str) -> Option<(u8, u8)> {
+/// Draws the neck with its lines, its dots and `caption` above it; returns the string and
+/// pitch clicked. The top left corner is left for the caller's button.
+pub fn neck(ui: &mut Ui, marks: &[Mark], caption: &str, lines: &Lines) -> Option<(u8, u8)> {
     let height = ui.available_size().y.clamp(80.0, 190.0);
     let (resp, p) = ui.allocate_painter(Vec2::new(ui.available_size().x, height), Sense::click());
     let r = resp.rect;
     p.rect_filled(r, 4.0, Color32::from_rgb(34, 36, 40));
     let left = r.left() + 46.0;
     let right = r.right() - 14.0;
-    let top = r.top() + 24.0;
+    let top = r.top() + 30.0;
     let bottom = r.bottom() - 14.0;
     // The fingerboard.
     p.rect_filled(
@@ -225,6 +300,16 @@ pub fn neck(ui: &mut Ui, marks: &[Mark], caption: &str) -> Option<(u8, u8)> {
         0.0,
         Color32::from_rgb(235, 225, 200),
     );
+    // Under the strings, as tape is.
+    if lines.show {
+        for (place, _) in PLACES.iter().filter(|p| lines.marks(p.0)) {
+            let x = along(*place);
+            p.line_segment(
+                [Pos2::new(x, top - 8.0), Pos2::new(x, bottom + 8.0)],
+                lines.stroke(),
+            );
+        }
+    }
     for (s, open) in (0u8..).zip(OPEN) {
         p.line_segment(
             [Pos2::new(nut, sy(s)), Pos2::new(right, sy(s))],

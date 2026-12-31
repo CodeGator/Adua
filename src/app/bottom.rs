@@ -911,7 +911,13 @@ Right brings the selected track ({name}) forward by                          tur
             .zip(&placed.stops)
             .filter_map(|(n, s)| s.map(|s| (s.string, n.pitch)))
             .collect();
-        let Some((string, pitch)) = violin::neck(ui, &marks, &caption) else {
+        let corner = ui.cursor().min;
+        let clicked = violin::neck(ui, &marks, &caption, &self.prefs.violin_lines);
+        self.violin_gear(
+            ui,
+            Rect::from_min_size(corner + Vec2::new(8.0, 3.0), Vec2::new(30.0, 22.0)),
+        );
+        let Some((string, pitch)) = clicked else {
             return;
         };
         if self.play.playing {
@@ -931,6 +937,59 @@ Right brings the selected track ({name}) forward by                          tur
         }
         if !there {
             self.place_pitch(i32::from(pitch));
+        }
+    }
+
+    /// The violin view's gear button and the settings of its lines.
+    fn violin_gear(&mut self, ui: &mut Ui, r: Rect) {
+        let resp = ui
+            .interact(r, ui.id().with("violin-gear"), Sense::click())
+            .on_hover_text("Finger lines");
+        ui.painter().rect_filled(
+            r,
+            4.0,
+            Color32::from_gray(if resp.hovered() { 96 } else { 70 }),
+        );
+        ui.painter().text(
+            r.center(),
+            Align2::CENTER_CENTER,
+            "\u{2699}",
+            FontId::proportional(17.0),
+            Color32::WHITE,
+        );
+        let mut v = self.prefs.violin_lines.clone();
+        egui::Popup::menu(&resp)
+            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+            .show(|ui| {
+                ui.checkbox(&mut v.show, "Show finger lines");
+                ui.add_enabled_ui(v.show, |ui| {
+                    ui.add(egui::Slider::new(&mut v.width, 1..=10).text("Width"));
+                    ui.add(
+                        egui::Slider::new(&mut v.transparency, 0..=90)
+                            .suffix("%")
+                            .text("Transparency"),
+                    );
+                    ui.horizontal(|ui| {
+                        for (name, color) in violin::LINE_COLORS {
+                            ui.radio_value(&mut v.color, color, name);
+                        }
+                    });
+                    ui.separator();
+                    ui.label(RichText::new("Lines at").strong());
+                    for (place, name) in violin::PLACES {
+                        let mut on = v.marks(place);
+                        if ui.checkbox(&mut on, name).changed() {
+                            v.set(place, on);
+                        }
+                    }
+                });
+                if ui.button("Reset").clicked() {
+                    v = violin::Lines::default();
+                }
+            });
+        if v != self.prefs.violin_lines {
+            self.prefs.violin_lines = v;
+            self.prefs.save();
         }
     }
 

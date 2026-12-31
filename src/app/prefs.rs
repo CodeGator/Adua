@@ -205,6 +205,8 @@ pub struct Prefs {
     pub voice_high: Option<u8>,
     /// What the drumkit view shows (its gear button).
     pub drum_view: super::drumview::DrumViewPrefs,
+    /// The lines across the violin view's neck (its gear button).
+    pub violin_lines: crate::violin::Lines,
     /// Reopen the files that were open when Adua was last closed.
     pub reopen_last: bool,
     pub update_check: UpdateCheck,
@@ -298,6 +300,7 @@ impl Default for Prefs {
             voice_low: None,
             voice_high: None,
             drum_view: Default::default(),
+            violin_lines: Default::default(),
             reopen_last: false,
             update_check: UpdateCheck::Never,
             last_update_check: 0,

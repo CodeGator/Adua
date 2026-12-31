@@ -32,6 +32,10 @@ const MOST_SIGNATURE: u64 = 32 * 1024;
 pub const FINISH: &str = "--finish-update";
 /// Starts the argument that tells a restarted Adua how the installer ended.
 pub const AFTER: &str = "--after-update=";
+/// The ending the helper reports when it didn't run the installer: the file was no longer the
+/// one that had been checked. (The installer's own endings are never negative, but for -1
+/// when it couldn't be started.)
+const CHANGED: i32 = -2;
 /// Begins the name of each folder an update is prepared in.
 const FOLDER: &str = "Adua-update-";
 /// An installer larger than this isn't Adua's.
@@ -69,6 +73,8 @@ impl Scope {
 #[derive(Clone, Debug)]
 pub struct Ready {
     msi: PathBuf,
+    /// The installer's signed checksum, for the helper to hold it to.
+    sum: String,
     helper: PathBuf,
     scope: Scope,
 }
@@ -80,6 +86,7 @@ impl Ready {
         let nowhere = std::env::temp_dir().join("adua-no-such-folder");
         Ready {
             msi: nowhere.join("a.msi"),
+            sum: "0".repeat(64),
             helper: nowhere.join("adua-update.exe"),
             scope: Scope::User,
         }
@@ -162,8 +169,7 @@ pub fn expected_sum(sums: &str, name: &str) -> Option<String> {
     })
 }
 
-fn sha256_of(path: &Path) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
+fn sha256_of(mut file: impl Read) -> std::io::Result<String> {
     let mut hash = Sha256::new();
     let mut block = vec![0u8; 64 * 1024];
     loop {
@@ -185,15 +191,34 @@ fn verify_sums(sums: &str, signature: &str, key: &str) -> Result<(), UpdateError
         .map_err(|_| UpdateError::WrongSignature)
 }
 
-/// Whether the file at `path` is the one the list of sums names `name`.
-fn check(path: &Path, sums: &str, name: &str) -> Result<(), UpdateError> {
+/// Whether the file at `path` is the one the list of sums names `name`. Gives its sum.
+fn check(path: &Path, sums: &str, name: &str) -> Result<String, UpdateError> {
     let want = expected_sum(sums, name).ok_or(UpdateError::NotListed)?;
-    let got = sha256_of(path).map_err(|e| UpdateError::Io("The download couldn't be read", e))?;
+    let got = std::fs::File::open(path)
+        .and_then(sha256_of)
+        .map_err(|e| UpdateError::Io("The download couldn't be read", e))?;
     if got == want {
-        Ok(())
+        Ok(got)
     } else {
         Err(UpdateError::Mismatch)
     }
+}
+
+/// The installer, if it is still the file with `sum`, held so that it can't be written over,
+/// renamed or removed for as long as this is kept. It waited in a folder any program of the
+/// person's can write to while Adua closed, and an installer for everyone gets the person's
+/// permission to change the computer.
+fn hold(msi: &Path, sum: &str) -> Option<std::fs::File> {
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_SHARE_READ alone: others (the installer) may read it, and no more.
+        open.share_mode(1);
+    }
+    let mut file = open.open(msi).ok()?;
+    (sha256_of(&mut file).ok()? == sum).then_some(file)
 }
 
 /// Fetches `url` into the file `to` with `curl`, calling `progress` with the bytes so far.
@@ -322,12 +347,17 @@ fn prepare(
     verify_sums(&sums, &signature, UPDATE_KEY)?;
     let msi = folder.join(&package.name);
     fetch_file(&package.url, &msi, LARGEST, cancel, progress)?;
-    check(&msi, &sums, &package.name)?;
+    let sum = check(&msi, &sums, &package.name)?;
     let helper = folder.join("adua-update.exe");
     std::env::current_exe()
         .and_then(|own| std::fs::copy(own, &helper))
         .map_err(|e| UpdateError::Io("The update couldn't be prepared", e))?;
-    Ok(Ready { msi, helper, scope })
+    Ok(Ready {
+        msi,
+        sum,
+        helper,
+        scope,
+    })
 }
 
 /// Starts the helper, which waits for this run to end.
@@ -338,7 +368,8 @@ pub fn start_helper(ready: &Ready) -> std::io::Result<()> {
         .arg(std::process::id().to_string())
         .arg(ready.scope.word())
         .arg(&ready.msi)
-        .arg(own);
+        .arg(own)
+        .arg(&ready.sum);
     if let Some(folder) = ready.helper.parent() {
         // Not the program's folder, which the installer is about to change.
         cmd.current_dir(folder);
@@ -362,9 +393,10 @@ fn installer_args(msi: &Path, scope: Scope) -> Vec<OsString> {
     args
 }
 
-/// The helper's whole run (`--finish-update <process> <user|machine> <installer> <program>`).
+/// The helper's whole run
+/// (`--finish-update <process> <user|machine> <installer> <program> <installer's sum>`).
 pub fn finish(args: &[OsString]) {
-    let [process, scope, msi, program] = args else {
+    let [process, scope, msi, program, sum] = args else {
         return;
     };
     let Some(process) = process.to_str().and_then(|p| p.parse::<u32>().ok()) else {
@@ -379,10 +411,17 @@ pub fn finish(args: &[OsString]) {
     if !windows::wait_for(process, Duration::from_secs(120)) {
         return;
     }
-    let status = Command::new(windows::msiexec())
-        .args(installer_args(Path::new(msi), scope))
-        .status();
-    let code = status.ok().and_then(|s| s.code()).unwrap_or(-1);
+    let msi = Path::new(msi);
+    let code = match sum.to_str().and_then(|sum| hold(msi, sum)) {
+        Some(held) => {
+            let status = Command::new(windows::msiexec())
+                .args(installer_args(msi, scope))
+                .status();
+            drop(held);
+            status.ok().and_then(|s| s.code()).unwrap_or(-1)
+        }
+        None => CHANGED,
+    };
     let program = Path::new(program);
     let mut again = Command::new(program);
     again.arg(format!("{AFTER}{code}"));
@@ -397,6 +436,7 @@ pub fn failure(code: i32) -> Option<String> {
     match code {
         // 3010: installed, and Windows would like a restart.
         0 | 3010 => None,
+        CHANGED => Some("the installer was no longer the file Adua had checked".into()),
         1602 => Some("it was cancelled".into()),
         1618 => Some("another installation was under way".into()),
         _ => Some(format!("the installer ended with error {code}")),
@@ -610,6 +650,27 @@ RWQf6LRCGA9i53mlYecO4IzT51TGPpvWucNSCh1CBM0QTaLn73Y7GFO3";
 RUQf6LRCGA9i559r3g7V1qNyJDApGip8MfqcadIgT9CuhV3EMhHoN1mGTkUidF/z7SrlQgXdy8ofjb7bNJJylDOocrCo8KLzZwo=\n\
 trusted comment: timestamp:1556193335\tfile:test\n\
 y/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==";
+
+    #[test]
+    fn the_installer_is_held_only_while_it_is_the_one_that_was_checked() {
+        let file = std::env::temp_dir().join(format!("adua-held-{}.msi", std::process::id()));
+        std::fs::write(&file, b"abc").unwrap();
+        let held = hold(&file, ABC).expect("it is the file");
+        // Others may read it, but not change it, move it or take it away.
+        #[cfg(windows)]
+        {
+            assert_eq!(std::fs::read(&file).unwrap(), b"abc");
+            assert!(std::fs::write(&file, b"abd").is_err());
+            assert!(std::fs::rename(&file, file.with_extension("old")).is_err());
+            assert!(std::fs::remove_file(&file).is_err());
+        }
+        drop(held);
+        std::fs::write(&file, b"abd").unwrap();
+        assert!(hold(&file, ABC).is_none(), "changed");
+        std::fs::remove_file(&file).unwrap();
+        assert!(hold(&file, ABC).is_none(), "gone");
+        assert!(failure(CHANGED).unwrap().contains("checked"));
+    }
 
     #[test]
     fn only_the_keys_own_signature_of_the_exact_sums_is_believed() {

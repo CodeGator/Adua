@@ -268,6 +268,12 @@ refuses on the `release` branch); commit it and back the secret key up. The sign
 10 KB (SLH-DSA), hence the 32 KiB limit in `updater.rs`. Copies older than the first signed
 release have no check; the chain is proven only by updating from a signed release to the next.
 
+**Run as checked.** The installer waits in the temporary folder while Adua closes, so the helper is
+given its sum, checks it again and holds the file against writing, renaming and removal until
+`msiexec` has ended (`hold` in `updater.rs`; `msiexec` opening a file held so was tried with
+`msiexec /a`, 2026-12-31). The helper is a copy of the running version, so this works from the first
+update made by a version that has it.
+
 Pushing to `release` again before publishing updates the same draft: it replaces the files,
 removes the signature (it would no longer match),
 moves it to the new commit and generates the notes again (so edit them last). If that version is

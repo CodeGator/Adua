@@ -8,7 +8,7 @@
 //! most Linux systems, on a separate thread so the window never freezes.
 
 use super::{App, Pending};
-use crate::updater::{self, Package, Ready, Scope};
+use crate::updater::{self, Package, Ready, Scope, UpdateError};
 use egui::{Align2, Color32, RichText, Vec2};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -63,7 +63,7 @@ struct Download {
 
 enum Progress {
     Got(u64),
-    Done(Result<Ready, String>),
+    Done(Result<Ready, UpdateError>),
 }
 
 /// The installer of release `latest` among the answer's files, if it and the checksums are there.
@@ -290,7 +290,7 @@ impl App {
         self.help.update.download = None;
         match done {
             _ if cancelled => {}
-            Err(why) => self.help.update.problem = Some(why),
+            Err(why) => self.help.update.problem = Some(why.to_string()),
             Ok(_) if updater::others_running() => {
                 self.help.update.problem = Some(
                     "Another Adua window is open. Close it, then click Update now again.".into(),

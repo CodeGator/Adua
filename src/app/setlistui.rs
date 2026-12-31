@@ -169,7 +169,7 @@ impl App {
                 self.allow_hosts(hosts);
             }
             Do::AddOpen => {
-                if let Some(p) = self.file.path.clone() {
+                if let Some(p) = self.doc.path.clone() {
                     self.add_to_set_list(vec![p]);
                 }
             }
@@ -244,7 +244,7 @@ impl App {
 
     pub(super) fn set_list_window(&mut self, ctx: &Context) {
         let open_chart =
-            self.chart.is_some() && self.file.path.as_deref().is_some_and(setlist::is_song_path);
+            self.doc.chart.is_some() && self.doc.path.as_deref().is_some_and(setlist::is_song_path);
         let waiting = self.waiting_hosts();
         let allowed = self.prefs.network_hosts.clone();
         // MIDI switches move the selection, unless a question or Preferences is in front.

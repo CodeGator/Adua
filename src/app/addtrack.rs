@@ -557,15 +557,15 @@ impl App {
         } else if let Some(t) = track {
             self.tools.add_track.open = false;
             if new_doc {
-                self.file.song.tracks = vec![t];
-                self.file.song.normalize();
-                self.cursor.track = 0;
+                self.doc.song.tracks = vec![t];
+                self.doc.song.normalize();
+                self.doc.cursor.track = 0;
                 self.clamp_cursor();
                 self.play.total_secs = self.song_seconds();
                 self.status = "Track added. Click a string and type fret numbers.".into();
             } else {
                 self.edit(move |s, _, _, _, _| s.tracks.push(t));
-                self.cursor.track = self.file.song.tracks.len() - 1;
+                self.doc.cursor.track = self.doc.song.tracks.len() - 1;
                 self.clamp_cursor();
             }
         }
@@ -597,7 +597,7 @@ impl App {
                 .map(|(s, &p)| Note::new(num::fit::<u8>(s), p))
                 .collect(),
         };
-        let ti = self.cursor.track;
+        let ti = self.doc.cursor.track;
         let notes = notes.iter().enumerate().map(|(k, n)| {
             let mut ev = crate::audio::note_preview(t, ti, n, sr);
             ev.start = num::whole::<u64>(k as f32 * sr * 0.3);

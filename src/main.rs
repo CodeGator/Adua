@@ -11,6 +11,7 @@ mod chart;
 mod chartnum;
 mod chordpro;
 mod chordshape;
+mod crash;
 mod ear;
 mod fontspec;
 mod fretboard;
@@ -35,7 +36,9 @@ mod violin;
 // What the app is built on, under the names its modules use (see `crates/`).
 use adua_audio::{audio, midi, tuner};
 use adua_formats::{fileio, gp5write, gpif, gpifwrite, gpx, musicxml, textmidi};
-use adua_model::{chordname, drums, gm, model, notation, num, safefile, sounds, style, trackicon};
+use adua_model::{
+    chordname, drums, gm, limits, model, notation, num, safefile, sounds, style, trackicon,
+};
 
 /// The name the app had up to version 0.14.0. What was made under it is still read: the
 /// settings folder, the saved Claude API key and the hidden notes in `.gp` files.
@@ -309,6 +312,10 @@ fn main() -> eframe::Result {
         options.event_loop_builder = Some(Box::new(|b| {
             b.with_activate_ignoring_other_apps(false);
         }));
+    }
+    // A crash leaves a note for the next start (not while taking a picture for a check).
+    if !screenshot && let Some(dir) = surroundings::settings_dir() {
+        crash::install(dir);
     }
     // Before anything reads the settings.
     // The splash screen is a program of its own, run to its end before the real window is made:

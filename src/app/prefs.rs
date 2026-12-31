@@ -708,7 +708,7 @@ impl App {
             _ => None,
         };
         if let Some(s) = style {
-            self.file.song.style = s;
+            self.doc.song.style = s;
         }
         let (std, tab) = match self.prefs.force_notation {
             1 => (true, true),
@@ -716,7 +716,7 @@ impl App {
             3 => (false, true),
             _ => return,
         };
-        for t in self.file.song.tracks.iter_mut().filter(|t| t.has_strings()) {
+        for t in self.doc.song.tracks.iter_mut().filter(|t| t.has_strings()) {
             t.show_std = std;
             t.show_tab = tab;
         }
@@ -737,7 +737,7 @@ impl App {
         for (i, d) in self.open.tabs.iter().enumerate() {
             let p = match d {
                 Some(d) => d.path.clone(),
-                None if i == self.open.active => self.file.path.clone(),
+                None if i == self.open.active => self.doc.path.clone(),
                 None => None,
             };
             if let Some(p) = p
@@ -1572,7 +1572,7 @@ impl App {
         }
         if self.play.playing
             || self.browse.show
-            || self.chart.is_some()
+            || self.doc.chart.is_some()
             || self.stage.is_some()
             || self.tools.prefs_dlg.is_some()
         {
@@ -1601,7 +1601,7 @@ impl App {
         for &pitch in pitches {
             // A single note starts from the cursor's string; a chord takes the lowest frets.
             let prefer = if pitches.len() == 1 {
-                self.cursor.string
+                self.doc.cursor.string
             } else {
                 usize::MAX
             };
@@ -1631,7 +1631,7 @@ impl App {
     /// Whether a note of this track is left to the MIDI device alone.
     pub(super) fn device_plays(&self, track: usize) -> bool {
         let midi = self
-            .file
+            .doc
             .song
             .tracks
             .get(track)
@@ -1656,7 +1656,7 @@ impl App {
     /// and not only from the next Play.
     fn send_midi_link(&self) {
         if let Some(a) = &self.play.audio {
-            self.midi.setup_tracks(&self.file.song.tracks);
+            self.midi.setup_tracks(&self.doc.song.tracks);
             a.set_midi(crate::audio::MidiLink {
                 tx: self.midi.sender(),
                 mute_builtin: self.mute_builtin(),

@@ -61,7 +61,7 @@ fn saved_styles() -> Vec<PathBuf> {
 }
 
 fn load_style(p: &std::path::Path) -> Result<Stylesheet, String> {
-    let d = std::fs::read(p).map_err(|e| e.to_string())?;
+    let d = crate::limits::read_file(p, crate::limits::MAX_UNPACKED).map_err(|e| e.to_string())?;
     serde_json::from_slice::<Stylesheet>(&d)
         .map(Stylesheet::fixed)
         .map_err(|e| format!("Not a stylesheet: {e}"))
@@ -284,7 +284,7 @@ impl App {
     pub(super) fn open_stylesheet(&mut self) {
         self.tools.style_dlg = Some(StyleDlg {
             tab: 0,
-            draft: self.file.song.style.clone(),
+            draft: self.doc.song.style.clone(),
             other_pages: false,
             symbol: 0,
             note: String::new(),
@@ -292,9 +292,9 @@ impl App {
     }
 
     fn apply_style(&mut self, st: Stylesheet) {
-        if st != self.file.song.style {
+        if st != self.doc.song.style {
             self.snapshot();
-            self.file.song.style = st;
+            self.doc.song.style = st;
             self.status = "Stylesheet applied.".into();
         }
     }

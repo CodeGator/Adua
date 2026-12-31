@@ -57,9 +57,9 @@ impl App {
 
     /// View > Spacing Tools > Reset Spacing.
     pub(super) fn reset_design_spacing(&mut self) {
-        if design::any_changed(&self.file.song) {
+        if design::any_changed(&self.doc.song) {
             self.snapshot();
-            self.file.song.edit_layout(design::reset_all_spacing);
+            self.doc.song.edit_layout(design::reset_all_spacing);
             self.status = "Bar widths and beat places are back to normal.".into();
         }
     }
@@ -164,7 +164,7 @@ impl App {
                     // It moves the beat (the one at that time in every track) sideways in its bar.
                     for (bi, bar) in sys.bars.iter().enumerate().filter(|(_, b)| b.run == 1) {
                         let mut tick = 0u32;
-                        for (k, beat) in self.file.song.tracks[blk.ti].bars[bar.bar]
+                        for (k, beat) in self.doc.song.tracks[blk.ti].bars[bar.bar]
                             .beats
                             .iter()
                             .enumerate()
@@ -183,10 +183,10 @@ impl App {
                                 beat_id(bi, col),
                                 Sense::drag(),
                             );
-                            let master = &self.file.song.master[bar.bar];
+                            let master = &self.doc.song.master[bar.bar];
                             let moved = master.shift_at(t) != 0.0
                                 || self
-                                    .file
+                                    .doc
                                     .song
                                     .layout_at(bar.bar)
                                     .beat_pos
@@ -265,9 +265,9 @@ impl App {
                             egui::Id::new(("design-bar", pane, si, i)),
                             Sense::drag(),
                         );
-                        let master = &self.file.song.master[bar.bar];
-                        let changed = master.stretch != 1.0
-                            || self.file.song.layout_at(bar.bar).width_by_hand;
+                        let master = &self.doc.song.master[bar.bar];
+                        let changed =
+                            master.stretch != 1.0 || self.doc.song.layout_at(bar.bar).width_by_hand;
                         let on = r.hovered() || r.dragged();
                         if show || changed {
                             let (fill, line) = if changed {
@@ -320,7 +320,7 @@ impl App {
                 let any = sys
                     .bars
                     .iter()
-                    .any(|b| design::bar_changed(&self.file.song, b.bar));
+                    .any(|b| design::bar_changed(&self.doc.song, b.bar));
                 let x0 = o.x + last.x + last.w + 4.0 + SIZE * 0.5;
                 for (k, (what, tip, ok, dy)) in [
                     (
@@ -379,7 +379,7 @@ impl App {
                 Change::Start => self.snapshot(),
                 Change::Boundary { line, i, dx, mm } => {
                     // Widths belong to a line as it is, so the lines are pinned as they are.
-                    self.file.song.edit_layout(|song| {
+                    self.doc.song.edit_layout(|song| {
                         if design::drag_boundary(song, &line, i, dx, mm) {
                             design::freeze(song, &lines);
                         }
@@ -393,25 +393,25 @@ impl App {
                     col,
                     dx,
                 } => {
-                    self.file.song.edit_layout(|song| {
+                    self.doc.song.edit_layout(|song| {
                         design::drag_beat(song, bar, &ticks, &at, span, (col, dx))
                     });
                 }
                 Change::Add(si) => {
                     self.snapshot();
-                    self.file
+                    self.doc
                         .song
                         .edit_layout(|song| design::add_bar(song, &lines, si));
                 }
                 Change::Remove(si) => {
                     self.snapshot();
-                    self.file
+                    self.doc
                         .song
                         .edit_layout(|song| design::remove_bar(song, &lines, si));
                 }
                 Change::Reset(si) => {
                     self.snapshot();
-                    self.file
+                    self.doc
                         .song
                         .edit_layout(|song| design::reset_spacing(song, &lines[si]));
                 }

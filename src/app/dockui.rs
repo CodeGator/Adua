@@ -299,7 +299,7 @@ impl App {
     /// Returns where the score was drawn.
     pub(super) fn dock_ui(&mut self, ui: &mut Ui) -> Rect {
         let mut state = std::mem::replace(&mut self.layout.dock, DockState::new(vec![]));
-        dock::tidy_score_bar(&mut state);
+        dock::tidy(&mut state);
         self.layout.busy = true;
         self.view.tracks_rect = None;
         let style = dock_style(ui);

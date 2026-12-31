@@ -89,20 +89,20 @@ impl App {
     /// The bars that would go along: the selected ones, or the one at the cursor, and what they
     /// look like as text. None for a track without strings, which has no tablature.
     fn ai_bars(&self) -> Option<(usize, usize, String)> {
-        let track = self.file.song.tracks.get(self.cursor.track)?;
+        let track = self.doc.song.tracks.get(self.doc.cursor.track)?;
         if !track.has_strings() || track.bars.is_empty() {
             return None;
         }
         let (a, b) = match self.selection() {
             Some((sa, sb)) => (sa.0, sb.0),
-            None => (self.cursor.bar, self.cursor.bar),
+            None => (self.doc.cursor.bar, self.doc.cursor.bar),
         };
         let a = a.min(track.bars.len() - 1);
         let b = b.min(track.bars.len() - 1).min(a + MAX_BARS - 1);
         // A song of just these bars: no title, artist or file name goes with them.
         let mut s = Song::new_blank();
-        s.tempo = self.file.song.tempo;
-        s.master = self.file.song.master[a..=b].to_vec();
+        s.tempo = self.doc.song.tempo;
+        s.master = self.doc.song.master[a..=b].to_vec();
         s.tracks = vec![Track {
             name: track.name.clone(),
             instrument: track.instrument,
@@ -112,7 +112,7 @@ impl App {
             ..Track::default()
         }];
         let tab = crate::textmidi::export_ascii(&s, 0);
-        let mb = &self.file.song.master[a];
+        let mb = &self.doc.song.master[a];
         let head = format!(
             "Bars {} to {} of the track \"{}\" (key {}, {}/{}):",
             a + 1,
@@ -135,7 +135,7 @@ impl App {
     /// current track, so a question about a few bars has the rest of the music for context. A
     /// few bars can use two notes, which fit dozens of scales. None for a track without strings.
     fn ai_track_summary(&self) -> Option<String> {
-        let track = self.file.song.tracks.get(self.cursor.track)?;
+        let track = self.doc.song.tracks.get(self.doc.cursor.track)?;
         if !track.has_strings() || track.bars.is_empty() {
             return None;
         }
@@ -145,7 +145,7 @@ impl App {
             return None;
         }
         let key = self
-            .file
+            .doc
             .song
             .master
             .first()
@@ -159,10 +159,10 @@ impl App {
     /// is on. The program decides, so there is nothing to tick. None for a chord chart, which
     /// has no score.
     fn ai_context(&self) -> Option<String> {
-        if self.chart.is_some() {
+        if self.doc.chart.is_some() {
             return None;
         }
-        let mut parts: Vec<String> = vec![aitext::outline(&self.file.song)];
+        let mut parts: Vec<String> = vec![aitext::outline(&self.doc.song)];
         if let Some(summary) = self.ai_track_summary() {
             parts.push(summary);
         }

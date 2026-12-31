@@ -28,6 +28,7 @@ mod curveedit;
 mod designmode;
 mod dock;
 mod dockui;
+mod document;
 mod drumview;
 mod earui;
 mod expression;
@@ -160,8 +161,6 @@ pub struct App {
     open_sound: Option<usize>,
     /// The slow work under way, if any.
     job: Option<jobs::Job>,
-    /// The chord chart being edited, when one is open (instead of a score).
-    chart: Option<chartui::ChartState>,
     /// Whether Insert and Delete were held at the last frame (Windows hides some of their shortcuts).
     ins_down: bool,
     del_down: bool,
@@ -213,14 +212,8 @@ pub struct App {
     lyrics: state::LyricsView,
     /// What was cut or copied.
     clip: state::Clipboards,
-    /// Undo and redo.
-    history: state::History,
-    /// Colour laid over the score: never saved, with undo of its own (`markup.rs`).
-    markup: crate::markup::Markup,
-    /// The song showing, and the file it belongs to.
-    file: state::OpenFile,
-    /// Where editing happens.
-    cursor: state::Cursor,
+    /// The file showing: its song or chart, cursor and undo.
+    doc: document::Document,
     /// The open files.
     open: state::Tabs,
     /// The tools and the windows that open over the score.
@@ -308,7 +301,6 @@ impl App {
             show_transposition: false,
             open_sound: None,
             job: None,
-            chart: None,
             ins_down: false,
             del_down: false,
             prefs: if own_settings {
@@ -479,25 +471,9 @@ impl App {
                 last_copy_all: false,
                 mark: false,
             },
-            history: state::History {
-                undo: vec![],
-                redo: vec![],
-            },
-            markup: crate::markup::Markup::default(),
-            file: state::OpenFile {
+            doc: document::Document {
                 song: Song::demo(),
-                path: None,
-                dirty: false,
-                save_hint: None,
-            },
-            cursor: state::Cursor {
-                track: 0,
-                bar: 0,
-                beat: 0,
-                string: 0,
-                voice: 0,
-                sel_anchor: None,
-                std: None,
+                ..Default::default()
             },
             open: state::Tabs {
                 tabs: vec![],
@@ -555,7 +531,7 @@ impl App {
             app.open_path_now(p);
         }
         if let Some(b) = bar {
-            app.cursor.bar = b.saturating_sub(1);
+            app.doc.cursor.bar = b.saturating_sub(1);
             app.clamp_cursor();
             app.view.scroll_to_cursor = true;
         }
@@ -567,7 +543,7 @@ impl App {
             app.set_zoom(z);
         }
         if let Some(t) = track {
-            app.cursor.track = t.saturating_sub(1);
+            app.doc.cursor.track = t.saturating_sub(1);
             app.clamp_cursor();
         }
         app.play.total_secs = app.song_seconds();
@@ -587,6 +563,12 @@ impl App {
         // Last, so that anything recovered is what shows.
         if own_settings && let Some(dir) = home::app_dir() {
             app.start_recovery(&dir.join("recovery"));
+            if let Some(note) = crate::crash::take(&dir) {
+                notice::error(&format!(
+                    "Adua closed unexpectedly the last time. Where it happened is noted in {}.",
+                    note.display()
+                ));
+            }
         }
         app
     }
@@ -598,13 +580,13 @@ impl App {
                 "keyboard" => app.show_panel(dock::Pane::Keyboard),
                 "falling" => {
                     if let Some(i) = app
-                        .file
+                        .doc
                         .song
                         .tracks
                         .iter()
                         .position(|t| t.kind() == InstrumentType::Keyboard)
                     {
-                        app.cursor.track = i;
+                        app.doc.cursor.track = i;
                     }
                     app.set_falling(true);
                 }
@@ -613,9 +595,9 @@ impl App {
                     if let Some(i) = p["falling=".len()..]
                         .parse::<usize>()
                         .ok()
-                        .filter(|i| *i < app.file.song.tracks.len())
+                        .filter(|i| *i < app.doc.song.tracks.len())
                     {
-                        app.cursor.track = i;
+                        app.doc.cursor.track = i;
                     }
                     app.set_falling(true);
                 }
@@ -627,8 +609,8 @@ impl App {
                 // The violin view, on the song's first violin track.
                 "violin" => {
                     let of = |t: &Track| t.instrument == Instrument::Violin;
-                    if let Some(i) = app.file.song.tracks.iter().position(of) {
-                        app.cursor.track = i;
+                    if let Some(i) = app.doc.song.tracks.iter().position(of) {
+                        app.doc.cursor.track = i;
                     }
                     app.show_panel(dock::Pane::Violin);
                 }
@@ -637,13 +619,13 @@ impl App {
                 // The drum staff view, or the drum kit view, on the song's first drum track.
                 "drums" | "kit" => {
                     if let Some(t) = app
-                        .file
+                        .doc
                         .song
                         .tracks
                         .iter()
                         .position(|t| t.kind() == InstrumentType::Drums)
                     {
-                        app.cursor.track = t;
+                        app.doc.cursor.track = t;
                         app.clamp_cursor();
                     }
                     app.show_panel(if part == "kit" {
@@ -686,11 +668,11 @@ impl App {
                 "numbers" => {
                     // The numbered lane on every track, with a tie, a grace note, a three-note chord
                     // and a triplet in bar 2 of the first track, for checking.
-                    app.file.song.numbers_check();
+                    app.doc.song.numbers_check();
                 }
                 "short" => {
                     // Bar 1 one beat short and bar 2 half a beat long, for checking.
-                    let t = &mut app.file.song.tracks[0];
+                    let t = &mut app.doc.song.tracks[0];
                     t.bars[0].beats.pop();
                     t.bars[0].beats.pop();
                     let extra = t.bars[1].beats[0].clone();
@@ -706,7 +688,7 @@ impl App {
                 }
                 "eq" => {
                     // The first track's equalizer turned, and the Focus knob, for checking.
-                    let e = &mut app.file.song.tracks[0].equalizer;
+                    let e = &mut app.doc.song.tracks[0].equalizer;
                     e.on = true;
                     e.knobs = [0.5, 0.622, 0.403, 0.5, 0.5, 0.684, 0.5, 0.324, 0.5];
                     app.mixer.eq_track = Some(0);
@@ -743,19 +725,19 @@ impl App {
                 }
                 "band" => {
                     // A band with vocals, piano, guitar, bass and drums, for checking.
-                    app.file.song = home::band_song();
-                    app.cursor.track = 0;
-                    app.cursor.bar = 0;
-                    app.cursor.beat = 0;
+                    app.doc.song = home::band_song();
+                    app.doc.cursor.track = 0;
+                    app.doc.cursor.bar = 0;
+                    app.doc.cursor.beat = 0;
                     app.play.total_secs = app.song_seconds();
                 }
                 "ring" => {
                     // Select bars 3-4 and turn let ring on, for checking.
-                    app.cursor.bar = 2;
-                    app.cursor.beat = 0;
-                    app.cursor.sel_anchor = Some((2, 0));
-                    app.cursor.bar = 3;
-                    app.cursor.beat = app.file.song.tracks[0].bars[3].beats.len() - 1;
+                    app.doc.cursor.bar = 2;
+                    app.doc.cursor.beat = 0;
+                    app.doc.cursor.sel_anchor = Some((2, 0));
+                    app.doc.cursor.bar = 3;
+                    app.doc.cursor.beat = app.doc.song.tracks[0].bars[3].beats.len() - 1;
                     app.toggle_note_flag("Let ring", |n| &mut n.let_ring);
                 }
                 "beat" => app.open_popup(popups::Popup::Text),
@@ -781,7 +763,7 @@ impl App {
                     let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
                     st.doc.look.columns = 3;
                     st.tab = 0;
-                    app.chart = Some(st);
+                    app.doc.chart = Some(st);
                     app.browse.show = false;
                     app.status =
                         "Three columns: lines flow down each column, then on to the next.".into();
@@ -790,7 +772,7 @@ impl App {
                     let mut chart = crate::chart::ChordChart::sample();
                     chart.transpose(-1, crate::chart::Spelling::Auto, None);
                     chart.tuning.clear();
-                    app.chart = Some(chartui::ChartState::new(chart));
+                    app.doc.chart = Some(chartui::ChartState::new(chart));
                     app.browse.show = false;
                     app.show_keyfit();
                     app.tools.keyfit.voice = part == "keyfit";
@@ -801,10 +783,10 @@ impl App {
                     let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
                     st.sel = 1;
                     app.prefs.claude_code_on = true;
-                    app.chart = Some(st);
+                    app.doc.chart = Some(st);
                     app.browse.show = false;
                     app.open_suggest_chords();
-                    if let Some(st) = &mut app.chart {
+                    if let Some(st) = &mut app.doc.chart {
                         let words = st
                             .doc
                             .sections
@@ -830,14 +812,14 @@ impl App {
                         .text
                         .push_str("\n[Badd9]Weird [F#m7b5]chords [G6/9]too [D/F#]");
                     st.diagrams_open = true;
-                    app.chart = Some(st);
+                    app.doc.chart = Some(st);
                     app.browse.show = false;
                     app.status = "Chord diagrams are worked out from the chord names.".into();
                 }
                 "charttime" | "chartkey" => {
                     let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
                     st.tab = 0;
-                    app.chart = Some(st);
+                    app.doc.chart = Some(st);
                     app.browse.show = false;
                     app.open_chart_sig(part == "charttime");
                     app.status = "The chart's key and time use the score's editors.".into();
@@ -849,7 +831,7 @@ impl App {
                         .set_tempo_points(&[(0, 63, false), (10, 58, true), (11, 66, false)]);
                     st.tempo_open = true;
                     st.tempo_ed.sel = 10;
-                    app.chart = Some(st);
+                    app.doc.chart = Some(st);
                     app.browse.show = false;
                     app.status = "The chart's BPM opens the same tempo editor as a score's.".into();
                 }
@@ -879,13 +861,13 @@ impl App {
                 }
                 "accidentals" => {
                     // The bass line with a sharp on its first note and a flat on its second.
-                    app.cursor.track = 1;
-                    app.cursor.bar = 0;
-                    app.cursor.beat = 0;
+                    app.doc.cursor.track = 1;
+                    app.doc.cursor.bar = 0;
+                    app.doc.cursor.beat = 0;
                     app.set_accidental(1);
-                    app.cursor.beat = 1;
+                    app.doc.cursor.beat = 1;
                     app.set_accidental(-1);
-                    app.cursor.beat = 0;
+                    app.doc.cursor.beat = 0;
                 }
                 "batch" => app.open_batch(),
                 _ => Self::apply_show_more(app, ctx, part),
@@ -899,15 +881,15 @@ impl App {
             "tabs" | "tabshome" | "tabschart" | "quitprompt" => {
                 // Several files open at once: the demo song, a chord chart and a new song.
                 app.begin_new_doc();
-                app.file.song = Song::demo();
+                app.doc.song = Song::demo();
                 app.reset_after_load();
                 app.browse.show = false;
                 app.new_chart();
-                if let Some(c) = app.chart.as_mut() {
+                if let Some(c) = app.doc.chart.as_mut() {
                     c.doc = crate::chart::ChordChart::sample();
                 }
                 app.request(Pending::Template(0));
-                app.file.song.title = "Waltz in Three".into();
+                app.doc.song.title = "Waltz in Three".into();
                 // Show the first tab, or the chart, or the start screen.
                 match part {
                     "tabschart" => app.switch_to(1),
@@ -919,7 +901,7 @@ impl App {
                 }
                 if part == "quitprompt" {
                     // Closing the window with two files that have unsaved changes.
-                    app.file.dirty = true;
+                    app.doc.dirty = true;
                     if let Some(Some(d)) = app.open.tabs.get_mut(2) {
                         d.dirty = true;
                     }
@@ -934,12 +916,12 @@ impl App {
                 let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
                 // Verse 2 one place earlier, as with the Sections list's up button.
                 st.sel = st.doc.move_section(2, -1);
-                app.chart = Some(st);
+                app.doc.chart = Some(st);
                 app.browse.show = false;
                 app.status = "Verse 2 moved before Verse 1: the map and the chart follow.".into();
             }
             "transpose" => {
-                app.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
+                app.doc.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
                 app.browse.show = false;
                 app.open_transpose(None);
                 app.status = "Transpose: by half steps or to a key; the preview shows each chord's new name.".into();
@@ -949,7 +931,7 @@ impl App {
                 if part == "chartstage" {
                     st.doc.look = crate::chart::ChartLook::stage();
                 }
-                app.chart = Some(st);
+                app.doc.chart = Some(st);
                 app.browse.show = false;
                 match part {
                     "chartstyle" => app.open_chart_style(0),
@@ -961,7 +943,7 @@ impl App {
                     "The chart's stylesheet sets its fonts, colours and columns (F7).".into();
             }
             "chart" => {
-                app.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
+                app.doc.chart = Some(chartui::ChartState::new(crate::chart::ChordChart::sample()));
                 app.browse.show = false;
                 app.status =
                     "Click a section on the page to edit it; rearrange the song in the map.".into();
@@ -975,8 +957,8 @@ impl App {
             }
             // A muted and a soloed track, for checking the header buttons.
             "mutesolo" => {
-                app.file.song.tracks[0].mute = true;
-                if let Some(t) = app.file.song.tracks.get_mut(1) {
+                app.doc.song.tracks[0].mute = true;
+                if let Some(t) = app.doc.song.tracks.get_mut(1) {
                     t.solo = true;
                 }
             }
@@ -989,7 +971,7 @@ impl App {
             "arpdown" => app.open_popup(popups::Popup::ArpeggioDown),
             // A sample of the palette's newer marks on the demo, for checking pictures.
             "newmarks" => {
-                let t = &mut app.file.song.tracks[0];
+                let t = &mut app.doc.song.tracks[0];
                 t.bars[0].beats[0].fx.timer = true;
                 t.bars[0].beats[1].fx.wah = 1;
                 t.bars[0].beats[2]
@@ -1009,8 +991,8 @@ impl App {
                     n.fx.legato = true;
                 });
                 t.bars[1].simile = Simile::One;
-                app.file.song.tracks[1].bars[1].simile = Simile::One;
-                app.file.song.master[2].free_time = true;
+                app.doc.song.tracks[1].bars[1].simile = Simile::One;
+                app.doc.song.master[2].free_time = true;
             }
             // The Circle of Fifths, on D major with its V chord chosen.
             // An interval answered wrongly.
@@ -1035,7 +1017,7 @@ impl App {
             }
             // The guitar with a second sound, changed to and back.
             "soundchanges" => {
-                let t = &mut app.file.song.tracks[0];
+                let t = &mut app.doc.song.tracks[0];
                 let trombone = num::fit::<u8>(t.add_sound(57));
                 t.bars[4].sound = Some(trombone);
                 t.bars[8].sound = Some(0);
@@ -1049,7 +1031,7 @@ impl App {
                 let mut st = chartui::ChartState::new(crate::chart::ChordChart::sample());
                 st.doc.chords_as = crate::chartnum::ChordsAs::Numbers;
                 st.tab = 0;
-                app.chart = Some(st);
+                app.doc.chart = Some(st);
                 app.browse.show = false;
                 app.status.clear();
             }
@@ -1108,7 +1090,7 @@ impl App {
             "caged" | "caged1" | "caged2" | "cagedmandolin" | "cagedbanjo" | "banjochords"
             | "caged7" | "cagedukulele" => {
                 app.open_caged();
-                app.tools.chord_scales.followed = Some(app.cursor.track);
+                app.tools.chord_scales.followed = Some(app.doc.cursor.track);
                 app.tools.chord_scales.root = 0;
                 app.tools.chord_scales.chord = 0;
                 match part {
@@ -1157,36 +1139,36 @@ impl App {
                     .max_by_key(|n| n.string)
                     .cloned()
                 {
-                    app.cursor.string = n.string as usize;
+                    app.doc.cursor.string = n.string as usize;
                 }
                 app.enter_std();
             }
-            "tab1" => app.cursor.string = 1,
+            "tab1" => app.doc.cursor.string = 1,
             "voicetool" => app.voice_ui.open = true,
             // Add Harmony over the demo, with bars 5 to 8 selected.
             "refinger" => app.open_refinger(),
             "harmony" => {
-                app.cursor.sel_anchor = Some((4, 0));
-                app.cursor.bar = 7;
-                app.cursor.beat = 0;
+                app.doc.cursor.sel_anchor = Some((4, 0));
+                app.doc.cursor.bar = 7;
+                app.doc.cursor.beat = 0;
                 app.open_harmony();
                 app.status.clear();
             }
             "tempo" => {
-                app.file.song.master[4].tempo = Some(112);
-                app.file.song.master[8].tempo_ramp = false;
-                app.file.song.master[4].tempo_ramp = true;
-                app.file.song.master[8].tempo = Some(84);
+                app.doc.song.master[4].tempo = Some(112);
+                app.doc.song.master[8].tempo_ramp = false;
+                app.doc.song.master[4].tempo_ramp = true;
+                app.doc.song.master[8].tempo = Some(84);
                 app.open_automations(4);
             }
             "move2" => {
                 // Move the cursor's note (bar 1, low string) to voice 2, for checking.
-                app.cursor.string = 5;
+                app.doc.cursor.string = 5;
                 app.move_to_voice(1);
             }
             "voice2" => {
                 // A second voice in bar 1 (bass in half notes) for checking pictures.
-                let b = &mut app.file.song.tracks[0].bars[0];
+                let b = &mut app.doc.song.tracks[0].bars[0];
                 b.pad_voices();
                 b.voices[0] = vec![
                     Beat {
@@ -1198,8 +1180,8 @@ impl App {
                         ..Beat::rest(Dur::Half)
                     },
                 ];
-                app.cursor.voice = 1;
-                app.cursor.string = 5;
+                app.doc.cursor.voice = 1;
+                app.doc.cursor.string = 5;
             }
             "help" => app.help.show_help = true,
             // The Stylesheet window on one of its tabs, for checking pictures.
@@ -1216,9 +1198,9 @@ impl App {
                         - 1;
                 }
             }
-            "style-rock" => app.file.song.style = crate::style::Stylesheet::rock(),
-            "style-classic" => app.file.song.style = crate::style::Stylesheet::classic(),
-            "style-jazz" => app.file.song.style = crate::style::Stylesheet::jazz(),
+            "style-rock" => app.doc.song.style = crate::style::Stylesheet::rock(),
+            "style-classic" => app.doc.song.style = crate::style::Stylesheet::classic(),
+            "style-jazz" => app.doc.song.style = crate::style::Stylesheet::jazz(),
             _ => {}
         }
     }
@@ -1226,84 +1208,43 @@ impl App {
     // ----- helpers -----
 
     fn tr(&self) -> &Track {
-        &self.file.song.tracks[self.cursor.track]
+        self.doc.track()
     }
     fn cur_beat(&self) -> &Beat {
-        &self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].voice(self.cursor.voice)
-            [self.cursor.beat]
+        self.doc.beat()
     }
     fn clamp_cursor(&mut self) {
-        self.cursor.track = self.cursor.track.min(self.file.song.tracks.len() - 1);
-        self.cursor.bar = self.cursor.bar.min(self.file.song.bar_count() - 1);
-        let nb = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
-            .voice(self.cursor.voice)
-            .len();
-        self.cursor.beat = self.cursor.beat.min(nb.saturating_sub(1));
-        self.cursor.string = self.cursor.string.min(self.tr().strings() - 1);
+        self.doc.clamp_cursor();
     }
     fn selection(&self) -> Option<((usize, usize), (usize, usize))> {
-        let a = self.cursor.sel_anchor?;
-        let c = (self.cursor.bar, self.cursor.beat);
-        if a == c {
-            return None;
-        }
-        Some((a.min(c), a.max(c)))
+        self.doc.selection()
     }
 
     fn snapshot(&mut self) {
-        self.history.undo.push(self.file.song.clone());
-        if self.history.undo.len() > 200 {
-            self.history.undo.remove(0);
-        }
-        self.history.redo.clear();
-        self.file.dirty = true;
+        self.doc.snapshot();
     }
 
     fn edit(&mut self, f: impl FnOnce(&mut Song, usize, usize, usize, usize)) {
-        self.snapshot();
-        let (t, b, j, s) = (
-            self.cursor.track,
-            self.cursor.bar,
-            self.cursor.beat,
-            self.cursor.string,
-        );
-        // Editing voice 2-4: put that voice where voice 1 normally is for the change.
-        self.file.song.swap_in(t, self.cursor.voice);
-        f(&mut self.file.song, t, b, j, s);
-        self.file.song.swap_out_all();
-        self.file.song.normalize();
-        self.clamp_cursor();
+        self.doc.edit(f);
         self.play.total_secs = self.song_seconds();
     }
 
     fn do_undo(&mut self) {
-        if let Some(s) = self.history.undo.pop() {
-            self.history
-                .redo
-                .push(std::mem::replace(&mut self.file.song, s));
-            self.file.song.normalize();
-            self.clamp_cursor();
-            self.file.dirty = true;
+        if self.doc.undo() {
             self.status = "Undone.".into();
         }
     }
     fn do_redo(&mut self) {
-        if let Some(s) = self.history.redo.pop() {
-            self.history
-                .undo
-                .push(std::mem::replace(&mut self.file.song, s));
-            self.file.song.normalize();
-            self.clamp_cursor();
-            self.file.dirty = true;
+        if self.doc.redo() {
             self.status = "Redone.".into();
         }
     }
 
     fn song_seconds(&self) -> f32 {
-        let tempos = self.file.song.tempos();
+        let tempos = self.doc.song.tempos();
         let mut t = 0.0;
-        for bi in self.file.song.play_order() {
-            t += self.file.song.master[bi].ticks() as f32 / QUARTER as f32 * 60.0
+        for bi in self.doc.song.play_order() {
+            t += self.doc.song.master[bi].ticks() as f32 / QUARTER as f32 * 60.0
                 / tempos.at(bi) as f32;
         }
         t / (self.play.speed / 100.0)
@@ -1315,8 +1256,8 @@ impl App {
         }
         // A MIDI output, when one is chosen, hears the note as well.
         if self.midi.output_open() {
-            let t = self.file.song.tracks[self.cursor.track].as_heard_at(self.cursor.bar);
-            let channels = crate::midi::playing(&self.file.song.tracks)[self.cursor.track];
+            let t = self.doc.song.tracks[self.doc.cursor.track].as_heard_at(self.doc.cursor.bar);
+            let channels = crate::midi::playing(&self.doc.song.tracks)[self.doc.cursor.track];
             self.midi.preview_note(
                 channels.of(n.string, false),
                 &t.patch(),
@@ -1326,7 +1267,7 @@ impl App {
             );
         }
         self.ensure_audio();
-        if self.device_plays(self.cursor.track) {
+        if self.device_plays(self.doc.cursor.track) {
             return;
         }
         if let Some(a) = &self.play.audio
@@ -1334,8 +1275,8 @@ impl App {
         {
             let sr = a.sample_rate();
             let ev = audio::note_preview(
-                &self.file.song.tracks[self.cursor.track].as_heard_at(self.cursor.bar),
-                self.cursor.track,
+                &self.doc.song.tracks[self.doc.cursor.track].as_heard_at(self.doc.cursor.bar),
+                self.doc.cursor.track,
                 n,
                 sr,
             );
@@ -1363,20 +1304,20 @@ impl App {
     // ----- cursor movement -----
 
     fn bar_full(&self, bar: usize) -> bool {
-        let b = &self.file.song.tracks[self.cursor.track].bars[bar];
-        let v = b.voice(self.cursor.voice);
-        v.iter().map(|x| x.ticks()).sum::<u32>() >= self.file.song.master[bar].ticks()
+        let b = &self.doc.song.tracks[self.doc.cursor.track].bars[bar];
+        let v = b.voice(self.doc.cursor.voice);
+        v.iter().map(|x| x.ticks()).sum::<u32>() >= self.doc.song.master[bar].ticks()
             || (v.len() == 1 && v[0].is_rest() && v[0].dur == Dur::Whole)
     }
 
     fn move_right(&mut self, extend: bool) {
         self.update_anchor(extend);
-        let nb = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
-            .voice(self.cursor.voice)
+        let nb = self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar]
+            .voice(self.doc.cursor.voice)
             .len();
-        if self.cursor.beat + 1 < nb {
-            self.cursor.beat += 1;
-        } else if !extend && !self.bar_full(self.cursor.bar) {
+        if self.doc.cursor.beat + 1 < nb {
+            self.doc.cursor.beat += 1;
+        } else if !extend && !self.bar_full(self.doc.cursor.bar) {
             let d = self.cur_beat().dur;
             let dotted = self.cur_beat().dotted;
             let tup = self.cur_beat().tuplet;
@@ -1386,10 +1327,10 @@ impl App {
                 nbt.tuplet = tup;
                 s.tracks[t].bars[b].beats.push(nbt)
             });
-            self.cursor.beat = nb;
-        } else if self.cursor.bar + 1 < self.file.song.bar_count() {
-            self.cursor.bar += 1;
-            self.cursor.beat = 0;
+            self.doc.cursor.beat = nb;
+        } else if self.doc.cursor.bar + 1 < self.doc.song.bar_count() {
+            self.doc.cursor.bar += 1;
+            self.doc.cursor.beat = 0;
         } else if !extend {
             self.edit(|s, _, _, _, _| {
                 let mut mb = s.master.last().cloned().unwrap_or_default();
@@ -1401,8 +1342,8 @@ impl App {
                 mb.tempo = None;
                 s.master.push(mb);
             });
-            self.cursor.bar += 1;
-            self.cursor.beat = 0;
+            self.doc.cursor.bar += 1;
+            self.doc.cursor.beat = 0;
             self.status = "Added a new bar at the end.".into();
         }
         self.view.scroll_to_cursor = true;
@@ -1410,12 +1351,13 @@ impl App {
 
     fn move_left(&mut self, extend: bool) {
         self.update_anchor(extend);
-        if self.cursor.beat > 0 {
-            self.cursor.beat -= 1;
-        } else if self.cursor.bar > 0 {
-            self.cursor.bar -= 1;
-            self.cursor.beat = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
-                .voice(self.cursor.voice)
+        if self.doc.cursor.beat > 0 {
+            self.doc.cursor.beat -= 1;
+        } else if self.doc.cursor.bar > 0 {
+            self.doc.cursor.bar -= 1;
+            self.doc.cursor.beat = self.doc.song.tracks[self.doc.cursor.track].bars
+                [self.doc.cursor.bar]
+                .voice(self.doc.cursor.voice)
                 .len()
                 - 1;
         }
@@ -1424,26 +1366,26 @@ impl App {
 
     fn update_anchor(&mut self, extend: bool) {
         if extend {
-            if self.cursor.sel_anchor.is_none() {
-                self.cursor.sel_anchor = Some((self.cursor.bar, self.cursor.beat));
+            if self.doc.cursor.sel_anchor.is_none() {
+                self.doc.cursor.sel_anchor = Some((self.doc.cursor.bar, self.doc.cursor.beat));
             }
         } else {
-            self.cursor.sel_anchor = None;
+            self.doc.cursor.sel_anchor = None;
         }
     }
 
     /// Chooses the voice to edit (0 = voice 1).
     fn set_voice(&mut self, v: usize) {
-        self.cursor.voice = v.min(VOICES - 1);
-        self.cursor.sel_anchor = None;
+        self.doc.cursor.voice = v.min(VOICES - 1);
+        self.doc.cursor.sel_anchor = None;
         self.clamp_cursor();
-        self.status = format!("Editing voice {}.", self.cursor.voice + 1);
+        self.status = format!("Editing voice {}.", self.doc.cursor.voice + 1);
     }
 
     fn goto_bar(&mut self, bar: usize) {
-        self.cursor.bar = bar.min(self.file.song.bar_count() - 1);
-        self.cursor.beat = 0;
-        self.cursor.sel_anchor = None;
+        self.doc.cursor.bar = bar.min(self.doc.song.bar_count() - 1);
+        self.doc.cursor.beat = 0;
+        self.doc.cursor.sel_anchor = None;
         self.view.scroll_to_cursor = true;
     }
 
@@ -1469,10 +1411,10 @@ impl App {
             }
         });
         let n = Note::new(num::fit::<u8>(string), fret);
-        if self.cursor.std.is_some()
+        if self.doc.cursor.std.is_some()
             && let Some(placed) = self.cur_beat().note_on(num::fit::<u8>(string)).cloned()
         {
-            self.cursor.std = Some(self.staff_pos_of(&placed));
+            self.doc.cursor.std = Some(self.staff_pos_of(&placed));
         }
         self.preview(&n);
         let pitch = self.tr().pitch(&n);
@@ -1489,7 +1431,11 @@ impl App {
     }
 
     fn type_digit(&mut self, d: u8, now: f64) {
-        let pos = (self.cursor.bar, self.cursor.beat, self.cursor.string);
+        let pos = (
+            self.doc.cursor.bar,
+            self.doc.cursor.beat,
+            self.doc.cursor.string,
+        );
         let max = self.tr().frets;
         let mut fret = d;
         if let Some((prev, t, b, j, s)) = self.last_digit
@@ -1500,10 +1446,10 @@ impl App {
             if combined <= max as u32 {
                 fret = num::fit::<u8>(combined);
                 // Replace the one-digit entry instead of adding an undo step.
-                self.history.undo.pop();
+                self.doc.history.undo.pop();
             }
         }
-        self.set_fret(self.cursor.string, fret);
+        self.set_fret(self.doc.cursor.string, fret);
         self.last_digit = Some((fret, now, pos.0, pos.1, pos.2));
     }
 
@@ -1522,15 +1468,15 @@ impl App {
                     }
                 }
             });
-            self.cursor.bar = a.0;
-            self.cursor.beat = a.1;
-            self.cursor.sel_anchor = None;
+            self.doc.cursor.bar = a.0;
+            self.doc.cursor.beat = a.1;
+            self.doc.cursor.sel_anchor = None;
             self.clamp_cursor();
             return;
         }
         let has_note = self
             .cur_beat()
-            .note_on(num::fit::<u8>(self.cursor.string))
+            .note_on(num::fit::<u8>(self.doc.cursor.string))
             .is_some();
         if has_note {
             self.edit(|s, t, b, j, st| {
@@ -1539,8 +1485,8 @@ impl App {
                     .retain(|n| n.string != num::fit::<u8>(st))
             });
         } else if self.cur_beat().is_rest()
-            && self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
-                .voice(self.cursor.voice)
+            && self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar]
+                .voice(self.doc.cursor.voice)
                 .len()
                 > 1
         {
@@ -1569,8 +1515,8 @@ impl App {
             let mut all_on = true;
             let mut any = false;
             for bi in sa.0..=sb.0 {
-                let beats =
-                    self.file.song.tracks[self.cursor.track].bars[bi].voice(self.cursor.voice);
+                let beats = self.doc.song.tracks[self.doc.cursor.track].bars[bi]
+                    .voice(self.doc.cursor.voice);
                 let from = if bi == sa.0 { sa.1 } else { 0 };
                 let to = if bi == sb.0 {
                     sb.1
@@ -1624,9 +1570,9 @@ impl App {
         }
         let on_string = self
             .cur_beat()
-            .note_on(num::fit::<u8>(self.cursor.string))
+            .note_on(num::fit::<u8>(self.doc.cursor.string))
             .is_some()
-            && (self.cursor.std.is_none() || self.note_at_std().is_some());
+            && (self.doc.cursor.std.is_none() || self.note_at_std().is_some());
         self.edit(|s, t, b, j, st| {
             let beat = &mut s.tracks[t].bars[b].beats[j];
             if on_string {
@@ -1643,7 +1589,7 @@ impl App {
         });
         let on = self
             .cur_beat()
-            .note_on(num::fit::<u8>(self.cursor.string))
+            .note_on(num::fit::<u8>(self.doc.cursor.string))
             .or(self.cur_beat().notes.first())
             .map(|n| {
                 let mut c = n.clone();
@@ -1702,8 +1648,8 @@ impl App {
     /// Bar > Multirest (Ctrl+R): the current track shows its runs of empty bars as one bar with
     /// their number, or goes back to showing them one by one.
     fn toggle_multirest(&mut self) {
-        let ti = self.cursor.track;
-        let on = !self.file.song.tracks[ti].multirest;
+        let ti = self.doc.cursor.track;
+        let on = !self.doc.song.tracks[ti].multirest;
         self.edit(move |s, _, _, _, _| s.tracks[ti].multirest = on);
         self.status = if on {
             "Multirest on: empty bars in a row show as one (Ctrl+R to turn it off). It shows when this track is on its own.".into()
@@ -1719,7 +1665,7 @@ impl App {
     }
 
     fn delete_bar(&mut self, at: usize) {
-        if self.file.song.bar_count() <= 1 {
+        if self.doc.song.bar_count() <= 1 {
             return;
         }
         self.edit(|s, _, _, _, _| {
@@ -1728,7 +1674,7 @@ impl App {
                 t.bars.remove(at);
             }
         });
-        self.goto_bar(at.min(self.file.song.bar_count() - 1));
+        self.goto_bar(at.min(self.doc.song.bar_count() - 1));
         self.status = format!("Deleted bar {}.", at + 1);
     }
 
@@ -1736,8 +1682,8 @@ impl App {
         let mut out = vec![];
         if let Some((a, b)) = self.selection() {
             for bi in a.0..=b.0 {
-                let beats =
-                    &self.file.song.tracks[self.cursor.track].bars[bi].voice(self.cursor.voice);
+                let beats = &self.doc.song.tracks[self.doc.cursor.track].bars[bi]
+                    .voice(self.doc.cursor.voice);
                 let from = if bi == a.0 { a.1 } else { 0 };
                 let to = if bi == b.0 { b.1 } else { beats.len() - 1 };
                 out.extend_from_slice(&beats[from..=to.min(beats.len() - 1)]);
@@ -1776,8 +1722,8 @@ impl App {
     fn transpose(&mut self, delta: i32) {
         let sel = self.selection();
         let (a, b) = sel.unwrap_or((
-            (self.cursor.bar, self.cursor.beat),
-            (self.cursor.bar, self.cursor.beat),
+            (self.doc.cursor.bar, self.doc.cursor.beat),
+            (self.doc.cursor.bar, self.doc.cursor.beat),
         ));
         let maxf = self.tr().frets as i32;
         self.edit(|s, t, _, _, _| {
@@ -1806,15 +1752,15 @@ impl App {
     }
 
     fn remove_track(&mut self) {
-        if self.file.song.tracks.len() <= 1 {
+        if self.doc.song.tracks.len() <= 1 {
             self.refuse("A song needs at least one track.");
             return;
         }
-        let ti = self.cursor.track;
+        let ti = self.doc.cursor.track;
         self.edit(|s, _, _, _, _| {
             s.tracks.remove(ti);
         });
-        self.cursor.track = self.cursor.track.min(self.file.song.tracks.len() - 1);
+        self.doc.cursor.track = self.doc.cursor.track.min(self.doc.song.tracks.len() - 1);
         self.clamp_cursor();
     }
 
@@ -1828,10 +1774,10 @@ impl App {
             return;
         }
         self.begin_new_doc();
-        self.file.song = Song::new_blank();
-        self.file.song.style = stylesheet::default_style();
-        self.prefs.fill_song(&mut self.file.song);
-        self.file.path = None;
+        self.doc.song = Song::new_blank();
+        self.doc.song.style = stylesheet::default_style();
+        self.prefs.fill_song(&mut self.doc.song);
+        self.doc.path = None;
         self.reset_after_load();
         self.browse.show = false;
         self.status = "New song. Click a string and type fret numbers.".into();
@@ -1842,32 +1788,32 @@ impl App {
     /// A new song from one of the standard templates.
     fn new_from_template(&mut self, k: usize) {
         self.begin_new_doc();
-        self.file.song = home::template(k);
-        self.prefs.fill_song(&mut self.file.song);
-        self.file.path = None;
+        self.doc.song = home::template(k);
+        self.prefs.fill_song(&mut self.doc.song);
+        self.doc.path = None;
         self.reset_after_load();
         self.browse.show = false;
     }
 
     fn reset_after_load(&mut self) {
         // A score is open now, not a chord chart.
-        self.chart = None;
-        self.file.dirty = false;
-        self.history.undo.clear();
-        self.history.redo.clear();
-        self.markup = crate::markup::Markup::default();
+        self.doc.chart = None;
+        self.doc.dirty = false;
+        self.doc.history.undo.clear();
+        self.doc.history.redo.clear();
+        self.doc.markup = crate::markup::Markup::default();
         // Start on the first track the score shows (hidden tracks stay out of view).
-        self.cursor.track = self
-            .file
+        self.doc.cursor.track = self
+            .doc
             .song
             .tracks
             .iter()
             .position(|t| t.visible)
             .unwrap_or(0);
-        self.cursor.bar = 0;
-        self.cursor.beat = 0;
-        self.cursor.string = 0;
-        self.cursor.sel_anchor = None;
+        self.doc.cursor.bar = 0;
+        self.doc.cursor.beat = 0;
+        self.doc.cursor.string = 0;
+        self.doc.cursor.sel_anchor = None;
         self.play.total_secs = self.song_seconds();
         self.inspector = InspectorTab::Song;
         self.apply_forced_view();
@@ -1876,10 +1822,10 @@ impl App {
     /// The folder file dialogs start in: the open song's folder, otherwise the
     /// folder of the file opened or saved last.
     fn dialog_dir(&self) -> Option<PathBuf> {
-        self.file
+        self.doc
             .path
             .iter()
-            .chain(self.file.save_hint.iter())
+            .chain(self.doc.save_hint.iter())
             .chain(self.recent.iter())
             .filter_map(|p| full_path(p).parent().map(|d| d.to_path_buf()))
             .find(|d| d.is_dir())
@@ -1994,7 +1940,7 @@ impl App {
         match read {
             Ok(song) => {
                 self.begin_new_doc();
-                self.file.song = song;
+                self.doc.song = song;
                 // Files saved straight back: Guitar Pro 5 and this app's own. Other
                 // Guitar Pro files are saved next to the original as .gp5.
                 let ext = p
@@ -2003,8 +1949,8 @@ impl App {
                     .unwrap_or("")
                     .to_ascii_lowercase();
                 let native = [fileio::GP_EXT, fileio::GP5_EXT].contains(&ext.as_str());
-                self.file.path = if native { Some(p.clone()) } else { None };
-                self.file.save_hint = if native {
+                self.doc.path = if native { Some(p.clone()) } else { None };
+                self.doc.save_hint = if native {
                     None
                 } else {
                     Some(p.with_extension(fileio::GP_EXT))
@@ -2022,49 +1968,49 @@ impl App {
     fn save(&mut self, save_as: bool) {
         // A chord chart is only ever saved as a chord chart (Guitar Pro has no
         // place for one).
-        if self.chart.is_some() {
+        if self.doc.chart.is_some() {
             self.save_chart(save_as);
             return;
         }
         if self.demo.screenshot.is_some() {
             return;
         }
-        let path = if save_as || self.file.path.is_none() {
+        let path = if save_as || self.doc.path.is_none() {
             // Starts in the song's own folder, or the folder used last.
             let mut d = self
                 .file_dialog()
                 .add_filter("Guitar Pro file", &[fileio::GP_EXT])
                 .add_filter("Guitar Pro 5 file (older)", &[fileio::GP5_EXT]);
-            match (&self.file.save_hint, &self.file.path) {
+            match (&self.doc.save_hint, &self.doc.path) {
                 (_, Some(p)) | (Some(p), None) => {
                     let stem = p
                         .file_stem()
                         .map(|x| x.to_string_lossy().to_string())
-                        .unwrap_or_else(|| sanitize(&self.file.song.title));
+                        .unwrap_or_else(|| sanitize(&self.doc.song.title));
                     d = d.set_file_name(format!("{stem}.{}", fileio::GP_EXT));
                 }
                 _ => {
                     d = d.set_file_name(format!(
                         "{}.{}",
-                        sanitize(&self.file.song.title),
+                        sanitize(&self.doc.song.title),
                         fileio::GP_EXT
                     ))
                 }
             }
             d.save_file()
         } else {
-            self.file.path.clone()
+            self.doc.path.clone()
         };
         if let Some(p) = path {
-            match fileio::save_song(&self.file.song, &p) {
+            match fileio::save_song(&self.doc.song, &p) {
                 Ok(()) => {
-                    self.file.dirty = false;
+                    self.doc.dirty = false;
                     let gp = p
                         .extension()
                         .map(|e| e.eq_ignore_ascii_case(fileio::GP5_EXT))
                         .unwrap_or(false);
                     let lost = if gp {
-                        fileio::gp5_losses(&self.file.song)
+                        fileio::gp5_losses(&self.doc.song)
                     } else {
                         vec![]
                     };
@@ -2076,10 +2022,10 @@ impl App {
                             lost.join(", ")
                         ));
                     }
-                    self.file.save_hint = None;
+                    self.doc.save_hint = None;
                     let p = full_path(&p);
                     self.add_recent(&p);
-                    self.file.path = Some(p);
+                    self.doc.path = Some(p);
                 }
                 Err(e) => self.status = notice::failed(format!("Couldn't save: {e}")),
             }
@@ -2094,7 +2040,7 @@ impl App {
         }
         self.file_dialog()
             .add_filter(kind, &[ext])
-            .set_file_name(format!("{}.{ext}", sanitize(&self.file.song.title)))
+            .set_file_name(format!("{}.{ext}", sanitize(&self.doc.song.title)))
             .save_file()
     }
 
@@ -2108,20 +2054,23 @@ impl App {
 
     fn export_midi(&mut self) {
         if let Some(p) = self.export_path("MIDI file", "mid") {
-            self.write_export(&p, fileio::export_midi(&self.file.song));
+            self.write_export(&p, fileio::export_midi(&self.doc.song));
         }
     }
 
     fn export_ascii(&mut self) {
         if let Some(p) = self.export_path("Text file", "txt") {
-            self.write_export(&p, fileio::export_ascii(&self.file.song, self.cursor.track));
+            self.write_export(
+                &p,
+                fileio::export_ascii(&self.doc.song, self.doc.cursor.track),
+            );
         }
     }
 
     /// File > Export > GPX: a Guitar Pro 6 file.
     fn export_gpx(&mut self) {
         if let Some(p) = self.export_path("Guitar Pro 6 file", "gpx") {
-            match crate::gpx::export_gpx(&self.file.song) {
+            match crate::gpx::export_gpx(&self.doc.song) {
                 Ok(data) => self.write_export(&p, data),
                 Err(e) => self.status = notice::failed(format!("Couldn't export: {e}")),
             }
@@ -2131,8 +2080,8 @@ impl App {
     /// File > Export > GP5: a Guitar Pro 5 file, saying what that older format can't keep.
     fn export_gp5(&mut self) {
         if let Some(p) = self.export_path("Guitar Pro 5 file", "gp5") {
-            self.write_export(&p, crate::gp5write::export_gp5(&self.file.song));
-            let lost = fileio::gp5_losses(&self.file.song);
+            self.write_export(&p, crate::gp5write::export_gp5(&self.doc.song));
+            let lost = fileio::gp5_losses(&self.doc.song);
             if !lost.is_empty() && self.status.starts_with("Exported") {
                 self.refuse(format!(
                     "{} Guitar Pro 5 can't keep: {}. Save as .gp to keep them.",
@@ -2146,7 +2095,7 @@ impl App {
     /// File > Export > MusicXML.
     fn export_musicxml(&mut self) {
         if let Some(p) = self.export_path("MusicXML file", "musicxml") {
-            self.write_export(&p, crate::musicxml::export_musicxml(&self.file.song));
+            self.write_export(&p, crate::musicxml::export_musicxml(&self.doc.song));
         }
     }
 
@@ -2164,9 +2113,9 @@ impl App {
     /// Tells the song which view of the score is shown: Design mode's layout is kept for each, the
     /// full score's and that of a track shown alone. A one-track song has only its full score's.
     fn set_shown_view(&mut self) {
-        let alone = self.single_track && self.file.song.tracks.len() > 1;
-        self.file.song.view.0 = if alone {
-            crate::model::View::Track(self.cursor.track)
+        let alone = self.single_track && self.doc.song.tracks.len() > 1;
+        self.doc.song.view.0 = if alone {
+            crate::model::View::Track(self.doc.cursor.track)
         } else {
             crate::model::View::Full
         };
@@ -2175,17 +2124,17 @@ impl App {
     /// Tracks shown in the score.
     fn shown_tracks(&self) -> Vec<usize> {
         if self.single_track {
-            return vec![self.cursor.track];
+            return vec![self.doc.cursor.track];
         }
-        (0..self.file.song.tracks.len())
-            .filter(|&i| self.file.song.tracks[i].visible || i == self.cursor.track)
+        (0..self.doc.song.tracks.len())
+            .filter(|&i| self.doc.song.tracks[i].visible || i == self.doc.cursor.track)
             .collect()
     }
 
     fn request(&mut self, what: Pending) {
         // Opening and creating add a tab, so only closing a tab or quitting can lose changes.
         let ask = match what {
-            Pending::Close => self.file.dirty,
+            Pending::Close => self.doc.dirty,
             Pending::Quit | Pending::CloseAll => self.any_dirty(),
             _ => false,
         };
@@ -2202,16 +2151,16 @@ impl App {
             Pending::Open => self.open_dialog(),
             Pending::Demo => {
                 self.begin_new_doc();
-                self.file.song = Song::demo();
-                self.file.path = None;
+                self.doc.song = Song::demo();
+                self.doc.path = None;
                 self.reset_after_load();
                 self.browse.show = false;
             }
             Pending::Sample(k) => {
                 if let Some(s) = samples::ALL.get(k) {
                     self.begin_new_doc();
-                    self.file.song = (s.build)();
-                    self.file.path = None;
+                    self.doc.song = (s.build)();
+                    self.doc.path = None;
                     self.reset_after_load();
                     self.browse.show = false;
                 }
@@ -2223,7 +2172,7 @@ impl App {
             Pending::CloseAll => self.close_all(),
             Pending::NewChart => self.new_chart(),
             Pending::Quit => {
-                self.file.dirty = false;
+                self.doc.dirty = false;
                 self.pending = None;
                 self.win.quitting = true;
             }
@@ -2260,14 +2209,14 @@ impl App {
         // Looping without a selection repeats the whole song, starting from the cursor's bar.
         let whole_loop = self.play.looping && sel.is_none();
         let opt = ScheduleOptions {
-            from_bar: if whole_loop { 0 } else { self.cursor.bar },
+            from_bar: if whole_loop { 0 } else { self.doc.cursor.bar },
             metronome: self.play.metronome,
-            count_in: self.play.count_in && !(whole_loop && self.cursor.bar > 0),
+            count_in: self.play.count_in && !(whole_loop && self.doc.cursor.bar > 0),
             speed: self.play.speed / 100.0,
             only_bars: sel.map(|(x, y)| (x.0, y.0)),
         };
         // Every track is scheduled, so that the mixer can still be moved while it plays.
-        let (live, scheduled_at) = audio::for_live_play(&self.file.song);
+        let (live, scheduled_at) = audio::for_live_play(&self.doc.song);
         let mut sch = audio::build_schedule(&live, sr, &opt);
         let at_tick = |t: &audio::TimelineBar, tick: u32| t.sample_of(tick);
         let song_end = sch
@@ -2279,11 +2228,11 @@ impl App {
         let loop_range = match (sel, self.play.looping) {
             (Some((a0, b0)), true) => {
                 // Exactly the highlighted beats: from the first one's start to the last one's end.
-                let bars = &self.file.song.tracks[self.cursor.track].bars;
-                let start_tick = bars[a0.0].beat_start(self.cursor.voice, a0.1);
-                let end_tick = bars[b0.0].beat_start(self.cursor.voice, b0.1)
+                let bars = &self.doc.song.tracks[self.doc.cursor.track].bars;
+                let start_tick = bars[a0.0].beat_start(self.doc.cursor.voice, a0.1);
+                let end_tick = bars[b0.0].beat_start(self.doc.cursor.voice, b0.1)
                     + bars[b0.0]
-                        .voice(self.cursor.voice)
+                        .voice(self.doc.cursor.voice)
                         .get(b0.1)
                         .map(|x| x.ticks())
                         .unwrap_or(0);
@@ -2309,7 +2258,7 @@ impl App {
                 let from = sch
                     .timeline
                     .iter()
-                    .find(|t| t.bar == self.cursor.bar)
+                    .find(|t| t.bar == self.doc.cursor.bar)
                     .map(|t| t.start)
                     .unwrap_or(sch.start_offset);
                 if from > sch.start_offset {
@@ -2320,16 +2269,15 @@ impl App {
             _ => None,
         };
         // A chosen MIDI output plays along (and, unless Preferences says otherwise, instead).
-        self.midi.setup_tracks(&self.file.song.tracks);
+        self.midi.setup_tracks(&self.doc.song.tracks);
         let link = audio::MidiLink {
             tx: self.midi.sender(),
             mute_builtin: self.mute_builtin(),
         };
-        let levels = audio::levels(&self.file.song.tracks);
+        let levels = audio::levels(&self.doc.song.tracks);
         self.mixer.sent_levels = (levels.clone(), self.play.master_volume);
         self.play.slots = self.new_slots(&levels);
-        self.falling
-            .set(&self.file.song, &sch.events, &sch.timeline);
+        self.falling.set(&self.doc.song, &sch.events, &sch.timeline);
         a.play(audio::Playback {
             events: sch.events,
             pos: start_pos,
@@ -2343,7 +2291,7 @@ impl App {
         self.play.timeline = sch.timeline;
         self.falling.forget_preview();
         self.play.start_offset = sch.start_offset;
-        self.play.start_bar = self.cursor.bar;
+        self.play.start_bar = self.doc.cursor.bar;
         self.play.playing = true;
         self.play.last_pos = 0;
         self.status = "Playing…".into();
@@ -2352,8 +2300,8 @@ impl App {
     /// Each track's gain from the Focus knob: the selected track against the others.
     fn focus_gains(&self) -> Vec<f32> {
         let f = self.mixer.focus.clamp(-1.0, 1.0);
-        (0..self.file.song.tracks.len())
-            .map(|k| match (k == self.cursor.track, f >= 0.0) {
+        (0..self.doc.song.tracks.len())
+            .map(|k| match (k == self.doc.cursor.track, f >= 0.0) {
                 (true, true) => 1.0 + 0.3 * f,
                 (true, false) => 1.0 + 0.85 * f,
                 (false, true) => 1.0 - 0.85 * f,
@@ -2364,7 +2312,7 @@ impl App {
 
     /// The slots for the song as it is now, which is about to be played.
     fn new_slots(&self, levels: &[audio::Level]) -> Vec<state::Slot> {
-        let tracks = &self.file.song.tracks;
+        let tracks = &self.doc.song.tracks;
         let channels = crate::midi::playing(tracks);
         let gains = self.focus_gains();
         tracks
@@ -2384,7 +2332,7 @@ impl App {
     /// Where each of the player's tracks is in the song now (None: it has been taken away).
     /// While nothing plays, the player's tracks are simply the song's.
     fn places(&self) -> Vec<Option<usize>> {
-        let tracks = &self.file.song.tracks;
+        let tracks = &self.doc.song.tracks;
         if !self.play.playing {
             return (0..tracks.len()).map(Some).collect();
         }
@@ -2409,7 +2357,7 @@ impl App {
         if !self.play.playing {
             return;
         }
-        let now = audio::levels(&self.file.song.tracks);
+        let now = audio::levels(&self.doc.song.tracks);
         let places = self.places();
         let levels: Vec<_> = self
             .play
@@ -2442,10 +2390,10 @@ impl App {
             return;
         }
         self.sync_levels();
-        let tracks = &self.file.song.tracks;
+        let tracks = &self.doc.song.tracks;
         let mut eqs: Vec<_> = tracks.iter().map(audio::heard_equalizer).collect();
         let mut gains = self.focus_gains();
-        let mut effects = audio::effects_of(&self.file.song.tracks);
+        let mut effects = audio::effects_of(&self.doc.song.tracks);
         if self.play.playing {
             // In the player's order, whatever has been moved since.
             let places = self.places();
@@ -2477,8 +2425,8 @@ impl App {
             a.stop();
         }
         if let (Some((b, j)), None) = (self.play.beat, self.selection()) {
-            self.cursor.bar = b;
-            self.cursor.beat = j;
+            self.doc.cursor.bar = b;
+            self.doc.cursor.beat = j;
             self.clamp_cursor();
         }
         self.play.playing = false;
@@ -2492,8 +2440,8 @@ impl App {
             a.stop();
         }
         if self.play.playing {
-            self.cursor.bar = self.play.start_bar.min(self.file.song.bar_count() - 1);
-            self.cursor.beat = 0;
+            self.doc.cursor.bar = self.play.start_bar.min(self.doc.song.bar_count() - 1);
+            self.doc.cursor.beat = 0;
         }
         self.play.playing = false;
         self.play.beat = None;
@@ -2535,14 +2483,14 @@ impl App {
         {
             self.play.speed = (self.play.speed + self.trainer.step).min(self.trainer.end);
             self.play.last_pos = 0;
-            let keep = (self.cursor.bar, self.cursor.beat);
+            let keep = (self.doc.cursor.bar, self.doc.cursor.beat);
             if let Some((b, _)) = self.play.timeline.first().map(|t| (t.bar, 0)) {
-                self.cursor.bar = b;
-                self.cursor.beat = 0;
+                self.doc.cursor.bar = b;
+                self.doc.cursor.beat = 0;
             }
             self.play();
-            self.cursor.bar = keep.0;
-            self.cursor.beat = keep.1;
+            self.doc.cursor.bar = keep.0;
+            self.doc.cursor.beat = keep.1;
             self.status = format!("Speed trainer: {}%", self.play.speed.round());
             return sounding;
         }
@@ -2554,10 +2502,10 @@ impl App {
             let exact = tb.tick_at(pos);
             self.play.tick = Some((tb.bar, num::single(exact)));
             let tick = num::whole::<u32>(exact);
-            let beat_len = QUARTER * 4 / self.file.song.master[tb.bar].den.max(1) as u32;
+            let beat_len = QUARTER * 4 / self.doc.song.master[tb.bar].den.max(1) as u32;
             self.play.metro_flash = tick % beat_len < beat_len / 5;
-            let beats =
-                &self.file.song.tracks[self.cursor.track].bars[tb.bar].voice(self.cursor.voice);
+            let beats = &self.doc.song.tracks[self.doc.cursor.track].bars[tb.bar]
+                .voice(self.doc.cursor.voice);
             let mut acc = 0;
             let mut j = 0;
             for (k, b) in beats.iter().enumerate() {

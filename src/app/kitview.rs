@@ -344,7 +344,8 @@ impl App {
         let shown: Vec<(u8, Color32, f32)> = match (self.play.playing, self.play.tick) {
             (true, Some((bar, tick))) => {
                 let hits = strokes(self.tr(), bar);
-                self.kit.follow(self.cursor.track, bar, tick, &hits, now);
+                self.kit
+                    .follow(self.doc.cursor.track, bar, tick, &hits, now);
                 let lit = self.kit.bright(now);
                 if !lit.is_empty() {
                     ui.ctx().request_repaint();
@@ -353,7 +354,7 @@ impl App {
             }
             _ => {
                 self.kit.stop();
-                let colour = VOICE_COLORS[self.cursor.voice];
+                let colour = VOICE_COLORS[self.doc.cursor.voice];
                 self.cur_beat()
                     .notes
                     .iter()

@@ -80,7 +80,16 @@ not in any file and not in the music's undo or the "modified" mark).
   window of its own comes back where it was: `float.rs` returns its place each frame, `popped_panels`
   keeps it in `Layout::places` (saved in `layout.json`), and a place that is on no screen, or none,
   gives the cascaded default.
-- `Doc` (`tabs.rs`) carries each tab's markup; `reset_after_load` clears it.
+- `Document` (`document.rs`) carries each file's markup; `reset_after_load` clears it.
+
+## The open document
+
+`app/document.rs` holds everything that belongs to one open file: the song or chord chart, its path
+and whether it has changes, the cursor, the undo history and the markup. `App::doc` is the file
+showing; the other tabs' are kept in `App::open`, and switching tabs swaps one for the other, so a
+new per-file field goes into `Document` and nothing else needs telling. The cursor, editing and undo
+logic there needs no window and is tested on its own; add to it, not to `App`, what only concerns
+the file.
 
 ## Adua's own file (the companion file)
 
@@ -258,6 +267,12 @@ into `src/update-key.pub` (a placeholder holding `REPLACE_ME` until then, which 
 refuses on the `release` branch); commit it and back the secret key up. The signature is about
 10 KB (SLH-DSA), hence the 32 KiB limit in `updater.rs`. Copies older than the first signed
 release have no check; the chain is proven only by updating from a signed release to the next.
+
+**Run as checked.** The installer waits in the temporary folder while Adua closes, so the helper is
+given its sum, checks it again and holds the file against writing, renaming and removal until
+`msiexec` has ended (`hold` in `updater.rs`; `msiexec` opening a file held so was tried with
+`msiexec /a`, 2026-12-31). The helper is a copy of the running version, so this works from the first
+update made by a version that has it.
 
 Pushing to `release` again before publishing updates the same draft: it replaces the files,
 removes the signature (it would no longer match),

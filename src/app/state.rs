@@ -259,39 +259,11 @@ pub(super) struct Clipboards {
     pub(super) mark: bool,
 }
 
-/// Undo and redo.
-pub(super) struct History {
-    pub(super) undo: Vec<Song>,
-    pub(super) redo: Vec<Song>,
-}
-
-/// The song showing, and the file it belongs to.
-pub(super) struct OpenFile {
-    pub(super) song: Song,
-    pub(super) path: Option<PathBuf>,
-    pub(super) dirty: bool,
-    /// Where to suggest saving a Guitar Pro file opened in another format.
-    pub(super) save_hint: Option<PathBuf>,
-}
-
-/// Where editing happens.
-pub(super) struct Cursor {
-    pub(super) track: usize,
-    pub(super) bar: usize,
-    pub(super) beat: usize,
-    pub(super) string: usize,
-    /// The voice being edited (0 = voice 1).
-    pub(super) voice: usize,
-    pub(super) sel_anchor: Option<(usize, usize)>,
-    /// Staff position of the cursor when it is in the notation staff (None = in the tab).
-    pub(super) std: Option<i32>,
-}
-
 /// The open files.
 pub(super) struct Tabs {
-    /// The open files, one per tab. The showing tab's data is in the fields above
+    /// The open files, one per tab. The showing tab's file is `App::doc`
     /// (its entry here is None); the others are kept here.
-    pub(super) tabs: Vec<Option<tabs::Doc>>,
+    pub(super) tabs: Vec<Option<document::Document>>,
     pub(super) active: usize,
 }
 

@@ -83,10 +83,10 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
             a.toggle_panel(super::dock::Pane::Ai)
         }),
         ("add-bar: Insert a bar after this one", |a| {
-            a.insert_bar(a.cursor.bar + 1)
+            a.insert_bar(a.doc.cursor.bar + 1)
         }),
         ("delete-bar: Delete this bar", |a| {
-            a.delete_bar(a.cursor.bar)
+            a.delete_bar(a.doc.cursor.bar)
         }),
         ("palm-mute: Palm mute", |a| {
             a.toggle_note_flag("Palm mute", |n| &mut n.palm_mute)
@@ -179,7 +179,7 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
         }),
         ("add-track: Add a track", |a| a.open_add_track(false)),
         ("tempo: Edit the tempo (automations)", |a| {
-            a.open_automations(a.cursor.bar)
+            a.open_automations(a.doc.cursor.bar)
         }),
         ("move-voice: Move the note(s) to voice 2", |a| {
             a.move_to_voice(1)
@@ -367,7 +367,7 @@ const GUIDE: [(&str, &str); 42] = [
     ),
     (
         "Files, tabs and templates",
-        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3), Power Tab files (.ptb), TablEdit files (.tef), chord charts, ChordPro files and set lists; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and Adua says what was left out, after saving, exporting or batch converting. Saving a .gp file keeps most of the Guitar Pro settings that Adua doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. The start screen's Examples list has a few short songs in different styles, ready to play: a quick way to try the views, the mixer and falling notes. They open as new, unsaved songs, so you can change them freely. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs. A file is saved whole or not at all, so a crash or a full disk during Save leaves the old one. While you have unsaved changes Adua also keeps a copy of them, about twice a minute. If it ends unexpectedly, the next start opens them in tabs of their own as unsaved files: save what you want to keep. The copies are removed when you close Adua in the usual way, so changes you choose not to save are gone then.",
+        "New song is {New}. Open ({Open}) takes Guitar Pro files (.gp, .gpx, .gp5, .gp4, .gp3), Power Tab files (.ptb), TablEdit files (.tef), chord charts, ChordPro files and set lists; File \u{25B8} Open Recent lists the latest. Save ({Save}) and Save As ({SaveAs}) write a .gp file, which Guitar Pro 8 opens, or a .gp5 file; the older .gp5 format can't keep everything, and Adua says what was left out, after saving, exporting or batch converting. Saving a .gp file keeps most of the Guitar Pro settings that Adua doesn't use itself. Each open file has a tab: {NextTab} goes to the next one and {Close} closes it. The start screen's Examples list has a few short songs in different styles, ready to play: a quick way to try the views, the mixer and falling notes. They open as new, unsaved songs, so you can change them freely. File \u{25B8} New from Template starts with ready-made tracks, and File \u{25B8} Save As Template keeps your song's tracks, tunings and styles, with empty bars, for new songs. A file is saved whole or not at all, so a crash or a full disk during Save leaves the old one. While you have unsaved changes Adua also keeps a copy of them, about twice a minute. If it ends unexpectedly, the next start opens them in tabs of their own as unsaved files: save what you want to keep. The copies are removed when you close Adua in the usual way, so changes you choose not to save are gone then. After an unexpected end, the next start also says so and names a small text file, last-crash.txt in Adua's settings folder, that notes the version and where in the program it happened; it holds nothing of your songs or files, and is what to send when reporting the problem.",
     ),
     (
         "Import and export",
@@ -456,7 +456,7 @@ impl App {
         let Some(p) = self.export_path("WAV audio", "wav") else {
             return;
         };
-        let samples = crate::audio::render_song(&self.file.song, 44100.0, self.play.speed / 100.0);
+        let samples = crate::audio::render_song(&self.doc.song, 44100.0, self.play.speed / 100.0);
         self.write_export(&p, crate::fileio::wav_bytes(&samples, 44100));
     }
 
@@ -478,7 +478,7 @@ impl App {
     /// Adds a text tab to the song as a new track. With no song showing (the start screen, or a
     /// chord chart) it opens as a song of its own, as the other imports do.
     pub(super) fn import_ascii_file(&mut self, p: std::path::PathBuf) {
-        if self.browse.show || self.chart.is_some() {
+        if self.browse.show || self.doc.chart.is_some() {
             self.open_path(p);
             return;
         }
@@ -495,7 +495,7 @@ impl App {
                     .file_stem()
                     .map(|s| s.to_string_lossy().to_string())
                     .unwrap_or(t.name);
-                t.color = TRACK_COLORS[self.file.song.tracks.len() % TRACK_COLORS.len()];
+                t.color = TRACK_COLORS[self.doc.song.tracks.len() % TRACK_COLORS.len()];
                 let n = t.bars.len();
                 self.edit(move |s, _, _, _, _| {
                     while s.master.len() < n {
@@ -503,7 +503,7 @@ impl App {
                     }
                     s.tracks.push(t);
                 });
-                self.cursor.track = self.file.song.tracks.len() - 1;
+                self.doc.cursor.track = self.doc.song.tracks.len() - 1;
                 self.clamp_cursor();
                 self.status = "Imported the tab. Tools \u{25B8} Check Bar Duration finds bars whose rhythm needs fixing.".into();
             }
@@ -589,8 +589,8 @@ impl App {
             return;
         }
         let mut open = true;
-        let b = self.cursor.bar;
-        let mut mb = self.file.song.master[b].clone();
+        let b = self.doc.cursor.bar;
+        let mut mb = self.doc.song.master[b].clone();
         egui::Window::new(format!("Directions \u{2013} bar {}", b + 1)).open(&mut open).resizable(false).collapsible(false).show(ctx, |ui| {
             ui.set_min_width(super::widgets::DIALOG_W);
             ui.label(RichText::new("Target at the start of the bar").strong());
@@ -612,7 +612,7 @@ impl App {
             ui.add_space(4.0);
             ui.label(RichText::new("D.C. goes back to the start, D.S. to the Segno; \u{201C}al Fine\u{201D} stops at Fine, \u{201C}al Coda\u{201D} jumps from To Coda to the Coda.").small().weak());
         });
-        if mb != self.file.song.master[b] {
+        if mb != self.doc.song.master[b] {
             self.bar_edit(move |m| *m = mb);
         }
         self.tools.directions_open = open;
@@ -623,27 +623,27 @@ impl App {
             return;
         }
         let mut open = true;
-        let ti = self.cursor.track;
-        let mut text = self.file.song.tracks[ti].lyrics.clone();
-        let mut start = self.file.song.tracks[ti].lyrics_bar + 1;
-        egui::Window::new(format!("Lyrics \u{2013} {}", self.file.song.tracks[ti].name)).open(&mut open).default_width(420.0).show(ctx, |ui| {
+        let ti = self.doc.cursor.track;
+        let mut text = self.doc.song.tracks[ti].lyrics.clone();
+        let mut start = self.doc.song.tracks[ti].lyrics_bar + 1;
+        egui::Window::new(format!("Lyrics \u{2013} {}", self.doc.song.tracks[ti].name)).open(&mut open).default_width(420.0).show(ctx, |ui| {
             ui.horizontal(|ui| {
                 ui.label("Starts at bar");
-                ui.add(egui::DragValue::new(&mut start).range(1..=self.file.song.bar_count()));
+                ui.add(egui::DragValue::new(&mut start).range(1..=self.doc.song.bar_count()));
             });
             ui.add(egui::TextEdit::multiline(&mut text).desired_rows(8).desired_width(f32::INFINITY).hint_text("Hel-lo ev-ery-bo-dy"));
             ui.label(RichText::new("Each syllable goes on the next beat with notes. Separate syllables with a space or a hyphen; two spaces leave a beat empty; + keeps words together; [text in brackets] isn't shown.").small().weak());
         });
-        let t = &self.file.song.tracks[ti];
+        let t = &self.doc.song.tracks[ti];
         if text != t.lyrics || start - 1 != t.lyrics_bar {
             // One undo step for the whole time the editor is open.
             if !self.lyrics.snap {
                 self.snapshot();
                 self.lyrics.snap = true;
             }
-            self.file.song.tracks[ti].lyrics = text;
-            self.file.song.tracks[ti].lyrics_bar = start - 1;
-            self.file.dirty = true;
+            self.doc.song.tracks[ti].lyrics = text;
+            self.doc.song.tracks[ti].lyrics_bar = start - 1;
+            self.doc.dirty = true;
         }
         if !open {
             self.lyrics.snap = false;

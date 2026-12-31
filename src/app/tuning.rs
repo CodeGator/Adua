@@ -66,9 +66,9 @@ struct TuningEvents {
 
 impl App {
     pub(super) fn open_tuning(&mut self) {
-        let t = &self.file.song.tracks[self.cursor.track];
+        let t = &self.doc.song.tracks[self.doc.cursor.track];
         self.tools.tuning_dlg = Some(TuningDlg {
-            track: self.cursor.track,
+            track: self.doc.cursor.track,
             tuning: t.tuning.clone(),
             capo: t.capo,
             partial: t.partial_capo,
@@ -91,7 +91,7 @@ impl App {
             return;
         }
         let sr = a.sample_rate();
-        let mut tr = self.file.song.tracks[self.cursor.track].clone();
+        let mut tr = self.doc.song.tracks[self.doc.cursor.track].clone();
         tr.tuning = tuning.to_vec();
         tr.capo = capo.0;
         tr.partial_capo = capo.1;
@@ -101,8 +101,12 @@ impl App {
             None => (0..tr.strings()).rev().collect(),
         };
         let notes = strings.into_iter().enumerate().map(|(k, s)| {
-            let mut ev =
-                audio::note_preview(&tr, self.cursor.track, &Note::new(num::fit::<u8>(s), 0), sr);
+            let mut ev = audio::note_preview(
+                &tr,
+                self.doc.cursor.track,
+                &Note::new(num::fit::<u8>(s), 0),
+                sr,
+            );
             ev.start = num::whole::<u64>(k as f32 * sr * 0.35);
             ev.len = num::whole::<u64>(sr * 0.9);
             ev
@@ -114,7 +118,7 @@ impl App {
         let Some(mut d) = self.tools.tuning_dlg.clone() else {
             return;
         };
-        if d.track >= self.file.song.tracks.len() {
+        if d.track >= self.doc.song.tracks.len() {
             self.tools.tuning_dlg = None;
             return;
         }
@@ -167,7 +171,7 @@ impl App {
                     }
                 }
             });
-            self.file.song.normalize();
+            self.doc.song.normalize();
             self.clamp_cursor();
             self.play.total_secs = self.song_seconds();
             self.status = if adjust {

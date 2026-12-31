@@ -76,7 +76,7 @@ fn mix(c: Color32, into: Color32, t: f32) -> Color32 {
 
 impl App {
     pub(super) fn has_drum_track(&self) -> bool {
-        self.file
+        self.doc
             .song
             .tracks
             .iter()
@@ -104,8 +104,8 @@ impl App {
                 .notes
                 .retain(|n| n.string != string)
         });
-        if self.cursor.std.is_some() {
-            self.cursor.std = Some(drum_staff_pos(sound).0);
+        if self.doc.cursor.std.is_some() {
+            self.doc.cursor.std = Some(drum_staff_pos(sound).0);
         }
         self.status = format!("Removed {}.", drum_name(sound));
     }
@@ -128,7 +128,7 @@ impl App {
             ));
             return;
         }
-        self.cursor.string = s;
+        self.doc.cursor.string = s;
         self.set_fret(s, num::fit::<u8>(fret));
     }
 
@@ -137,7 +137,7 @@ impl App {
         if self.play.playing {
             let now = sounding
                 .iter()
-                .filter(|x| x.0 == self.cursor.track)
+                .filter(|x| x.0 == self.doc.cursor.track)
                 .map(|&(_, s, f)| tr.pitch(&Note::new(s, f)))
                 .collect();
             return Marked {
@@ -147,16 +147,16 @@ impl App {
             };
         }
         let pitches = |b: &Beat| b.notes.iter().map(|n| tr.pitch(n)).collect::<Vec<u8>>();
-        let voice = tr.bars[self.cursor.bar].voice(self.cursor.voice);
+        let voice = tr.bars[self.doc.cursor.bar].voice(self.doc.cursor.voice);
         let also = match self.prefs.drum_view.marks {
             DrumMarks::Beat => vec![],
             DrumMarks::BeatAndBar => voice.iter().flat_map(pitches).collect(),
             DrumMarks::BeatAndNext => voice
-                .get(self.cursor.beat + 1)
+                .get(self.doc.cursor.beat + 1)
                 .or_else(|| {
                     tr.bars
-                        .get(self.cursor.bar + 1)
-                        .and_then(|b| b.voice(self.cursor.voice).first())
+                        .get(self.doc.cursor.bar + 1)
+                        .and_then(|b| b.voice(self.doc.cursor.voice).first())
                 })
                 .map(pitches)
                 .unwrap_or_default(),
@@ -164,7 +164,7 @@ impl App {
         Marked {
             now: pitches(self.cur_beat()),
             also,
-            color: VOICE_COLORS[self.cursor.voice],
+            color: VOICE_COLORS[self.doc.cursor.voice],
         }
     }
 
@@ -191,7 +191,7 @@ impl App {
         }
         Self::drum_message(ui, format!("{} is not a drum track.", self.tr().name));
         let first = self
-            .file
+            .doc
             .song
             .tracks
             .iter()
@@ -201,7 +201,7 @@ impl App {
             .vertical_centered(|ui| ui.button("Go to the drum track").clicked())
             .inner;
         if let (true, Some(t)) = (go, first) {
-            self.cursor.track = t;
+            self.doc.cursor.track = t;
             self.clamp_cursor();
             self.view.scroll_to_cursor = true;
         }
@@ -405,7 +405,7 @@ impl App {
         let keys = if self.play.playing {
             vec![]
         } else {
-            self.cursor.std.map(drums_on_line).unwrap_or_default()
+            self.doc.cursor.std.map(drums_on_line).unwrap_or_default()
         };
         for (i, &sound) in kit.iter().enumerate() {
             let cx = x0 + (i as f32 + 0.5) * col;

@@ -303,7 +303,7 @@ impl App {
         }
         // The start screen has no song to work on, whether or not files are open behind it: only
         // File, Tools and Help.
-        let chart = self.chart.is_some() && !home;
+        let chart = self.doc.chart.is_some() && !home;
         let tabs: &[Tab] = if home {
             &Tab::BARE
         } else if chart {
@@ -444,7 +444,7 @@ impl App {
             page: self.ribbon.page,
             done: false,
         };
-        if self.chart.is_some() && !self.browse.show {
+        if self.doc.chart.is_some() && !self.browse.show {
             self.chart_backstage_list(ui, &mut list);
         } else {
             self.score_backstage_list(ui, &mut list);
@@ -492,7 +492,7 @@ impl App {
         if list.run(
             ui,
             "Open Containing Folder",
-            song && self.file.path.is_some(),
+            song && self.doc.path.is_some(),
         ) {
             self.open_containing_folder();
             list.done = true;
@@ -580,7 +580,7 @@ impl App {
                     }
                 }
             }
-            Page::Import | Page::Export if self.chart.is_some() && !self.browse.show => {
+            Page::Import | Page::Export if self.doc.chart.is_some() && !self.browse.show => {
                 self.chart_backstage_page(ui, page)
             }
             Page::Import => self.import_menu(ui),

@@ -21,7 +21,7 @@ pub fn is_chordpro_path(p: &Path) -> bool {
 /// Reads a ChordPro file as a chord chart with this stylesheet, titled after the file if it
 /// names no title.
 pub fn load(path: &Path, look: ChartLook) -> Result<ChordChart, FormatError> {
-    let data = std::fs::read(path)?;
+    let data = crate::limits::read_file(path, crate::limits::MAX_UNPACKED)?;
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())

@@ -40,7 +40,7 @@ fn default_file() -> Option<PathBuf> {
 }
 
 fn read_style(p: &std::path::Path) -> Result<ChartLook, String> {
-    let d = std::fs::read(p).map_err(|e| e.to_string())?;
+    let d = crate::limits::read_file(p, crate::limits::MAX_UNPACKED).map_err(|e| e.to_string())?;
     let mut s = serde_json::from_slice::<ChartLook>(&d)
         .map_err(|e| format!("Not a chart stylesheet: {e}"))?;
     s.fix_kind_colors();
@@ -306,7 +306,7 @@ fn tab_strip(ui: &mut Ui, tab: &mut usize) {
 
 impl App {
     pub(super) fn open_chart_style(&mut self, tab: usize) {
-        if let Some(st) = &mut self.chart {
+        if let Some(st) = &mut self.doc.chart {
             let mut draft = st.doc.look.clone();
             draft.fix_kind_colors();
             st.style_dlg = Some(ChartStyleDlg {
@@ -321,7 +321,9 @@ impl App {
     /// The window; Apply and OK change the chart (one undo step each).
     pub(super) fn chart_style_window(&mut self, ctx: &egui::Context) {
         let shot = self.demo.screenshot.is_some();
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         let Some(mut dlg) = st.style_dlg.take() else {
             return;
         };

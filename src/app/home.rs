@@ -8,6 +8,8 @@ use crate::num;
 use crate::score::{self, Notation};
 use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Sense, Stroke as PStroke, Ui, Vec2};
 use std::path::{Path, PathBuf};
+use std::sync::mpsc::{Receiver, TryRecvError, channel};
+use std::time::{Duration, Instant};
 
 pub(super) use crate::surroundings::settings_dir as app_dir;
 
@@ -404,6 +406,30 @@ pub(super) enum Preview {
     Chart(Box<ChordChart>),
     /// The file couldn't be read.
     Unreadable,
+    /// A thread is still reading the file, since the given time.
+    Reading(Receiver<Preview>, Instant),
+}
+
+/// How long a file may take to read before the preview says it is being read.
+const SOON: Duration = Duration::from_millis(250);
+
+/// The preview of a file, read on a thread so that a long one doesn't hold up the
+/// window, which is drawn again when it is ready.
+fn read_preview(ctx: &egui::Context, p: PathBuf) -> Preview {
+    let (send, receive) = channel();
+    let ctx = ctx.clone();
+    let started = std::thread::Builder::new()
+        .name("preview".into())
+        .spawn(move || {
+            // Another file may have been picked meanwhile: then nobody is listening.
+            if send.send(preview_of(&p)).is_ok() {
+                ctx.request_repaint();
+            }
+        });
+    match started {
+        Ok(_) => Preview::Reading(receive, Instant::now()),
+        Err(_) => Preview::Unreadable,
+    }
 }
 
 /// The preview of a file: a chord chart's or a song's, whichever its ending says it is.
@@ -976,7 +1002,7 @@ impl App {
                 .unwrap_or(true)
             {
                 let shown = match it {
-                    Item::Recent(p) | Item::UserTemplate(p) => preview_of(p),
+                    Item::Recent(p) | Item::UserTemplate(p) => read_preview(ui.ctx(), p.clone()),
                     Item::Template(k) => Preview::Song(Box::new(template(*k))),
                     Item::Example => Preview::Song(Box::new(Song::demo())),
                     Item::Sample(k) => Preview::Song(Box::new(
@@ -988,6 +1014,29 @@ impl App {
                 self.browse.preview = Some((key, shown));
                 self.browse.track = None;
                 self.stop_listening();
+            }
+            if let Some((_, shown)) = &mut self.browse.preview
+                && let Preview::Reading(receive, since) = shown
+            {
+                match receive.try_recv() {
+                    Ok(read) => *shown = read,
+                    Err(TryRecvError::Disconnected) => *shown = Preview::Unreadable,
+                    Err(TryRecvError::Empty) => {
+                        // A quick file is shown without a word about reading it.
+                        match SOON.checked_sub(since.elapsed()) {
+                            Some(left) => ui.ctx().request_repaint_after(left),
+                            None => {
+                                ui.painter().text(
+                                    prev_r.center(),
+                                    Align2::CENTER_CENTER,
+                                    "Reading the file…",
+                                    FontId::proportional(15.0),
+                                    Color32::from_gray(170),
+                                );
+                            }
+                        }
+                    }
+                }
             }
             let avail = prev_r.shrink(14.0);
             let painter = ui.painter().with_clip_rect(prev_r);

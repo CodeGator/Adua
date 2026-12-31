@@ -2178,14 +2178,14 @@ impl App {
         let song = !self.browse.show;
         // The current track's strings, when it is an instrument the window knows.
         let track_tuning: Option<Neck> = if song { Neck::of_track(tr) } else { None };
-        let can_put = song && self.chart.is_none();
+        let can_put = song && self.doc.chart.is_none();
         let (song_pcs, song_label) = if can_put {
             self.song_notes()
         } else {
             (vec![], String::new())
         };
         let track_sound = song.then_some(tr.instrument);
-        let track = song.then_some(self.cursor.track);
+        let track = song.then_some(self.doc.cursor.track);
         let env = Env {
             track_tuning,
             track_sound,
@@ -2225,7 +2225,7 @@ impl App {
     fn song_notes(&self) -> (Vec<u8>, String) {
         let (a, b, label) = match self.selection() {
             Some((a, b)) => (a.0, b.0, "selection"),
-            None => (self.cursor.bar, self.cursor.bar, "bar"),
+            None => (self.doc.cursor.bar, self.doc.cursor.bar, "bar"),
         };
         let tr = self.tr();
         let mut pcs: Vec<u8> = (a..=b.min(tr.bars.len().saturating_sub(1)))
@@ -2269,7 +2269,7 @@ impl App {
         };
         tr.tuning = tuning.iter().rev().map(|&m| num::fit::<u8>(m)).collect();
         tr.capo = 0;
-        let ti = self.cursor.track;
+        let ti = self.doc.cursor.track;
         let events = notes.iter().map(|&(t, s, f)| {
             let mut ev = crate::audio::note_preview(&tr, ti, &Note::new(s, f), sr);
             ev.start = num::whole::<u64>(t * sr);

@@ -81,7 +81,7 @@ impl App {
 
     /// View > Stage Mode: the open chart as it is now, saved or not.
     pub(super) fn stage_open_chart(&mut self, ctx: &Context) {
-        let Some(doc) = self.chart.as_ref().map(|c| c.doc.clone()) else {
+        let Some(doc) = self.doc.chart.as_ref().map(|c| c.doc.clone()) else {
             return;
         };
         self.start_stage(ctx, vec![doc]);

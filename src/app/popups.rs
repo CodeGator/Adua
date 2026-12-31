@@ -193,10 +193,11 @@ impl App {
     /// Opens a popup with a copy of the current bar, beat and note to edit.
     pub(super) fn open_popup(&mut self, kind: Popup) {
         let beat = self.cur_beat().clone();
-        let note = if self.cursor.std.is_some() {
+        let note = if self.doc.cursor.std.is_some() {
             self.note_at_std()
         } else {
-            beat.note_on(num::fit::<u8>(self.cursor.string)).cloned()
+            beat.note_on(num::fit::<u8>(self.doc.cursor.string))
+                .cloned()
         }
         .or_else(|| beat.notes.first().cloned());
         if kind.needs_note() && note.is_none() {
@@ -220,14 +221,14 @@ impl App {
                 return;
             }
             let t = self.tr();
-            self.pop.clef = t.bars[self.cursor.bar]
+            self.pop.clef = t.bars[self.doc.cursor.bar]
                 .clef
                 .unwrap_or_else(|| t.usual_bar_clef());
             self.pop.transpose = true;
         }
-        let mut mb = self.file.song.master[self.cursor.bar].clone();
-        if kind == Popup::Tempo && self.cursor.bar == 0 && mb.tempo.is_none() {
-            mb.tempo = Some(self.file.song.tempo);
+        let mut mb = self.doc.song.master[self.doc.cursor.bar].clone();
+        if kind == Popup::Tempo && self.doc.cursor.bar == 0 && mb.tempo.is_none() {
+            mb.tempo = Some(self.doc.song.tempo);
         }
         if kind == Popup::Repeat && mb.repeat_close == 0 {
             mb.repeat_close = 2;
@@ -235,7 +236,7 @@ impl App {
         self.pop.text = match kind {
             Popup::Section => mb.marker.clone().unwrap_or_else(|| {
                 let k = self
-                    .file
+                    .doc
                     .song
                     .master
                     .iter()
@@ -275,7 +276,7 @@ impl App {
         let mut cancel = false;
         let mut remove = false;
         let mut hear = false;
-        let bar_no = self.cursor.bar + 1;
+        let bar_no = self.doc.cursor.bar + 1;
         egui::Window::new(kind.title())
             .collapsible(false)
             .resizable(false)
@@ -304,7 +305,7 @@ impl App {
                         ui.label(RichText::new("KEY SIGNATURE").strong().size(16.0));
                         ui.label(RichText::new(format!("Bar {bar_no}")).weak());
                         // The key on a staff, as it will look in the score.
-                        let bass = self.file.song.tracks[self.cursor.track]
+                        let bass = self.doc.song.tracks[self.doc.cursor.track]
                             .instrument
                             .is_bass();
                         key_sig_body(
@@ -345,9 +346,9 @@ impl App {
                         );
                     }
                     Popup::Tempo => {
-                        if self.cursor.bar == 0 {
+                        if self.doc.cursor.bar == 0 {
                             ui.label(RichText::new("Tempo of the song").weak());
-                            let mut t = self.pop.bar.tempo.unwrap_or(self.file.song.tempo);
+                            let mut t = self.pop.bar.tempo.unwrap_or(self.doc.song.tempo);
                             ui.add(egui::DragValue::new(&mut t).range(20..=400).suffix(" bpm"));
                             self.pop.bar.tempo = Some(t);
                         } else {
@@ -356,7 +357,7 @@ impl App {
                             ui.horizontal(|ui| {
                                 if ui.checkbox(&mut on, "Change to").changed() {
                                     self.pop.bar.tempo = if on {
-                                        Some(self.file.song.tempo_at(self.cursor.bar))
+                                        Some(self.doc.song.tempo_at(self.doc.cursor.bar))
                                     } else {
                                         None
                                     };
@@ -419,8 +420,11 @@ impl App {
                     }
                     Popup::Whammy => {
                         ui.label(
-                            RichText::new(format!("Bar {bar_no}, beat {}", self.cursor.beat + 1))
-                                .weak(),
+                            RichText::new(format!(
+                                "Bar {bar_no}, beat {}",
+                                self.doc.cursor.beat + 1
+                            ))
+                            .weak(),
                         );
                         whammy_body(ui, &mut self.pop.curve);
                         ui.horizontal(|ui| {
@@ -561,7 +565,7 @@ impl App {
             None
         };
         self.ensure_audio();
-        let track = self.file.song.tracks[self.cursor.track].as_heard_at(self.cursor.bar);
+        let track = self.doc.song.tracks[self.doc.cursor.track].as_heard_at(self.doc.cursor.bar);
         let sr = self
             .play
             .audio
@@ -570,14 +574,14 @@ impl App {
             .map(|a| a.sample_rate());
         let ev = crate::audio::curve_preview(
             &track,
-            self.cursor.track,
+            self.doc.cursor.track,
             &note,
             bar,
             sr.unwrap_or(48_000.0),
             SECS,
         );
         if self.midi.output_open() {
-            let channels = crate::midi::playing(&self.file.song.tracks)[self.cursor.track];
+            let channels = crate::midi::playing(&self.doc.song.tracks)[self.doc.cursor.track];
             let curve = crate::midi::pitch_curve(
                 ev.bend,
                 ev.bend_shape,
@@ -597,7 +601,7 @@ impl App {
                 (!curve.is_empty()).then(|| curve.into()),
             );
         }
-        if !self.device_plays(self.cursor.track)
+        if !self.device_plays(self.doc.cursor.track)
             && sr.is_some()
             && let Some(a) = &self.play.audio
         {
@@ -641,7 +645,7 @@ impl App {
 
     fn apply_popup(&mut self, kind: Popup) {
         let mb = self.pop.bar.clone();
-        let bar = self.cursor.bar;
+        let bar = self.doc.cursor.bar;
         let until = self.pop.until_next;
         let text = self.pop.text.trim().to_string();
         let note = self.pop.note.clone();

@@ -32,6 +32,10 @@ const MOST_SIGNATURE: u64 = 32 * 1024;
 pub const FINISH: &str = "--finish-update";
 /// Starts the argument that tells a restarted Adua how the installer ended.
 pub const AFTER: &str = "--after-update=";
+/// The ending the helper reports when it didn't run the installer: the file was no longer the
+/// one that had been checked. (The installer's own endings are never negative, but for -1
+/// when it couldn't be started.)
+const CHANGED: i32 = -2;
 /// Begins the name of each folder an update is prepared in.
 const FOLDER: &str = "Adua-update-";
 /// An installer larger than this isn't Adua's.
@@ -69,6 +73,8 @@ impl Scope {
 #[derive(Clone, Debug)]
 pub struct Ready {
     msi: PathBuf,
+    /// The installer's signed checksum, for the helper to hold it to.
+    sum: String,
     helper: PathBuf,
     scope: Scope,
 }
@@ -80,8 +86,75 @@ impl Ready {
         let nowhere = std::env::temp_dir().join("adua-no-such-folder");
         Ready {
             msi: nowhere.join("a.msi"),
+            sum: "0".repeat(64),
             helper: nowhere.join("adua-update.exe"),
             scope: Scope::User,
+        }
+    }
+}
+
+/// Why an update wasn't fetched, checked or made ready. `Display` is what the person reads.
+#[derive(Debug)]
+pub enum UpdateError {
+    /// The person called it off.
+    Cancelled,
+    /// A release named a file somewhere other than [`DOWNLOADS`].
+    Elsewhere,
+    /// `curl` couldn't be started.
+    NoCurl,
+    /// A file didn't arrive.
+    Download,
+    /// The release has no signature.
+    Unsigned,
+    /// The key built into this copy isn't one.
+    NoKey,
+    /// The signature isn't a signature.
+    UnreadableSignature,
+    /// The signature isn't Adua's key's signature of these sums.
+    WrongSignature,
+    /// The signed sums don't name the installer.
+    NotListed,
+    /// The installer isn't the file the sums are of.
+    Mismatch,
+    /// This computer's side failed: what was being done, and why it couldn't be.
+    Io(&'static str, std::io::Error),
+}
+
+impl std::fmt::Display for UpdateError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            UpdateError::Cancelled => "Cancelled.",
+            UpdateError::Elsewhere => "The release's files aren't where Adua expects them.",
+            UpdateError::NoCurl => "Adua couldn't start the program it uses to go online (curl).",
+            UpdateError::Download => {
+                "The download didn't finish. Check the internet connection and try again."
+            }
+            UpdateError::Unsigned => "The release isn't signed, so it wasn't installed.",
+            UpdateError::NoKey => {
+                "This copy of Adua has no valid key to check updates with, so none was installed."
+            }
+            UpdateError::UnreadableSignature => {
+                "The release's signature couldn't be read, so it wasn't installed."
+            }
+            UpdateError::WrongSignature => {
+                "The release's checksums aren't signed with Adua's key, so it wasn't installed."
+            }
+            UpdateError::NotListed => {
+                "The release's list of checksums doesn't name the installer, so it wasn't installed."
+            }
+            UpdateError::Mismatch => {
+                "The download doesn't match the release's checksum, so it wasn't installed."
+            }
+            UpdateError::Io(what, e) => return write!(f, "{what}: {e}"),
+        })
+    }
+}
+
+impl std::error::Error for UpdateError {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        match self {
+            UpdateError::Io(_, e) => Some(e),
+            _ => None,
         }
     }
 }
@@ -96,8 +169,7 @@ pub fn expected_sum(sums: &str, name: &str) -> Option<String> {
     })
 }
 
-fn sha256_of(path: &Path) -> std::io::Result<String> {
-    let mut file = std::fs::File::open(path)?;
+fn sha256_of(mut file: impl Read) -> std::io::Result<String> {
     let mut hash = Sha256::new();
     let mut block = vec![0u8; 64 * 1024];
     loop {
@@ -111,34 +183,42 @@ fn sha256_of(path: &Path) -> std::io::Result<String> {
 
 /// Checks that `signature` is `key`'s signature of exactly `sums`. Only sums that pass are
 /// believed.
-fn verify_sums(sums: &str, signature: &str, key: &str) -> Result<(), String> {
-    let key = PublicKey::decode(key).map_err(|_| {
-        "This copy of Adua has no valid key to check updates with, so none was installed."
-            .to_string()
-    })?;
-    let signature = Signature::decode(signature)
-        .map_err(|_| "The release's signature couldn't be read, so it wasn't installed.")?;
+fn verify_sums(sums: &str, signature: &str, key: &str) -> Result<(), UpdateError> {
+    let key = PublicKey::decode(key).map_err(|_| UpdateError::NoKey)?;
+    let signature = Signature::decode(signature).map_err(|_| UpdateError::UnreadableSignature)?;
     // Not `allow_legacy`: only the signatures `minisign` makes today.
-    key.verify(sums.as_bytes(), &signature, false).map_err(|_| {
-        "The release's checksums aren't signed with Adua's key, so it wasn't installed.".to_string()
-    })
+    key.verify(sums.as_bytes(), &signature, false)
+        .map_err(|_| UpdateError::WrongSignature)
 }
 
-/// Whether the file at `path` is the one the list of sums names `name`.
-fn check(path: &Path, sums: &str, name: &str) -> Result<(), String> {
-    let Some(want) = expected_sum(sums, name) else {
-        return Err(
-            "The release's list of checksums doesn't name the installer, so it wasn't installed."
-                .into(),
-        );
-    };
-    match sha256_of(path) {
-        Ok(got) if got == want => Ok(()),
-        Ok(_) => {
-            Err("The download doesn't match the release's checksum, so it wasn't installed.".into())
-        }
-        Err(e) => Err(format!("The download couldn't be read: {e}")),
+/// Whether the file at `path` is the one the list of sums names `name`. Gives its sum.
+fn check(path: &Path, sums: &str, name: &str) -> Result<String, UpdateError> {
+    let want = expected_sum(sums, name).ok_or(UpdateError::NotListed)?;
+    let got = std::fs::File::open(path)
+        .and_then(sha256_of)
+        .map_err(|e| UpdateError::Io("The download couldn't be read", e))?;
+    if got == want {
+        Ok(got)
+    } else {
+        Err(UpdateError::Mismatch)
     }
+}
+
+/// The installer, if it is still the file with `sum`, held so that it can't be written over,
+/// renamed or removed for as long as this is kept. It waited in a folder any program of the
+/// person's can write to while Adua closed, and an installer for everyone gets the person's
+/// permission to change the computer.
+fn hold(msi: &Path, sum: &str) -> Option<std::fs::File> {
+    let mut open = std::fs::OpenOptions::new();
+    open.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        // FILE_SHARE_READ alone: others (the installer) may read it, and no more.
+        open.share_mode(1);
+    }
+    let mut file = open.open(msi).ok()?;
+    (sha256_of(&mut file).ok()? == sum).then_some(file)
 }
 
 /// Fetches `url` into the file `to` with `curl`, calling `progress` with the bytes so far.
@@ -148,9 +228,9 @@ fn fetch_file(
     most: u64,
     cancel: &AtomicBool,
     progress: &dyn Fn(u64),
-) -> Result<(), String> {
+) -> Result<(), UpdateError> {
     if !url.starts_with(DOWNLOADS) {
-        return Err("The release's files aren't where Adua expects them.".into());
+        return Err(UpdateError::Elsewhere);
     }
     let mut cmd = Command::new(crate::programs::curl());
     // As for the version check; a download that stalls for a minute is given up.
@@ -178,25 +258,18 @@ fn fetch_file(
     .arg(to)
     .arg(url);
     no_console(&mut cmd);
-    let mut child = cmd
-        .spawn()
-        .map_err(|_| "Adua couldn't start the program it uses to go online (curl).".to_string())?;
+    let mut child = cmd.spawn().map_err(|_| UpdateError::NoCurl)?;
     loop {
         if cancel.load(Ordering::Relaxed) {
             let _ = child.kill();
             let _ = child.wait();
-            return Err("Cancelled.".into());
+            return Err(UpdateError::Cancelled);
         }
         progress(std::fs::metadata(to).map_or(0, |m| m.len()));
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
             Ok(None) => std::thread::sleep(Duration::from_millis(150)),
-            _ => {
-                return Err(
-                    "The download didn't finish. Check the internet connection and try again."
-                        .into(),
-                );
-            }
+            _ => return Err(UpdateError::Download),
         }
     }
 }
@@ -235,8 +308,9 @@ pub fn download(
     scope: Scope,
     cancel: &AtomicBool,
     progress: &dyn Fn(u64),
-) -> Result<Ready, String> {
-    let folder = new_folder().map_err(|e| format!("There was nowhere to put the download: {e}"))?;
+) -> Result<Ready, UpdateError> {
+    let folder =
+        new_folder().map_err(|e| UpdateError::Io("There was nowhere to put the download", e))?;
     let made = prepare(package, scope, &folder, cancel, progress);
     if made.is_err() {
         let _ = std::fs::remove_dir_all(&folder);
@@ -250,7 +324,7 @@ fn prepare(
     folder: &Path,
     cancel: &AtomicBool,
     progress: &dyn Fn(u64),
-) -> Result<Ready, String> {
+) -> Result<Ready, UpdateError> {
     let sums = folder.join(SUMS);
     fetch_file(&package.sums_url, &sums, MOST_SUMS, cancel, &|_| {})?;
     let signature = folder.join(SIGNATURE);
@@ -261,43 +335,46 @@ fn prepare(
         cancel,
         &|_| {},
     )
-    .map_err(|e| {
-        if e == "Cancelled." {
-            e
-        } else {
-            "The release isn't signed, so it wasn't installed.".into()
-        }
+    .map_err(|e| match e {
+        UpdateError::Download => UpdateError::Unsigned,
+        other => other,
     })?;
     let sums = std::fs::read_to_string(&sums)
-        .map_err(|e| format!("The checksums couldn't be read: {e}"))?;
+        .map_err(|e| UpdateError::Io("The checksums couldn't be read", e))?;
     let signature = std::fs::read_to_string(&signature)
-        .map_err(|e| format!("The signature couldn't be read: {e}"))?;
+        .map_err(|e| UpdateError::Io("The signature couldn't be read", e))?;
     // Before the installer is fetched: unsigned sums are not believed.
     verify_sums(&sums, &signature, UPDATE_KEY)?;
     let msi = folder.join(&package.name);
     fetch_file(&package.url, &msi, LARGEST, cancel, progress)?;
-    check(&msi, &sums, &package.name)?;
+    let sum = check(&msi, &sums, &package.name)?;
     let helper = folder.join("adua-update.exe");
     std::env::current_exe()
         .and_then(|own| std::fs::copy(own, &helper))
-        .map_err(|e| format!("The update couldn't be prepared: {e}"))?;
-    Ok(Ready { msi, helper, scope })
+        .map_err(|e| UpdateError::Io("The update couldn't be prepared", e))?;
+    Ok(Ready {
+        msi,
+        sum,
+        helper,
+        scope,
+    })
 }
 
 /// Starts the helper, which waits for this run to end.
-pub fn start_helper(ready: &Ready) -> Result<(), String> {
-    let own = std::env::current_exe().map_err(|e| e.to_string())?;
+pub fn start_helper(ready: &Ready) -> std::io::Result<()> {
+    let own = std::env::current_exe()?;
     let mut cmd = Command::new(&ready.helper);
     cmd.arg(FINISH)
         .arg(std::process::id().to_string())
         .arg(ready.scope.word())
         .arg(&ready.msi)
-        .arg(own);
+        .arg(own)
+        .arg(&ready.sum);
     if let Some(folder) = ready.helper.parent() {
         // Not the program's folder, which the installer is about to change.
         cmd.current_dir(folder);
     }
-    cmd.spawn().map(|_| ()).map_err(|e| e.to_string())
+    cmd.spawn().map(|_| ())
 }
 
 /// What the installer is run with: a progress bar and no questions, but for Windows' own
@@ -316,9 +393,10 @@ fn installer_args(msi: &Path, scope: Scope) -> Vec<OsString> {
     args
 }
 
-/// The helper's whole run (`--finish-update <process> <user|machine> <installer> <program>`).
+/// The helper's whole run
+/// (`--finish-update <process> <user|machine> <installer> <program> <installer's sum>`).
 pub fn finish(args: &[OsString]) {
-    let [process, scope, msi, program] = args else {
+    let [process, scope, msi, program, sum] = args else {
         return;
     };
     let Some(process) = process.to_str().and_then(|p| p.parse::<u32>().ok()) else {
@@ -333,10 +411,17 @@ pub fn finish(args: &[OsString]) {
     if !windows::wait_for(process, Duration::from_secs(120)) {
         return;
     }
-    let status = Command::new(windows::msiexec())
-        .args(installer_args(Path::new(msi), scope))
-        .status();
-    let code = status.ok().and_then(|s| s.code()).unwrap_or(-1);
+    let msi = Path::new(msi);
+    let code = match sum.to_str().and_then(|sum| hold(msi, sum)) {
+        Some(held) => {
+            let status = Command::new(windows::msiexec())
+                .args(installer_args(msi, scope))
+                .status();
+            drop(held);
+            status.ok().and_then(|s| s.code()).unwrap_or(-1)
+        }
+        None => CHANGED,
+    };
     let program = Path::new(program);
     let mut again = Command::new(program);
     again.arg(format!("{AFTER}{code}"));
@@ -351,6 +436,7 @@ pub fn failure(code: i32) -> Option<String> {
     match code {
         // 3010: installed, and Windows would like a restart.
         0 | 3010 => None,
+        CHANGED => Some("the installer was no longer the file Adua had checked".into()),
         1602 => Some("it was cancelled".into()),
         1618 => Some("another installation was under way".into()),
         _ => Some(format!("the installer ended with error {code}")),
@@ -544,10 +630,16 @@ mod tests {
         let file = std::env::temp_dir().join(format!("adua-sum-{}", std::process::id()));
         std::fs::write(&file, b"abc").unwrap();
         let sums = format!("{ABC}  a.msi\n");
-        assert_eq!(check(&file, &sums, "a.msi"), Ok(()));
-        assert!(check(&file, &sums, "b.msi").is_err(), "not named");
+        assert!(check(&file, &sums, "a.msi").is_ok());
+        assert!(matches!(
+            check(&file, &sums, "b.msi"),
+            Err(UpdateError::NotListed)
+        ));
         std::fs::write(&file, b"abd").unwrap();
-        assert!(check(&file, &sums, "a.msi").is_err(), "changed");
+        assert!(matches!(
+            check(&file, &sums, "a.msi"),
+            Err(UpdateError::Mismatch)
+        ));
         let _ = std::fs::remove_file(&file);
     }
 
@@ -560,6 +652,27 @@ trusted comment: timestamp:1556193335\tfile:test\n\
 y/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+bHwhEBg==";
 
     #[test]
+    fn the_installer_is_held_only_while_it_is_the_one_that_was_checked() {
+        let file = std::env::temp_dir().join(format!("adua-held-{}.msi", std::process::id()));
+        std::fs::write(&file, b"abc").unwrap();
+        let held = hold(&file, ABC).expect("it is the file");
+        // Others may read it, but not change it, move it or take it away.
+        #[cfg(windows)]
+        {
+            assert_eq!(std::fs::read(&file).unwrap(), b"abc");
+            assert!(std::fs::write(&file, b"abd").is_err());
+            assert!(std::fs::rename(&file, file.with_extension("old")).is_err());
+            assert!(std::fs::remove_file(&file).is_err());
+        }
+        drop(held);
+        std::fs::write(&file, b"abd").unwrap();
+        assert!(hold(&file, ABC).is_none(), "changed");
+        std::fs::remove_file(&file).unwrap();
+        assert!(hold(&file, ABC).is_none(), "gone");
+        assert!(failure(CHANGED).unwrap().contains("checked"));
+    }
+
+    #[test]
     fn only_the_keys_own_signature_of_the_exact_sums_is_believed() {
         assert!(verify_sums("test", TEST_SIGNATURE, TEST_KEY).is_ok());
         let flipped = TEST_SIGNATURE.replace("y/rUw2y8", "y/rUw2y9");
@@ -569,14 +682,14 @@ y/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+b
             ("test", "nonsense", TEST_KEY, "couldn't be read"),
             ("test", TEST_SIGNATURE, "REPLACE_ME", "no valid key"),
         ] {
-            let problem = verify_sums(sums, signature, key).unwrap_err();
+            let problem = verify_sums(sums, signature, key).unwrap_err().to_string();
             assert!(problem.contains(why), "{why}: {problem}");
         }
         // The key that ships is a key, once `tools/sign-release.ps1 -Init` has made it (this
         // signature isn't its, so only the signature is refused).
         if !UPDATE_KEY.contains("REPLACE_ME") {
             let shipped = verify_sums("test", TEST_SIGNATURE, UPDATE_KEY).unwrap_err();
-            assert!(!shipped.contains("no valid key"), "{shipped}");
+            assert!(!matches!(shipped, UpdateError::NoKey), "{shipped}");
         }
     }
 
@@ -584,7 +697,10 @@ y/rUw2y8/hOUYjZU71eHp/Wo1KZ40fGy2VJEDl34XMJM+TX48Ss/17u3IvIfbVR1FkZZSNCisQbuQY+b
     fn only_adua_s_own_releases_are_downloaded_from() {
         let nowhere = std::env::temp_dir().join("adua-never-written");
         let no = AtomicBool::new(false);
-        assert!(fetch_file("https://example.com/adua.msi", &nowhere, 1, &no, &|_| {}).is_err());
+        assert!(matches!(
+            fetch_file("https://example.com/adua.msi", &nowhere, 1, &no, &|_| {}),
+            Err(UpdateError::Elsewhere)
+        ));
         assert!(!nowhere.exists());
     }
 

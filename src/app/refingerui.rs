@@ -48,7 +48,7 @@ fn tab(t: &Track, voice: usize, bar: usize, made: Option<&Refingered>) -> String
 
 impl App {
     pub(super) fn open_refinger(&mut self) {
-        if self.browse.show || self.chart.is_some() {
+        if self.browse.show || self.doc.chart.is_some() {
             return;
         }
         if !self.tr().has_strings() {
@@ -72,7 +72,7 @@ impl App {
         refinger::refinger(
             self.tr(),
             Options {
-                voice: self.cursor.voice,
+                voice: self.doc.cursor.voice,
                 span: d.selected.then(|| self.selection()).flatten(),
                 around: d.near.then_some(d.fret),
                 open_strings: d.open_strings,
@@ -119,7 +119,7 @@ impl App {
             _ => self.refingered(&dlg),
         };
         let t = self.tr();
-        let voice = self.cursor.voice;
+        let voice = self.doc.cursor.voice;
         let mut bars: Vec<usize> = made.changes.iter().map(|c| c.bar).collect();
         bars.dedup();
         let (mut open, mut ok, mut cancel) = (true, false, false);

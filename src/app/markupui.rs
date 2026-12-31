@@ -10,7 +10,7 @@ use egui_phosphor::regular as ph;
 impl App {
     /// Removes all the ink, which Undo Markup brings back.
     pub(super) fn clear_markup(&mut self) {
-        self.status = if self.markup.clear() {
+        self.status = if self.doc.markup.clear() {
             "Markup cleared (Undo Markup brings it back).".into()
         } else {
             "There is no markup.".into()
@@ -21,14 +21,14 @@ impl App {
     /// `at` is the page and the point on it, in the page's own units, or None off the pages.
     pub(super) fn ink_to(&mut self, at: Option<(usize, [f32; 2])>) {
         if let Some((page, pt)) = at {
-            self.markup.touch(page, pt);
+            self.doc.markup.touch(page, pt);
         }
     }
 
     /// Picks a tool, with a word on the status line the first time ink is put down.
     fn pick_tool(&mut self, tool: Tool) {
-        self.markup.pick(tool);
-        self.status = match self.markup.tool {
+        self.doc.markup.pick(tool);
+        self.status = match self.doc.markup.tool {
             Tool::Off => "Markup tool put down: the mouse works on the score again.".into(),
             Tool::Eraser => "Drag over the markup to erase it. Markup is only for as long as the score is open: it is never saved.".into(),
             _ => "Draw anywhere on the page. Markup is only for as long as the score is open: it is never saved.".into(),
@@ -44,7 +44,7 @@ impl App {
                     ph::PEN_NIB,
                     &format!("{name} Pen"),
                     true,
-                    self.markup.tool == Tool::Pen(k),
+                    self.doc.markup.tool == Tool::Pen(k),
                 )
                 .clicked()
                 {
@@ -54,10 +54,10 @@ impl App {
             big_menu(ui, ph::LINE_SEGMENT, "Pen Width", true, |ui| {
                 for (k, (name, w)) in PEN_WIDTHS.iter().enumerate() {
                     if ui
-                        .selectable_label(self.markup.pen_width == k, format!("{name} ({w})"))
+                        .selectable_label(self.doc.markup.pen_width == k, format!("{name} ({w})"))
                         .clicked()
                     {
-                        self.markup.pen_width = k;
+                        self.doc.markup.pen_width = k;
                         ui.close();
                     }
                 }
@@ -69,7 +69,7 @@ impl App {
                 ph::HIGHLIGHTER_CIRCLE,
                 "Highlighter",
                 true,
-                self.markup.tool == Tool::Highlighter,
+                self.doc.markup.tool == Tool::Highlighter,
             )
             .clicked()
             {
@@ -80,7 +80,7 @@ impl App {
                 for (name, c) in COLORS {
                     if ui
                         .selectable_label(
-                            self.markup.highlighter_color == c,
+                            self.doc.markup.highlighter_color == c,
                             RichText::new(format!("\u{25A0} {name}"))
                                 .color(Color32::from_rgb(c[0], c[1], c[2])),
                         )
@@ -92,34 +92,34 @@ impl App {
                 }
             });
             if let Some(c) = marker {
-                self.markup.highlighter_color = c;
-                if self.markup.tool != Tool::Highlighter {
+                self.doc.markup.highlighter_color = c;
+                if self.doc.markup.tool != Tool::Highlighter {
                     self.pick_tool(Tool::Highlighter);
                 }
             }
         });
         g.group(ui, "Markup", ph::EYE, |ui| {
-            if big_lit(ui, ph::ERASER, "Eraser", true, self.markup.tool == Tool::Eraser).clicked() {
+            if big_lit(ui, ph::ERASER, "Eraser", true, self.doc.markup.tool == Tool::Eraser).clicked() {
                 self.pick_tool(Tool::Eraser);
             }
-            if big_lit(ui, ph::EYE, "Show Markup", true, self.markup.shown)
+            if big_lit(ui, ph::EYE, "Show Markup", true, self.doc.markup.shown)
                 .on_hover_text("Markup mode: while it shows, the mouse draws with the tool in hand and the markup prints. Hide it and the mouse works on the score as usual.")
                 .clicked()
             {
-                self.markup.shown = !self.markup.shown;
-                self.status = match (self.markup.shown, self.markup.tool) {
+                self.doc.markup.shown = !self.doc.markup.shown;
+                self.status = match (self.doc.markup.shown, self.doc.markup.tool) {
                     (false, _) => "Markup hidden: the mouse works on the score as usual, and the markup will not print.".into(),
                     (true, Tool::Off) => "Markup shown.".into(),
                     (true, _) => "Markup shown: the mouse draws until you hide it or put the tool down.".into(),
                 };
             }
-            if big(ui, ph::ARROW_U_UP_LEFT, "Undo Markup", self.markup.can_undo()).clicked() {
-                self.markup.undo();
+            if big(ui, ph::ARROW_U_UP_LEFT, "Undo Markup", self.doc.markup.can_undo()).clicked() {
+                self.doc.markup.undo();
             }
-            if big(ui, ph::ARROW_U_UP_RIGHT, "Redo Markup", self.markup.can_redo()).clicked() {
-                self.markup.redo();
+            if big(ui, ph::ARROW_U_UP_RIGHT, "Redo Markup", self.doc.markup.can_redo()).clicked() {
+                self.doc.markup.redo();
             }
-            if big(ui, ph::TRASH, "Clear Markup", !self.markup.strokes.is_empty()).clicked() {
+            if big(ui, ph::TRASH, "Clear Markup", !self.doc.markup.strokes.is_empty()).clicked() {
                 self.clear_markup();
             }
         });
@@ -169,13 +169,13 @@ impl App {
     /// Markup mode: a tool is in hand and the markup shows, so the mouse draws (and the score is
     /// not edited, by mouse or by key).
     pub(super) fn marking(&self) -> bool {
-        self.markup.drawing() && self.chart.is_none() && !self.browse.show
+        self.doc.markup.drawing() && self.doc.chart.is_none() && !self.browse.show
     }
 
     /// Puts the tool down: the mouse works on the score again.
     pub(super) fn leave_markup(&mut self) {
-        self.markup.tool = Tool::Off;
-        self.markup.lift();
+        self.doc.markup.tool = Tool::Off;
+        self.doc.markup.lift();
         self.status = "Markup mode ended: the mouse works on the score again.".into();
     }
 
@@ -275,16 +275,16 @@ impl App {
 
     /// The colour of the tool in hand.
     fn markup_tool_color(&self) -> [u8; 3] {
-        match self.markup.tool {
+        match self.doc.markup.tool {
             Tool::Pen(k) => PENS[k.min(PENS.len() - 1)].1,
-            Tool::Highlighter => self.markup.highlighter_color,
+            Tool::Highlighter => self.doc.markup.highlighter_color,
             _ => [200, 200, 205],
         }
     }
 
     /// The name of the tool in hand.
     fn markup_tool_name(&self) -> String {
-        match self.markup.tool {
+        match self.doc.markup.tool {
             Tool::Pen(k) => format!("{} Pen", PENS[k.min(PENS.len() - 1)].0),
             Tool::Highlighter => "Highlighter".into(),
             Tool::Eraser => "Eraser".into(),

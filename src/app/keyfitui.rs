@@ -358,7 +358,7 @@ fn note_row(ui: &mut Ui, slot: Slot, note: &mut Option<u8>, act: &mut Option<Act
 impl App {
     /// Opens Key & Capo on the chord chart showing.
     pub(super) fn open_keyfit(&mut self) {
-        if self.chart.is_some() {
+        if self.doc.chart.is_some() {
             self.tools.keyfit.open = true;
         }
     }
@@ -368,7 +368,9 @@ impl App {
             self.tools.keyfit.listen = None;
             return;
         }
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         self.tools.keyfit.drawn = true;
         let now = ctx.input(|i| i.time);
         if let Some(l) = &mut self.tools.keyfit.listen
@@ -602,7 +604,7 @@ impl App {
         self.open_keyfit();
         self.tools.keyfit.voice = true;
         (self.prefs.voice_low, self.prefs.voice_high) = (Some(45), Some(64));
-        if let Some(st) = &mut self.chart {
+        if let Some(st) = &mut self.doc.chart {
             let root = sounding_root(&st.doc);
             // From the third above the key's root to the sixth above the next one.
             let base = 60 + keyfit::nearest(root);

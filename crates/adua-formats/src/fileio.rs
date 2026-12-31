@@ -271,7 +271,7 @@ pub fn load_song(path: &std::path::Path) -> Result<Song, FormatError> {
         .and_then(|e| e.to_str())
         .unwrap_or("")
         .to_ascii_lowercase();
-    let data = std::fs::read(path)?;
+    let data = crate::limits::read_file(path, crate::limits::MAX_FILE)?;
     let stem = path
         .file_stem()
         .map(|s| s.to_string_lossy().to_string())

@@ -624,6 +624,14 @@ impl App {
                 "mandolin" => app.show_panel(dock::Pane::Mandolin),
                 "bass" => app.show_panel(dock::Pane::Bass),
                 "banjo" => app.show_panel(dock::Pane::Banjo),
+                // The violin view, on the song's first violin track.
+                "violin" => {
+                    let of = |t: &Track| t.instrument == Instrument::Violin;
+                    if let Some(i) = app.file.song.tracks.iter().position(of) {
+                        app.cursor.track = i;
+                    }
+                    app.show_panel(dock::Pane::Violin);
+                }
                 // The Audio Note Settings window.
                 "audionotes" => app.open_audio_notes(),
                 // The drum staff view, or the drum kit view, on the song's first drum track.

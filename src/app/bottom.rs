@@ -7,6 +7,7 @@ use crate::fretboard::{self, FretAction};
 use crate::model::{Instrument, Simile};
 use crate::num;
 use crate::score;
+use crate::violin;
 use egui::{
     Align2, Color32, FontFamily, FontId, Pos2, Rect, RichText, Sense, Stroke as PStroke, Ui,
     UiBuilder, Vec2,
@@ -794,7 +795,11 @@ Right brings the selected track ({name}) forward by                          tur
         sounding: &[(usize, u8, u8)],
     ) {
         if self.tr().instrument == instrument {
-            self.fretboard_panel(ui, sounding);
+            if instrument == Instrument::Violin {
+                self.violin_panel(ui);
+            } else {
+                self.fretboard_panel(ui, sounding);
+            }
             return;
         }
         let kind = match instrument {
@@ -824,6 +829,109 @@ Right brings the selected track ({name}) forward by                          tur
                 }
             }
         });
+    }
+
+    /// The violin view's neck for the violin track being edited: the beat at the cursor, or
+    /// the one playing, with its suggested fingering.
+    fn violin_panel(&mut self, ui: &mut Ui) {
+        let tr = &self.file.song.tracks[self.cursor.track];
+        let voice = self.cursor.voice;
+        let now = match self.play.beat {
+            Some(at) if self.play.playing => at,
+            _ => (self.cursor.bar, self.cursor.beat),
+        };
+        // The whole line is fingered, so that the hand's place allows for what comes next.
+        let mut line = vec![];
+        let mut here = 0;
+        for (b, bar) in tr.bars.iter().enumerate() {
+            for (j, beat) in bar.voice(voice).iter().enumerate() {
+                if (b, j) == now {
+                    here = line.len();
+                }
+                let wanted = beat.notes.iter().map(|n| violin::Wanted {
+                    pitch: tr.pitch(n),
+                    // The score counts the thumb as 1.
+                    finger: (2..=5)
+                        .contains(&n.fx.lh_finger)
+                        .then(|| n.fx.lh_finger - 1),
+                });
+                line.push(wanted.collect::<Vec<_>>());
+            }
+        }
+        let mut marks = vec![];
+        if let Some((root, iv)) = self.tools.chord_scales.overlay_pattern() {
+            for (string, open) in (0u8..).zip(violin::OPEN) {
+                for place in 0..=19u8 {
+                    let rel = ((open + place) % 12 + 12 - root) % 12;
+                    if iv.contains(&rel) {
+                        let color = if rel == 0 {
+                            Color32::from_rgb(200, 120, 60)
+                        } else {
+                            Color32::from_rgb(80, 96, 120)
+                        };
+                        marks.push(violin::Mark {
+                            string,
+                            place,
+                            finger: None,
+                            color,
+                        });
+                    }
+                }
+            }
+        }
+        let placed = violin::place(&line)
+            .into_iter()
+            .nth(here)
+            .unwrap_or_default();
+        let color = if self.play.playing {
+            Color32::from_rgb(240, 130, 20)
+        } else {
+            BLUE
+        };
+        marks.extend(placed.stops.iter().flatten().map(|s| violin::Mark {
+            string: s.string,
+            place: s.place,
+            finger: Some(s.finger),
+            color,
+        }));
+        let missing = placed.stops.iter().any(|s| s.is_none());
+        let caption = match (placed.stops.is_empty(), missing) {
+            (true, _) => "Suggested fingering".to_string(),
+            (false, true) => "A note here can't be played on the violin".to_string(),
+            (false, false) => format!(
+                "{} \u{b7} suggested fingering",
+                violin::position_name(placed.position)
+            ),
+        };
+        // The pitch on each string, for what a click there replaces or takes off.
+        let on: Vec<(u8, u8)> = line
+            .get(here)
+            .into_iter()
+            .flatten()
+            .zip(&placed.stops)
+            .filter_map(|(n, s)| s.map(|s| (s.string, n.pitch)))
+            .collect();
+        let Some((string, pitch)) = violin::neck(ui, &marks, &caption) else {
+            return;
+        };
+        if self.play.playing {
+            return;
+        }
+        // A click takes off the note clicked, or else puts one there, in place of any on
+        // that string.
+        let old = on.iter().find(|o| o.0 == string).map(|o| o.1);
+        let there = self
+            .cur_beat()
+            .notes
+            .iter()
+            .any(|n| self.tr().pitch(n) == pitch);
+        let gone = if there { Some(pitch) } else { old };
+        if let Some(gone) = gone {
+            self.remove_pitch(gone);
+        }
+        if !there {
+            self.place_pitch(i32::from(pitch));
+        }
     }
 
     pub(super) fn fretboard_panel(&mut self, ui: &mut Ui, sounding: &[(usize, u8, u8)]) {

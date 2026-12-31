@@ -30,6 +30,7 @@ mod strumming;
 mod surroundings;
 mod theory;
 mod updater;
+mod violin;
 
 // What the app is built on, under the names its modules use (see `crates/`).
 use adua_audio::{audio, midi, tuner};

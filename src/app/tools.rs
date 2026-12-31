@@ -217,6 +217,13 @@ pub fn commands() -> Vec<(&'static str, Cmd)> {
                 Some(why) => a.refuse(why),
             }
         }),
+        ("violin: Show or hide the violin view", |a| {
+            let pane = super::dock::Pane::Violin;
+            match a.view_unusable(pane) {
+                None => a.toggle_panel(pane),
+                Some(why) => a.refuse(why),
+            }
+        }),
         ("keyboard: Show or hide the keyboard", |a| {
             a.toggle_panel(super::dock::Pane::Keyboard)
         }),
@@ -288,7 +295,7 @@ const GUIDE: [(&str, &str); 42] = [
     ),
     (
         "Fretboard, bass, mandolin and banjo",
-        "Each of these views shows the neck of an instrument. Open them from View \u{25B8} Instruments or View \u{25B8} Panels. Fretboard follows whichever stringed track you are on; Bass, Mandolin and Banjo are for tracks of those instruments, and are greyed out until the song has one (Track \u{25B8} Add Track). With the cursor on another kind of track, the view offers to go to the right one. The notes of the cursor's beat are shown on the strings, and during playback the notes that are sounding. Click a string at a fret to put that note on the beat, and click it again to take it off. A mandolin's strings are drawn in their pairs, and a banjo's short fifth string starts part way up the neck: its fret numbers count from its own open note.",
+        "Each of these views shows the neck of an instrument. Open them from View \u{25B8} Instruments or View \u{25B8} Panels. Fretboard follows whichever stringed track you are on; Bass, Mandolin and Banjo are for tracks of those instruments, and are greyed out until the song has one (Track \u{25B8} Add Track). With the cursor on another kind of track, the view offers to go to the right one. The notes of the cursor's beat are shown on the strings, and during playback the notes that are sounding. Click a string at a fret to put that note on the beat, and click it again to take it off. A mandolin's strings are drawn in their pairs, and a banjo's short fifth string starts part way up the neck: its fret numbers count from its own open note. Violin is for violin tracks and works the same way on a neck with no frets showing, tuned G, D, A, E. Its dots show a suggested finger (0 an open string, 1 the first finger to 4 the little one) and the top right names the hand's position. The fingering is worked out from the notes, keeping the hand low and still; a finger number written on a note in the score comes first. It is a suggestion only, takes no account of bowing and isn't saved.",
     ),
     (
         "Drums",

@@ -30,6 +30,8 @@ pub enum Pane {
     Mandolin,
     /// A banjo's neck, for banjo tracks.
     Banjo,
+    /// A violin's neck, without frets, for violin tracks.
+    Violin,
     Keyboard,
     /// The drum kit, as a picture.
     Kit,
@@ -45,7 +47,7 @@ pub enum Pane {
 impl Pane {
     /// Every panel that can be switched on and off, for the tests to go through.
     #[cfg(test)]
-    pub const PANELS: [Pane; 11] = [
+    pub const PANELS: [Pane; 12] = [
         Pane::Palette,
         Pane::Inspector,
         Pane::Ai,
@@ -54,6 +56,7 @@ impl Pane {
         Pane::Bass,
         Pane::Mandolin,
         Pane::Banjo,
+        Pane::Violin,
         Pane::Keyboard,
         Pane::Kit,
         Pane::Drums,
@@ -69,6 +72,7 @@ impl Pane {
             Pane::Bass => "Bass",
             Pane::Mandolin => "Mandolin",
             Pane::Banjo => "Banjo",
+            Pane::Violin => "Violin",
             Pane::Keyboard => "Keyboard",
             Pane::Kit => "Drum Kit",
             Pane::Drums => "Drum Staff",
@@ -83,7 +87,9 @@ impl Pane {
             Pane::Palette => [240.0, 640.0],
             Pane::Inspector => [280.0, 640.0],
             Pane::Tracks => [820.0, 260.0],
-            Pane::Fretboard | Pane::Bass | Pane::Mandolin | Pane::Banjo => [900.0, 190.0],
+            Pane::Fretboard | Pane::Bass | Pane::Mandolin | Pane::Banjo | Pane::Violin => {
+                [900.0, 190.0]
+            }
             Pane::Keyboard => [900.0, 150.0],
             Pane::Kit => [900.0, 470.0],
             Pane::Drums => [1160.0, 520.0],
@@ -179,7 +185,12 @@ pub fn open(dock: &mut DockState<Pane>, pane: Pane) {
         Pane::Palette => split_score(dock, Split::Left, PALETTE_SHARE, pane),
         Pane::Inspector => split_score(dock, Split::Right, 1.0 - INSPECTOR_SHARE, pane),
         // Along the bottom, beside the tracks if they are there.
-        Pane::Fretboard | Pane::Bass | Pane::Mandolin | Pane::Banjo | Pane::Keyboard => {
+        Pane::Fretboard
+        | Pane::Bass
+        | Pane::Mandolin
+        | Pane::Banjo
+        | Pane::Violin
+        | Pane::Keyboard => {
             // `pane` isn't open, so it never finds itself.
             if !join(
                 dock,
@@ -189,6 +200,7 @@ pub fn open(dock: &mut DockState<Pane>, pane: Pane) {
                     Pane::Bass,
                     Pane::Mandolin,
                     Pane::Banjo,
+                    Pane::Violin,
                     Pane::Keyboard,
                 ],
                 pane,
@@ -208,6 +220,7 @@ pub fn open(dock: &mut DockState<Pane>, pane: Pane) {
                     Pane::Bass,
                     Pane::Mandolin,
                     Pane::Banjo,
+                    Pane::Violin,
                     Pane::Keyboard,
                 ],
                 pane,

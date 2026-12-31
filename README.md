@@ -124,3 +124,5 @@ The most useful help is to try Adua with your own songs and report what goes wro
 ## License
 
 Adua is free software under the [GNU General Public License, version 3 or later](LICENSE).
+
+Copyright © 2026 Martin Cook.

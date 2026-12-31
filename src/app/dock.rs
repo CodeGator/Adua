@@ -319,10 +319,13 @@ pub fn save(json: &str) {
     }
 }
 
-/// The score's tab bar shows only when something is stacked with the score; alone, the
-/// document tabs above are all the person needs.
-pub fn tidy_score_bar(dock: &mut DockState<Pane>) {
+/// Puts right what the dock leaves to us. The score's tab bar shows only when something is
+/// stacked with the score; alone, the document tabs above are all the person needs. And every
+/// group has one of its own tabs selected: `retain_tabs` drops tabs without moving the
+/// selection, which leaves a panel solid black.
+pub fn tidy(dock: &mut DockState<Pane>) {
     for (_, leaf) in dock.iter_leaves_mut() {
+        leaf.active.0 = leaf.active.0.min(leaf.tabs.len().saturating_sub(1));
         let only_score = leaf.tabs.len() == 1 && leaf.tabs[0] == Pane::Score;
         leaf.tab_bar_hidden = only_score;
     }
@@ -372,7 +375,7 @@ pub fn sanitize(mut layout: Layout) -> Layout {
     if !score_on_main {
         return Layout::default();
     }
-    tidy_score_bar(&mut layout.dock);
+    tidy(&mut layout.dock);
     layout
 }
 
@@ -528,9 +531,23 @@ mod tests {
     }
 
     #[test]
+    fn a_group_whose_selected_tab_is_dropped_still_shows_one() {
+        // Tracks with the violin view over it, which is selected; then the view goes, as a
+        // popped-out or retired panel does when a layout is loaded.
+        let mut l = Layout::default();
+        open(&mut l.dock, Pane::Violin);
+        bring_to_front(&mut l.dock, Pane::Violin);
+        l.popped.push(Pane::Violin);
+        let fixed = sanitize(drawn(l));
+        for (_, leaf) in fixed.dock.iter_leaves() {
+            assert!(leaf.active.0 < leaf.tabs.len(), "{:?}", leaf.tabs);
+        }
+    }
+
+    #[test]
     fn the_score_bar_hides_only_while_the_score_is_alone() {
         let mut d = default_layout();
-        tidy_score_bar(&mut d);
+        tidy(&mut d);
         let at = d.find_tab(&Pane::Score).unwrap();
         assert!(d.main_surface()[at.node].is_tab_bar_hidden());
         let at = d.find_tab(&Pane::Score).unwrap();
@@ -539,7 +556,7 @@ mod tests {
             node: at.node,
         });
         d.push_to_focused_leaf(Pane::Keyboard);
-        tidy_score_bar(&mut d);
+        tidy(&mut d);
         let at = d.find_tab(&Pane::Score).unwrap();
         assert!(!d.main_surface()[at.node].is_tab_bar_hidden());
     }

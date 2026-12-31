@@ -64,6 +64,22 @@ fn same_file(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// The new file's name as the window lists it, with what a Guitar Pro 5 file left behind.
+fn made(from: &Path, to: &Path, ext: &str) -> String {
+    let lost = if ext == "gp5" {
+        crate::fileio::load_song(from)
+            .map(|song| crate::fileio::gp5_losses(&song))
+            .unwrap_or_default()
+    } else {
+        vec![]
+    };
+    if lost.is_empty() {
+        short(to)
+    } else {
+        format!("{} (not kept: {})", short(to), lost.join(", "))
+    }
+}
+
 /// Converts several files in turn; what became of each goes to `report`, in
 /// order, which says whether to go on. A file of the list is never written over,
 /// nor is one written earlier in the same run.
@@ -397,7 +413,8 @@ impl App {
                     folder.as_deref(),
                     replace,
                     &mut |from, done| {
-                        let sent = tx.send((short(from), done.map(|p| short(&p)))).is_ok();
+                        let done = done.map(|p| made(from, &p, ext));
+                        let sent = tx.send((short(from), done)).is_ok();
                         ctx.request_repaint();
                         sent
                     },

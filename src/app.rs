@@ -2063,7 +2063,7 @@ impl App {
                     self.status = format!("Saved {}.", p.display());
                     if !lost.is_empty() {
                         self.refuse(format!(
-                            "Saved {}, but Guitar Pro 5 can't keep: {}.",
+                            "Saved {}, but Guitar Pro 5 can't keep: {}. Save as .gp to keep them.",
                             p.display(),
                             lost.join(", ")
                         ));
@@ -2127,7 +2127,7 @@ impl App {
             let lost = fileio::gp5_losses(&self.file.song);
             if !lost.is_empty() && self.status.starts_with("Exported") {
                 self.refuse(format!(
-                    "{} Guitar Pro 5 can't keep: {}.",
+                    "{} Guitar Pro 5 can't keep: {}. Save as .gp to keep them.",
                     self.status,
                     lost.join(", ")
                 ));

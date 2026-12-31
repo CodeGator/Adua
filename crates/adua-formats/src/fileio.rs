@@ -60,88 +60,203 @@ pub fn export_song(song: &Song, path: &std::path::Path) -> Result<(), FormatErro
     Ok(crate::safefile::write(path, data)?)
 }
 
-/// What a Guitar Pro 5 file can't keep of this song, in plain words (empty if nothing).
-/// The newer Guitar Pro format has all of these; Guitar Pro 5 predates them.
+/// What saving as a Guitar Pro 5 file loses of this song, in plain words (empty if nothing):
+/// what the format has no place for, and what Adua doesn't write to it. The .gp format keeps all
+/// of these.
 pub fn gp5_losses(song: &Song) -> Vec<&'static str> {
-    let mut out = vec![];
-    let beats = || {
-        song.tracks.iter().flat_map(|t| {
-            t.bars
-                .iter()
-                .flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v).iter()))
-        })
-    };
-    if song.tracks.iter().any(|t| {
-        t.bars
-            .iter()
-            .any(|b| (2..STORED_VOICES).any(|v| b.voice_used(v)))
-    }) {
-        out.push("voices 3 and 4");
+    let tracks = &song.tracks;
+    let bars = || tracks.iter().flat_map(|t| t.bars.iter());
+    let beats = || bars().flat_map(|b| (0..STORED_VOICES).flat_map(move |v| b.voice(v).iter()));
+    let notes = || beats().flat_map(|x| x.notes.iter());
+    let track = |f: fn(&Track) -> bool| tracks.iter().any(f);
+    let beat = |f: fn(&Beat) -> bool| beats().any(f);
+    let note = |f: fn(&Note) -> bool| notes().any(f);
+    let sounds =
+        |f: fn(&Track, usize) -> bool| tracks.iter().any(|t| (0..t.sound_count()).any(|k| f(t, k)));
+    let mut bare = tracks.clone();
+    for t in &mut bare {
+        t.midi = None;
     }
-    if song
-        .tracks
-        .iter()
-        .any(|t| t.has_strings() && t.strings() > 7)
-    {
-        out.push("strings beyond the seventh");
-    }
-    if song.tracks.iter().any(|t| {
-        !t.has_strings()
-            && t.bars
-                .iter()
-                .any(|b| b.beats.iter().any(|x| x.notes.len() > 7))
-    }) {
-        out.push("chords of more than 7 notes");
-    }
-    if song
-        .tracks
-        .iter()
-        .any(|t| t.bars.iter().any(|b| b.simile != Simile::None))
-    {
-        out.push("bar repeat signs (the notes are written out)");
-    }
-    if beats().any(|x| {
-        x.notes
-            .iter()
-            .any(|n| n.playback != NotePlayback::default())
-    }) {
-        out.push("audio note settings");
-    }
-    if beats().any(|x| x.double_dot) {
-        out.push("double dots");
-    }
-    if beats().any(|x| x.fermata) {
-        out.push("fermatas");
-    }
-    if beats().any(|x| x.hairpin != Hairpin::None) {
-        out.push("crescendo/diminuendo signs");
-    }
-    if beats().any(|x| x.ottava != 0) {
-        out.push("8va/8vb signs");
-    }
-    if beats().any(|x| x.lyric.is_some()) {
-        out.push("lyrics typed on single beats");
-    }
-    if song.master.iter().any(|m| m.tempo_ramp) {
-        out.push("gradual tempo changes");
-    }
-    if song.tracks.iter().any(|t| !t.short_name.is_empty()) {
-        out.push("short track names");
-    }
-    if song.tracks.iter().any(|t| t.palm_mute > 0.0) {
-        out.push("palm mute amount");
-    }
-    if song.tracks.iter().any(|t| {
-        t.grand_staff
-            != matches!(
-                t.instrument,
-                Instrument::Piano | Instrument::ElectricPiano | Instrument::Organ
-            )
-            && t.kind() == InstrumentType::Keyboard
-    }) {
-        out.push("single/grand staff choice");
-    }
-    out
+    let losses = [
+        (
+            "voices 3 and 4",
+            bars().any(|b| (2..STORED_VOICES).any(|v| b.voice_used(v))),
+        ),
+        (
+            "strings beyond the seventh",
+            track(|t| t.has_strings() && t.strings() > 7),
+        ),
+        (
+            "chords of more than 7 notes",
+            tracks.iter().any(|t| {
+                !t.has_strings()
+                    && t.bars
+                        .iter()
+                        .any(|b| b.beats.iter().any(|x| x.notes.len() > 7))
+            }),
+        ),
+        (
+            "the ukulele, mandolin or choir instrument (it opens as another)",
+            track(|t| {
+                matches!(
+                    t.instrument,
+                    Instrument::Ukulele | Instrument::Mandolin | Instrument::Choir
+                )
+            }),
+        ),
+        (
+            "bar repeat signs (the notes are written out)",
+            bars().any(|b| b.simile != Simile::None),
+        ),
+        (
+            "audio note settings",
+            note(|n| n.playback != NotePlayback::default()),
+        ),
+        ("double dots", beat(|x| x.double_dot)),
+        ("fermatas", beat(|x| x.fermata)),
+        (
+            "crescendo/diminuendo signs",
+            beat(|x| x.hairpin != Hairpin::None),
+        ),
+        ("8va/8vb signs", beat(|x| x.ottava != 0)),
+        ("lyrics typed on single beats", beat(|x| x.lyric.is_some())),
+        (
+            "fade outs and volume swells",
+            beat(|x| x.fx.fade_out || x.fx.swell),
+        ),
+        ("piano pedal marks", beat(|x| x.fx.pedal != 0)),
+        ("wah", beat(|x| x.fx.wah != 0)),
+        (
+            "arpeggios, rasgueados, golpes, pick scrapes and dead slaps",
+            beat(|x| {
+                x.fx.arpeggio != 0
+                    || x.fx.rasgueado
+                    || x.fx.golpe != 0
+                    || x.fx.scrape != 0
+                    || x.fx.dead_slap
+            }),
+        ),
+        (
+            "brush and arpeggio timing",
+            beat(|x| x.fx.arp_len != 0 || x.fx.arp_falls != 0.0),
+        ),
+        ("whammy bar vibrato", beat(|x| x.fx.bridge_vibrato != 0)),
+        ("slash notation", beat(|x| x.fx.slash)),
+        ("wide vibrato", note(|n| n.wide_vibrato)),
+        ("legato slurs", note(|n| n.fx.legato)),
+        ("turns and mordents", note(|n| n.fx.ornament != 0)),
+        ("left-hand taps", note(|n| n.fx.lh_tap)),
+        ("string numbers", note(|n| n.fx.string_number)),
+        (
+            "drum notes moved to other lines",
+            note(|n| n.fx.drum_line != 0),
+        ),
+        (
+            "eighth and quarter note trill speeds",
+            note(|n| n.trill > 0 && matches!(n.trill_period, 4 | 5)),
+        ),
+        (
+            "chord diagram barres and fingers on other than six strings",
+            tracks.iter().any(|t| {
+                t.strings() != 6
+                    && t.bars.iter().flat_map(|b| b.beats.iter()).any(|x| {
+                        x.chord_diagram
+                            && !(x.chord_look.barres.is_empty() && x.chord_look.fingers.is_empty())
+                    })
+            }),
+        ),
+        (
+            "gradual tempo changes",
+            song.master.iter().any(|m| m.tempo_ramp),
+        ),
+        (
+            "Design mode's bar widths and spacing",
+            song.master.iter().any(|m| {
+                m.stretch != 1.0 && m.stretch != 0.0 || m.width_mm > 0.0 || !m.beat_shift.is_empty()
+            }) || (0..tracks.len()).any(|k| song.has_own_layout(k)),
+        ),
+        ("multirests", track(|t| t.multirest)),
+        ("short track names", track(|t| !t.short_name.is_empty())),
+        ("auto brush", track(|t| t.auto_brush)),
+        ("playing styles", track(|t| t.playing_style != 0)),
+        ("chosen track icons", track(|t| t.icon != 0)),
+        ("palm mute amount", track(|t| t.palm_mute > 0.0)),
+        ("accentuation", track(|t| t.accentuation > 0.0)),
+        ("numbered notation", track(|t| t.show_num)),
+        (
+            "single/grand staff choice",
+            track(|t| {
+                t.grand_staff
+                    != matches!(
+                        t.instrument,
+                        Instrument::Piano | Instrument::ElectricPiano | Instrument::Organ
+                    )
+                    && t.kind() == InstrumentType::Keyboard
+            }),
+        ),
+        (
+            "the Stringed switch",
+            track(|t| !t.stringed && t.has_strings()),
+        ),
+        ("transposition", track(|t| t.transpose.is_some())),
+        ("partial capos", track(|t| t.partial_capo != 0)),
+        (
+            "tuning names",
+            track(|t| !t.tuning_label.is_empty() || !t.tuning_flat),
+        ),
+        ("the MIDI switch", track(|t| t.plays_midi)),
+        (
+            "your MIDI ports and channels",
+            crate::midi::connections(tracks) != crate::midi::connections(&bare),
+        ),
+        (
+            "sound banks",
+            sounds(|t, k| {
+                let p = t.sound_patch(k);
+                p.msb != 0 || p.lsb != 0
+            }),
+        ),
+        (
+            "sound labels",
+            sounds(|t, k| !t.sound_patch(k).label.is_empty()),
+        ),
+        (
+            "effect pedals",
+            sounds(|t, k| !t.sound_effects(k).is_empty()),
+        ),
+        (
+            "sounds the song never changes to",
+            tracks.iter().any(|t| {
+                (0..t.sound_count()).any(|k| {
+                    k != t.first_sound()
+                        && !(0..t.bars.len()).any(|i| {
+                            t.sound_in(i, 0) == k
+                                || t.changes_in_bar(i).into_iter().any(|c| c.1 == k)
+                        })
+                })
+            }),
+        ),
+        (
+            "sound changes inside a beat",
+            beat(|x| x.fx.sound.is_some() && x.fx.sound_offset != 0),
+        ),
+        (
+            "parts of the equalizer (it has only low, middle and high)",
+            track(|t| {
+                let e = &t.equalizer;
+                let usual = Equalizer::default().knobs;
+                let g = e.gains_db();
+                e.audible()
+                    && (g[1].abs() > 0.05
+                        || g[3].abs() > 0.05
+                        || [2, 3, 5, 7].iter().any(|&k| e.knobs[k] != usual[k]))
+            }),
+        ),
+    ];
+    losses
+        .into_iter()
+        .filter_map(|(what, lost)| lost.then_some(what))
+        .collect()
 }
 
 /// Reads a song in any format Adua opens, chosen by the file's extension.
@@ -589,5 +704,231 @@ mod tests {
         let midi = std::fs::read(d.join("song.mid")).unwrap();
         assert!(midi.starts_with(b"MThd"));
         let _ = std::fs::remove_dir_all(&d);
+    }
+}
+
+#[cfg(test)]
+mod gp5_loss_tests {
+    use super::*;
+    use adua_model::effects::{Effect, EffectKind};
+
+    /// A plain song with a note or two, of which .gp5 loses nothing.
+    fn plain() -> Song {
+        let mut song = Song::new_blank();
+        for bar in &mut song.tracks[0].bars {
+            bar.beats = vec![Beat::default(), Beat::default()];
+            for beat in &mut bar.beats {
+                beat.notes = vec![Note::new(1, 3)];
+            }
+        }
+        song.normalize();
+        song
+    }
+
+    /// Whatever a .gp5 file doesn't give back must be among what the save warns of. A new field
+    /// of the song belongs in this list.
+    #[test]
+    fn whatever_gp5_loses_is_warned_of() {
+        assert_eq!(gp5_losses(&plain()), Vec::<&str>::new());
+        let mut silent = vec![];
+        macro_rules! check {
+            ($name:expr, |$s:ident| $set:expr, $get:expr) => {{
+                let mut song = plain();
+                {
+                    let $s = &mut song;
+                    $set;
+                }
+                song.normalize();
+                let want = {
+                    let $s = &mut song;
+                    format!("{:?}", $get)
+                };
+                let data = crate::gp5write::export_gp5(&song);
+                let mut back = crate::gpimport::import(&data).expect("reads back");
+                let got = {
+                    let $s = &mut back;
+                    format!("{:?}", $get)
+                };
+                if want != got && gp5_losses(&song).is_empty() {
+                    silent.push($name);
+                }
+            }};
+        }
+        macro_rules! track {
+            ($f:ident = $v:expr) => {
+                check!(stringify!($f), |s| s.tracks[0].$f = $v, s.tracks[0].$f)
+            };
+        }
+        macro_rules! beat {
+            ($($f:ident).+ = $v:expr) => {
+                check!(
+                    stringify!($($f).+),
+                    |s| s.tracks[0].bars[1].beats[0].$($f).+ = $v,
+                    s.tracks[0].bars[1].beats[0].$($f).+
+                )
+            };
+        }
+        macro_rules! note {
+            ($($f:ident).+ = $v:expr) => {
+                check!(
+                    stringify!($($f).+),
+                    |s| s.tracks[0].bars[1].beats[0].notes[0].$($f).+ = $v,
+                    s.tracks[0].bars[1].beats[0].notes[0].$($f).+
+                )
+            };
+        }
+        macro_rules! bar {
+            ($f:ident = $v:expr) => {
+                check!(stringify!($f), |s| s.master[1].$f = $v, s.master[1].$f)
+            };
+        }
+        bar!(marker = Some("M".into()));
+        bar!(tempo = Some(150));
+        bar!(tempo_ramp = true);
+        bar!(key = 3);
+        bar!(triplet_feel = true);
+        bar!(double_bar = true);
+        bar!(endings = 5);
+        bar!(line_break = true);
+        bar!(stretch = 2.0);
+        bar!(width_mm = 50.0);
+        bar!(beat_shift = vec![(0, 2.0)]);
+        track!(capo = 3);
+        track!(multirest = true);
+        track!(short_name = "s".into());
+        track!(auto_let_ring = true);
+        track!(hide_diagrams = true);
+        track!(auto_brush = true);
+        track!(playing_style = 1);
+        track!(icon = 5);
+        track!(palm_mute = 0.5);
+        track!(accentuation = 0.4);
+        track!(lyrics = "la".into());
+        track!(show_num = true);
+        track!(stringed = false);
+        track!(transpose = Some(2));
+        track!(partial_capo = 3);
+        track!(tuning_flat = false);
+        track!(tuning_label = "X".into());
+        track!(plays_midi = true);
+        track!(
+            midi = Some(MidiSetup {
+                port: 1,
+                channel: 4,
+                effects: 5,
+                per_string: false
+            })
+        );
+        for i in Instrument::ALL {
+            check!(
+                "instrument",
+                |s| s.tracks[0].set_instrument(i),
+                s.tracks[0].instrument
+            );
+        }
+        check!(
+            "bank",
+            |s| {
+                let mut p = s.tracks[0].patch();
+                (p.msb, p.lsb) = (2, 3);
+                s.tracks[0].set_patch(p);
+            },
+            (s.tracks[0].patch().msb, s.tracks[0].patch().lsb)
+        );
+        check!(
+            "label",
+            |s| {
+                let mut p = s.tracks[0].patch();
+                p.label = "L".into();
+                s.tracks[0].set_patch(p);
+            },
+            s.tracks[0].patch().label
+        );
+        check!(
+            "effects",
+            |s| s.tracks[0].effects = vec![Effect::new(EffectKind::Reverb)],
+            s.tracks[0].effects
+        );
+        check!(
+            "further sound",
+            |s| s.tracks[0].add_sound(57),
+            s.tracks[0].sound_count()
+        );
+        check!(
+            "sound inside a beat",
+            |s| {
+                s.tracks[0].add_sound(57);
+                s.tracks[0].bars[1].beats[0].fx.sound = Some(1);
+                s.tracks[0].bars[1].beats[0].fx.sound_offset = 10;
+            },
+            s.tracks[0].bars[1].beats[0].fx.sound_offset
+        );
+        check!(
+            "equalizer",
+            |s| {
+                s.tracks[0].equalizer.on = true;
+                s.tracks[0].equalizer.set_gains_db([3.0; 5]);
+            },
+            s.tracks[0].equalizer.gains_db()
+        );
+        check!(
+            "simile",
+            |s| s.tracks[0].bars[2].simile = Simile::One,
+            s.tracks[0].bars[2].simile
+        );
+        beat!(dotted = true);
+        beat!(text = Some("x".into()));
+        beat!(chord = Some("Am".into()));
+        beat!(stroke = Stroke::Down);
+        beat!(double_dot = true);
+        beat!(fermata = true);
+        beat!(hairpin = Hairpin::Crescendo);
+        beat!(lyric = Some("la".into()));
+        beat!(ottava = 1);
+        beat!(pick = PickStroke::Down);
+        beat!(tremolo = true);
+        beat!(fade_in = true);
+        beat!(fx.fade_out = true);
+        beat!(fx.swell = true);
+        beat!(fx.pedal = 1);
+        beat!(fx.wah = 1);
+        beat!(fx.arpeggio = 1);
+        beat!(fx.rasgueado = true);
+        beat!(fx.golpe = 1);
+        beat!(fx.scrape = 1);
+        beat!(fx.dead_slap = true);
+        beat!(fx.arp_len = 100);
+        beat!(fx.arp_falls = 0.5);
+        beat!(fx.whammy = true);
+        beat!(fx.bridge_vibrato = 1);
+        beat!(fx.slash = true);
+        note!(tie = true);
+        note!(hammer = true);
+        note!(slide = true);
+        note!(bend = 4);
+        note!(vibrato = true);
+        note!(palm_mute = true);
+        note!(let_ring = true);
+        note!(dead = true);
+        note!(ghost = true);
+        note!(harmonic = true);
+        note!(accent = true);
+        note!(staccato = true);
+        note!(heavy_accent = true);
+        note!(pinch_harmonic = true);
+        note!(slide_in = true);
+        note!(slide_out = true);
+        note!(wide_vibrato = true);
+        note!(trill = 7);
+        note!(grace = Some(3));
+        note!(fx.legato = true);
+        note!(fx.ornament = 1);
+        note!(fx.lh_tap = true);
+        note!(fx.shift_slide = true);
+        note!(fx.lh_finger = 2);
+        note!(fx.rh_finger = 2);
+        note!(fx.string_number = true);
+        note!(fx.drum_line = 3);
+        assert_eq!(silent, Vec::<&str>::new());
     }
 }

@@ -108,11 +108,6 @@ unclear). What was checked in Guitar Pro 8, what it showed and how to repeat the
   effects, quintuplets, and files protected with a password or from TablEdit's older layouts
   (refused with a message). Bars are read from TablEdit's reading list, so a repeat that jumps
   around in ways Adua has no sign for is read as the nearest repeat.
-- [ ] Warn when saving as `.gp3`, `.gp4` or `.gp5` about what the format can't keep (idea from the
-  reference library `slundi/guitarpro`, which reports it when writing older formats): for `.gp3`/`.gp4`
-  every direction sign and any voice past the first, for `.gp5` any voice past the second, an ending
-  whose passes the one stored number can't give back (passes 1 and 3), and in the old chord layouts the chord
-  diagram's frets past the first. Check what the save already says before starting.
 - [ ] Power Tab import (`ptb.rs`, versions 1.5 and 1.7) leaves out rhythm slashes, chord diagrams,
   floating text, volume swells, tremolo bars, triplet feel, the bass score's own bar lines (its
   basses are read as if they lined up with the guitars' bars), and files older than 1.5.

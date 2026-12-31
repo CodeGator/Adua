@@ -243,9 +243,9 @@ fn civil(z: i64) -> (i64, i64, i64) {
 impl App {
     fn print_spec(&self) -> PrintSpec<'_> {
         PrintSpec {
-            song: &self.file.song,
+            song: &self.doc.song,
             shown: self.shown_tracks(),
-            track: self.cursor.track,
+            track: self.doc.cursor.track,
             notation: self.notation,
             ink: &[],
         }
@@ -253,30 +253,30 @@ impl App {
 
     /// The number of pages of what's open (a score or a chord chart).
     fn doc_pages(&self) -> usize {
-        match &self.chart {
+        match &self.doc.chart {
             Some(st) => st.page_count.max(1),
             None => self.print_spec().pages(),
         }
     }
 
     fn doc_title(&self) -> String {
-        match &self.chart {
+        match &self.doc.chart {
             Some(st) => st.doc.title.clone(),
-            None => self.file.song.title.clone(),
+            None => self.doc.song.title.clone(),
         }
     }
 
     /// A copy of what's open, to export or print.
     fn print_doc(&self) -> PrintDoc {
-        match &self.chart {
+        match &self.doc.chart {
             Some(st) => PrintDoc::Chart(Box::new(st.doc.clone())),
             None => PrintDoc::Score {
-                song: Box::new(self.file.song.clone()),
+                song: Box::new(self.doc.song.clone()),
                 shown: self.shown_tracks(),
-                track: self.cursor.track,
+                track: self.doc.cursor.track,
                 notation: self.notation,
                 // The markup prints when it shows.
-                ink: self.markup.visible().to_vec(),
+                ink: self.doc.markup.visible().to_vec(),
             },
         }
     }
@@ -284,7 +284,7 @@ impl App {
     pub(super) fn open_export(&mut self, kind: ExportKind) {
         let pages = self.doc_pages();
         let folder = self
-            .file
+            .doc
             .path
             .as_ref()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
@@ -317,7 +317,7 @@ impl App {
             return;
         };
         let pages = self.doc_pages();
-        let charting = self.chart.is_some();
+        let charting = self.doc.chart.is_some();
         let has_sel = !charting && self.selection().is_some();
         let file_name = if charting {
             format!(
@@ -330,10 +330,10 @@ impl App {
                 "{}.{}",
                 fill_name(
                     &dlg.name,
-                    &self.file.song.title,
+                    &self.doc.song.title,
                     &self.tr().name,
-                    self.cursor.track + 1,
-                    self.file.song.tracks.len()
+                    self.doc.cursor.track + 1,
+                    self.doc.song.tracks.len()
                 ),
                 dlg.kind.ext()
             )
@@ -556,7 +556,7 @@ impl App {
         let mut print = false;
         let screen = ctx.content_rect();
         let name = self
-            .file
+            .doc
             .path
             .as_ref()
             .and_then(|p| p.file_name().map(|f| f.to_string_lossy().to_string()))
@@ -718,7 +718,7 @@ impl App {
                     });
                 // ---- the page
                 let avail = ui.available_size();
-                if let Some(st) = &self.chart {
+                if let Some(st) = &self.doc.chart {
                     // A chord chart's page.
                     let (cw, ch) = (crate::chart::PAGE_W, crate::chart::PAGE_H);
                     if !pv.fixed {
@@ -758,9 +758,9 @@ impl App {
                     return esc || close;
                 }
                 let base = crate::score::layout_ex(
-                    &self.file.song,
+                    &self.doc.song,
                     &self.shown_tracks(),
-                    self.cursor.track,
+                    self.doc.cursor.track,
                     1.0,
                     self.notation,
                     None,
@@ -775,9 +775,9 @@ impl App {
                     .clamp(0.2, 4.0);
                 }
                 let lay = crate::score::layout_ex(
-                    &self.file.song,
+                    &self.doc.song,
                     &self.shown_tracks(),
-                    self.cursor.track,
+                    self.doc.cursor.track,
                     pv.zoom,
                     self.notation,
                     None,
@@ -805,8 +805,8 @@ impl App {
                             Color32::from_black_alpha(90),
                         );
                         let dc = crate::score::DrawCtx {
-                            song: &self.file.song,
-                            ti: self.cursor.track,
+                            song: &self.doc.song,
+                            ti: self.doc.cursor.track,
                             cursor: (usize::MAX, 0, 0),
                             selection: None,
                             play_tick: None,
@@ -827,7 +827,7 @@ impl App {
                         crate::score::draw_page(p, &lay, &dc, pv.page, origin);
                         crate::markup::Markup::paint_page(
                             p,
-                            self.markup.visible(),
+                            self.doc.markup.visible(),
                             pv.page,
                             origin,
                             lay.z,

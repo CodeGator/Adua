@@ -170,7 +170,7 @@ impl App {
         let mut piano = Track::of_instrument(Instrument::Piano, "Training");
         piano.tuning = notes.iter().map(|n| n.2).collect();
         piano.capo = 0;
-        let ti = self.cursor.track;
+        let ti = self.doc.cursor.track;
         let events = notes.iter().enumerate().map(|(string, &(at, secs, _))| {
             let mut ev =
                 crate::audio::note_preview(&piano, ti, &Note::new(num::fit::<u8>(string), 0), sr);

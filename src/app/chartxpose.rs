@@ -31,7 +31,7 @@ fn describe(semis: i32) -> String {
 
 impl App {
     pub(super) fn open_transpose(&mut self, only: Option<usize>) {
-        if let Some(st) = &mut self.chart {
+        if let Some(st) = &mut self.doc.chart {
             st.xpose = Some(XposeDlg {
                 semis: 2,
                 spelling: Spelling::Auto,
@@ -42,7 +42,7 @@ impl App {
 
     /// The toolbar's quick half steps (the whole chart).
     pub(super) fn transpose_step(&mut self, semis: i32) {
-        if let Some(st) = &mut self.chart {
+        if let Some(st) = &mut self.doc.chart {
             st.doc.transpose(semis, Spelling::Auto, None);
             let key = if st.doc.key.trim().is_empty() {
                 String::new()
@@ -54,7 +54,9 @@ impl App {
     }
 
     pub(super) fn transpose_window(&mut self, ctx: &egui::Context) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         let Some(mut dlg) = st.xpose.take() else {
             return;
         };

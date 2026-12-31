@@ -1628,19 +1628,20 @@ impl Circle {
 impl App {
     /// A score is on show, with a cursor to read a key from and edit at.
     fn circle_has_score(&self) -> bool {
-        !self.browse.show && self.chart.is_none()
+        !self.browse.show && self.doc.chart.is_none()
     }
 
     /// Opens the Circle of Fifths, on the key at the cursor when a score is showing,
     /// or on a chord chart's key.
     pub(super) fn open_circle(&mut self) {
         if !self.tools.circle.open && self.circle_has_score() {
-            let m = &self.file.song.master[self.cursor.bar];
+            let m = &self.doc.song.master[self.doc.cursor.bar];
             let (key, minor) = (m.key, m.key_minor);
             self.tools.circle.choose(key, minor);
         } else if !self.tools.circle.open
             && !self.browse.show
             && let Some((key, minor)) = self
+                .doc
                 .chart
                 .as_ref()
                 .and_then(|st| super::chartui::chart_key(&st.doc.key))
@@ -1656,9 +1657,9 @@ impl App {
         }
         let tr = self.tr();
         let cursor = self.circle_has_score().then(|| {
-            let m = &self.file.song.master[self.cursor.bar];
+            let m = &self.doc.song.master[self.doc.cursor.bar];
             Cursor {
-                bar: self.cursor.bar,
+                bar: self.doc.cursor.bar,
                 key: m.key,
                 minor: m.key_minor,
                 time: (m.num, m.den),
@@ -1671,6 +1672,7 @@ impl App {
             [40, 45, 50, 55, 59, 64]
         };
         let section = self
+            .doc
             .chart
             .as_ref()
             .filter(|_| !self.browse.show)
@@ -1744,7 +1746,9 @@ impl App {
 
     /// Adds a line of bars to the end of the chart's chosen section, as one undo step.
     fn add_bar_line(&mut self, line: String) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         let before = st.doc.clone();
         let Some(s) = st.doc.sections.get_mut(st.sel) else {
             return;
@@ -1757,7 +1761,7 @@ impl App {
         // This window is drawn after the chart's screen has looked for changes.
         st.undo.push(before);
         st.redo.clear();
-        self.file.dirty = true;
+        self.doc.dirty = true;
         self.status = format!("Added the progression to {name}. Edit > Undo takes it back.");
     }
 
@@ -1785,7 +1789,7 @@ impl App {
         } else {
             per
         };
-        let (first, count) = (self.cursor.bar, chords.len());
+        let (first, count) = (self.doc.cursor.bar, chords.len());
         let places = strumming::places(count, per);
         self.edit(move |s, t, _, _, _| {
             for place in &places {
@@ -1844,7 +1848,7 @@ impl App {
 
     /// Sets the key signature from the cursor's bar to the next change.
     fn set_key_here(&mut self, key: i8, minor: bool) {
-        let bar = self.cursor.bar;
+        let bar = self.doc.cursor.bar;
         self.edit(move |s, _, _, _, _| super::popups::set_key(s, bar, key, minor, true));
         self.status = format!(
             "Set the key to {} from bar {}.",

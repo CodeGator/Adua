@@ -19,7 +19,7 @@ impl App {
                 ui,
                 ph::ARROW_U_UP_LEFT,
                 "Undo",
-                !self.history.undo.is_empty(),
+                !self.doc.history.undo.is_empty(),
             )
             .clicked()
             {
@@ -29,7 +29,7 @@ impl App {
                 ui,
                 ph::ARROW_U_UP_RIGHT,
                 "Redo",
-                !self.history.redo.is_empty(),
+                !self.doc.history.redo.is_empty(),
             )
             .clicked()
             {
@@ -58,11 +58,11 @@ impl App {
                 self.key(Key::A, Modifiers::COMMAND, 0.0);
             }
             if big(ui, ph::ARROW_BEND_DOWN_RIGHT, "Go to...", true).clicked() {
-                self.goto.text = format!("{}", self.cursor.bar + 1);
+                self.goto.text = format!("{}", self.doc.cursor.bar + 1);
                 self.goto.open = true;
             }
             if big(ui, ph::CHART_LINE, "Automations", true).clicked() {
-                self.open_automations(self.cursor.bar);
+                self.open_automations(self.doc.cursor.bar);
             }
         });
         g.group(ui, "Voices", ph::USERS, |ui| {
@@ -72,7 +72,7 @@ impl App {
                     ph::NUMBER_SQUARE_ONE,
                     &format!("Voice {}", v + 1),
                     true,
-                    self.cursor.voice == v,
+                    self.doc.cursor.voice == v,
                 )
                 .clicked()
                 {
@@ -83,7 +83,7 @@ impl App {
                 for v in 0..VOICES {
                     if ui
                         .add_enabled(
-                            v != self.cursor.voice,
+                            v != self.doc.cursor.voice,
                             egui::Button::new(format!("Voice {}", v + 1)),
                         )
                         .clicked()
@@ -98,8 +98,8 @@ impl App {
 
     /// The Track tab's groups.
     pub(super) fn track_groups(&mut self, ui: &mut Ui, g: &mut Groups) {
-        let tracks = self.file.song.tracks.len();
-        let at = self.cursor.track;
+        let tracks = self.doc.song.tracks.len();
+        let at = self.doc.cursor.track;
         g.group(ui, "Tracks", ph::GUITAR, |ui| {
             if big(ui, ph::PLUS_CIRCLE, "Add...", true).clicked() {
                 self.open_add_track(false);
@@ -121,18 +121,21 @@ impl App {
         });
         g.group(ui, "Go to", ph::ARROW_BEND_DOWN_RIGHT, |ui| {
             if big(ui, ph::CARET_UP, "Previous", at > 0).clicked() {
-                self.cursor.track -= 1;
+                self.doc.cursor.track -= 1;
                 self.clamp_cursor();
             }
             if big(ui, ph::CARET_DOWN, "Next", at + 1 < tracks).clicked() {
-                self.cursor.track += 1;
+                self.doc.cursor.track += 1;
                 self.clamp_cursor();
             }
             super::ribbon::big_menu(ui, ph::LIST, "Track List", true, |ui| {
-                for i in 0..self.file.song.tracks.len() {
-                    let name = format!("{} {}", i + 1, self.file.song.tracks[i].name);
-                    if ui.selectable_label(self.cursor.track == i, name).clicked() {
-                        self.cursor.track = i;
+                for i in 0..self.doc.song.tracks.len() {
+                    let name = format!("{} {}", i + 1, self.doc.song.tracks[i].name);
+                    if ui
+                        .selectable_label(self.doc.cursor.track == i, name)
+                        .clicked()
+                    {
+                        self.doc.cursor.track = i;
                         self.clamp_cursor();
                         ui.close();
                     }
@@ -152,15 +155,15 @@ impl App {
 
     /// The Bar tab's groups.
     pub(super) fn bar_groups(&mut self, ui: &mut Ui, g: &mut Groups) {
-        let mb = self.file.song.master[self.cursor.bar].clone();
-        let breaks = self.file.song.layout_at(self.cursor.bar).line_break;
-        let bars = self.file.song.bar_count();
+        let mb = self.doc.song.master[self.doc.cursor.bar].clone();
+        let breaks = self.doc.song.layout_at(self.doc.cursor.bar).line_break;
+        let bars = self.doc.song.bar_count();
         g.group(ui, "Bars", ph::SQUARES_FOUR, |ui| {
             if big(ui, ph::PLUS_SQUARE, "Insert", true).clicked() {
-                self.insert_bar(self.cursor.bar);
+                self.insert_bar(self.doc.cursor.bar);
             }
             if big(ui, ph::MINUS_SQUARE, "Delete", bars > 1).clicked() {
-                self.delete_bar(self.cursor.bar);
+                self.delete_bar(self.doc.cursor.bar);
             }
             if big(ui, ph::ARROWS_HORIZONTAL, "Multirest", true).clicked() {
                 self.toggle_multirest();
@@ -177,7 +180,7 @@ impl App {
                 self.open_popup(Popup::TimeSig);
             }
             if big(ui, ph::GAUGE, "Tempo", true).clicked() {
-                self.open_automations(self.cursor.bar);
+                self.open_automations(self.doc.cursor.bar);
             }
             if big_lit(ui, ph::WAVES, "Triplet Feel", true, mb.triplet_feel).clicked() {
                 self.bar_edit(|m| m.triplet_feel = !m.triplet_feel);
@@ -216,7 +219,7 @@ impl App {
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
-            .note_on(num::fit::<u8>(self.cursor.string))
+            .note_on(num::fit::<u8>(self.doc.cursor.string))
             .or(cur.notes.first())
             .cloned()
             .unwrap_or_default();
@@ -395,7 +398,7 @@ impl App {
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
-            .note_on(num::fit::<u8>(self.cursor.string))
+            .note_on(num::fit::<u8>(self.doc.cursor.string))
             .or(cur.notes.first())
             .cloned()
             .unwrap_or_default();
@@ -520,9 +523,9 @@ impl App {
 
     /// The Section tab's groups.
     pub(super) fn section_groups(&mut self, ui: &mut Ui, g: &mut Groups) {
-        let has = self.file.song.master[self.cursor.bar].marker.is_some();
+        let has = self.doc.song.master[self.doc.cursor.bar].marker.is_some();
         let marks: Vec<(usize, String)> = self
-            .file
+            .doc
             .song
             .master
             .iter()
@@ -692,7 +695,7 @@ impl App {
             if big_lit(ui, ph::RULER, "Design Mode", true, self.view.design).clicked() {
                 self.toggle_design();
             }
-            let any = crate::score::design::any_changed(&self.file.song);
+            let any = crate::score::design::any_changed(&self.doc.song);
             if big(ui, ph::ARROWS_IN_LINE_HORIZONTAL, "Reset Spacing", any).clicked() {
                 self.reset_design_spacing();
             }
@@ -735,14 +738,14 @@ impl App {
                 self.goto_bar(0);
             }
             if big(ui, ph::REWIND, "Rewind", true).clicked() {
-                self.goto_bar(self.cursor.bar.saturating_sub(1));
+                self.goto_bar(self.doc.cursor.bar.saturating_sub(1));
             }
             if big(ui, ph::FAST_FORWARD, "Fast Forward", true).clicked() {
-                self.goto_bar(self.cursor.bar + 1);
+                self.goto_bar(self.doc.cursor.bar + 1);
             }
             if big(ui, ph::SKIP_FORWARD_CIRCLE, "Last Bar", true).clicked() {
                 self.stop();
-                self.goto_bar(self.file.song.bar_count() - 1);
+                self.goto_bar(self.doc.song.bar_count() - 1);
             }
             if big(ui, ph::CARET_LEFT, "Step Back", true).clicked() {
                 self.step(-1);
@@ -830,8 +833,8 @@ impl App {
                 self.open_refinger();
             }
             if big(ui, ph::SHUFFLE, "Move / Swap Voices", song).clicked() {
-                self.voice_ui.from = self.cursor.voice;
-                self.voice_ui.to = if self.cursor.voice == 0 { 1 } else { 0 };
+                self.voice_ui.from = self.doc.cursor.voice;
+                self.voice_ui.to = if self.doc.cursor.voice == 0 { 1 } else { 0 };
                 self.voice_ui.range = if self.selection().is_some() {
                     super::voices::VoiceRange::Selection
                 } else {

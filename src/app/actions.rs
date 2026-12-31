@@ -28,11 +28,11 @@ impl App {
     }
 
     pub(super) fn check_bar_duration(&mut self) {
-        let tr = &self.file.song.tracks[self.cursor.track];
-        let n = self.file.song.bar_count();
-        let found = (1..=n).map(|k| (self.cursor.bar + k) % n).find(|&b| {
+        let tr = &self.doc.song.tracks[self.doc.cursor.track];
+        let n = self.doc.song.bar_count();
+        let found = (1..=n).map(|k| (self.doc.cursor.bar + k) % n).find(|&b| {
             let bar = &tr.bars[b];
-            bar.wrong_length(self.file.song.master[b].ticks())
+            bar.wrong_length(self.doc.song.master[b].ticks())
         });
         match found {
             Some(b) => {
@@ -58,17 +58,17 @@ impl App {
     }
 
     pub(super) fn move_track(&mut self, dir: i32) {
-        let i = num::fit::<i32>(self.cursor.track);
+        let i = num::fit::<i32>(self.doc.cursor.track);
         let j = i + dir;
-        if j < 0 || j >= num::fit::<i32>(self.file.song.tracks.len()) {
+        if j < 0 || j >= num::fit::<i32>(self.doc.song.tracks.len()) {
             return;
         }
         self.edit(|s, _, _, _, _| s.tracks.swap(i as usize, j as usize));
-        self.cursor.track = j as usize;
+        self.doc.cursor.track = j as usize;
     }
 
     pub(super) fn duplicate_track(&mut self) {
-        let ti = self.cursor.track;
+        let ti = self.doc.cursor.track;
         self.edit(|s, _, _, _, _| {
             let mut t = s.tracks[ti].clone();
             t.id = Default::default();
@@ -78,7 +78,7 @@ impl App {
             t.midi = None;
             s.tracks.insert(ti + 1, t);
         });
-        self.cursor.track = ti + 1;
+        self.doc.cursor.track = ti + 1;
         self.clamp_cursor();
     }
 
@@ -87,13 +87,13 @@ impl App {
     pub(super) fn move_on_staff(&mut self, dir: i32) {
         let beat = self.cur_beat();
         let Some(n) = beat
-            .note_on(num::fit::<u8>(self.cursor.string))
+            .note_on(num::fit::<u8>(self.doc.cursor.string))
             .or_else(|| beat.notes.first())
         else {
             return;
         };
         let pitch = self.tr().pitch(n) as i32;
-        let tonic = (self.file.song.master[self.cursor.bar].key as i32 * 7).rem_euclid(12);
+        let tonic = (self.doc.song.master[self.doc.cursor.bar].key as i32 * 7).rem_euclid(12);
         let in_key = |q: i32| [0, 2, 4, 5, 7, 9, 11].contains(&(q - tonic).rem_euclid(12));
         let mut d = dir;
         while !in_key(pitch + d) && d.abs() < 3 {
@@ -104,7 +104,7 @@ impl App {
 
     pub(super) fn goto_section(&mut self, dir: i32) {
         let marks: Vec<usize> = self
-            .file
+            .doc
             .song
             .master
             .iter()
@@ -113,9 +113,9 @@ impl App {
             .map(|(i, _)| i)
             .collect();
         let target = if dir > 0 {
-            marks.iter().find(|&&b| b > self.cursor.bar)
+            marks.iter().find(|&&b| b > self.doc.cursor.bar)
         } else {
-            marks.iter().rev().find(|&&b| b < self.cursor.bar)
+            marks.iter().rev().find(|&&b| b < self.doc.cursor.bar)
         };
         if let Some(&b) = target {
             self.goto_bar(b);
@@ -146,8 +146,8 @@ impl App {
             self.delete_at_cursor();
             return;
         }
-        if self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
-            .voice(self.cursor.voice)
+        if self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar]
+            .voice(self.doc.cursor.voice)
             .len()
             > 1
         {
@@ -168,7 +168,7 @@ impl App {
     fn bar_range(&self) -> (usize, usize) {
         match self.selection() {
             Some((a, b)) => (a.0, b.0),
-            None => (self.cursor.bar, self.cursor.bar),
+            None => (self.doc.cursor.bar, self.doc.cursor.bar),
         }
     }
 
@@ -178,8 +178,8 @@ impl App {
         self.clip.bars = (a..=b)
             .map(|i| {
                 (
-                    self.file.song.master[i].clone(),
-                    self.file
+                    self.doc.song.master[i].clone(),
+                    self.doc
                         .song
                         .tracks
                         .iter()
@@ -203,7 +203,7 @@ impl App {
     pub(super) fn all_track_cut(&mut self) {
         self.all_track_copy();
         let (a, b) = self.bar_range();
-        if b - a + 1 >= self.file.song.bar_count() {
+        if b - a + 1 >= self.doc.song.bar_count() {
             self.refuse("A song needs at least one bar.");
             return;
         }
@@ -213,8 +213,8 @@ impl App {
                 t.bars.drain(a..=b);
             }
         });
-        self.cursor.sel_anchor = None;
-        self.goto_bar(a.min(self.file.song.bar_count() - 1));
+        self.doc.cursor.sel_anchor = None;
+        self.goto_bar(a.min(self.doc.song.bar_count() - 1));
     }
 
     /// Inserts copied bars before the current bar.
@@ -223,7 +223,7 @@ impl App {
             return;
         }
         let clip = self.clip.bars.clone();
-        let at = self.cursor.bar;
+        let at = self.doc.cursor.bar;
         let n = clip.len();
         self.edit(|s, _, _, _, _| {
             for (k, (mb, bars)) in clip.into_iter().enumerate() {
@@ -264,7 +264,7 @@ impl App {
     }
 
     pub(super) fn open_containing_folder(&mut self) {
-        let Some(p) = self.file.path.clone() else {
+        let Some(p) = self.doc.path.clone() else {
             self.refuse("Save the song first.");
             return;
         };
@@ -294,10 +294,14 @@ impl App {
             return;
         }
         let sr = a.sample_rate();
-        let tr = self.file.song.tracks[self.cursor.track].clone();
+        let tr = self.doc.song.tracks[self.doc.cursor.track].clone();
         let notes = (0..tr.strings()).rev().enumerate().map(|(k, s)| {
-            let mut ev =
-                audio::note_preview(&tr, self.cursor.track, &Note::new(num::fit::<u8>(s), 0), sr);
+            let mut ev = audio::note_preview(
+                &tr,
+                self.doc.cursor.track,
+                &Note::new(num::fit::<u8>(s), 0),
+                sr,
+            );
             ev.start = num::whole::<u64>(k as f32 * sr * 0.35);
             ev.len = num::whole::<u64>(sr * 0.9);
             ev
@@ -306,14 +310,14 @@ impl App {
     }
 
     pub(super) fn transpose_song(&mut self, semis: i32, all_tracks: bool) {
-        let cur = self.cursor.track;
+        let cur = self.doc.cursor.track;
         let mut clipped = false;
         let range = if self.xpose.sel_only {
             self.selection()
                 .map(|(a, b)| (a.0, b.0))
-                .unwrap_or((self.cursor.bar, self.cursor.bar))
+                .unwrap_or((self.doc.cursor.bar, self.doc.cursor.bar))
         } else {
-            (0, self.file.song.bar_count() - 1)
+            (0, self.doc.song.bar_count() - 1)
         };
         let diatonic = self.xpose.diatonic;
         let change_key = self.xpose.key && !diatonic;
@@ -401,7 +405,7 @@ impl App {
                 .show(ctx, |ui| {
                     ui.set_min_width(super::widgets::DIALOG_W);
                     ui.horizontal(|ui| {
-                        ui.label(format!("Bar (1\u{2013}{}):", self.file.song.bar_count()));
+                        ui.label(format!("Bar (1\u{2013}{}):", self.doc.song.bar_count()));
                         let r = ui.add(
                             egui::TextEdit::singleline(&mut self.goto.text).desired_width(60.0),
                         );
@@ -411,7 +415,7 @@ impl App {
                         }
                     });
                     let marks: Vec<(usize, String)> = self
-                        .file
+                        .doc
                         .song
                         .master
                         .iter()
@@ -491,11 +495,11 @@ impl App {
         let p = ui.painter().clone();
         let side = Rect::from_min_size(full.min, Vec2::new(56.0, full.height()));
         p.rect_filled(side, 0.0, Color32::from_rgb(40, 43, 50));
-        let tr = self.file.song.tracks[self.cursor.track].clone();
+        let tr = self.doc.song.tracks[self.doc.cursor.track].clone();
         let mut lit: Vec<(u8, Color32)> = vec![];
         if self.play.playing {
             for &(t, s, f) in sounding {
-                if t == self.cursor.track {
+                if t == self.doc.cursor.track {
                     lit.push((tr.pitch(&Note::new(s, f)), Color32::from_rgb(240, 130, 20)));
                 }
             }
@@ -631,8 +635,8 @@ impl App {
         let tr = self.tr().clone();
         let fret_on = |s: usize| pitch - tr.tuning[s] as i32 - tr.capo_at(s) as i32;
         let fits = |s: usize| (0..=tr.frets as i32).contains(&fret_on(s));
-        let mut choice = if fits(self.cursor.string) {
-            Some(self.cursor.string)
+        let mut choice = if fits(self.doc.cursor.string) {
+            Some(self.doc.cursor.string)
         } else {
             None
         };
@@ -643,7 +647,7 @@ impl App {
         }
         match choice {
             Some(s) => {
-                self.cursor.string = s;
+                self.doc.cursor.string = s;
                 self.set_fret(s, num::fit::<u8>(fret_on(s)));
             }
             None => self.refuse(format!(
@@ -669,14 +673,14 @@ impl App {
         if dir < 0 {
             self.move_left(false);
         } else {
-            let nb = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
-                .voice(self.cursor.voice)
+            let nb = self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar]
+                .voice(self.doc.cursor.voice)
                 .len();
-            if self.cursor.beat + 1 < nb {
-                self.cursor.beat += 1;
-            } else if self.cursor.bar + 1 < self.file.song.bar_count() {
-                self.cursor.bar += 1;
-                self.cursor.beat = 0;
+            if self.doc.cursor.beat + 1 < nb {
+                self.doc.cursor.beat += 1;
+            } else if self.doc.cursor.bar + 1 < self.doc.song.bar_count() {
+                self.doc.cursor.bar += 1;
+                self.doc.cursor.beat = 0;
             }
             self.view.scroll_to_cursor = true;
         }
@@ -690,7 +694,7 @@ impl App {
     /// Moves the drum note under the cursor to the line of the drum tab above (`dir` is -1) or below
     /// it. Only the line it is written on changes, not the sound.
     fn move_drum_line(&mut self, dir: i32) {
-        let slot = num::fit::<u8>(self.cursor.string);
+        let slot = num::fit::<u8>(self.doc.cursor.string);
         let tr = self.tr().clone();
         let Some(n) = self.cur_beat().note_on(slot).cloned() else {
             return;
@@ -721,7 +725,7 @@ impl App {
             self.move_drum_line(dir);
             return;
         }
-        let s = num::fit::<i32>(self.cursor.string);
+        let s = num::fit::<i32>(self.doc.cursor.string);
         let to = s + dir;
         let tr = self.tr().clone();
         if to < 0 || to >= num::fit::<i32>(tr.strings()) {
@@ -748,7 +752,7 @@ impl App {
             }
             beat.notes.sort_by_key(|n| n.string);
         });
-        self.cursor.string = to as usize;
+        self.doc.cursor.string = to as usize;
     }
 
     /// Next or previous visible track staff, same bar.
@@ -760,26 +764,26 @@ impl App {
         let i = num::fit::<i32>(
             shown
                 .iter()
-                .position(|&t| t == self.cursor.track)
+                .position(|&t| t == self.doc.cursor.track)
                 .unwrap_or(0),
         );
         let j = (i + dir).rem_euclid(num::fit::<i32>(shown.len())) as usize;
-        self.cursor.track = shown[j];
+        self.doc.cursor.track = shown[j];
         self.clamp_cursor();
         self.view.scroll_to_cursor = true;
     }
 
     /// Copies the previous beat onto the cursor's beat and moves on.
     pub(super) fn copy_last_beat(&mut self) {
-        let prev = if self.cursor.beat > 0 {
+        let prev = if self.doc.cursor.beat > 0 {
             Some(
-                self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
-                    .voice(self.cursor.voice)[self.cursor.beat - 1]
+                self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar]
+                    .voice(self.doc.cursor.voice)[self.doc.cursor.beat - 1]
                     .clone(),
             )
-        } else if self.cursor.bar > 0 {
-            self.file.song.tracks[self.cursor.track].bars[self.cursor.bar - 1]
-                .voice(self.cursor.voice)
+        } else if self.doc.cursor.bar > 0 {
+            self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar - 1]
+                .voice(self.doc.cursor.voice)
                 .last()
                 .cloned()
         } else {
@@ -793,15 +797,15 @@ impl App {
 
     /// Ties every note of the beat to the same note in the previous beat.
     pub(super) fn tie_beat(&mut self) {
-        let prev = if self.cursor.beat > 0 {
+        let prev = if self.doc.cursor.beat > 0 {
             Some(
-                self.file.song.tracks[self.cursor.track].bars[self.cursor.bar]
-                    .voice(self.cursor.voice)[self.cursor.beat - 1]
+                self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar]
+                    .voice(self.doc.cursor.voice)[self.doc.cursor.beat - 1]
                     .clone(),
             )
-        } else if self.cursor.bar > 0 {
-            self.file.song.tracks[self.cursor.track].bars[self.cursor.bar - 1]
-                .voice(self.cursor.voice)
+        } else if self.doc.cursor.bar > 0 {
+            self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar - 1]
+                .voice(self.doc.cursor.voice)
                 .last()
                 .cloned()
         } else {
@@ -917,7 +921,7 @@ impl App {
             return 0;
         }
         let sel = self.selection();
-        let cursor_string = num::fit::<u8>(self.cursor.string);
+        let cursor_string = num::fit::<u8>(self.doc.cursor.string);
         let on_string = self.cur_beat().note_on(cursor_string).is_some();
         let stuck = std::cell::Cell::new(0u32);
         let stuck_ref = &stuck;

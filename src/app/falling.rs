@@ -233,9 +233,9 @@ impl App {
     /// With the song stopped, builds the notes that come after the cursor.
     fn falling_preview(&mut self, now: f64) {
         let key = (
-            self.cursor.track,
-            self.cursor.bar,
-            self.cursor.beat,
+            self.doc.cursor.track,
+            self.doc.cursor.bar,
+            self.doc.cursor.beat,
             self.play.speed.to_bits(),
         );
         if self.falling.key == Some(key) && now - self.falling.built < 0.5 {
@@ -247,18 +247,18 @@ impl App {
             .as_ref()
             .map_or(44100.0, |a| a.sample_rate());
         let opt = ScheduleOptions {
-            from_bar: self.cursor.bar,
+            from_bar: self.doc.cursor.bar,
             metronome: false,
             count_in: false,
             speed: self.play.speed / 100.0,
             only_bars: None,
         };
-        let (live, _) = audio::for_live_play(&self.file.song);
+        let (live, _) = audio::for_live_play(&self.doc.song);
         let sch = audio::build_schedule(&live, sr, &opt);
-        let tick = self.tr().bars[self.cursor.bar].beat_start(self.cursor.voice, self.cursor.beat);
+        let tick = self.tr().bars[self.doc.cursor.bar]
+            .beat_start(self.doc.cursor.voice, self.doc.cursor.beat);
         self.falling.pos = sch.timeline.first().map_or(0, |t| t.sample_of(tick));
-        self.falling
-            .set(&self.file.song, &sch.events, &sch.timeline);
+        self.falling.set(&self.doc.song, &sch.events, &sch.timeline);
         self.falling.key = Some(key);
         self.falling.built = now;
     }
@@ -283,7 +283,7 @@ impl App {
         } else {
             self.falling.pos
         };
-        let track = self.cursor.track;
+        let track = self.doc.cursor.track;
         let tr = self.tr().clone();
         let Some(shape) = shape_of(&tr) else { return };
         let color = Color32::from_rgb(tr.color[0], tr.color[1], tr.color[2]);

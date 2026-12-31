@@ -105,7 +105,7 @@ impl App {
         ctx.request_repaint_after(std::time::Duration::from_millis(100));
 
         // The current track's open strings (with the capo), string 1 first.
-        let track = self.file.song.tracks.get(self.cursor.track);
+        let track = self.doc.song.tracks.get(self.doc.cursor.track);
         let strings: Vec<u8> = track
             .filter(|t| t.has_strings())
             .map(|t| {

@@ -55,12 +55,12 @@ impl HarmonyDlg {
 
 impl App {
     pub(super) fn open_harmony(&mut self) {
-        if self.browse.show || self.chart.is_some() {
+        if self.browse.show || self.doc.chart.is_some() {
             return;
         }
         // The cursor's track, or the first with pitches.
-        let tracks = &self.file.song.tracks;
-        let source = Some(self.cursor.track)
+        let tracks = &self.doc.song.tracks;
+        let source = Some(self.doc.cursor.track)
             .filter(|&t| pitched(&tracks[t]))
             .or_else(|| tracks.iter().position(pitched));
         let Some(source) = source else {
@@ -85,10 +85,10 @@ impl App {
     fn selected_span(&self) -> Option<Span> {
         let ((b0, j0), (b1, j1)) = self.selection()?;
         let bars = &self.tr().bars;
-        let from = bars.get(b0)?.beat_start(self.cursor.voice, j0);
+        let from = bars.get(b0)?.beat_start(self.doc.cursor.voice, j0);
         let last = bars.get(b1)?;
-        let to =
-            last.beat_start(self.cursor.voice, j1) + last.voice(self.cursor.voice).get(j1)?.ticks();
+        let to = last.beat_start(self.doc.cursor.voice, j1)
+            + last.voice(self.doc.cursor.voice).get(j1)?.ticks();
         Some(Span {
             from: (b0, from),
             to: (b1, to),
@@ -102,7 +102,7 @@ impl App {
         } else {
             None
         };
-        let chords = d.chords && harmony::has_chords(&self.file.song);
+        let chords = d.chords && harmony::has_chords(&self.doc.song);
         match d.into {
             Some(track) => {
                 let place = Place {
@@ -110,9 +110,9 @@ impl App {
                     track,
                     voice: d.voice,
                 };
-                harmony::add(&self.file.song, d.source, place, d.interval, span, chords)
+                harmony::add(&self.doc.song, d.source, place, d.interval, span, chords)
             }
-            None => harmony::make(&self.file.song, d.source, d.interval, span, chords),
+            None => harmony::make(&self.doc.song, d.source, d.interval, span, chords),
         }
     }
 
@@ -133,11 +133,11 @@ impl App {
             Some(t) => s.tracks[t] = track,
             None => s.tracks.insert(at, track),
         });
-        self.cursor.track = at;
+        self.doc.cursor.track = at;
         if into.is_some() {
-            self.cursor.voice = d.voice;
+            self.doc.cursor.voice = d.voice;
         }
-        self.cursor.sel_anchor = None;
+        self.doc.cursor.sel_anchor = None;
         self.clamp_cursor();
         self.view.scroll_to_cursor = true;
         let mut said = match into {
@@ -172,8 +172,8 @@ impl App {
         };
         let span = self.selected_span();
         dlg.selected &= span.is_some();
-        let named = harmony::has_chords(&self.file.song);
-        let tracks = &self.file.song.tracks;
+        let named = harmony::has_chords(&self.doc.song);
+        let tracks = &self.doc.song.tracks;
         let title = |i: usize| format!("{}. {}", i + 1, tracks[i].name);
         // What would be lost, worked out only when writing into a track.
         let replaced = dlg

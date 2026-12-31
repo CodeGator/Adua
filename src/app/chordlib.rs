@@ -130,7 +130,7 @@ impl App {
                                 beat,
                                 Pos2::new(cell.center().x, cell.top() + 22.0),
                                 1.15,
-                                self.file.song.style.chord_style,
+                                self.doc.song.style.chord_style,
                                 Color32::BLACK,
                             );
                             if resp.double_clicked() {

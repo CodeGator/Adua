@@ -281,18 +281,18 @@ impl App {
     /// The notes the settings apply to: those of the selection, or else the note at the cursor
     /// (every note of the beat when the cursor isn't on one). An arpeggio's notes have none.
     fn audio_targets(&self) -> Vec<Target> {
-        let (track, voice) = (self.cursor.track, self.cursor.voice);
-        let bars = &self.file.song.tracks[track].bars;
+        let (track, voice) = (self.doc.cursor.track, self.doc.cursor.voice);
+        let bars = &self.doc.song.tracks[track].bars;
         let (from, to) = self.selection().unwrap_or((
-            (self.cursor.bar, self.cursor.beat),
-            (self.cursor.bar, self.cursor.beat),
+            (self.doc.cursor.bar, self.doc.cursor.beat),
+            (self.doc.cursor.bar, self.doc.cursor.beat),
         ));
         let at_cursor = self.selection().is_none()
             && self
                 .cur_beat()
-                .note_on(num::fit::<u8>(self.cursor.string))
+                .note_on(num::fit::<u8>(self.doc.cursor.string))
                 .is_some()
-            && (self.cursor.std.is_none() || self.note_at_std().is_some());
+            && (self.doc.cursor.std.is_none() || self.note_at_std().is_some());
         let mut out = vec![];
         for (bi, bar) in bars.iter().enumerate().take(to.0 + 1).skip(from.0) {
             for (j, beat) in bar.voice(voice).iter().enumerate() {
@@ -303,7 +303,7 @@ impl App {
                 let notes = beat
                     .notes
                     .iter()
-                    .filter(|n| !at_cursor || n.string as usize == self.cursor.string);
+                    .filter(|n| !at_cursor || n.string as usize == self.doc.cursor.string);
                 out.extend(notes.map(|n| (track, bi, voice, j, n.string)));
             }
         }
@@ -311,7 +311,7 @@ impl App {
     }
 
     fn playback_of(&self, (track, bar, voice, beat, string): Target) -> NotePlayback {
-        let note = self.file.song.tracks[track]
+        let note = self.doc.song.tracks[track]
             .bars
             .get(bar)
             .and_then(|b| b.voice(voice).get(beat))
@@ -327,11 +327,11 @@ impl App {
     /// Changes settings of `targets` (notes of the track and voice being edited), as one undo
     /// step with the changes just before to the same notes.
     fn set_playback_of(&mut self, targets: Vec<Target>, change: impl Fn(&mut NotePlayback)) {
-        let here = |t: &Target| t.0 == self.cursor.track && t.2 == self.cursor.voice;
+        let here = |t: &Target| t.0 == self.doc.cursor.track && t.2 == self.doc.cursor.voice;
         if targets.is_empty() || !targets.iter().all(here) {
             return;
         }
-        let steps = self.history.undo.len();
+        let steps = self.doc.history.undo.len();
         let joins = self
             .tools
             .audio_notes
@@ -349,16 +349,16 @@ impl App {
             }
         });
         if joins {
-            self.history.undo.pop();
+            self.doc.history.undo.pop();
         }
-        let steps = self.history.undo.len();
+        let steps = self.doc.history.undo.len();
         if let Some(w) = self.tools.audio_notes.as_mut() {
             w.last = Some((targets, steps));
         }
     }
 
     pub(super) fn audio_notes_window(&mut self, ctx: &egui::Context) {
-        if self.tools.audio_notes.is_none() || self.browse.show || self.chart.is_some() {
+        if self.tools.audio_notes.is_none() || self.browse.show || self.doc.chart.is_some() {
             return;
         }
         let targets = self.audio_targets();

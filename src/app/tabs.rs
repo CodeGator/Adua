@@ -8,35 +8,14 @@
 //! The open tab's data lives in the App's own fields, as before; the other
 //! tabs' data is parked in `App::tabs` and swapped in when a tab is chosen.
 
-use super::chartui::ChartState;
+use super::document::Document;
 use super::panels::STRIP_BG;
 use super::{App, Pending};
 use crate::model::Song;
 use crate::num;
 use egui::{Align2, Color32, FontFamily, FontId, Pos2, Rect, Sense, Ui, Vec2};
-use std::path::PathBuf;
 
-/// The data of one open file while its tab isn't the one showing.
-pub struct Doc {
-    pub song: Song,
-    pub path: Option<PathBuf>,
-    pub dirty: bool,
-    pub track: usize,
-    pub bar: usize,
-    pub beat: usize,
-    pub string: usize,
-    pub voice: usize,
-    pub sel_anchor: Option<(usize, usize)>,
-    pub std_cursor: Option<i32>,
-    pub undo: Vec<Song>,
-    pub redo: Vec<Song>,
-    pub save_hint: Option<PathBuf>,
-    pub chart: Option<ChartState>,
-    /// The markup over the score (it stays with the tab).
-    pub markup: crate::markup::Markup,
-}
-
-impl Doc {
+impl Document {
     /// A tab's name: the file's name without its ending, otherwise the title.
     fn label(&self) -> String {
         label_of(
@@ -61,7 +40,7 @@ fn label_of(path: Option<&std::path::Path>, title: &str) -> String {
 }
 
 /// The first parked tab with unsaved changes (the showing tab's entry is None).
-fn first_dirty(tabs: &[Option<Doc>]) -> Option<usize> {
+fn first_dirty(tabs: &[Option<Document>]) -> Option<usize> {
     tabs.iter()
         .position(|d| d.as_ref().map(|d| d.dirty).unwrap_or(false))
 }
@@ -101,44 +80,9 @@ const PLUS_W: f32 = 28.0;
 impl App {
     // ----- keeping the tabs
 
-    /// Moves the open tab's data out of the App's fields.
-    fn take_doc(&mut self) -> Doc {
-        Doc {
-            song: std::mem::take(&mut self.file.song),
-            path: self.file.path.take(),
-            dirty: std::mem::replace(&mut self.file.dirty, false),
-            track: self.cursor.track,
-            bar: self.cursor.bar,
-            beat: self.cursor.beat,
-            string: self.cursor.string,
-            voice: self.cursor.voice,
-            sel_anchor: self.cursor.sel_anchor.take(),
-            std_cursor: self.cursor.std.take(),
-            undo: std::mem::take(&mut self.history.undo),
-            redo: std::mem::take(&mut self.history.redo),
-            save_hint: self.file.save_hint.take(),
-            chart: self.chart.take(),
-            markup: std::mem::take(&mut self.markup),
-        }
-    }
-
-    /// Makes a tab's data the open one.
-    fn put_doc(&mut self, d: Doc) {
-        self.file.song = d.song;
-        self.file.path = d.path;
-        self.file.dirty = d.dirty;
-        self.cursor.track = d.track;
-        self.cursor.bar = d.bar;
-        self.cursor.beat = d.beat;
-        self.cursor.string = d.string;
-        self.cursor.voice = d.voice;
-        self.cursor.sel_anchor = d.sel_anchor;
-        self.cursor.std = d.std_cursor;
-        self.history.undo = d.undo;
-        self.history.redo = d.redo;
-        self.file.save_hint = d.save_hint;
-        self.chart = d.chart;
-        self.markup = d.markup;
+    /// Makes a tab's file the open one.
+    fn put_doc(&mut self, d: Document) {
+        self.doc = d;
         self.last_digit = None;
         self.view.scroll_to_cursor = true;
         self.play.total_secs = self.song_seconds();
@@ -175,7 +119,7 @@ impl App {
             self.open.active = 0;
         } else {
             self.ensure_tab();
-            let d = self.take_doc();
+            let d = self.doc.take();
             self.open.tabs[self.open.active] = Some(d);
             self.open.tabs.push(None);
             self.open.active = self.open.tabs.len() - 1;
@@ -199,7 +143,7 @@ impl App {
         }
         if i != self.open.active {
             self.stop();
-            let d = self.take_doc();
+            let d = self.doc.take();
             self.open.tabs[self.open.active] = Some(d);
             if let Some(nd) = self.open.tabs[i].take() {
                 self.put_doc(nd);
@@ -244,9 +188,9 @@ impl App {
         }
         self.open.tabs.remove(self.open.active);
         // The empty page that stands in while no tab is showing.
-        let blank = self.take_doc();
+        let blank = self.doc.take();
         drop(blank);
-        self.file.song = Song::new_blank();
+        self.doc.song = Song::new_blank();
         self.reset_after_load();
         if self.open.tabs.is_empty() {
             self.open.active = 0;
@@ -267,9 +211,9 @@ impl App {
         self.close_doc_windows();
         self.pending = None;
         self.open.tabs.clear();
-        let blank = self.take_doc();
+        let blank = self.doc.take();
         drop(blank);
-        self.file.song = Song::new_blank();
+        self.doc.song = Song::new_blank();
         self.reset_after_load();
         self.open.active = 0;
         self.browse.show = true;
@@ -284,13 +228,13 @@ impl App {
         }) {
             return Some(i);
         }
-        (self.file.path.as_deref() == Some(p) && !self.open.tabs.is_empty())
+        (self.doc.path.as_deref() == Some(p) && !self.open.tabs.is_empty())
             .then_some(self.open.active)
     }
 
     /// Whether any open file has changes that haven't been saved.
     pub(super) fn any_dirty(&self) -> bool {
-        self.file.dirty || self.open.tabs.iter().flatten().any(|d| d.dirty)
+        self.doc.dirty || self.open.tabs.iter().flatten().any(|d| d.dirty)
     }
 
     /// Another tab (not the showing one) with unsaved changes.
@@ -300,24 +244,25 @@ impl App {
 
     /// How many open files have unsaved changes.
     pub(super) fn dirty_count(&self) -> usize {
-        usize::from(self.file.dirty) + self.open.tabs.iter().flatten().filter(|d| d.dirty).count()
+        usize::from(self.doc.dirty) + self.open.tabs.iter().flatten().filter(|d| d.dirty).count()
     }
 
     /// The names of the tabs, with whether each has unsaved changes.
     pub(super) fn tab_labels(&self) -> Vec<(String, bool)> {
         let own = label_of(
-            self.file.path.as_deref(),
-            self.chart
+            self.doc.path.as_deref(),
+            self.doc
+                .chart
                 .as_ref()
                 .map(|c| c.doc.title.as_str())
-                .unwrap_or(&self.file.song.title),
+                .unwrap_or(&self.doc.song.title),
         );
         self.open
             .tabs
             .iter()
             .map(|d| match d {
                 Some(d) => (d.label(), d.dirty),
-                None => (own.clone(), self.file.dirty),
+                None => (own.clone(), self.doc.dirty),
             })
             .collect()
     }
@@ -325,11 +270,12 @@ impl App {
     /// The showing file's name, for questions about it.
     pub(super) fn doc_label(&self) -> String {
         label_of(
-            self.file.path.as_deref(),
-            self.chart
+            self.doc.path.as_deref(),
+            self.doc
+                .chart
                 .as_ref()
                 .map(|c| c.doc.title.as_str())
-                .unwrap_or(&self.file.song.title),
+                .unwrap_or(&self.doc.song.title),
         )
     }
 
@@ -496,23 +442,11 @@ impl App {
 mod tests {
     use super::*;
 
-    fn doc(dirty: bool) -> Option<Doc> {
-        Some(Doc {
+    fn doc(dirty: bool) -> Option<Document> {
+        Some(Document {
             song: Song::new_blank(),
-            path: None,
             dirty,
-            track: 0,
-            bar: 0,
-            beat: 0,
-            string: 0,
-            voice: 0,
-            sel_anchor: None,
-            std_cursor: None,
-            undo: vec![],
-            redo: vec![],
-            save_hint: None,
-            chart: None,
-            markup: Default::default(),
+            ..Document::default()
         })
     }
 

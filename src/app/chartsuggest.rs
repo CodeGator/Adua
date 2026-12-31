@@ -238,7 +238,7 @@ impl App {
 
     /// Why Suggest Chords can't be used on the selected section, or None when it can.
     pub(super) fn suggest_blocked(&self) -> Option<&'static str> {
-        let st = self.chart.as_ref()?;
+        let st = self.doc.chart.as_ref()?;
         if self.chord_provider().is_none() {
             return Some("Switch on Claude Code (or Claude) in Preferences > AI to use this.");
         }
@@ -255,7 +255,7 @@ impl App {
         if self.suggest_blocked().is_some() {
             return;
         }
-        if let Some(st) = &mut self.chart
+        if let Some(st) = &mut self.doc.chart
             && let Some(s) = st.doc.sections.get(st.sel)
         {
             st.suggest = Some(SuggestDlg::new(s.id));
@@ -299,7 +299,9 @@ impl App {
     }
 
     pub(super) fn suggest_window(&mut self, ctx: &egui::Context) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         let Some(mut dlg) = st.suggest.take() else {
             return;
         };
@@ -402,7 +404,7 @@ impl App {
         if dlg.accept {
             // The change to the chart becomes one undo step (see `chart_screen`).
             if let Some(Ok(text)) = merged
-                && let Some(st) = &mut self.chart
+                && let Some(st) = &mut self.doc.chart
                 && let Some(s) = st.doc.sections.iter_mut().find(|s| s.id == dlg.section)
             {
                 s.text = text;
@@ -421,7 +423,7 @@ impl App {
                 Err(e) => dlg.error = Some(e),
             }
         }
-        if let Some(st) = &mut self.chart {
+        if let Some(st) = &mut self.doc.chart {
             st.suggest = Some(dlg);
         }
     }

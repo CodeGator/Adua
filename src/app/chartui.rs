@@ -333,9 +333,9 @@ impl App {
             s.color = doc.look.kind_color(s.kind);
         }
         self.begin_new_doc();
-        self.chart = Some(ChartState::new(doc));
-        self.file.path = None;
-        self.file.dirty = false;
+        self.doc.chart = Some(ChartState::new(doc));
+        self.doc.path = None;
+        self.doc.dirty = false;
         self.browse.show = false;
         self.status =
             "New chord chart. Write chords in [brackets] in the section text on the right.".into();
@@ -345,9 +345,9 @@ impl App {
         match ChordChart::load(&p) {
             Ok(doc) => {
                 self.begin_new_doc();
-                self.chart = Some(ChartState::new(doc));
-                self.file.path = Some(p.clone());
-                self.file.dirty = false;
+                self.doc.chart = Some(ChartState::new(doc));
+                self.doc.path = Some(p.clone());
+                self.doc.dirty = false;
                 self.browse.show = false;
                 self.add_recent(&p);
                 self.status = format!(
@@ -369,9 +369,9 @@ impl App {
         match crate::chordpro::load(&p, super::chartstyle::default_chart_style()) {
             Ok(doc) => {
                 self.begin_new_doc();
-                self.chart = Some(ChartState::new(doc));
-                self.file.path = None;
-                self.file.dirty = false;
+                self.doc.chart = Some(ChartState::new(doc));
+                self.doc.path = None;
+                self.doc.dirty = false;
                 self.browse.show = false;
                 self.add_recent(&p);
                 let name = p
@@ -406,7 +406,7 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        let Some(st) = &self.chart else { return };
+        let Some(st) = &self.doc.chart else { return };
         let ext = crate::chordpro::EXTS[0];
         let name = format!("{}.{ext}", super::widgets::sanitize(&st.doc.title));
         let text = crate::chordpro::export(&st.doc);
@@ -432,13 +432,13 @@ impl App {
         if self.demo.screenshot.is_some() {
             return;
         }
-        let Some(st) = &self.chart else { return };
+        let Some(st) = &self.doc.chart else { return };
         let is_chart = |p: &PathBuf| {
             p.extension()
                 .map(|e| e.eq_ignore_ascii_case(chart::EXT))
                 .unwrap_or(false)
         };
-        let path = match &self.file.path {
+        let path = match &self.doc.path {
             Some(p) if !save_as && is_chart(p) => Some(p.clone()),
             _ => self
                 .file_dialog()
@@ -460,9 +460,9 @@ impl App {
         let Some(p) = path else { return };
         match st.doc.save(&p) {
             Ok(()) => {
-                self.file.dirty = false;
+                self.doc.dirty = false;
                 self.add_recent(&p);
-                self.file.path = Some(p.clone());
+                self.doc.path = Some(p.clone());
                 self.status = format!("Saved {}.", p.display());
             }
             Err(e) => self.status = super::notice::failed(format!("Couldn't save: {e}")),
@@ -470,22 +470,22 @@ impl App {
     }
 
     pub(super) fn chart_undo(&mut self) {
-        if let Some(st) = &mut self.chart
+        if let Some(st) = &mut self.doc.chart
             && let Some(prev) = st.undo.pop()
         {
             st.redo.push(std::mem::replace(&mut st.doc, prev));
             st.sel = st.sel.min(st.doc.sections.len().saturating_sub(1));
-            self.file.dirty = true;
+            self.doc.dirty = true;
         }
     }
 
     pub(super) fn chart_redo(&mut self) {
-        if let Some(st) = &mut self.chart
+        if let Some(st) = &mut self.doc.chart
             && let Some(next) = st.redo.pop()
         {
             st.undo.push(std::mem::replace(&mut st.doc, next));
             st.sel = st.sel.min(st.doc.sections.len().saturating_sub(1));
-            self.file.dirty = true;
+            self.doc.dirty = true;
         }
     }
 
@@ -536,17 +536,17 @@ impl App {
             Act::Help => self.help.guide_open = true,
             Act::Stylesheet => self.open_chart_style(0),
             Act::Automations => {
-                if let Some(st) = &mut self.chart {
+                if let Some(st) = &mut self.doc.chart {
                     st.tempo_open = true;
                 }
             }
             Act::ZoomIn => {
-                if let Some(st) = &mut self.chart {
+                if let Some(st) = &mut self.doc.chart {
                     st.zoom = (st.zoom * 1.1).min(3.0);
                 }
             }
             Act::ZoomOut => {
-                if let Some(st) = &mut self.chart {
+                if let Some(st) = &mut self.doc.chart {
                     st.zoom = (st.zoom / 1.1).max(0.4);
                 }
             }
@@ -558,7 +558,9 @@ impl App {
     }
 
     pub(super) fn chart_add_section(&mut self, kind: Kind) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         let id = st.doc.next_id();
         let name = st.doc.new_name(kind);
         let text = if matches!(
@@ -585,7 +587,9 @@ impl App {
     }
 
     pub(super) fn chart_duplicate(&mut self) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         let Some(src) = st.doc.sections.get(st.sel).cloned() else {
             return;
         };
@@ -602,7 +606,9 @@ impl App {
     }
 
     pub(super) fn chart_delete(&mut self) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         if st.doc.sections.len() <= 1 {
             self.refuse("A chart needs at least one section.");
             return;
@@ -616,7 +622,9 @@ impl App {
 
     /// Adds the selected section to the map, after the selected entry (or at the end).
     pub(super) fn chart_map_add(&mut self) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         let Some(s) = st.doc.sections.get(st.sel) else {
             return;
         };
@@ -632,7 +640,7 @@ impl App {
 
     /// The chart screen (everything under the menu bar).
     pub(super) fn chart_screen(&mut self, ui: &mut Ui) {
-        let Some(before) = self.chart.as_ref().map(|s| s.doc.clone()) else {
+        let Some(before) = self.doc.chart.as_ref().map(|s| s.doc.clone()) else {
             return;
         };
         let ctx = ui.ctx().clone();
@@ -672,7 +680,7 @@ impl App {
         self.chart_sig_window(&ctx);
         // The sections list follows the map (after map edits, undo, adding ...),
         // keeping the same section selected.
-        if let Some(st) = &mut self.chart {
+        if let Some(st) = &mut self.doc.chart {
             let sel_id = st.doc.sections.get(st.sel).map(|s| s.id);
             st.doc.sync_sections();
             if let Some(id) = sel_id {
@@ -682,7 +690,7 @@ impl App {
         // One undo step per change (typing in one field counts as one).
         let focused = ctx.memory(|m| m.focused());
         let pressing = ctx.input(|i| i.pointer.any_down());
-        if let Some(st) = &mut self.chart {
+        if let Some(st) = &mut self.doc.chart {
             if st.doc != before {
                 let same_field = focused.is_some() && focused == st.last_field;
                 let same_press = pressing && st.press_merge;
@@ -695,7 +703,7 @@ impl App {
                 }
                 st.redo.clear();
                 st.last_field = focused;
-                self.file.dirty = true;
+                self.doc.dirty = true;
             } else if focused != st.last_field && focused.is_none() {
                 st.last_field = None;
             }
@@ -713,7 +721,7 @@ impl App {
             }
             ui.add_space(8.0);
             ui.add_space(12.0);
-            if let Some(st) = &mut self.chart {
+            if let Some(st) = &mut self.doc.chart {
                 if glyph_toggle(ui, false, "Zoom out", ph::MAGNIFYING_GLASS_MINUS).clicked() {
                     st.zoom = (st.zoom / 1.1).max(0.4);
                 }
@@ -820,7 +828,9 @@ impl App {
     }
 
     fn chart_left(&mut self, ui: &mut Ui) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         heading(ui, "SECTIONS");
         let mut select: Option<usize> = None;
         for (i, s) in st.doc.sections.iter().enumerate() {
@@ -908,20 +918,22 @@ impl App {
             Some(1) => self.chart_duplicate(),
             Some(2) => self.chart_delete(),
             Some(3) => {
-                if let Some(st) = &mut self.chart {
+                if let Some(st) = &mut self.doc.chart {
                     st.sel = st.doc.move_section(st.sel, -1);
                     st.map_sel = None;
                 }
             }
             Some(4) => {
-                if let Some(st) = &mut self.chart {
+                if let Some(st) = &mut self.doc.chart {
                     st.sel = st.doc.move_section(st.sel, 1);
                     st.map_sel = None;
                 }
             }
             _ => {}
         }
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         ui.add_space(8.0);
         ui.separator();
         heading(ui, "MAP");
@@ -1088,17 +1100,17 @@ impl App {
         if let Some(time) = open_sig {
             self.open_chart_sig(time);
         }
-        if open_tempo && let Some(st) = &mut self.chart {
+        if open_tempo && let Some(st) = &mut self.doc.chart {
             st.tempo_open = true;
         }
-        if open_diagrams && let Some(st) = &mut self.chart {
+        if open_diagrams && let Some(st) = &mut self.doc.chart {
             st.diagrams_open = true;
         }
         if open_style {
             self.open_chart_style(0);
         }
         if open_xpose {
-            let sel = self.chart.as_ref().map(|s| s.sel);
+            let sel = self.doc.chart.as_ref().map(|s| s.sel);
             self.open_transpose(sel);
         }
     }
@@ -1115,7 +1127,9 @@ impl App {
         open_sig: &mut Option<bool>,
         suggest: (Option<&str>, &mut bool),
     ) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         // Tabs across the top.
         let full = ui.available_rect_before_wrap();
         let (tr, _) = ui.allocate_exact_size(Vec2::new(full.width(), 26.0), Sense::hover());
@@ -1267,7 +1281,9 @@ impl App {
     /// out from its name; click one to show it at the end of the chart or leave
     /// it out. It can be resized and scrolls when the song has many chords.
     fn diagrams_window(&mut self, ctx: &egui::Context) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         if !st.diagrams_open {
             return;
         }
@@ -1353,7 +1369,9 @@ impl App {
 
     /// Opens the time (`time`) or key signature editor on the chart's values.
     pub(super) fn open_chart_sig(&mut self, time: bool) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         st.sig = Some(if time {
             let (num, den) = chart_time(&st.doc.time);
             ChartSig::Time { num, den }
@@ -1377,7 +1395,9 @@ impl App {
     /// time and key (which hold for the whole chart).
     fn chart_sig_window(&mut self, ctx: &egui::Context) {
         let music_font = self.music_font;
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         let Some(mut sig) = st.sig.take() else { return };
         let (mut ok, mut cancel) = (false, false);
         let title = match sig {
@@ -1439,7 +1459,9 @@ impl App {
     /// The chart's tempo: the score's Automations editor, with the chart's
     /// sections in playing order instead of bars.
     fn chart_tempo_window(&mut self, ctx: &egui::Context) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         if !st.tempo_open {
             return;
         }
@@ -1481,7 +1503,9 @@ impl App {
     }
 
     fn chart_pages(&mut self, ui: &mut Ui) {
-        let Some(st) = &mut self.chart else { return };
+        let Some(st) = &mut self.doc.chart else {
+            return;
+        };
         // Ctrl + mouse wheel zooms.
         if ui.rect_contains_pointer(ui.max_rect()) {
             let zd = ui.input(|i| i.zoom_delta());

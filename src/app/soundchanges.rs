@@ -29,8 +29,8 @@ impl App {
             self.tools.sound_draft = None;
             return;
         }
-        let ti = self.cursor.track;
-        let Some(t) = self.file.song.tracks.get(ti) else {
+        let ti = self.doc.cursor.track;
+        let Some(t) = self.doc.song.tracks.get(ti) else {
             self.tools.sound_changes_open = false;
             return;
         };
@@ -41,8 +41,8 @@ impl App {
         let lengths: Vec<u32> = (0..bars).map(|b| t.bar_ticks(b).max(2)).collect();
         // Where the cursor is. At the song's very start, which is the starting sound, the next beat.
         let mut cursor = (
-            self.cursor.bar,
-            t.beat_start(self.cursor.bar, self.cursor.beat),
+            self.doc.cursor.bar,
+            t.beat_start(self.doc.cursor.bar, self.doc.cursor.beat),
         );
         if cursor == (0, 0) {
             cursor.1 = t.beat_start(0, 1).clamp(PER_SHOWN, lengths[0] - 1);

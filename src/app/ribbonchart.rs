@@ -12,6 +12,7 @@ impl App {
     /// The chart's Edit tab.
     pub(super) fn chart_edit_groups(&mut self, ui: &mut Ui, g: &mut Groups) {
         let (can_undo, can_redo) = self
+            .doc
             .chart
             .as_ref()
             .map(|s| (!s.undo.is_empty(), !s.redo.is_empty()))
@@ -80,19 +81,19 @@ impl App {
                 self.stage_open_chart(&ctx);
             }
             if big(ui, ph::GAUGE, "Tempo...", true).clicked()
-                && let Some(st) = &mut self.chart
+                && let Some(st) = &mut self.doc.chart
             {
                 st.tempo_open = true;
             }
             if big(ui, ph::GUITAR, "Chord Diagrams", true).clicked()
-                && let Some(st) = &mut self.chart
+                && let Some(st) = &mut self.doc.chart
             {
                 st.diagrams_open = true;
             }
         });
         g.group(ui, "Layout", ph::COLUMNS, |ui| {
             big_menu(ui, ph::MUSIC_NOTES, "Chords Shown As", true, |ui| {
-                if let Some(st) = &mut self.chart {
+                if let Some(st) = &mut self.doc.chart {
                     for how in ChordsAs::ALL {
                         if ui.radio(st.doc.chords_as == how, how.label()).clicked() {
                             st.doc.chords_as = how;
@@ -105,7 +106,7 @@ impl App {
                 }
             });
             big_menu(ui, ph::COLUMNS, "Columns", true, |ui| {
-                if let Some(st) = &mut self.chart {
+                if let Some(st) = &mut self.doc.chart {
                     for c in 1..=chart::MAX_COLUMNS {
                         let lab = if c == 1 {
                             "1 Column".to_string()
@@ -121,7 +122,7 @@ impl App {
             });
         });
         g.group(ui, "Zoom", ph::MAGNIFYING_GLASS_PLUS, |ui| {
-            if let Some(st) = &mut self.chart {
+            if let Some(st) = &mut self.doc.chart {
                 if big(ui, ph::MAGNIFYING_GLASS_PLUS, "Zoom In", true).clicked() {
                     st.zoom = (st.zoom * 1.1).min(3.0);
                 }

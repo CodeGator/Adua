@@ -87,17 +87,17 @@ impl App {
 
     /// File > Save As Template: the standard Save dialog, starting in My Templates.
     pub(super) fn save_as_template(&mut self) {
-        if self.chart.is_some() {
+        if self.doc.chart.is_some() {
             self.refuse("Templates are for songs; a chord chart can be saved as a copy instead.");
             return;
         }
         if self.demo.screenshot.is_some() {
             return;
         }
-        let name = if self.file.song.title.trim().is_empty() || self.file.song.title == "Untitled" {
+        let name = if self.doc.song.title.trim().is_empty() || self.doc.song.title == "Untitled" {
             "My template".to_string()
         } else {
-            self.file.song.title.trim().to_string()
+            self.doc.song.title.trim().to_string()
         };
         let mut d = rfd::FileDialog::new()
             .set_title("Save As Template")
@@ -112,7 +112,7 @@ impl App {
             d = d.set_directory(dir);
         }
         let Some(p) = d.save_file() else { return };
-        self.status = match write_template(&self.file.song, &p) {
+        self.status = match write_template(&self.doc.song, &p) {
             Ok(saved) => {
                 let name = saved
                     .file_stem()
@@ -148,8 +148,8 @@ impl App {
             Ok(mut s) => {
                 self.begin_new_doc();
                 s.title = "Untitled".into();
-                self.file.song = s;
-                self.file.path = None;
+                self.doc.song = s;
+                self.doc.path = None;
                 self.reset_after_load();
                 self.browse.show = false;
             }

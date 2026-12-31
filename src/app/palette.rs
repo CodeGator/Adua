@@ -212,10 +212,10 @@ fn serif(s: f32) -> FontId {
 impl App {
     pub(super) fn palette(&mut self, ui: &mut Ui) {
         let cur = self.cur_beat().clone();
-        let mb = self.file.song.master[self.cursor.bar].clone();
-        let simile = self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].simile;
+        let mb = self.doc.song.master[self.doc.cursor.bar].clone();
+        let simile = self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar].simile;
         let n = cur
-            .note_on(num::fit::<u8>(self.cursor.string))
+            .note_on(num::fit::<u8>(self.doc.cursor.string))
             .or(cur.notes.first())
             .cloned()
             .unwrap_or_default();
@@ -224,7 +224,7 @@ impl App {
         let alter = if has {
             crate::score::written_alter(
                 self.tr(),
-                self.tr().clef_at(self.cursor.bar),
+                self.tr().clef_at(self.doc.cursor.bar),
                 &cur,
                 mb.key,
                 &n,
@@ -233,12 +233,12 @@ impl App {
         } else {
             0
         };
-        let lh_names: [&str; 5] = if self.file.song.style.lh_type == 1 {
+        let lh_names: [&str; 5] = if self.doc.song.style.lh_type == 1 {
             ["P", "1", "2", "3", "4"]
         } else {
             ["T", "1", "2", "3", "4"]
         };
-        let rh_names: [&str; 5] = match self.file.song.style.rh_type {
+        let rh_names: [&str; 5] = match self.doc.song.style.rh_type {
             1 => ["p", "i", "m", "a", "x"],
             2 => ["p", "i", "m", "a", "e"],
             3 => ["t", "i", "m", "a", "o"],
@@ -269,9 +269,9 @@ impl App {
         row(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 3.0;
             for (v, &dot) in super::side::VOICE_COLORS.iter().enumerate() {
-                let used =
-                    self.file.song.tracks[self.cursor.track].bars[self.cursor.bar].voice_used(v);
-                let on = self.cursor.voice == v;
+                let used = self.doc.song.tracks[self.doc.cursor.track].bars[self.doc.cursor.bar]
+                    .voice_used(v);
+                let on = self.doc.cursor.voice == v;
                 let (r, resp) = ui.allocate_exact_size(Vec2::new(24.0, 24.0), Sense::click());
                 let fill = if on {
                     Color32::from_rgb(240, 160, 50)
@@ -396,7 +396,7 @@ impl App {
         let simile = c.simile;
         // ---- Bars.
         row(ui, |ui| {
-            let own = self.tr().bars[self.cursor.bar].clef.is_some();
+            let own = self.tr().bars[self.doc.cursor.bar].clef.is_some();
             let refusal = self.clef_refusal();
             ui.add_enabled_ui(refusal.is_none(), |ui| {
                 if glyph_button(
@@ -1850,7 +1850,7 @@ impl App {
             )
             .clicked()
             {
-                self.open_automations(self.cursor.bar);
+                self.open_automations(self.doc.cursor.bar);
             }
             ui.add_enabled_ui(false, |ui| {
                 for (master, pan, tip) in [

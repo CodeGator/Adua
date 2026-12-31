@@ -137,7 +137,7 @@ impl App {
                 self.goto_bar(0);
             }
             if glyph_toggle(ui, false, "Previous bar", ph::REWIND).clicked() {
-                self.goto_bar(self.cursor.bar.saturating_sub(1));
+                self.goto_bar(self.doc.cursor.bar.saturating_sub(1));
             }
             if play_button(ui, self.play.playing)
                 .on_hover_text("Play / pause (Space)")
@@ -146,11 +146,11 @@ impl App {
                 self.toggle_play();
             }
             if glyph_toggle(ui, false, "Next bar", ph::FAST_FORWARD).clicked() {
-                self.goto_bar(self.cursor.bar + 1);
+                self.goto_bar(self.doc.cursor.bar + 1);
             }
             if glyph_toggle(ui, false, "Go to the last bar", ph::SKIP_FORWARD_CIRCLE).clicked() {
                 self.stop();
-                self.goto_bar(self.file.song.bar_count() - 1);
+                self.goto_bar(self.doc.song.bar_count() - 1);
             }
             ui.add_space(4.0);
             self.lcd(ui);
@@ -249,9 +249,9 @@ impl App {
         let (bar, _) = self
             .play
             .beat
-            .unwrap_or((self.cursor.bar, self.cursor.beat));
-        let mb = &self.file.song.master[bar];
-        let tr = &self.file.song.tracks[self.cursor.track];
+            .unwrap_or((self.doc.cursor.bar, self.doc.cursor.beat));
+        let mb = &self.doc.song.master[bar];
+        let tr = &self.doc.song.tracks[self.doc.cursor.track];
         super::trackicons::draw(
             p,
             Rect::from_min_size(r.min + Vec2::new(7.0, 4.0), Vec2::new(13.0, 16.0)),
@@ -261,7 +261,7 @@ impl App {
         p.text(
             r.min + Vec2::new(26.0, 3.0),
             Align2::LEFT_TOP,
-            format!("{}. {}", self.cursor.track + 1, tr.name),
+            format!("{}. {}", self.doc.cursor.track + 1, tr.name),
             FontId::new(13.5, egui::FontFamily::Name("bold".into())),
             txt,
         );
@@ -276,19 +276,19 @@ impl App {
         p.text(
             Pos2::new(r.left() + 8.0, y2),
             Align2::LEFT_TOP,
-            format!("{}/{}", bar + 1, self.file.song.bar_count()),
+            format!("{}/{}", bar + 1, self.doc.song.bar_count()),
             FontId::proportional(11.5),
             txt,
         );
         // Bar length: filled beats against the time signature, with a light that is
         // green when the bar is complete and orange otherwise (and flashes on each beat).
-        let cur_bar = &self.file.song.tracks[self.cursor.track].bars[bar];
+        let cur_bar = &self.doc.song.tracks[self.doc.cursor.track].bars[bar];
         let unit = (crate::model::QUARTER * 4 / mb.den.max(1) as u32) as f32;
-        let vb = cur_bar.voice(self.cursor.voice);
+        let vb = cur_bar.voice(self.doc.cursor.voice);
         let fill = if vb.len() == 1 && vb[0].is_rest() && vb[0].dur == Dur::Whole {
             0
         } else {
-            cur_bar.voice_ticks(self.cursor.voice)
+            cur_bar.voice_ticks(self.doc.cursor.voice)
         };
         let complete = fill == mb.ticks();
         let errors = cur_bar.length_errors(mb.ticks());
@@ -363,7 +363,7 @@ impl App {
             txt,
         );
         let tempo = num::whole::<u32>(
-            (self.file.song.tempo_at(bar) as f32 * self.play.speed / 100.0).round(),
+            (self.doc.song.tempo_at(bar) as f32 * self.play.speed / 100.0).round(),
         );
         let tr_rect = p.text(
             Pos2::new(r.left() + 228.0, y2),
@@ -472,7 +472,7 @@ impl App {
                 Some(0) => {
                     self.pending = None;
                     self.save(false);
-                    if !self.file.dirty {
+                    if !self.doc.dirty {
                         // Quitting goes on to the next file with changes before closing.
                         if matches!(p, Pending::Quit | Pending::CloseAll)
                             && let Some(i) = self.other_dirty_tab()
@@ -489,7 +489,7 @@ impl App {
                 }
                 Some(1) => {
                     self.pending = None;
-                    self.file.dirty = false;
+                    self.doc.dirty = false;
                     // Quitting asks about every file with changes, one after another.
                     if matches!(p, Pending::Quit | Pending::CloseAll)
                         && let Some(i) = self.other_dirty_tab()
@@ -532,13 +532,13 @@ impl App {
     }
 
     fn update_title(&mut self, ctx: &egui::Context) {
-        let name = match &self.chart {
+        let name = match &self.doc.chart {
             Some(st) => st.doc.title.clone(),
-            None => self.file.song.title.clone(),
+            None => self.doc.song.title.clone(),
         };
         let t = format!(
             "{}{} - Adua",
-            if self.file.dirty { "* " } else { "" },
+            if self.doc.dirty { "* " } else { "" },
             if name.is_empty() { "Untitled" } else { &name }
         );
         if t != self.title_cache {
@@ -658,7 +658,7 @@ impl App {
         if closing && !self.win.quitting && self.any_dirty() && self.demo.screenshot.is_none() {
             ctx.send_viewport_cmd(egui::ViewportCommand::CancelClose);
             // The question is asked about a file that has changes.
-            if !self.file.dirty
+            if !self.doc.dirty
                 && let Some(i) = self.other_dirty_tab()
             {
                 self.switch_to(i);
@@ -686,7 +686,7 @@ impl App {
         }
         if self.tour.is_on() {
             self.tour_keys(&ctx);
-        } else if !self.browse.show && self.chart.is_some() {
+        } else if !self.browse.show && self.doc.chart.is_some() {
             self.handle_chart_keys(&ctx);
         } else if !self.browse.show && self.marking() {
             self.handle_markup_keys(&ctx);
@@ -730,7 +730,7 @@ impl App {
             self.tour_overlay(&ctx);
             return;
         }
-        if self.chart.is_some() {
+        if self.doc.chart.is_some() {
             // A chord chart: its own screen, without the score's tools.
             let area = ctx.content_rect();
             self.chart_screen(ui);

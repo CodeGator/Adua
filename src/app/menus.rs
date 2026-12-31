@@ -142,18 +142,18 @@ impl App {
 
     pub(super) fn bar_menu(&mut self, ui: &mut Ui) {
         tick_column(ui);
-        let mb = self.file.song.master[self.cursor.bar].clone();
+        let mb = self.doc.song.master[self.doc.cursor.bar].clone();
         if item(ui, "Insert Bar", &sc(Act::InsertBar)).clicked() {
-            self.insert_bar(self.cursor.bar);
+            self.insert_bar(self.doc.cursor.bar);
             ui.close();
         }
         if item_if(
             ui,
-            self.file.song.bar_count() > 1,
+            self.doc.song.bar_count() > 1,
             "Delete Bar",
             &sc(Act::DeleteBar),
         ) {
-            self.delete_bar(self.cursor.bar);
+            self.delete_bar(self.doc.cursor.bar);
             ui.close();
         }
         if item(ui, "Multirest", &sc(Act::Multirest)).clicked() {
@@ -170,7 +170,7 @@ impl App {
             ui.close();
         }
         if item(ui, "Tempo...", &sc(Act::Automations)).clicked() {
-            self.open_automations(self.cursor.bar);
+            self.open_automations(self.doc.cursor.bar);
             ui.close();
         }
         if check(ui, mb.triplet_feel, "Triplet Feel", &sc(Act::TripletFeel)).clicked() {
@@ -213,7 +213,7 @@ impl App {
             ui.close();
         }
         ui.separator();
-        let breaks = self.file.song.layout_at(self.cursor.bar).line_break;
+        let breaks = self.doc.song.layout_at(self.doc.cursor.bar).line_break;
         if check(ui, breaks, "Force Break Line", &sc(Act::ForceBreak)).clicked() {
             self.toggle_line_break();
             ui.close();
@@ -225,7 +225,7 @@ impl App {
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
-            .note_on(num::fit::<u8>(self.cursor.string))
+            .note_on(num::fit::<u8>(self.doc.cursor.string))
             .or(cur.notes.first())
             .cloned()
             .unwrap_or_default();
@@ -433,7 +433,7 @@ impl App {
         let cur = self.cur_beat().clone();
         let has = !cur.is_rest();
         let n = cur
-            .note_on(num::fit::<u8>(self.cursor.string))
+            .note_on(num::fit::<u8>(self.doc.cursor.string))
             .or(cur.notes.first())
             .cloned()
             .unwrap_or_default();

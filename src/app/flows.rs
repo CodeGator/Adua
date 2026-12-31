@@ -3401,3 +3401,22 @@ fn unsaved_work_is_copied_as_time_passes() {
     drop(left);
     let _ = std::fs::remove_dir_all(&root);
 }
+
+#[test]
+fn a_recent_file_is_previewed_once_a_thread_has_read_it() {
+    let mut r = Rig::new();
+    r.app.recent = vec!["samples/Morning Walk.gp".into()];
+    r.app.browse.tab = 0;
+    r.app.browse.show = true;
+    r.frames(1);
+    let waiting = std::time::Instant::now();
+    while matches!(r.app.browse.preview, Some((_, home::Preview::Reading(..)))) {
+        assert!(waiting.elapsed().as_secs() < 20, "still reading");
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        r.frames(1);
+    }
+    assert!(matches!(
+        r.app.browse.preview,
+        Some((_, home::Preview::Song(_)))
+    ));
+}

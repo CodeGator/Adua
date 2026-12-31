@@ -27,8 +27,8 @@ git history if a detail is missed.
   instruments' diagrams in Guitar Pro 8. The companion-file format for lyric colour is written in
   `docs/development.md` but not built. A `.gp` file Guitar Pro has saved with the first track hidden
   stays so until its eye is clicked.
-- **Working branch:** `0.38.0`, released; next is `0.39.0`.
-  **Branches on GitHub:** `main`, `release`, `0.38.0`.
+- **Working branch:** `0.39.0`, made from `main` after 0.38.0; version bumped to 0.39.0.
+  **Branches on GitHub:** `main`, `release`, `0.39.0`.
 - **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
   `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
   `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,

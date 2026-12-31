@@ -9,17 +9,21 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.38.0, 2026-12-31 (https://github.com/CodeGator/Adua/releases/tag/v0.38.0): a
-  Built-in / MIDI switch on each track, with `.gp` files saved to match and Guitar Pro 8's amps on
-  electric guitars (`docs/effects-design.md`); the first track of our `.gp` files no longer hidden in
-  Guitar Pro 8 (`layout_configuration`); a warning of everything a `.gp5` can't keep (a new song
-  feature goes into `gp5_losses` and its test); and a violin view with suggested fingering and
-  finger lines that can be set up. v0.37.0 brought the effect pedals and the equalizer presets.
+- **Released:** v0.39.0, 2026-12-31 (https://github.com/CodeGator/Adua/releases/tag/v0.39.0):
+  fixes from an architecture and security audit (dependencies, limits on file sizes, HTTPS only, the
+  installer checked again as it runs), a crash note, the recovery copy and the start screen's preview
+  on threads of their own, and a dock panel that could show solid black. v0.38.0 brought the Built-in
+  / MIDI switch and the violin view; v0.37.0 the effect pedals and the equalizer presets.
   Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from `%APPDATA%\Adua` or
   `%APPDATA%\GuitarCraft` (the owner chose this: they are the only user). Releases 0.16.0 and later
   are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip, not
   Authenticode-signed; the downloads were not installed by hand (checksums checked).
-- **Not tried:** the Built-in / MIDI switch by ear, in Adua or Guitar Pro 8; a MIDI track with a real
+- **Audit:** the report is in `shots/audit.md` (git-ignored). Still open: a warning when Ollama is on
+  another computer without encryption, ignoring relative folders when looking for the AI programs, an
+  update download that can outlive Adua, wiping the API key from memory, and a test that reads
+  damaged `ptb`, `tef` and `txt` files.
+- **Not tried:** a real update through the installer re-check (needs a release after 0.39.0);
+  the Built-in / MIDI switch by ear, in Adua or Guitar Pro 8; a MIDI track with a real
   device; steel, nylon and bass with no pedals in Guitar Pro 8; the longer `.gp5` warning on screen;
   the violin view's clicks and line settings by hand (by me), and its fingering against a published
   edition; a file Adua saved with the G-EQ or compressor in Guitar Pro 8; the installer's licence

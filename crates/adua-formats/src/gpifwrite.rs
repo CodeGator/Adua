@@ -266,13 +266,11 @@ fn with_further_sounds(first: &str, t: &Track) -> (String, Vec<String>) {
         }
     }
     out.push_str("\n</Sounds>");
-    let out = with_effects(&out, t, &mut names);
-    (out, names)
+    (with_effects(&out, t), names)
 }
 
-/// A track's `<Sounds>` with the effect pedals each sound has now. A sound given Guitar Pro's
-/// name for their sake is called by it in `names` too.
-fn with_effects(sounds: &str, t: &Track, names: &mut [String]) -> String {
+/// A track's `<Sounds>` with the effect pedals each sound has now.
+fn with_effects(sounds: &str, t: &Track) -> String {
     let Ok(doc) = roxmltree::Document::parse(sounds) else {
         return sounds.to_string();
     };
@@ -285,16 +283,34 @@ fn with_effects(sounds: &str, t: &Track, names: &mut [String]) -> String {
     for (k, sound) in each.enumerate().collect::<Vec<_>>().into_iter().rev() {
         let range = sound.range();
         let effects = t.sound_effects(k);
-        let mut new = crate::gpeffects::write(&sounds[range.clone()], effects);
-        if let Some((renamed, path)) = crate::gpeffects::renamed_for_pedals(&new, effects) {
-            new = renamed;
+        let new = crate::gpeffects::write(&sounds[range.clone()], effects);
+        out.replace_range(range, &new);
+    }
+    out
+}
+
+/// A track's `<Sounds>` for Guitar Pro's own sound engine: those of ours it has a sound for are
+/// named as it knows them, in `names` too.
+fn in_guitar_pros_names(sounds: &str, names: &mut [String]) -> String {
+    let Ok(doc) = roxmltree::Document::parse(sounds) else {
+        return sounds.to_string();
+    };
+    let mut out = sounds.to_string();
+    let each = doc
+        .root_element()
+        .children()
+        .filter(|c| c.has_tag_name("Sound"));
+    // From the last, so that the places of those before stay.
+    for (k, sound) in each.enumerate().collect::<Vec<_>>().into_iter().rev() {
+        let range = sound.range();
+        if let Some((new, path)) = crate::gpeffects::as_guitar_pros(&sounds[range.clone()]) {
             if let Some(name) = names.get_mut(k)
                 && let Some((_, rest)) = name.split_once(';')
             {
                 *name = format!("{path};{rest}");
             }
+            out.replace_range(range, &new);
         }
-        out.replace_range(range, &new);
     }
     out
 }
@@ -817,7 +833,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
     };
     let _ = write!(
         x,
-        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<GPIF>\n<GPVersion>7</GPVersion>\n{revision}\n<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>\n"
+        "<?xml version=\"1.0\" encoding=\"utf-8\"?>\n<GPIF>\n<GPVersion>7.0</GPVersion>\n{revision}\n<Encoding><EncodingDescription>GP7</EncodingDescription></Encoding>\n"
     );
     write_head(&mut x, song);
 
@@ -838,7 +854,7 @@ pub fn gpif_xml_with(song: &Song, o: GpOptions) -> String {
         write_track_look(&mut x, k, t, kept, lines.as_deref());
         let pitched = crate::gpinstr::pitched(t.instrument);
         let sound_changes = write_sounds(&mut x, t, kept, &pitched);
-        write_playback(&mut x, t, kept, connections[k]);
+        write_playback(&mut x, t, connections[k]);
         write_staves(&mut x, t, o, &pitched, &tunings[k]);
         write_automations(&mut x, t, kept, sound_changes);
     }
@@ -1131,7 +1147,10 @@ fn write_sounds(
     kept: Option<&crate::gpkeep::KeptTrack>,
     pitched: &Option<crate::gpinstr::GpInstrument>,
 ) -> (Vec<SoundAt>, Vec<String>) {
-    let (element, names, unnamed) = sounds_element(t, kept, pitched);
+    let (mut element, mut names, unnamed) = sounds_element(t, kept, pitched);
+    if !t.plays_midi {
+        element = in_guitar_pros_names(&element, &mut names);
+    }
     x.push_str(&element);
     // How the changes name the sounds: at the start, then on the bars that change.
     let first_name = names.first().cloned().unwrap_or(unnamed);
@@ -1154,12 +1173,7 @@ fn write_sounds(
     (wanted, names)
 }
 
-fn write_playback(
-    x: &mut String,
-    t: &Track,
-    kept: Option<&crate::gpkeep::KeptTrack>,
-    m: crate::model::MidiSetup,
-) {
+fn write_playback(x: &mut String, t: &Track, m: crate::model::MidiSetup) {
     let _ = write!(
         x,
         "<MidiConnection><Port>{}</Port><PrimaryChannel>{}</PrimaryChannel><SecondaryChannel>{}</SecondaryChannel><ForeOneChannelPerString>{}</ForeOneChannelPerString></MidiConnection>",
@@ -1172,20 +1186,13 @@ fn write_playback(
     } else {
         "Default"
     };
-    // Guitar Pro plays pedals only with its own sounds. Its electric guitar is clean without
-    // the amps we don't write, so an overdriven one stays on MIDI, which sounds it as it is.
-    let driven = matches!(
-        t.instrument,
-        Instrument::OverdriveGuitar | Instrument::DistortionGuitar
-    );
-    let pedals = (0..t.sound_count()).any(|k| t.sound_effects(k).iter().any(|e| e.on));
-    let engine = kept
-        .and_then(|k| k.engine(t))
-        .unwrap_or(if pedals && !driven {
-            "<AudioEngineState>RSE</AudioEngineState>"
-        } else {
-            "<AudioEngineState>MIDI</AudioEngineState>"
-        });
+    // Which of Guitar Pro's two engines plays the track: its own sounds, with their pedals
+    // ("RSE"), or a MIDI device.
+    let engine = if t.plays_midi {
+        "<AudioEngineState>MIDI</AudioEngineState>"
+    } else {
+        "<AudioEngineState>RSE</AudioEngineState>"
+    };
     let _ = write!(x, "<PlaybackState>{state}</PlaybackState>{engine}");
     // Lyrics: the first of five lines.
     x.push_str("<Lyrics dispatched=\"true\">");
@@ -2350,10 +2357,23 @@ pub(crate) fn part_configuration(song: &Song) -> Vec<u8> {
     b
 }
 
-/// The layout settings record, as in a .gp file Guitar Pro 8 saved for the
-/// person (its meaning isn't documented; it holds no song content).
-pub(crate) const LAYOUT_CONFIGURATION: [u8; 14] =
-    [0, 0, 0, 4, 1, 0, 0, 0xff, 0xff, 0xff, 0, 0, 0, 1];
+/// The layout settings record (`Content/LayoutConfiguration`), laid out as in files Guitar Pro
+/// 8.1.5 saved: 4, the bytes 1 and 0, a byte to each track saying whether the full score shows it
+/// (0: hidden with the eye), a 0xff to each track (meaning not known) and the track the cursor
+/// is in, from 0.
+pub(crate) fn layout_configuration(song: &Song) -> Vec<u8> {
+    let none_shown = song.tracks.iter().all(|t| !t.visible);
+    let shown = song.tracks.iter().map(|t| t.visible || none_shown);
+    let mut b = 4i32.to_be_bytes().to_vec();
+    b.extend_from_slice(&[1, 0]);
+    b.extend(shown.map(|on| if on { 0xff } else { 0 }));
+    b.extend(std::iter::repeat_n(0xff, song.tracks.len()));
+    b.extend_from_slice(&0i32.to_be_bytes());
+    b
+}
+
+/// What we wrote for that record before 0.38.0, whatever the tracks: it hid the first of them.
+const OLD_LAYOUT: [u8; 14] = [0, 0, 0, 4, 1, 0, 0, 0xff, 0xff, 0xff, 0, 0, 0, 1];
 
 /// The whole .gp file.
 ///
@@ -2381,7 +2401,14 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
         z.start_file("Content/score.gpif", opt)?;
         z.write_all(xml.as_bytes())?;
         // Views kept from the file that was opened, if they still describe the song.
-        let views = crate::gpkeep::of_song(song).and_then(|k| k.view_files(song));
+        let mut views = crate::gpkeep::of_song(song).and_then(|k| k.view_files(song));
+        // A file of ours from before brings the old record back: it is written anew, unless the
+        // first track is hidden, as that record says.
+        if let Some(v) = &mut views
+            && song.tracks.first().is_some_and(|t| t.visible)
+        {
+            v.retain(|f| f.0 != "Content/LayoutConfiguration" || f.1 != OLD_LAYOUT);
+        }
         let has = |name: &str| {
             views
                 .as_ref()
@@ -2400,7 +2427,7 @@ pub fn export_gp_with(song: &Song, o: GpOptions) -> Result<Vec<u8>, FormatError>
         z.write_all(&stylesheet)?;
         if !has("Content/LayoutConfiguration") {
             z.start_file("Content/LayoutConfiguration", opt)?;
-            z.write_all(&LAYOUT_CONFIGURATION)?;
+            z.write_all(&layout_configuration(song))?;
         }
         for (name, data) in kept.map(|k| k.files.as_slice()).unwrap_or_default() {
             z.start_file(name.as_str(), opt)?;
@@ -2543,6 +2570,35 @@ mod tests {
 
     /// Views are numbered from 0 or from 1 (the full score first): a hidden track is read from
     /// either.
+    #[test]
+    fn the_layout_record_shows_every_track_that_is_not_hidden() {
+        let mut song = Song::demo();
+        let record = |song: &Song| layout_configuration(song);
+        assert_eq!(
+            record(&song),
+            [0, 0, 0, 4, 1, 0, 0xff, 0xff, 0xff, 0xff, 0, 0, 0, 0]
+        );
+        song.tracks[1].visible = false;
+        assert_eq!(record(&song)[6..10], [0xff, 0, 0xff, 0xff]);
+        // With all hidden the score shows them all, and the record says so.
+        song.tracks[0].visible = false;
+        assert_eq!(record(&song)[6..8], [0xff, 0xff]);
+    }
+
+    #[test]
+    fn a_tracks_engine_switch_is_saved_and_read_back() {
+        let mut song = Song::demo();
+        song.tracks[1].plays_midi = true;
+        let xml = gpif_xml(&song);
+        assert!(xml.contains("<AudioEngineState>RSE</AudioEngineState>"));
+        let back = crate::gpif::parse_gpif(&xml).unwrap();
+        assert!(!back.tracks[0].plays_midi && back.tracks[1].plays_midi);
+        // Our older files had tracks on MIDI for want of pedals, not because anyone chose it.
+        let older = xml.replace("<GPVersion>7.0</GPVersion>", "<GPVersion>7</GPVersion>");
+        let back = crate::gpif::parse_gpif(&older).unwrap();
+        assert!(!back.tracks[1].plays_midi);
+    }
+
     #[test]
     fn a_hidden_track_is_read_from_either_numbering() {
         let mut song = Song::demo();

@@ -175,8 +175,8 @@ and drawings, not copies of Guitar Pro's.
 - [ ] Effect chain (begun 2026-12-30: graphic EQ, compressor, reverb and tape delay to a sound, in
   the Track panel, heard in the built-in sound, saved in `.gp` as Guitar Pro 8's own; the EQ and
   compressor fitted to its audio export, the compressor at loud playing only; checked in Guitar Pro 8 for a steel guitar only, the
-  one instrument that gets its usual chain; an overdriven guitar stays on MIDI, and orchestral
-  further sounds keep our names): simulated effect pedals on a sound, in an order, each added,
+  one instrument that gets its usual chain; electric guitars are saved with Guitar Pro 8's amps,
+  and orchestral further sounds keep our names): simulated effect pedals on a sound, in an order, each added,
   removed, moved,
   switched off and adjusted. As in Guitar Pro 8 it belongs to a sound, not the whole track, so a
   track that changes sound can change chain. Reverb, chorus, delay and EQ first (`synth.rs` already

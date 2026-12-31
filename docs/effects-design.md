@@ -21,6 +21,9 @@ pedal (a reverb). "Proposed" marks a choice the owner hasn't agreed yet.
 - The sound callback allocates nothing: a chain is built with its memory on the window's thread,
   and a replacement takes over what is ringing by swapping buffers.
 - Exported audio includes the pedals. A MIDI device doesn't play them.
+- Each track has a switch, Built-in or MIDI (`Track::plays_midi`, Guitar Pro's RSE and MIDI). A
+  MIDI track has no equalizer or pedals (they are kept, not heard); with a MIDI output open only
+  the device plays it.
 - The reverb is Freeverb (public domain), 1.6 times its size, fitted to Guitar Pro 8's Ambience
   (below). Time raises the feedback; Decay eases the damping and raises the feedback a little.
 
@@ -40,8 +43,14 @@ What `gpeffects.rs` does:
   left where it was, and the file's own numbers stay until a knob is moved. The pedals fill the
   places the file had for them in Adua's order, so one can't be moved past an effect Adua lacks.
 - Guitar Pro 8 replaces a sound it doesn't know (our `Midi/...` names) and its chain with its own.
-  So a sound with pedals is written under Guitar Pro's name and soundbank, and its track set to RSE.
-  Overdriven and distorted guitars stay on MIDI: their tone there is from amps we don't write.
+  So a Built-in track's sounds are written under Guitar Pro's names and soundbanks, and the track
+  as RSE; a MIDI track keeps our names and is written as MIDI (`as_guitar_pros`).
+- An electric guitar there is clean without an amp, so clean, overdrive and distortion are given
+  what Guitar Pro 8.1.5 puts on a new one (pedal, amp and its G-EQ, from a file it saved,
+  2026-12-31). Those aren't shown or played as Adua's pedals, whose own follow them. Checked on
+  Guitar Pro 8's screen; not compared by ear.
+- Before 0.38.0 a track without pedals was written as MIDI. Those files say `<GPVersion>7`, and
+  their MIDI is not read as a choice; ours now say `7.0`.
 - Guitar Pro puts its G-EQ and Classic compressor on a steel guitar; without them it is very quiet
   there. So the first pedal added to one brings those two with it (`usual_pedals`), where they are
   seen, heard and can be taken off; saving adds nothing of its own. Other instruments' chains are

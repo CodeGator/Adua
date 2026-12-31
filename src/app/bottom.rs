@@ -480,48 +480,51 @@ impl App {
                         Color32::from_gray(130)
                     },
                 );
-                // Equalizer button: lit while the track's EQ is not flat.
-                let er = Rect::from_center_size(
-                    row.min + Vec2::new(446.0, ROW_H * 0.5),
-                    Vec2::new(26.0, 16.0),
-                );
-                let eq_on = t.equalizer.on;
-                let eresp = ui
-                    .interact(er, ui.id().with(("eq", ti)), Sense::click())
-                    .on_hover_text(if eq_on {
-                        let g = t.equalizer.gains_db();
-                        format!(
-                            "Equalizer on: {:+.1} / {:+.1} / {:+.1} / {:+.1} / {:+.1} dB",
-                            g[0], g[1], g[2], g[3], g[4]
-                        )
-                    } else {
-                        "Equalizer (off)".into()
-                    });
-                if eresp.clicked() {
-                    ev.open_eq = Some(ti);
+                // A MIDI device's sound can't be equalized.
+                if !t.plays_midi {
+                    // Equalizer button: lit while the track's EQ is not flat.
+                    let er = Rect::from_center_size(
+                        row.min + Vec2::new(446.0, ROW_H * 0.5),
+                        Vec2::new(26.0, 16.0),
+                    );
+                    let eq_on = t.equalizer.on;
+                    let eresp = ui
+                        .interact(er, ui.id().with(("eq", ti)), Sense::click())
+                        .on_hover_text(if eq_on {
+                            let g = t.equalizer.gains_db();
+                            format!(
+                                "Equalizer on: {:+.1} / {:+.1} / {:+.1} / {:+.1} / {:+.1} dB",
+                                g[0], g[1], g[2], g[3], g[4]
+                            )
+                        } else {
+                            "Equalizer (off)".into()
+                        });
+                    if eresp.clicked() {
+                        ev.open_eq = Some(ti);
+                    }
+                    p.rect_filled(
+                        er,
+                        3.0,
+                        if eq_on {
+                            BLUE
+                        } else if eresp.hovered() {
+                            Color32::from_gray(80)
+                        } else {
+                            Color32::from_rgb(36, 38, 44)
+                        },
+                    );
+                    p.text(
+                        er.center(),
+                        Align2::CENTER_CENTER,
+                        "EQ",
+                        FontId::proportional(10.5),
+                        if eq_on {
+                            Color32::WHITE
+                        } else {
+                            Color32::from_gray(150)
+                        },
+                    );
                 }
-                p.rect_filled(
-                    er,
-                    3.0,
-                    if eq_on {
-                        BLUE
-                    } else if eresp.hovered() {
-                        Color32::from_gray(80)
-                    } else {
-                        Color32::from_rgb(36, 38, 44)
-                    },
-                );
-                p.text(
-                    er.center(),
-                    Align2::CENTER_CENTER,
-                    "EQ",
-                    FontId::proportional(10.5),
-                    if eq_on {
-                        Color32::WHITE
-                    } else {
-                        Color32::from_gray(150)
-                    },
-                );
                 (&mut t.volume, Some(&mut t.pan))
             };
             // Volume bar.
@@ -1366,7 +1369,7 @@ impl App {
         let Some(ti) = self.mixer.eq_track else {
             return;
         };
-        let Some(track) = self.file.song.tracks.get(ti) else {
+        let Some(track) = self.file.song.tracks.get(ti).filter(|t| !t.plays_midi) else {
             self.mixer.eq_track = None;
             return;
         };

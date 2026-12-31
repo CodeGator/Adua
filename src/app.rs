@@ -1318,7 +1318,7 @@ impl App {
             );
         }
         self.ensure_audio();
-        if self.mute_builtin() {
+        if self.device_plays(self.cursor.track) {
             return;
         }
         if let Some(a) = &self.play.audio
@@ -2366,7 +2366,7 @@ impl App {
                 id: t.id,
                 channels: channels[k].all(t.tuning.len()).into_iter().collect(),
                 level: levels[k],
-                eq: t.equalizer,
+                eq: audio::heard_equalizer(t),
                 gain: gains[k],
                 effects: audio::effects_of(std::slice::from_ref(t)).remove(0),
             })
@@ -2434,7 +2434,8 @@ impl App {
             return;
         }
         self.sync_levels();
-        let mut eqs: Vec<_> = self.file.song.tracks.iter().map(|t| t.equalizer).collect();
+        let tracks = &self.file.song.tracks;
+        let mut eqs: Vec<_> = tracks.iter().map(audio::heard_equalizer).collect();
         let mut gains = self.focus_gains();
         let mut effects = audio::effects_of(&self.file.song.tracks);
         if self.play.playing {

@@ -597,7 +597,7 @@ impl App {
                 (!curve.is_empty()).then(|| curve.into()),
             );
         }
-        if !self.mute_builtin()
+        if !self.device_plays(self.cursor.track)
             && sr.is_some()
             && let Some(a) = &self.play.audio
         {

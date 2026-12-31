@@ -1625,6 +1625,17 @@ impl App {
         self.midi.output_open() && !self.prefs.midi_builtin_too
     }
 
+    /// Whether a note of this track is left to the MIDI device alone.
+    pub(super) fn device_plays(&self, track: usize) -> bool {
+        let midi = self
+            .file
+            .song
+            .tracks
+            .get(track)
+            .is_some_and(|t| t.plays_midi);
+        self.mute_builtin() || (midi && self.midi.output_open())
+    }
+
     /// Opens the MIDI ports Preferences chose; a port that fails says why in Preferences.
     pub(super) fn connect_midi(&mut self) {
         let out = self.midi.set_output(self.prefs.midi_output.as_deref());

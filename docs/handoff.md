@@ -24,6 +24,12 @@ git history if a detail is missed.
   companion-file format for lyric colour is written in `docs/development.md` but not built.
 - **Working branch:** `0.38.0`, made from `main` after 0.37.0; version bumped to 0.38.0.
   **Branches on GitHub:** `main`, `release`, `0.38.0`.
+- **On 0.38.0:** each track has a Built-in / MIDI switch, and `.gp` files are saved to match, with
+  Guitar Pro 8's amps on electric guitars (`docs/effects-design.md`). Not tried: by ear, either in
+  Adua or Guitar Pro 8; a MIDI track with a real device; steel, nylon and bass with no pedals in
+  Guitar Pro 8. Also fixed: Guitar Pro 8 hid the first track of our `.gp` files (a fixed
+  `Content/LayoutConfiguration`, now `layout_configuration`); checked on its screen. A file Guitar
+  Pro has since saved with that track hidden stays so until its eye is clicked.
 - **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
   `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
   `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,

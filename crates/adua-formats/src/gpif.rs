@@ -1030,6 +1030,11 @@ pub fn parse_gpif(xml: &str) -> Result<Song, FormatError> {
 
 /// Every track of the score, with what the bars will need to know of it.
 fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
+    // Guitar Pro's versions have three parts; these two are ours. Before "7.0" every track
+    // without pedals was saved as a MIDI one, so that says nothing.
+    let version = text(child(root, "GPVersion"));
+    let adua_wrote = matches!(version.trim(), "7" | "7.0");
+    let engines_count = version.trim() != "7";
     // Tracks.
     let mut infos = vec![];
     let mut tracks = vec![];
@@ -1203,6 +1208,7 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
             }
             // An empty element when on.
             tr.stringed = child(t, "UseOneChannelPerString").is_some();
+            tr.plays_midi = engines_count && text(child(t, "AudioEngineState")).trim() == "MIDI";
             // The sound the track starts with.
             if let Some(el) = t
                 .descendants()
@@ -1222,7 +1228,7 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
                     label: text(child(el, "Label")),
                 };
                 // Our own files name the sound where no label was chosen.
-                let ours = text(child(el, "Path")).starts_with("Midi/")
+                let ours = (adua_wrote || text(child(el, "Path")).starts_with("Midi/"))
                     && patch.label == text(child(el, "Name"));
                 tr.effects = crate::gpeffects::read(el);
                 tr.set_patch(if ours {
@@ -1317,7 +1323,10 @@ fn read_tracks(root: Node, xml: &str) -> (Vec<TrackInfo>, Vec<Track>) {
             // A mandolin: four courses, with the mandolin icon or the sound we name it by.
             if tuning.len() == 4
                 && (inst_type == "mandolin"
-                    || inst_type == "steelguitar" && (tr.icon == 11 || sound == "Midi/Mandolin"))
+                    || inst_type == "steelguitar"
+                        && (tr.icon == 11
+                            || sound == "Midi/Mandolin"
+                            || sound == "Stringed/Other Stringed Instruments/Mandolin"))
             {
                 tr.instrument = Instrument::Mandolin;
             }

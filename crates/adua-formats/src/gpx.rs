@@ -164,7 +164,7 @@ pub fn files(song: &Song) -> Vec<(&'static str, Vec<u8>)> {
         ),
         (
             "LayoutConfiguration",
-            crate::gpifwrite::LAYOUT_CONFIGURATION.to_vec(),
+            crate::gpifwrite::layout_configuration(song),
         ),
         ("BinaryStylesheet", crate::gpstyle::write(&song.style)),
         ("misc.xml", misc.into_bytes()),

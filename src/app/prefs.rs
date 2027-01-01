@@ -329,6 +329,8 @@ pub struct Prefs {
     pub mcp_on: bool,
     /// It may also save changed copies of them.
     pub mcp_write: bool,
+    /// It may read the score showing in Adua, and ask to change it.
+    pub mcp_open: bool,
     // ----- Shortcuts -----
     /// The keys the person changed, by action name (see `shortcuts::Keymap::to_saved`).
     pub shortcuts: std::collections::BTreeMap<String, Vec<String>>,
@@ -399,6 +401,7 @@ impl Default for Prefs {
             claude_model: super::ai::CLAUDE_MODEL.into(),
             mcp_on: false,
             mcp_write: false,
+            mcp_open: false,
             shortcuts: Default::default(),
         }
     }
@@ -423,7 +426,7 @@ pub(super) fn write_json<T: Serialize + ?Sized>(f: Option<PathBuf>, v: &T) {
 }
 
 /// The page about other AI apps reading scores (see `mcp.rs`).
-fn mcp_page(ui: &mut Ui, on: &mut bool, write: &mut bool) {
+fn mcp_page(ui: &mut Ui, on: &mut bool, write: &mut bool, open: &mut bool) {
     heading(ui, "Other AI apps (MCP)");
     note(
         ui,
@@ -439,6 +442,13 @@ fn mcp_page(ui: &mut Ui, on: &mut bool, write: &mut bool) {
     note(
         ui,
         "They can set chord names, transpose, add a track and rewrite bars. Each change is saved as a new file beside the score; your file is never written.",
+    );
+    row_w(ui, LABEL_W, "Let them use the open score:", |ui| {
+        ui.add_enabled_ui(*on, |ui| switch(ui, open));
+    });
+    note(
+        ui,
+        "They can read the score showing in Adua, unsaved changes too, and ask to change it. Adua shows each change and does nothing until you press Apply.",
     );
     if *on {
         let program =
@@ -1039,7 +1049,7 @@ impl App {
                                 Page::ClaudeApi => self.claude_api_page(ui, &mut dlg),
                                 Page::OtherApps => {
                                     let p = &mut self.prefs;
-                                    mcp_page(ui, &mut p.mcp_on, &mut p.mcp_write);
+                                    mcp_page(ui, &mut p.mcp_on, &mut p.mcp_write, &mut p.mcp_open);
                                 }
                                 Page::Shortcuts => self.shortcuts_page(ui, &mut dlg),
                             });
@@ -1139,6 +1149,7 @@ impl App {
             Page::OtherApps => {
                 p.mcp_on = d.mcp_on;
                 p.mcp_write = d.mcp_write;
+                p.mcp_open = d.mcp_open;
             }
             Page::Shortcuts => {
                 p.shortcuts.clear();

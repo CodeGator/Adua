@@ -3445,3 +3445,97 @@ fn every_preferences_page_draws_and_restores_only_its_own_settings() {
     let page = r.app.tools.prefs_dlg.as_ref().unwrap().page;
     assert_eq!(page, Page::ClaudeCode);
 }
+
+/// Puts a request from an AI app to the window; the reply is then in the file returned.
+fn ai_asks(r: &mut Rig, tool: &str, arguments: serde_json::Value) -> std::path::PathBuf {
+    static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    let n = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let answer = std::env::temp_dir().join(format!("adua-asked-{}-{n}.answer", std::process::id()));
+    let _ = std::fs::remove_file(&answer);
+    let request = crate::mcp::link::Request::new(tool, arguments, answer.clone());
+    let ctx = r.ctx.clone();
+    r.app.take_request(&ctx, request);
+    r.frames(2);
+    answer
+}
+
+/// The reply, if one has been sent: whether it was done, and what it says.
+fn reply(answer: &std::path::Path) -> Option<(bool, String)> {
+    let data = std::fs::read(answer).ok()?;
+    let _ = std::fs::remove_file(answer);
+    let said: serde_json::Value = serde_json::from_slice(&data).ok()?;
+    Some((said["ok"] == true, said["text"].as_str()?.to_string()))
+}
+
+#[test]
+fn an_ai_apps_change_to_the_open_score_waits_for_apply() {
+    use serde_json::json;
+    let mut r = Rig::new();
+    let bass = || {
+        json!({ "path": "open", "instrument": "Electric Bass",
+            "bars": [{ "bar": 2, "beats": [{ "length": 1, "notes": ["G1"] }] }] })
+    };
+    // On the start screen with nothing open there is no score to ask about.
+    let answer = ai_asks(&mut r, "score_overview", json!({ "path": "open" }));
+    let (ok, said) = reply(&answer).unwrap();
+    assert!(!ok && said.contains("No score is open"), "{said}");
+
+    r.app.browse.show = false;
+    r.frames(2);
+    let tracks = r.app.doc.song.tracks.len();
+    let answer = ai_asks(&mut r, "score_overview", json!({ "path": "open" }));
+    let (ok, said) = reply(&answer).unwrap();
+    assert!(ok && said.contains("open in Adua"), "{said}");
+
+    // Nothing changes, and nothing is answered, until the person presses a button.
+    let first = ai_asks(&mut r, "add_track", bass());
+    assert!(reply(&first).is_none());
+    assert_eq!(r.app.doc.song.tracks.len(), tracks);
+    let second = ai_asks(&mut r, "add_track", bass());
+    assert!(reply(&second).unwrap().1.contains("earlier change"));
+    // What the mixer is set to meanwhile is kept.
+    r.app.doc.song.tracks[0].volume = 0.25;
+    r.app.apply_asked();
+    r.frames(2);
+    let (ok, said) = reply(&first).unwrap();
+    assert!(ok && said.contains("pressed Apply"), "{said}");
+    assert_eq!(r.app.doc.song.tracks.len(), tracks + 1);
+    assert_eq!(r.app.doc.song.tracks[0].volume, 0.25);
+    assert_eq!((r.app.doc.cursor.track, r.app.doc.cursor.bar), (tracks, 1));
+    assert!(r.app.doc.dirty && r.app.doc.undo());
+    assert_eq!(r.app.doc.song.tracks.len(), tracks);
+
+    let answer = ai_asks(&mut r, "add_track", bass());
+    r.app.refuse_asked();
+    assert!(reply(&answer).unwrap().1.contains("Cancel"));
+    assert_eq!(r.app.doc.song.tracks.len(), tracks);
+
+    // Edited since it was asked for: refused, and the edit stays.
+    let answer = ai_asks(&mut r, "add_track", bass());
+    r.app.edit(|song, _, _, _, _| song.title = "Mine".into());
+    r.app.apply_asked();
+    let (ok, said) = reply(&answer).unwrap();
+    assert!(!ok && said.contains("changed or closed"), "{said}");
+    assert_eq!(r.app.doc.song.tracks.len(), tracks);
+    assert_eq!(r.app.doc.song.title, "Mine");
+
+    // Another tab chosen meanwhile: the change goes to the score it was asked about.
+    let answer = ai_asks(&mut r, "add_track", bass());
+    r.app.begin_new_doc();
+    r.app.doc.song = crate::model::Song::new_blank();
+    r.app.reset_after_load();
+    r.frames(2);
+    r.app.apply_asked();
+    assert!(reply(&answer).unwrap().0);
+    assert_eq!(r.app.open.active, 0);
+    assert_eq!(r.app.doc.song.tracks.len(), tracks + 1);
+
+    // A change that wouldn't be right is refused at once, without asking.
+    let answer = ai_asks(
+        &mut r,
+        "transpose",
+        json!({ "path": "open", "semitones": -24 }),
+    );
+    let (ok, said) = reply(&answer).unwrap();
+    assert!(!ok && said.contains("Nothing was changed"), "{said}");
+}

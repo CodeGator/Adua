@@ -247,13 +247,14 @@ saved at all, so it needs no file format.
 - [ ] The MCP server, what is left. It lets the person's own AI client work with a score. Built
   (`adua --mcp`, see `docs/development.md`): reading a score's overview, a track's bars, what Adua
   works out from them and a chord chart; and, behind a second switch, saving changed copies with
-  chord names set, notes transposed, a track added or bars rewritten, drums and note marks included. The owner wants both asking about songs and having them changed
+  chord names set, notes transposed, a track added or bars rewritten, drums and note marks included;
+  and, behind a third, the same on the score open in Adua, each change waiting for Apply. The owner wants both asking about songs and having them changed
   (2027-01-01). Still to do:
   - **Further narrow writes**: second voices, grace notes, beat effects (strokes, tremolo
     picking, fades) and loudness, the song's own things (title, tempo, section names), and changing
     chord charts. Every one is checked and refused rather than half applied.
-  - **Changing the open window** as one undo step (decided 2026-12-20). The server is a program apart
-    from the window, so this needs a link between them (a named pipe, say).
+  - **Showing what an open-score change touched**, such as tinting the changed bars, in the window
+    that asks or after Apply (now the cursor goes to the first of them).
   - **More of the Chords & Scales and key tools** (now scales, chords and capo frets), such as
     chord shapes for a tuning.
   - **Never the AI assistant:** no tool calls `ai_send` or any provider (Ollama, Claude Code, a key),

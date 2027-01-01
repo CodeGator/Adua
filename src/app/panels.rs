@@ -585,6 +585,11 @@ impl App {
 }
 
 impl eframe::App for App {
+    // Runs even while the window is hidden, unlike `ui`, so a minimised Adua still answers.
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.poll_link(ctx);
+    }
+
     fn ui(&mut self, ui: &mut Ui, _frame: &mut eframe::Frame) {
         self.frame_ui(ui);
     }
@@ -684,6 +689,7 @@ impl App {
                 return;
             }
         }
+        self.link_window(&ctx);
         if self.tour.is_on() {
             self.tour_keys(&ctx);
         } else if !self.browse.show && self.doc.chart.is_some() {

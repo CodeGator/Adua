@@ -26,7 +26,7 @@ pub fn has(name: &str) -> bool {
 /// The tools, as `tools/list` describes them.
 pub fn list() -> Value {
     let path = json!({ "type": "string", "description":
-        "Full path of the score file (.gp, .gpx, .gp3, .gp4, .gp5, .musicxml, .mxl, .mid, .ptb, .tef or text tab)." });
+        "Full path of the score file (.gp, .gpx, .gp3, .gp4, .gp5, .musicxml, .mxl, .mid, .ptb, .tef or text tab), or \"open\" for the score showing in Adua now, unsaved changes included." });
     let track = json!({ "type": "integer", "minimum": 1, "description":
         "The track's number as score_overview lists it (default 1)." });
     let from =
@@ -66,7 +66,7 @@ pub fn list() -> Value {
             "read_chart",
             "Read a chord chart",
             "An Adua chord chart (.gcx): its title, key, capo, tempo, the order its sections are played, each section's words with chord names, and the capo frets with the easiest shapes. Charts can't be changed through these tools.",
-            json!({ "path": { "type": "string", "description": "Full path of the .gcx file." } }),
+            json!({ "path": { "type": "string", "description": "Full path of the .gcx file, or \"open\" for the chart showing in Adua." } }),
         ),
     ])
 }
@@ -76,11 +76,15 @@ pub fn call(name: &str, args: &Value) -> Result<String, String> {
     if name == "read_chart" {
         return read_chart(args);
     }
-    let song = load(args)?;
+    answer(&load(args)?, name, args)
+}
+
+/// What a tool that reads a score says about one.
+pub fn answer(song: &Song, name: &str, args: &Value) -> Result<String, String> {
     match name {
-        "score_overview" => Ok(overview(&song)),
-        "read_bars" => read_bars(&song, args),
-        "analyse" => analyse(&song, args),
+        "score_overview" => Ok(overview(song)),
+        "read_bars" => read_bars(song, args),
+        "analyse" => analyse(song, args),
         _ => Err(format!("Unknown tool: {name}")),
     }
 }
@@ -445,7 +449,13 @@ fn read_chart(args: &Value) -> Result<String, String> {
     if !is_chart_path(path) {
         return Err("That isn't a chord chart (.gcx): start with score_overview.".into());
     }
-    let chart = ChordChart::load(path).map_err(|e| e.to_string())?;
+    Ok(chart_text(
+        &ChordChart::load(path).map_err(|e| e.to_string())?,
+    ))
+}
+
+/// A chord chart, written out.
+pub fn chart_text(chart: &ChordChart) -> String {
     let mut out = format!("Title: {}\n", chart.title);
     for (what, value) in [
         ("Artist", &chart.artist),
@@ -497,7 +507,7 @@ fn read_chart(args: &Value) -> Result<String, String> {
     if let Some(capo) = capo_text(&chords, now) {
         out.push_str(&format!("\n{capo}\n"));
     }
-    Ok(out.trim_end().to_string())
+    out.trim_end().to_string()
 }
 
 fn analyse(song: &Song, args: &Value) -> Result<String, String> {

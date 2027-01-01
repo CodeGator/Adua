@@ -30,7 +30,8 @@ pub fn has(name: &str) -> bool {
 /// The tools, as `tools/list` describes them.
 pub fn list() -> Vec<Value> {
     let path = json!({ "type": "string", "description":
-        "Full path of the score file to start from. It is not changed." });
+        "Full path of the score file to start from, which is not changed; or \"open\" to change the \
+         score showing in Adua, which the person is asked to apply." });
     let bar = json!({ "type": "integer", "minimum": 1, "description": "Bar, counted from 1." });
     let tool = |name: &str, title: &str, description: &str, properties: Value, required: Value| {
         json!({
@@ -38,7 +39,8 @@ pub fn list() -> Vec<Value> {
             "title": title,
             "description": format!(
                 "{description} Saves a new .gp file beside the original, which is left as it is; \
-                 give that new path to change it further."
+                 give that new path to change it further. With \"open\" no file is saved: Adua \
+                 shows the change and makes it in the open score if the person agrees."
             ),
             "inputSchema": { "type": "object", "properties": properties, "required": required },
             "annotations": {
@@ -131,17 +133,11 @@ pub fn list() -> Vec<Value> {
     ]
 }
 
-/// Runs a tool: what it did and where the new file is, or why nothing was saved.
+/// Runs a tool on a file: what it did and where the new file is, or why nothing was saved.
 pub fn call(name: &str, args: &Value) -> Result<String, String> {
     let mut song = load(args)?;
-    let (done, changed) = match name {
-        "set_chords" => set_chords(&mut song, args),
-        "transpose" => transpose(&mut song, args),
-        "add_track" => add_track(&mut song, args),
-        "write_bars" => write_bars(&mut song, args),
-        _ => Err(format!("Unknown tool: {name}")),
-    }
-    .map_err(|why| format!("{why} Nothing was saved."))?;
+    let (done, changed) =
+        change(&mut song, name, args).map_err(|why| format!("{why} Nothing was saved."))?;
     // `load` has checked it.
     let source = Path::new(args["path"].as_str().unwrap_or_default());
     let saved = save_copy(&song, source, &changed)?;
@@ -154,6 +150,18 @@ pub fn call(name: &str, args: &Value) -> Result<String, String> {
 
 /// What a tool did, in words, and the tracks it changed.
 type Done = Result<(String, Vec<usize>), String>;
+
+/// Makes one tool's change to a song in memory. A refusal can leave the song half changed, so it
+/// is given a copy.
+pub fn change(song: &mut Song, name: &str, args: &Value) -> Done {
+    match name {
+        "set_chords" => set_chords(song, args),
+        "transpose" => transpose(song, args),
+        "add_track" => add_track(song, args),
+        "write_bars" => write_bars(song, args),
+        _ => Err(format!("Unknown tool: {name}")),
+    }
+}
 
 // ------------------------------------------------------------------ chord names
 

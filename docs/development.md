@@ -206,6 +206,13 @@ spoken: 2026-07-28 (no handshake; each request says its version) and the older `
 - A writing tool changes the song in memory, refuses anything not right as music, saves to a new
   `(edited).gp` name beside the source (never over a file), reads that back and removes it if the
   changed tracks differ. A new tool keeps to this: narrow, checked, nothing half done.
+- The open score (`path: "open"`, `mcp_open`): the server leaves a request in `link/` under the
+  settings folder and the window that had the keyboard last answers (`src/mcp/link.rs`,
+  `src/app/mcplink.rs`). The window runs the same tool code on its own song, so nothing of the song
+  crosses over and what Adua keeps from a Guitar Pro file stays. A change is tried on a copy, shown
+  with Apply and Cancel, and made again on the song as it then is: refused if the music has changed,
+  though mixer and view settings may. The server waits 50 s for the answer, since AI apps give up
+  after about a minute, then says it is still being asked.
 - `read_bars` writes a note with the words the writing tools take (`notes.rs` has the one list).
   A note left where it was keeps what no word says, such as its grace note; a rewritten bar keeps
   chord names, lyrics and text at the same time in the bar.

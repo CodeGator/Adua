@@ -89,7 +89,7 @@ impl App {
     }
 
     /// Windows that belong to the file being edited close when another tab is chosen.
-    fn close_doc_windows(&mut self) {
+    pub(super) fn close_doc_windows(&mut self) {
         self.pop.which = None;
         self.tools.style_dlg = None;
         self.tools.tuning_dlg = None;

@@ -1,6 +1,6 @@
 //! Connecting Adua to an AI provider: Ollama (a model running on this computer or one
 //! the person runs), Claude Code (the person's own signed-in `claude` program, see `aicode`)
-//! and Claude (Anthropic's service, with an API key). Preferences > AI holds the settings and
+//! and Claude (Anthropic's service, with an API key). The AI pages of Preferences hold the settings and
 //! has a "Test connection" button for each; the AI Assistant panel asks the questions.
 //! Everything runs on a separate thread so the window never freezes. Like the update check,
 //! the web requests go through `curl`.
@@ -396,11 +396,11 @@ fn ask_until(a: &Ask, stop: &aicode::Stop) -> Answer {
             let key = a.key.trim();
             if key.is_empty() {
                 return Err(AskError::Setup(
-                    "There is no Claude API key. Add one in Preferences > AI.".into(),
+                    "There is no Claude API key. Add one in Preferences > Claude API Key.".into(),
                 ));
             }
             if key.chars().any(|c| c.is_control() || c == '"' || c == '\\') {
-                return Err(AskError::Setup("The API key has characters a key never has. Paste it again in Preferences > AI.".into()));
+                return Err(AskError::Setup("The API key has characters a key never has. Paste it again in Preferences > Claude API Key.".into()));
             }
             let body = claude_body(&a.model, &a.system, &a.turns);
             let config = format!(
@@ -748,13 +748,13 @@ mod tests {
         assert!(!answer.is_empty());
     }
 
-    /// Asks Claude one thing, through the real request path, with the key saved in Preferences > AI
+    /// Asks Claude one thing, through the real request path, with the key saved in Preferences > Claude API Key
     /// (read from the system credential store; it is never printed). Spends a few tokens.
     /// Run by hand: `cargo test claude_answers_live -- --ignored --nocapture`.
     #[test]
     #[ignore]
     fn claude_answers_live() {
-        let key = key::get().expect("save a Claude API key in Preferences > AI first");
+        let key = key::get().expect("save a Claude API key in Preferences > Claude API Key first");
         let model = std::env::var("CLAUDE_MODEL").unwrap_or_else(|_| CLAUDE_MODEL.into());
         let a = Ask {
             provider: Provider::Claude,

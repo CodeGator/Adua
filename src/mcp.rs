@@ -33,12 +33,11 @@ read_bars or analyse. set_chords, transpose and add_track never change that file
 
 /// What a tool answers while Preferences doesn't allow reading.
 const SWITCHED_OFF: &str = "Reading scores is switched off in Adua. Ask the person to open Adua \
-and turn on Preferences > AI > Other AI apps (MCP), then try again.";
+and turn on Preferences > Other AI Apps > Let them read scores, then try again.";
 
 /// What a tool that saves answers while Preferences doesn't allow that.
 const NOT_SAVING: &str = "Adua may read scores but not save changed copies. Ask the person to open \
-Adua and turn on Preferences > AI > Other AI apps (MCP) > Let them make changed copies, then try \
-again.";
+Adua and turn on Preferences > Other AI Apps > Let them make changed copies, then try again.";
 
 /// What Preferences allows, each step including those before it.
 #[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]

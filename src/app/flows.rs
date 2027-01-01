@@ -821,7 +821,7 @@ fn preferences_record_a_new_shortcut() {
     press(&mut r, Key::Comma, Modifiers::COMMAND);
     assert!(r.app.tools.prefs_dlg.is_some(), "Ctrl+, opens Preferences");
     // Change, then Ctrl+Alt+B: Bend gets it, and the score doesn't see the key.
-    r.app.tools.prefs_dlg.as_mut().unwrap().tab = 6;
+    r.app.tools.prefs_dlg.as_mut().unwrap().page = super::prefs::Page::Shortcuts;
     r.app.tools.prefs_dlg.as_mut().unwrap().recording = Some((Act::Bend, false));
     let before = r.app.doc.song.clone();
     press(&mut r, Key::B, CA);
@@ -1157,7 +1157,7 @@ fn midi_switches_are_learned_and_turn_the_pages() {
     r.app.midi.pretend(&[0xB0, 0, 0]);
     r.app.open_prefs();
     let d = r.app.tools.prefs_dlg.as_mut().unwrap();
-    (d.tab, d.learning) = (4, Some(true));
+    (d.page, d.learning) = (super::prefs::Page::Midi, Some(true));
     r.frames(2);
     assert!(
         r.app.prefs.midi_next.is_none()
@@ -3419,4 +3419,29 @@ fn a_recent_file_is_previewed_once_a_thread_has_read_it() {
         r.app.browse.preview,
         Some((_, home::Preview::Song(_)))
     ));
+}
+
+#[test]
+fn every_preferences_page_draws_and_restores_only_its_own_settings() {
+    use super::prefs::Page;
+    let mut r = Rig::new();
+    r.app.open_prefs();
+    for page in Page::ALL {
+        r.app.tools.prefs_dlg.as_mut().unwrap().page = page;
+        r.frames(2);
+        assert!(r.app.tools.prefs_dlg.is_some(), "{page:?}");
+    }
+    r.app.prefs.ollama_on = true;
+    r.app.prefs.claude_code_on = true;
+    r.app.prefs.mcp_on = true;
+    r.app.prefs.buffer = Some(512);
+    r.app.prefs.midi_builtin_too = true;
+    r.app.restore_page(Page::Ollama);
+    r.app.restore_page(Page::Audio);
+    assert!(!r.app.prefs.ollama_on && r.app.prefs.buffer.is_none());
+    assert!(r.app.prefs.claude_code_on && r.app.prefs.mcp_on && r.app.prefs.midi_builtin_too);
+    // The AI panel's button opens the page of the AI that answers.
+    r.app.open_prefs_ai();
+    let page = r.app.tools.prefs_dlg.as_ref().unwrap().page;
+    assert_eq!(page, Page::ClaudeCode);
 }

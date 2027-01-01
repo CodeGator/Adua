@@ -31,7 +31,9 @@ git history if a detail is missed.
   instruments' diagrams in Guitar Pro 8. The companion-file format for lyric colour is written in
   `docs/development.md` but not built. A `.gp` file Guitar Pro has saved with the first track hidden
   stays so until its eye is clicked.
-- **In 0.40.0:** the MCP server (`adua --mcp`), reading and saving changed copies, tried with
+- **In 0.40.0:** Preferences is a list of pages in groups (Program, Sound, AI, Keys) in place of
+  the row of tabs; `prefs::Page` names them, and `--show prefs4` opens the fifth.
+- **Also in 0.40.0:** the MCP server (`adua --mcp`), reading and saving changed copies, tried with
   Claude Code from a development build (the owner tried reading, and checked all three changes in
   Guitar Pro 8). Not tried: from an installed copy, Claude Desktop, and "Update
   now" while an AI app has it running. The owner's Claude Code has the development build registered
@@ -107,7 +109,7 @@ git history if a detail is missed.
   `ai_send`/`ai_context` (`aipanel.rs`); the README, the guide, Preferences > AI and the privacy
   policy must say what the AI sends.
 - **More AI rules:** nothing of the person's is sent until they ask (one exception: Ollama's
-  background model load, which names the model and context size and nothing else; Preferences > AI >
+  background model load, which names the model and context size and nothing else; Preferences > Ollama >
   Keep model loaded turns it off). Send the least: the selection or the cursor's bar range, never
   file names, paths or personal details. An online provider needs some personal information
   regardless: the key or sign-in says who is asking, and Claude Code also adds the account's email

@@ -651,11 +651,12 @@ impl App {
                     app.show_transposition = true;
                 }
                 "single" => app.single_track = true,
-                // Preferences, on a given tab: prefs, prefs1 ... prefs4.
+                // Preferences, on a given page: prefs, then prefs1 to prefs10 down its list.
                 p if p.starts_with("prefs") => {
                     app.open_prefs();
                     if let Some(d) = app.tools.prefs_dlg.as_mut() {
-                        d.tab = p[5..].parse().unwrap_or(0).min(prefs::TABS.len() - 1);
+                        let at: usize = p[5..].parse().unwrap_or(0);
+                        d.page = prefs::Page::ALL[at.min(prefs::Page::ALL.len() - 1)];
                     }
                 }
                 "more" => app.song_more = true,

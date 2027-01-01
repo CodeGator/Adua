@@ -277,6 +277,8 @@ pub struct Prefs {
     /// An AI app may read scores through `adua --mcp` (see `mcp.rs`, which reads this from the
     /// file under this name).
     pub mcp_on: bool,
+    /// It may also save changed copies of them.
+    pub mcp_write: bool,
     // ----- Shortcuts -----
     /// The keys the person changed, by action name (see `shortcuts::Keymap::to_saved`).
     pub shortcuts: std::collections::BTreeMap<String, Vec<String>>,
@@ -346,6 +348,7 @@ impl Default for Prefs {
             claude_on: false,
             claude_model: super::ai::CLAUDE_MODEL.into(),
             mcp_on: false,
+            mcp_write: false,
             shortcuts: Default::default(),
         }
     }
@@ -370,16 +373,23 @@ pub(super) fn write_json<T: Serialize + ?Sized>(f: Option<PathBuf>, v: &T) {
 }
 
 /// The AI tab's part about other AI apps reading scores (see `mcp.rs`).
-fn mcp_section(ui: &mut Ui, on: &mut bool) {
+fn mcp_section(ui: &mut Ui, on: &mut bool, write: &mut bool) {
     heading(ui, "Other AI apps (MCP)");
     note(
         ui,
-        "Lets an AI app on this computer, such as Claude Code, read the scores you name to it. It can't change or save anything. What it reads goes to that app and to whoever provides its model.",
+        "Lets an AI app on this computer, such as Claude Code, read the scores you name to it. What it reads goes to that app and to whoever provides its model.",
     );
     ui.add_space(6.0);
     row_w(ui, LABEL_W, "Let them read scores:", |ui| {
         switch(ui, on);
     });
+    row_w(ui, LABEL_W, "Let them make changed copies:", |ui| {
+        ui.add_enabled_ui(*on, |ui| switch(ui, write));
+    });
+    note(
+        ui,
+        "They can set chord names, transpose and add a track. Each change is saved as a new file beside the score; your file is never written.",
+    );
     if *on {
         let program =
             std::env::current_exe().map_or_else(|_| "adua.exe".into(), |e| e.display().to_string());
@@ -1011,6 +1021,7 @@ impl App {
                 p.claude_on = d.claude_on;
                 p.claude_model = d.claude_model;
                 p.mcp_on = d.mcp_on;
+                p.mcp_write = d.mcp_write;
             }
             _ => {
                 p.shortcuts.clear();
@@ -1382,7 +1393,7 @@ impl App {
             "The key is kept in the Windows Credential Manager, never in Adua's preferences file.",
         );
         ui.add_space(14.0);
-        mcp_section(ui, &mut p.mcp_on);
+        mcp_section(ui, &mut p.mcp_on, &mut p.mcp_write);
     }
 
     fn user_tab(&mut self, ui: &mut Ui) {

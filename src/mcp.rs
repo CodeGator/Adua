@@ -2,13 +2,14 @@
 //! No window opens. The app starts the program, writes one JSON-RPC message a line to its input
 //! and reads the replies from its output, which nothing else may be written to.
 //!
-//! It only reads (the tools are in `mcp/score.rs`), it answers only while Preferences allows it,
-//! and it never calls any AI provider: the model is the caller's.
+//! Its tools read a score (`mcp/score.rs`) or save a changed copy of one (`mcp/write.rs`), each
+//! only while Preferences allows it. It never calls any AI provider: the model is the caller's.
 //!
 //! Both forms of the protocol are spoken: the one of 2026-07-28, where every request says its
 //! version itself, and the older one that begins with `initialize`.
 
 mod score;
+mod write;
 
 use crate::surroundings::settings_dir;
 use serde_json::{Value, json};
@@ -27,11 +28,25 @@ const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05
 /// What the AI app may tell its model about the server.
 const INSTRUCTIONS: &str = "Reads music scores on this computer with Adua: Guitar Pro, MusicXML, \
 MIDI and text tab files. Give each tool the full path of a file. Start with score_overview, then \
-read_bars or analyse. Nothing can be changed or saved.";
+read_bars or analyse. set_chords, transpose and add_track never change that file: each saves a new \
+.gp copy beside it.";
 
 /// What a tool answers while Preferences doesn't allow reading.
 const SWITCHED_OFF: &str = "Reading scores is switched off in Adua. Ask the person to open Adua \
 and turn on Preferences > AI > Other AI apps (MCP), then try again.";
+
+/// What a tool that saves answers while Preferences doesn't allow that.
+const NOT_SAVING: &str = "Adua may read scores but not save changed copies. Ask the person to open \
+Adua and turn on Preferences > AI > Other AI apps (MCP) > Let them make changed copies, then try \
+again.";
+
+/// What Preferences allows, each step including those before it.
+#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
+enum Allowed {
+    Nothing,
+    Reading,
+    Copies,
+}
 
 /// The file, in the settings folder, whose change tells running servers to end.
 const STOP: &str = "mcp-stop";
@@ -42,11 +57,7 @@ pub fn run() {
         end_when_asked(dir.join(STOP));
     }
     // An error here means the other end has gone, which ends the server either way.
-    let _ = serve(
-        std::io::stdin().lock(),
-        std::io::stdout().lock(),
-        &switched_on,
-    );
+    let _ = serve(std::io::stdin().lock(), std::io::stdout().lock(), &allowed);
 }
 
 /// Asks every running server to end, so that the installer can replace the program.
@@ -78,20 +89,25 @@ fn end_when_asked(file: PathBuf) {
     });
 }
 
-/// Whether Preferences allows reading. Read from the file at each call, so that the switch works
-/// while the AI app is running. The server never writes the preferences.
-fn switched_on() -> bool {
-    settings_dir()
+/// What Preferences allows. Read from the file at each call, so that the switches work while the
+/// AI app is running. The server never writes the preferences.
+fn allowed() -> Allowed {
+    let prefs = settings_dir()
         .and_then(|dir| std::fs::read(dir.join("preferences.json")).ok())
         .and_then(|data| serde_json::from_slice::<Value>(&data).ok())
-        .is_some_and(|prefs| prefs["mcp_on"] == Value::Bool(true))
+        .unwrap_or_default();
+    match (&prefs["mcp_on"], &prefs["mcp_write"]) {
+        (Value::Bool(true), Value::Bool(true)) => Allowed::Copies,
+        (Value::Bool(true), _) => Allowed::Reading,
+        _ => Allowed::Nothing,
+    }
 }
 
 /// Reads requests from `input`, one a line, and writes the replies to `output`.
 fn serve(
     input: impl BufRead,
     mut output: impl Write,
-    on: &dyn Fn() -> bool,
+    on: &dyn Fn() -> Allowed,
 ) -> std::io::Result<()> {
     let mut server = Server::default();
     for line in input.split(b'\n') {
@@ -129,7 +145,7 @@ struct Server {
 
 impl Server {
     /// The reply to one line, or `None` when it wants none.
-    fn answer(&mut self, line: &[u8], on: &dyn Fn() -> bool) -> Option<Value> {
+    fn answer(&mut self, line: &[u8], on: &dyn Fn() -> Allowed) -> Option<Value> {
         let Ok(message) = serde_json::from_slice::<Value>(line) else {
             return Some(failed(Value::Null, -32700, "Parse error", None));
         };
@@ -188,7 +204,11 @@ impl Server {
                 })
             }
             "tools/list" => {
-                let mut result = json!({ "tools": score::list() });
+                let mut tools = score::list();
+                if let Some(tools) = tools.as_array_mut() {
+                    tools.extend(write::list());
+                }
+                let mut result = json!({ "tools": tools });
                 if modern {
                     result["ttlMs"] = json!(3_600_000);
                     result["cacheScope"] = json!("public");
@@ -197,15 +217,29 @@ impl Server {
             }
             "tools/call" => {
                 let name = params["name"].as_str().unwrap_or_default();
-                if !score::has(name) {
-                    return Some(failed(id, -32602, &format!("Unknown tool: {name}"), None));
-                }
-                let said = if on() {
-                    // A file that trips a reader mustn't end the server.
-                    std::panic::catch_unwind(|| score::call(name, &params["arguments"]))
-                        .unwrap_or_else(|_| Err("Adua couldn't read that file.".into()))
+                let needs = if score::has(name) {
+                    Allowed::Reading
+                } else if write::has(name) {
+                    Allowed::Copies
                 } else {
+                    return Some(failed(id, -32602, &format!("Unknown tool: {name}"), None));
+                };
+                let allowed = on();
+                let said = if allowed >= needs {
+                    // A file that trips a reader mustn't end the server.
+                    std::panic::catch_unwind(|| {
+                        let arguments = &params["arguments"];
+                        if needs == Allowed::Copies {
+                            write::call(name, arguments)
+                        } else {
+                            score::call(name, arguments)
+                        }
+                    })
+                    .unwrap_or_else(|_| Err("Adua couldn't work with that file.".into()))
+                } else if allowed == Allowed::Nothing {
                     Err(SWITCHED_OFF.into())
+                } else {
+                    Err(NOT_SAVING.into())
                 };
                 let (text, is_error) = match said {
                     Ok(text) => (text, false),
@@ -237,7 +271,7 @@ mod tests {
     }
 
     /// The replies to these lines.
-    fn replies(lines: &[String], on: bool) -> Vec<Value> {
+    fn replies(lines: &[String], on: Allowed) -> Vec<Value> {
         let mut out = vec![];
         serve(lines.join("\n").as_bytes(), &mut out, &|| on).unwrap();
         String::from_utf8(out)
@@ -254,18 +288,28 @@ mod tests {
                 modern("server/discover", json!({})),
                 modern("tools/list", json!({})),
             ],
-            false,
+            Allowed::Nothing,
         );
         assert_eq!(got[0]["result"]["supportedVersions"][0], MODERN);
         assert_eq!(got[0]["result"]["resultType"], "complete");
         let tools = got[1]["result"]["tools"].as_array().unwrap();
         let names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
-        assert_eq!(names, ["score_overview", "read_bars", "analyse"]);
-        assert!(
-            tools
-                .iter()
-                .all(|t| t["annotations"]["readOnlyHint"] == true)
+        assert_eq!(
+            names,
+            [
+                "score_overview",
+                "read_bars",
+                "analyse",
+                "set_chords",
+                "transpose",
+                "add_track"
+            ]
         );
+        let reads: Vec<bool> = tools
+            .iter()
+            .map(|t| t["annotations"]["readOnlyHint"] == true)
+            .collect();
+        assert_eq!(reads, [true, true, true, false, false, false]);
         assert_eq!(got[1]["result"]["cacheScope"], "public");
     }
 
@@ -280,7 +324,7 @@ mod tests {
                 json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }).to_string(),
                 json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" }).to_string(),
             ],
-            false,
+            Allowed::Nothing,
         );
         // The notification got no reply.
         assert_eq!(got.len(), 3);
@@ -302,7 +346,7 @@ mod tests {
                 modern("resources/list", json!({})),
                 modern("tools/call", json!({ "name": "delete_everything" })),
             ],
-            true,
+            Allowed::Copies,
         );
         let codes: Vec<i64> = got
             .iter()
@@ -317,9 +361,20 @@ mod tests {
             "tools/call",
             json!({ "name": "score_overview", "arguments": { "path": "C:\\no.gp" } }),
         );
-        let got = replies(&[call], false);
+        let got = replies(&[call], Allowed::Nothing);
         assert_eq!(got[0]["result"]["isError"], true);
         assert_eq!(got[0]["result"]["content"][0]["text"], SWITCHED_OFF);
+    }
+
+    #[test]
+    fn reading_alone_does_not_allow_saving() {
+        let call = modern(
+            "tools/call",
+            json!({ "name": "transpose", "arguments": { "path": "C:\\no.gp", "semitones": 1 } }),
+        );
+        let got = replies(&[call], Allowed::Reading);
+        assert_eq!(got[0]["result"]["isError"], true);
+        assert_eq!(got[0]["result"]["content"][0]["text"], NOT_SAVING);
     }
 
     #[test]

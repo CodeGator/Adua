@@ -2479,6 +2479,12 @@ impl Track {
             ..Track::default()
         }
     }
+    /// Each string's open pitch, with any capo on it, as [`place_near`] takes them.
+    pub fn open_pitches(&self) -> Vec<i32> {
+        (0..self.strings())
+            .map(|s| i32::from(self.tuning[s]) + i32::from(self.capo_at(s)))
+            .collect()
+    }
     /// Changes the instrument. Moving between stringed and other instruments
     /// changes the strings, keeping every note's pitch.
     pub fn set_instrument(&mut self, i: Instrument) {
@@ -2509,6 +2515,26 @@ impl Track {
             );
         }
     }
+}
+
+/// The string and fret that play `pitch`: on the string `near` if it can, otherwise the closest
+/// one that can and has none of the beat's `taken` notes. `open` is [`Track::open_pitches`].
+/// `None` when no string can.
+pub fn place_near(
+    open: &[i32],
+    frets: u8,
+    pitch: i32,
+    near: u8,
+    taken: &[Note],
+) -> Option<(u8, u8)> {
+    let mut order: Vec<usize> = (0..open.len()).collect();
+    order.sort_by_key(|&s| s.abs_diff(usize::from(near)));
+    order.into_iter().find_map(|s| {
+        let fret = pitch - open[s];
+        ((0..=i32::from(frets)).contains(&fret)
+            && !taken.iter().any(|n| usize::from(n.string) == s))
+        .then(|| (crate::num::fit::<u8>(s), crate::num::fit::<u8>(fret)))
+    })
 }
 
 /// Puts every note back on a string that can play its pitch after the tuning changed.

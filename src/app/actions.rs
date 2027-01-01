@@ -327,12 +327,7 @@ impl App {
                 if !all_tracks && ti != cur {
                     continue;
                 }
-                let maxf = t.frets as i32;
-                let nstr = t.tuning.len();
-                // Each string's open pitch, with any capo on it.
-                let open: Vec<i32> = (0..nstr)
-                    .map(|s| t.tuning[s] as i32 + t.capo_at(s) as i32)
-                    .collect();
+                let open = t.open_pitches();
                 for (bi, bar) in t.bars.iter_mut().enumerate() {
                     if bi < range.0 || bi > range.1 {
                         continue;
@@ -347,24 +342,11 @@ impl App {
                             } else {
                                 from + semis
                             };
-                            // Same string if possible, otherwise the nearest free string.
-                            let mut placed = None;
-                            let mut order: Vec<usize> = (0..nstr).collect();
-                            order.sort_by_key(|&s| (num::fit::<i32>(s) - n.string as i32).abs());
-                            for s in order {
-                                let f = target - open[s];
-                                if (0..=maxf).contains(&f)
-                                    && !out.iter().any(|o| o.string as usize == s)
-                                {
-                                    placed = Some((s, f));
-                                    break;
-                                }
-                            }
-                            match placed {
-                                Some((s, f)) => {
+                            match place_near(&open, t.frets, target, n.string, &out) {
+                                Some((string, fret)) => {
                                     let mut m = n;
-                                    m.string = num::fit::<u8>(s);
-                                    m.fret = num::fit::<u8>(f);
+                                    m.string = string;
+                                    m.fret = fret;
                                     out.push(m);
                                 }
                                 None => clipped = true,

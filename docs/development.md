@@ -194,14 +194,20 @@ On Windows, Adua is a windowed app, so a terminal doesn't wait for it: its messa
 
 ### The MCP server
 
-`adua --mcp` (`src/mcp.rs`, its tools in `src/mcp/score.rs`) lets the person's own AI app read
-scores. It opens no window and writes only protocol messages to standard output, which is why
+`adua --mcp` (`src/mcp.rs`; the reading tools in `src/mcp/score.rs`, the writing ones in
+`src/mcp/write.rs`) lets the person's own AI app read scores and save changed copies. It opens no window and writes only protocol messages to standard output, which is why
 `main` branches off to it before anything else. The messages are few, so they are handled with
 `serde_json` rather than an SDK, which would bring an async runtime. Both forms of the protocol are
 spoken: 2026-07-28 (no handshake; each request says its version) and the older `initialize` one.
 
-- The switch is `mcp_on` in `preferences.json`, off by default, read at each tool call. The server
-  never writes the preferences.
+- The switches are `mcp_on` (reading) and `mcp_write` (changed copies, only with reading) in
+  `preferences.json`, off by default, read at each tool call. The server never writes the
+  preferences.
+- A writing tool changes the song in memory, refuses anything not right as music, saves to a new
+  `(edited).gp` name beside the source (never over a file), reads that back and removes it if the
+  changed tracks differ. A new tool keeps to this: narrow, checked, nothing half done.
+- A transposed note is placed with `place_near` (`adua-model`), as the window's Transpose does; the
+  server refuses where the window drops a note, and moves chord names, which the window doesn't.
 - Network and device paths are refused before the file is touched, as opening one signs in to that
   computer.
 - A running server holds `adua.exe`, and the updater would count it as another open Adua. "Update
@@ -210,7 +216,8 @@ spoken: 2026-07-28 (no handshake; each request says its version) and the older `
 - It never calls an AI provider: the model is the caller's.
 
 To try it without touching your own settings, point `APPDATA` at a folder holding
-`CodeGator/Adua/preferences.json` with `{"mcp_on": true}`, and send it one JSON message a line.
+`CodeGator/Adua/preferences.json` with `{"mcp_on": true, "mcp_write": true}`, and send it one JSON
+message a line.
 
 ### Retaking the pictures
 

@@ -3,7 +3,7 @@
 
 mod about;
 mod actions;
-mod addtrack;
+pub(crate) mod addtrack;
 mod ai;
 mod aicode;
 pub(crate) mod aifacts;

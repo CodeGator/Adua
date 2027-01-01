@@ -75,7 +75,7 @@ pub fn call(name: &str, args: &Value) -> Result<String, String> {
     }
 }
 
-fn load(args: &Value) -> Result<Song, String> {
+pub(super) fn load(args: &Value) -> Result<Song, String> {
     let path = args["path"]
         .as_str()
         .filter(|p| !p.trim().is_empty())
@@ -95,7 +95,7 @@ fn load(args: &Value) -> Result<Song, String> {
 }
 
 /// A whole number from 1 up among the arguments, if it was given.
-fn number(args: &Value, name: &str) -> Result<Option<usize>, String> {
+pub(super) fn number(args: &Value, name: &str) -> Result<Option<usize>, String> {
     let value = &args[name];
     if value.is_null() {
         return Ok(None);
@@ -109,25 +109,31 @@ fn number(args: &Value, name: &str) -> Result<Option<usize>, String> {
         .ok_or_else(|| format!("\"{name}\" must be a whole number, 1 or more."))
 }
 
-/// The track asked for, with its number.
-fn track<'a>(song: &'a Song, args: &Value) -> Result<(usize, &'a Track), String> {
+/// The track asked for (the first when none is): its number and its place.
+pub(super) fn track_number(song: &Song, args: &Value) -> Result<(usize, usize), String> {
     let n = number(args, "track")?.unwrap_or(1);
-    song.tracks.get(n - 1).map(|t| (n, t)).ok_or_else(|| {
-        format!(
+    if n > song.tracks.len() {
+        return Err(format!(
             "There is no track {n}: the score has {}.",
             song.tracks.len()
-        )
-    })
+        ));
+    }
+    Ok((n, n - 1))
+}
+
+/// The track asked for, with its number.
+fn track<'a>(song: &'a Song, args: &Value) -> Result<(usize, &'a Track), String> {
+    track_number(song, args).map(|(n, i)| (n, &song.tracks[i]))
 }
 
 /// The bars asked for, counted from 0, both included.
-fn range(song: &Song, args: &Value, usual: usize) -> Result<(usize, usize), String> {
+pub(super) fn range(song: &Song, args: &Value, usual: usize) -> Result<(usize, usize), String> {
     let bars = song.bar_count();
     let from = number(args, "from")?.unwrap_or(1);
     if from > bars {
         return Err(format!("There is no bar {from}: the score has {bars}."));
     }
-    let to = number(args, "to")?.unwrap_or(from.saturating_add(usual - 1));
+    let to = number(args, "to")?.unwrap_or_else(|| from.saturating_add(usual - 1));
     if to < from {
         return Err("\"to\" is before \"from\".".into());
     }

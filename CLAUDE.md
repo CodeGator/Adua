@@ -36,9 +36,11 @@ already set on the branch. The steps:
    `sha256sum -c SHA256SUMS.txt` there. Don't run what was downloaded; delete that folder once
    the check has passed.
 7. **Signing stop.** Installed copies update only from a release whose `SHA256SUMS.txt` is signed
-   with the owner's minisign key. Ask the owner to run `./tools/sign-release.ps1` in a terminal at
-   the repo root (minisign on PATH; it asks for the passphrase, which you never ask for or type),
-   and wait. Then check that `gh release view vX.Y.Z --json assets` lists
+   with the owner's minisign key. **Open a terminal for the owner that is already running
+   `./tools/sign-release.ps1`** at the repo root (don't wait to be asked):
+   `Start-Process powershell -ArgumentList '-NoExit','-ExecutionPolicy','Bypass','-File','.\tools\sign-release.ps1' -WorkingDirectory <repo root>`.
+   It asks for the passphrase, which you never ask for or type. Tell the owner it is open and
+   wait. Then check that `gh release view vX.Y.Z --json assets` lists
    `SHA256SUMS.txt.minisig`. A rebuild of the draft deletes the signature: sign again.
 8. **Publish the draft**: `gh release edit vX.Y.Z --draft=false --latest`. A draft left unpublished
    is a failed release. Check the tag `vX.Y.Z` is on the pushed commit (`git ls-remote --tags origin`).

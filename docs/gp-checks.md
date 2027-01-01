@@ -301,6 +301,14 @@ Save as User Sound Preset (both decided against).
   ends when another starts on its string; off, it rings until the same pitch sounds again. The
   guide's sorting of a beat's notes by string or pitch isn't done. Greyed for other instruments.
 
+## Files the MCP server saved
+
+Checked by the owner in Guitar Pro 8 on 2027-01-01, each a copy of `samples/Morning Walk.gp`
+changed by one of the server's writing tools, asked for through Claude Code: chord names set over
+bars 5 and 7 (Am7, Cmaj7); the whole song transposed up 2 half steps (notes, chord names and key
+signatures); a piano track added with a held chord in each of bars 5 to 8. All three looked right.
+To repeat it, see "The MCP server" in `docs/development.md` and save the copies in `shots/`.
+
 ## How to repeat the check against real files
 
 The readers and writers were first tested only on files Adua wrote itself, which hid faults (a

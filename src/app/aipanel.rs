@@ -17,7 +17,7 @@ const INPUT_TEXT_SIZE: f32 = 15.0;
 /// The most bars sent at once, so a question stays small enough for a modest model.
 const MAX_BARS: usize = 16;
 
-/// The panel's own state (the settings it uses are in Preferences > AI).
+/// The panel's own state (the settings it uses are on the AI pages of Preferences).
 #[derive(Default)]
 pub struct AiPanel {
     /// The conversation: the person's questions as typed, and the answers.
@@ -70,7 +70,7 @@ impl AiPanel {
 }
 
 impl App {
-    /// The providers that are switched on in Preferences > AI, each with its model.
+    /// The providers that are switched on in Preferences, each with its model.
     pub(super) fn ai_providers(&self) -> Vec<(Provider, String)> {
         let p = &self.prefs;
         let mut out = vec![];
@@ -217,12 +217,16 @@ impl App {
             .cloned()
         else {
             panel.error =
-                Some("No AI provider is switched on. Turn one on in Preferences > AI.".into());
+                Some("No AI provider is switched on. Turn one on in Preferences, under AI.".into());
             return;
         };
         // Claude Code has a default of its own; the others must be told.
         if model.trim().is_empty() && provider != Provider::ClaudeCode {
-            panel.error = Some("Choose a model in Preferences > AI first.".into());
+            let page = match provider {
+                Provider::Claude => "Claude API Key",
+                _ => "Ollama",
+            };
+            panel.error = Some(format!("Choose a model in Preferences > {page} first."));
             return;
         }
         // What goes with this question and not with the ones before it: the sections of the user

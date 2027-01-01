@@ -1,34 +1,84 @@
-//! File > Preferences (Ctrl+,): the person's settings, kept between runs, laid out in
-//! the five tabs of Guitar Pro 8's Preferences window (General, Interface, Notation
-//! Errors, Misc (was User Information), Audio & MIDI), plus AI and Shortcuts. As in the original, a change takes effect
-//! straight away: there is no OK or Cancel. The settings are saved in
+//! File > Preferences (Ctrl+,): the person's settings, kept between runs. A list of pages runs
+//! down the side, in groups, and the chosen page's settings are on the right. As in Guitar Pro 8,
+//! a change takes effect straight away: there is no OK or Cancel. The settings are saved in
 //! `preferences.json` in Adua's settings folder.
 //!
-//! Options Adua can't act on yet are shown greyed out with the reason, so the
-//! window has the original's shape and it is clear what is missing.
+//! Options Adua can't act on yet are shown greyed out with the reason, so it is clear what is
+//! missing.
 
 use super::App;
 use super::home::{TEMPLATES, app_dir};
 use super::shortcuts::{ACTIONS, Act, Binding, Group, Keymap, action, keymap, set_keymap};
-use super::stylesheet::{BODY_BG, heading, row_w, switch, tab_row};
+use super::stylesheet::{BLUE, BODY_BG, heading, row_w, switch};
 use crate::audio::Audio;
 use crate::midi::{Control, ControlKind, Heard};
 use crate::model::Song;
 use crate::num;
 use crate::score::{PlayCursor, PlayNote};
-use egui::{Align2, Color32, FontId, RichText, Ui, Vec2};
+use egui::{Align2, Color32, RichText, Ui, Vec2};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
-pub const TABS: [&str; 7] = [
-    "General",
-    "Interface",
-    "Notation Errors",
-    "Misc",
-    "Audio & MIDI",
-    "AI",
-    "Shortcuts",
-];
+/// A page of the Preferences window.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub enum Page {
+    #[default]
+    General,
+    Interface,
+    NotationErrors,
+    YourDetails,
+    Audio,
+    Midi,
+    Ollama,
+    ClaudeCode,
+    ClaudeApi,
+    OtherApps,
+    Shortcuts,
+}
+
+impl Page {
+    /// Every page, in the order of the list.
+    pub const ALL: [Page; 11] = [
+        Page::General,
+        Page::Interface,
+        Page::NotationErrors,
+        Page::YourDetails,
+        Page::Audio,
+        Page::Midi,
+        Page::Ollama,
+        Page::ClaudeCode,
+        Page::ClaudeApi,
+        Page::OtherApps,
+        Page::Shortcuts,
+    ];
+
+    /// What the list calls it.
+    fn name(self) -> &'static str {
+        match self {
+            Page::General => "General",
+            Page::Interface => "Interface",
+            Page::NotationErrors => "Notation Errors",
+            Page::YourDetails => "Your Details",
+            Page::Audio => "Audio",
+            Page::Midi => "MIDI",
+            Page::Ollama => "Ollama",
+            Page::ClaudeCode => "Claude Code",
+            Page::ClaudeApi => "Claude API Key",
+            Page::OtherApps => "Other AI Apps",
+            Page::Shortcuts => "Shortcuts",
+        }
+    }
+
+    /// The caption it is listed under.
+    fn group(self) -> &'static str {
+        match self {
+            Page::General | Page::Interface | Page::NotationErrors | Page::YourDetails => "Program",
+            Page::Audio | Page::Midi => "Sound",
+            Page::Ollama | Page::ClaudeCode | Page::ClaudeApi | Page::OtherApps => "AI",
+            Page::Shortcuts => "Keys",
+        }
+    }
+}
 
 /// How often to look for a newer version without being asked.
 #[derive(Clone, Copy, PartialEq, Eq, Default, Debug, Serialize, Deserialize)]
@@ -273,6 +323,12 @@ pub struct Prefs {
     pub claude_on: bool,
     /// The Claude model to use with the API key.
     pub claude_model: String,
+    // ----- Other AI apps -----
+    /// An AI app may read scores through `adua --mcp` (see `mcp.rs`, which reads this from the
+    /// file under this name).
+    pub mcp_on: bool,
+    /// It may also save changed copies of them.
+    pub mcp_write: bool,
     // ----- Shortcuts -----
     /// The keys the person changed, by action name (see `shortcuts::Keymap::to_saved`).
     pub shortcuts: std::collections::BTreeMap<String, Vec<String>>,
@@ -341,6 +397,8 @@ impl Default for Prefs {
             claude_code_model: super::aicode::MODEL.into(),
             claude_on: false,
             claude_model: super::ai::CLAUDE_MODEL.into(),
+            mcp_on: false,
+            mcp_write: false,
             shortcuts: Default::default(),
         }
     }
@@ -361,6 +419,49 @@ pub(super) fn write_json<T: Serialize + ?Sized>(f: Option<PathBuf>, v: &T) {
     }
     if let Ok(s) = serde_json::to_string_pretty(v) {
         let _ = crate::safefile::write(&f, s);
+    }
+}
+
+/// The page about other AI apps reading scores (see `mcp.rs`).
+fn mcp_page(ui: &mut Ui, on: &mut bool, write: &mut bool) {
+    heading(ui, "Other AI apps (MCP)");
+    note(
+        ui,
+        "Lets an AI app on this computer, such as Claude Code, read the scores you name to it. What it reads goes to that app and to whoever provides its model.",
+    );
+    ui.add_space(6.0);
+    row_w(ui, LABEL_W, "Let them read scores:", |ui| {
+        switch(ui, on);
+    });
+    row_w(ui, LABEL_W, "Let them make changed copies:", |ui| {
+        ui.add_enabled_ui(*on, |ui| switch(ui, write));
+    });
+    note(
+        ui,
+        "They can set chord names, transpose and add a track. Each change is saved as a new file beside the score; your file is never written.",
+    );
+    if *on {
+        let program =
+            std::env::current_exe().map_or_else(|_| "adua.exe".into(), |e| e.display().to_string());
+        let command = format!(
+            "claude mcp add --scope user adua -- \"{program}\" {}",
+            crate::mcp::ARG
+        );
+        note(
+            ui,
+            "To add Adua to Claude Code, run this once in a terminal:",
+        );
+        ui.add(egui::Label::new(RichText::new(&command).monospace()).wrap());
+        if ui.button("Copy command").clicked() {
+            ui.ctx().copy_text(command);
+        }
+        note(
+            ui,
+            &format!(
+                "Other apps: give them the program above and the one argument {}.",
+                crate::mcp::ARG
+            ),
+        );
     }
 }
 
@@ -468,7 +569,7 @@ pub fn now_secs() -> u64 {
 /// The window's state while it is open.
 #[derive(Default)]
 pub struct PrefsDlg {
-    pub tab: usize,
+    pub page: Page,
     /// The sound devices found when the window opened (or Refresh was pressed).
     devices: Vec<String>,
     /// The MIDI output and input ports found when the window opened (or Refresh was pressed).
@@ -505,6 +606,48 @@ pub(super) struct Clash {
 }
 
 const LABEL_W: f32 = 210.0;
+/// The width of the list of pages, and the colour behind it.
+const LIST_W: f32 = 200.0;
+const LIST_BG: Color32 = Color32::from_rgb(26, 28, 34);
+
+/// The list of pages down the side, under their groups' captions.
+fn page_list(ui: &mut Ui, page: &mut Page) {
+    ui.spacing_mut().item_spacing.y = 2.0;
+    let mut group = "";
+    for p in Page::ALL {
+        if p.group() != group {
+            if !group.is_empty() {
+                ui.add_space(9.0);
+            }
+            group = p.group();
+            ui.label(
+                RichText::new(group)
+                    .size(13.0)
+                    .color(Color32::from_gray(150)),
+            );
+        }
+        let on = *page == p;
+        let text = RichText::new(p.name()).size(15.5).color(if on {
+            Color32::WHITE
+        } else {
+            Color32::from_gray(225)
+        });
+        let row = egui::Button::new(text)
+            .fill(if on { BLUE } else { Color32::TRANSPARENT })
+            .min_size(Vec2::new(ui.available_width(), 27.0));
+        if ui.add(row).clicked() {
+            *page = p;
+        }
+    }
+}
+
+/// Which AI answers when several are switched on: their pages are apart, so each says it.
+fn order_note(ui: &mut Ui) {
+    note(
+        ui,
+        "If more than one AI is switched on, the AI Assistant uses the first of Ollama, Claude Code and Claude API Key.",
+    );
+}
 
 fn note(ui: &mut Ui, t: &str) {
     ui.label(RichText::new(t).size(12.0).color(Color32::from_gray(150)));
@@ -670,7 +813,7 @@ impl App {
     pub(super) fn open_prefs(&mut self) {
         if self.tools.prefs_dlg.is_none() {
             self.tools.prefs_dlg = Some(PrefsDlg {
-                tab: 0,
+                page: Page::General,
                 key_saved: super::ai::key::exists(),
                 devices: Audio::output_device_names(),
                 midi_ports: (
@@ -682,11 +825,16 @@ impl App {
         }
     }
 
-    /// Opens Preferences on the AI tab.
+    /// Opens Preferences on the page of the AI that answers, or of the first when none is on.
     pub(super) fn open_prefs_ai(&mut self) {
         self.open_prefs();
+        let page = match self.ai_providers().first() {
+            Some((super::ai::Provider::ClaudeCode, _)) => Page::ClaudeCode,
+            Some((super::ai::Provider::Claude, _)) => Page::ClaudeApi,
+            _ => Page::Ollama,
+        };
         if let Some(d) = &mut self.tools.prefs_dlg {
-            d.tab = 5;
+            d.page = page;
         }
     }
 
@@ -800,13 +948,20 @@ impl App {
             }
             None => {}
         }
+        // A connection test's answer is taken in whichever page shows.
+        dlg.ollama_test.poll();
+        dlg.claude_code_test.poll();
+        dlg.claude_test.poll();
+        if dlg.ollama_test.busy() || dlg.claude_code_test.busy() || dlg.claude_test.busy() {
+            ctx.request_repaint_after(std::time::Duration::from_millis(200));
+        }
         egui::Window::new("Preferences")
             .open(&mut open)
             .collapsible(false)
             .resizable(false)
             .pivot(Align2::CENTER_CENTER)
             .default_pos(ctx.content_rect().center())
-            .fixed_size(Vec2::new(720.0, 560.0))
+            .fixed_size(Vec2::new(880.0, 560.0))
             .constrain(true)
             .frame(
                 egui::Frame::window(&ctx.global_style())
@@ -815,24 +970,6 @@ impl App {
             )
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
-                egui::Panel::top("pref-tabs")
-                    .frame(egui::Frame::NONE)
-                    .resizable(false)
-                    .show(ui, |ui| {
-                        tab_row(ui, &TABS, "pref-tab", &mut dlg.tab, |p, i, c, col| {
-                            let glyph = [
-                                "\u{2699}", "\u{25A3}", "\u{26A0}", "\u{263A}", "\u{266B}",
-                                "\u{2728}", "\u{2328}",
-                            ][i];
-                            p.text(
-                                c,
-                                Align2::CENTER_CENTER,
-                                glyph,
-                                FontId::proportional(20.0),
-                                col,
-                            );
-                        });
-                    });
                 egui::Panel::bottom("pref-bar")
                     .frame(
                         egui::Frame::new()
@@ -844,15 +981,14 @@ impl App {
                         ui.horizontal(|ui| {
                             if ui
                                 .button("Restore defaults")
-                                .on_hover_text("Every setting on this tab back to how Adua starts")
+                                .on_hover_text("Every setting on this page back to how Adua starts")
                                 .clicked()
                             {
-                                self.restore_tab(dlg.tab);
+                                self.restore_page(dlg.page);
                                 dlg.recording = None;
                                 dlg.clash = None;
-                                if dlg.tab == 4 {
-                                    restart_audio = true;
-                                }
+                                restart_audio |= dlg.page == Page::Audio;
+                                midi_changed |= dlg.page == Page::Midi;
                             }
                             note(ui, "Changes take effect straight away.");
                             ui.with_layout(
@@ -865,25 +1001,47 @@ impl App {
                             );
                         });
                     });
+                egui::Panel::left("pref-pages")
+                    .frame(
+                        egui::Frame::new()
+                            .fill(LIST_BG)
+                            .inner_margin(egui::Margin::symmetric(8, 10)),
+                    )
+                    .resizable(false)
+                    .exact_size(LIST_W)
+                    .show(ui, |ui| {
+                        egui::ScrollArea::vertical()
+                            .id_salt("pref-list")
+                            .auto_shrink([false, false])
+                            .show(ui, |ui| page_list(ui, &mut dlg.page));
+                    });
                 egui::CentralPanel::default()
                     .frame(egui::Frame::new().inner_margin(egui::Margin::symmetric(18, 4)))
                     .show(ui, |ui| {
+                        // A scroll position of its own for each page, so one starts at its top.
                         egui::ScrollArea::vertical()
+                            .id_salt(("pref-page", dlg.page.name()))
                             .auto_shrink([false, false])
-                            .show(ui, |ui| match dlg.tab {
-                                0 => self.general_tab(ui),
-                                1 => self.interface_tab(ui),
-                                2 => self.errors_tab(ui),
-                                3 => self.user_tab(ui),
-                                4 => self.audio_tab(
+                            .show(ui, |ui| match dlg.page {
+                                Page::General => self.general_page(ui),
+                                Page::Interface => self.interface_page(ui),
+                                Page::NotationErrors => self.errors_page(ui),
+                                Page::YourDetails => self.details_page(ui),
+                                Page::Audio => self.audio_page(
                                     ui,
                                     &mut dlg,
                                     &mut restart_audio,
                                     &mut test_sound,
-                                    &mut midi_changed,
                                 ),
-                                5 => self.ai_tab(ui, &mut dlg),
-                                _ => self.shortcuts_tab(ui, &mut dlg),
+                                Page::Midi => self.midi_page(ui, &mut dlg, &mut midi_changed),
+                                Page::Ollama => self.ollama_page(ui, &mut dlg),
+                                Page::ClaudeCode => self.claude_code_page(ui, &mut dlg),
+                                Page::ClaudeApi => self.claude_api_page(ui, &mut dlg),
+                                Page::OtherApps => {
+                                    let p = &mut self.prefs;
+                                    mcp_page(ui, &mut p.mcp_on, &mut p.mcp_write);
+                                }
+                                Page::Shortcuts => self.shortcuts_page(ui, &mut dlg),
                             });
                     });
             });
@@ -905,7 +1063,7 @@ impl App {
         let pressed = ctx.input(|i| i.key_pressed(egui::Key::Escape));
         let esc =
             recorded.is_none() && dlg.recording.is_none() && dlg.learning.is_none() && pressed;
-        if pressed || dlg.tab != 4 || !self.midi.listening() {
+        if pressed || dlg.page != Page::Midi || !self.midi.listening() {
             dlg.learning = None;
         }
         if open && !close && !esc {
@@ -913,11 +1071,12 @@ impl App {
         }
     }
 
-    fn restore_tab(&mut self, tab: usize) {
+    /// Puts back how Adua starts every setting on one page, and no other.
+    pub(super) fn restore_page(&mut self, page: Page) {
         let d = Prefs::default();
         let p = &mut self.prefs;
-        match tab {
-            0 => {
+        match page {
+            Page::General => {
                 p.default_template = d.default_template;
                 p.force_zoom = d.force_zoom;
                 p.zoom_pct = d.zoom_pct;
@@ -928,21 +1087,21 @@ impl App {
                 p.reopen_last = d.reopen_last;
                 p.update_check = d.update_check;
             }
-            1 => {
+            Page::Interface => {
                 p.play_cursor = d.play_cursor;
                 p.play_note = d.play_note;
                 p.play_color = d.play_color;
                 p.highlight_played_bar = d.highlight_played_bar;
                 p.copy_diagrams = d.copy_diagrams;
             }
-            2 => {
+            Page::NotationErrors => {
                 p.err_bar_duration = d.err_bar_duration;
                 p.err_out_of_range = d.err_out_of_range;
                 p.err_tuplets = d.err_tuplets;
                 p.err_hopo = d.err_hopo;
                 p.err_unreachable = d.err_unreachable;
             }
-            3 => {
+            Page::YourDetails => {
                 p.artist.clear();
                 p.words.clear();
                 p.music.clear();
@@ -950,34 +1109,45 @@ impl App {
                 p.transcriber.clear();
                 p.instructions.clear();
             }
-            4 => {
+            Page::Audio => {
                 p.output_device = d.output_device;
                 p.buffer = d.buffer;
+            }
+            Page::Midi => {
                 p.midi_output = d.midi_output;
                 p.midi_input = d.midi_input;
                 p.midi_builtin_too = d.midi_builtin_too;
                 p.midi_previous = d.midi_previous;
                 p.midi_next = d.midi_next;
             }
-            5 => {
+            Page::Ollama => {
                 p.ollama_on = d.ollama_on;
                 p.ollama_url = d.ollama_url;
                 p.ollama_model = d.ollama_model;
                 p.ollama_context = d.ollama_context;
                 p.ollama_warm = d.ollama_warm;
+            }
+            Page::ClaudeCode => {
                 p.claude_code_on = d.claude_code_on;
                 p.claude_code_model = d.claude_code_model;
+            }
+            // The saved key stays: Remove is beside it.
+            Page::ClaudeApi => {
                 p.claude_on = d.claude_on;
                 p.claude_model = d.claude_model;
             }
-            _ => {
+            Page::OtherApps => {
+                p.mcp_on = d.mcp_on;
+                p.mcp_write = d.mcp_write;
+            }
+            Page::Shortcuts => {
                 p.shortcuts.clear();
                 set_keymap(Keymap::default());
             }
         }
     }
 
-    fn general_tab(&mut self, ui: &mut Ui) {
+    fn general_page(&mut self, ui: &mut Ui) {
         let p = &mut self.prefs;
         heading(ui, "Documents");
         row_w(ui, LABEL_W, "Default template:", |ui| {
@@ -1080,7 +1250,7 @@ impl App {
         );
     }
 
-    fn interface_tab(&mut self, ui: &mut Ui) {
+    fn interface_page(&mut self, ui: &mut Ui) {
         let p = &mut self.prefs;
         heading(ui, "Score");
         row_w(ui, LABEL_W, "Playing cursor style:", |ui| {
@@ -1135,7 +1305,7 @@ impl App {
         });
     }
 
-    fn errors_tab(&mut self, ui: &mut Ui) {
+    fn errors_page(&mut self, ui: &mut Ui) {
         let p = &mut self.prefs;
         heading(ui, "Notation errors");
         note(
@@ -1168,14 +1338,8 @@ impl App {
         });
     }
 
-    fn ai_tab(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg) {
+    fn ollama_page(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg) {
         let ctx = ui.ctx().clone();
-        dlg.ollama_test.poll();
-        dlg.claude_code_test.poll();
-        dlg.claude_test.poll();
-        if dlg.ollama_test.busy() || dlg.claude_code_test.busy() || dlg.claude_test.busy() {
-            ctx.request_repaint_after(std::time::Duration::from_millis(200));
-        }
         let p = &mut self.prefs;
         heading(ui, "Ollama");
         note(
@@ -1225,7 +1389,13 @@ impl App {
         if test_row(ui, &dlg.ollama_test) {
             dlg.ollama_test.test_ollama(&ctx, &p.ollama_url);
         }
-        ui.add_space(14.0);
+        ui.add_space(8.0);
+        order_note(ui);
+    }
+
+    fn claude_code_page(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg) {
+        let ctx = ui.ctx().clone();
+        let p = &mut self.prefs;
         heading(ui, "Claude Code");
         note(
             ui,
@@ -1262,7 +1432,13 @@ impl App {
         if test_row(ui, &dlg.claude_code_test) {
             dlg.claude_code_test.test_claude_code(&ctx);
         }
-        ui.add_space(14.0);
+        ui.add_space(8.0);
+        order_note(ui);
+    }
+
+    fn claude_api_page(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg) {
+        let ctx = ui.ctx().clone();
+        let p = &mut self.prefs;
         heading(ui, "Claude (API key)");
         note(
             ui,
@@ -1339,9 +1515,10 @@ impl App {
             ui,
             "The key is kept in the Windows Credential Manager, never in Adua's preferences file.",
         );
+        order_note(ui);
     }
 
-    fn user_tab(&mut self, ui: &mut Ui) {
+    fn details_page(&mut self, ui: &mut Ui) {
         let p = &mut self.prefs;
         heading(ui, "Your details");
         note(
@@ -1357,20 +1534,8 @@ impl App {
         text_row(ui, "Instructions:", &mut p.instructions);
     }
 
-    fn audio_tab(
-        &mut self,
-        ui: &mut Ui,
-        dlg: &mut PrefsDlg,
-        restart: &mut bool,
-        test: &mut bool,
-        midi_changed: &mut bool,
-    ) {
-        let PrefsDlg {
-            devices,
-            midi_ports: midi,
-            learning,
-            ..
-        } = dlg;
+    fn audio_page(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg, restart: &mut bool, test: &mut bool) {
+        let devices = &mut dlg.devices;
         let p = &mut self.prefs;
         heading(ui, "Audio");
         row_w(ui, LABEL_W, "Output device:", |ui| {
@@ -1438,6 +1603,15 @@ impl App {
             ui,
             "Smaller buffers answer faster but may crackle; larger ones are steadier but lag a little.",
         );
+    }
+
+    fn midi_page(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg, midi_changed: &mut bool) {
+        let PrefsDlg {
+            midi_ports: midi,
+            learning,
+            ..
+        } = dlg;
+        let p = &mut self.prefs;
         heading(ui, "MIDI");
         midi_row(
             ui,
@@ -1764,7 +1938,7 @@ impl App {
         });
     }
 
-    fn shortcuts_tab(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg) {
+    fn shortcuts_page(&mut self, ui: &mut Ui, dlg: &mut PrefsDlg) {
         heading(ui, "Keyboard shortcuts");
         note(
             ui,

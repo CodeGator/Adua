@@ -240,7 +240,7 @@ impl App {
     pub(super) fn suggest_blocked(&self) -> Option<&'static str> {
         let st = self.doc.chart.as_ref()?;
         if self.chord_provider().is_none() {
-            return Some("Switch on Claude Code (or Claude) in Preferences > AI to use this.");
+            return Some("Switch on Claude Code or Claude API Key in Preferences to use this.");
         }
         let has_words = st
             .doc
@@ -272,9 +272,9 @@ impl App {
     ) -> Result<Pending, String> {
         let (provider, model) = self
             .chord_provider()
-            .ok_or("Switch on Claude Code (or Claude) in Preferences > AI.")?;
+            .ok_or("Switch on Claude Code or Claude API Key in Preferences.")?;
         if model.trim().is_empty() && provider == Provider::Claude {
-            return Err("Choose a Claude model in Preferences > AI first.".into());
+            return Err("Choose a model in Preferences > Claude API Key first.".into());
         }
         Ok(ai::ask(
             ctx,

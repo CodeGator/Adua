@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 /// The model asked for unless another is chosen: a short name Claude Code understands, which
 /// always means the newest model of that family. Empty means Claude Code's own default.
 pub const MODEL: &str = "sonnet";
-/// The short model names offered in Preferences > AI.
+/// The short model names offered in Preferences > Claude Code.
 pub const MODELS: [&str; 3] = ["sonnet", "opus", "haiku"];
 
 const NOT_FOUND: &str = "Claude Code wasn't found. Install it, open a terminal and run `claude auth login`, then try again.";

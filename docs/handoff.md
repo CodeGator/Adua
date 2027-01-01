@@ -9,11 +9,9 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.39.0, 2026-12-31 (https://github.com/CodeGator/Adua/releases/tag/v0.39.0):
-  fixes from an architecture and security audit (dependencies, limits on file sizes, HTTPS only, the
-  installer checked again as it runs), a crash note, the recovery copy and the start screen's preview
-  on threads of their own, and a dock panel that could show solid black. v0.38.0 brought the Built-in
-  / MIDI switch and the violin view; v0.37.0 the effect pedals and the equalizer presets.
+- **Released:** v0.40.0, 2027-01-01 (https://github.com/CodeGator/Adua/releases/tag/v0.40.0): the
+  MCP server (`adua --mcp`), and Preferences as a list of pages. v0.39.0 brought fixes from an
+  architecture and security audit; v0.38.0 the Built-in / MIDI switch and the violin view.
   Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from `%APPDATA%\Adua` or
   `%APPDATA%\GuitarCraft` (the owner chose this: they are the only user). Releases 0.16.0 and later
   are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip, not
@@ -22,7 +20,7 @@ git history if a detail is missed.
   another computer without encryption, ignoring relative folders when looking for the AI programs, an
   update download that can outlive Adua, wiping the API key from memory, and a test that reads
   damaged `ptb`, `tef` and `txt` files.
-- **Not tried:** a real update through the installer re-check (needs a release after 0.39.0);
+- **Not tried:** a real update through the installer re-check (an installed 0.39.0 updating to 0.40.0 would try it);
   the Built-in / MIDI switch by ear, in Adua or Guitar Pro 8; a MIDI track with a real
   device; steel, nylon and bass with no pedals in Guitar Pro 8; the longer `.gp5` warning on screen;
   the violin view's clicks and line settings by hand (by me), and its fingering against a published
@@ -31,8 +29,15 @@ git history if a detail is missed.
   instruments' diagrams in Guitar Pro 8. The companion-file format for lyric colour is written in
   `docs/development.md` but not built. A `.gp` file Guitar Pro has saved with the first track hidden
   stays so until its eye is clicked.
-- **Working branch:** `0.39.0`, made from `main` after 0.38.0; version bumped to 0.39.0.
-  **Branches on GitHub:** `main`, `release`, `0.39.0`.
+- **Preferences** is a list of pages in groups (Program, Sound, AI, Keys); `prefs::Page` names
+  them, and `--show prefs4` opens the fifth.
+- **The MCP server** reads scores and saves changed copies, tried with Claude Code from a
+  development build (the owner tried reading, and checked all three changes in Guitar Pro 8). Not
+  tried: from an installed copy, Claude Desktop, and "Update now" while an AI app has it running. The
+  owner's Claude Code has the development build registered for all folders; a session using it holds
+  `adua.exe` and blocks a rebuild.
+- **Working branch:** `0.40.0`, made from `main` after 0.39.0; version bumped to 0.40.0.
+  **Branches on GitHub:** `main`, `release`, `0.40.0`.
 - **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
   `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
   `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,
@@ -102,7 +107,7 @@ git history if a detail is missed.
   `ai_send`/`ai_context` (`aipanel.rs`); the README, the guide, Preferences > AI and the privacy
   policy must say what the AI sends.
 - **More AI rules:** nothing of the person's is sent until they ask (one exception: Ollama's
-  background model load, which names the model and context size and nothing else; Preferences > AI >
+  background model load, which names the model and context size and nothing else; Preferences > Ollama >
   Keep model loaded turns it off). Send the least: the selection or the cursor's bar range, never
   file names, paths or personal details. An online provider needs some personal information
   regardless: the key or sign-in says who is asking, and Claude Code also adds the account's email

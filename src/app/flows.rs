@@ -3478,7 +3478,7 @@ fn an_ai_apps_change_to_the_open_score_waits_for_apply() {
     // On the start screen with nothing open there is no score to ask about.
     let answer = ai_asks(&mut r, "score_overview", json!({ "path": "open" }));
     let (ok, said) = reply(&answer).unwrap();
-    assert!(!ok && said.contains("No score is open"), "{said}");
+    assert!(!ok && said.contains("Nothing is open"), "{said}");
 
     r.app.browse.show = false;
     r.frames(2);
@@ -3538,4 +3538,49 @@ fn an_ai_apps_change_to_the_open_score_waits_for_apply() {
     );
     let (ok, said) = reply(&answer).unwrap();
     assert!(!ok && said.contains("Nothing was changed"), "{said}");
+}
+
+#[test]
+fn an_ai_app_makes_and_changes_a_chord_chart() {
+    use serde_json::json;
+    let mut r = Rig::new();
+    let new = json!({ "path": "open", "new": true, "title": "River Road",
+        "sections": [{ "name": "Verse 1", "text": "[G]Down by the [C]river" }] });
+    // A new chart needs nothing open, and waits to be applied.
+    let answer = ai_asks(&mut r, "write_chart", new);
+    assert!(reply(&answer).is_none() && r.app.doc.chart.is_none());
+    r.app.apply_asked();
+    r.frames(2);
+    assert!(reply(&answer).unwrap().0);
+    let chart = |r: &Rig| r.app.doc.chart.as_ref().unwrap().doc.clone();
+    assert_eq!(chart(&r).title, "River Road");
+    assert!(r.app.doc.dirty && !r.app.browse.show);
+
+    let answer = ai_asks(&mut r, "read_chart", json!({ "path": "open" }));
+    assert!(reply(&answer).unwrap().1.contains("[G]Down by"));
+    let answer = ai_asks(
+        &mut r,
+        "transpose",
+        json!({ "path": "open", "semitones": 2 }),
+    );
+    assert!(reply(&answer).is_none());
+    r.app.apply_asked();
+    r.frames(2);
+    assert!(reply(&answer).unwrap().0);
+    assert!(chart(&r).sections[0].text.starts_with("[A]Down"));
+    r.app.chart_undo();
+    assert!(chart(&r).sections[0].text.starts_with("[G]Down"));
+
+    // Edited since it was asked for: refused.
+    let answer = ai_asks(
+        &mut r,
+        "write_chart",
+        json!({ "path": "open", "tempo": 100 }),
+    );
+    r.app.doc.chart.as_mut().unwrap().doc.title = "Mine".into();
+    r.app.apply_asked();
+    assert!(!reply(&answer).unwrap().0);
+    assert_eq!((chart(&r).title.as_str(), chart(&r).bpm), ("Mine", 90));
+    let answer = ai_asks(&mut r, "read_bars", json!({ "path": "open" }));
+    assert!(reply(&answer).unwrap().1.contains("work on scores"));
 }

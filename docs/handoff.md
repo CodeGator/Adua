@@ -33,7 +33,7 @@ git history if a detail is missed.
   them, and `--show prefs4` opens the fifth.
 - **The MCP server** reads scores and chord charts, saves changed copies, and works on the score
   open in Adua (each change waits for Apply; the owner tried one in the real window). In 0.41.0: the open score, rewriting bars, drum
-  tracks, note marks and reading charts (the owner checked drums and rewritten bass bars
+  tracks, note marks, and reading and writing chord charts (writing charts is not yet tried with an AI app or in the real window; the owner checked drums and rewritten bass bars
   in Guitar Pro 8). Before that it was tried with Claude Code from a
   development build (the owner tried reading, and checked all three changes in Guitar Pro 8). Not
   tried: from an installed copy, Claude Desktop, and "Update now" while an AI app has it running. The

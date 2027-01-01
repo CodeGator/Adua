@@ -195,7 +195,7 @@ On Windows, Adua is a windowed app, so a terminal doesn't wait for it: its messa
 ### The MCP server
 
 `adua --mcp` (`src/mcp.rs`; the reading tools in `src/mcp/score.rs`, the writing ones in
-`src/mcp/write.rs`, how a note and its marks are written in `src/mcp/notes.rs`) lets the person's own AI app read scores and save changed copies. It opens no window and writes only protocol messages to standard output, which is why
+`src/mcp/write.rs` and, for chord charts, `src/mcp/chart.rs`, how a note and its marks are written in `src/mcp/notes.rs`) lets the person's own AI app read scores and charts and save changed copies. It opens no window and writes only protocol messages to standard output, which is why
 `main` branches off to it before anything else. The messages are few, so they are handled with
 `serde_json` rather than an SDK, which would bring an async runtime. Both forms of the protocol are
 spoken: 2026-07-28 (no handshake; each request says its version) and the older `initialize` one.
@@ -206,7 +206,10 @@ spoken: 2026-07-28 (no handshake; each request says its version) and the older `
 - A writing tool changes the song in memory, refuses anything not right as music, saves to a new
   `(edited).gp` name beside the source (never over a file), reads that back and removes it if the
   changed tracks differ. A new tool keeps to this: narrow, checked, nothing half done.
-- The open score (`path: "open"`, `mcp_open`): the server leaves a request in `link/` under the
+- `write_chart` makes or changes a chart by section name and refuses a chord that doesn't read as
+  one; `transpose` moves a chart too. A new chart is the one thing saved that isn't a copy, and only
+  under a name no file has.
+- The open score or chart (`path: "open"`, `mcp_open`): the server leaves a request in `link/` under the
   settings folder and the window that had the keyboard last answers (`src/mcp/link.rs`,
   `src/app/mcplink.rs`). The window runs the same tool code on its own song, so nothing of the song
   crosses over and what Adua keeps from a Guitar Pro file stays. A change is tried on a copy, shown

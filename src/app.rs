@@ -14,7 +14,7 @@ mod audionotes;
 mod automation;
 mod batch;
 mod bottom;
-mod chartstyle;
+pub(crate) mod chartstyle;
 mod chartsuggest;
 mod chartui;
 mod chartxpose;

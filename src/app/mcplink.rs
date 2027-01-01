@@ -1,10 +1,13 @@
 //! The window's end of the link with the MCP server (`mcp/link.rs`): it answers an AI app's
-//! questions about the score showing, and shows each change asked for until the person presses
+//! questions about the score or chart showing, and shows each change asked for until the person presses
 //! Apply or Cancel. Nothing is listened for unless Preferences allows it.
 
 use super::App;
+use super::chartui::ChartState;
+use super::document::Document;
 use super::stylesheet::BLUE;
-use crate::mcp::{link, score, write};
+use crate::chart::ChordChart;
+use crate::mcp::{chart, link, score, write};
 use crate::model::Song;
 use egui::{Align2, Color32, RichText, Vec2};
 use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -19,20 +22,28 @@ pub(super) struct Link {
     asked: Option<Asked>,
 }
 
-/// A change an AI app asks for, and the score it was asked about.
+/// A change an AI app asks for, and what it was asked about.
 struct Asked {
     request: link::Request,
     /// What it would do, in words.
     done: String,
     title: String,
     path: Option<PathBuf>,
-    song: Song,
+    base: Base,
+}
+
+/// What a change starts from.
+enum Base {
+    Score(Box<Song>),
+    Chart(Box<ChordChart>),
+    /// Nothing: a new chart.
+    NewChart,
 }
 
 /// What a request calls for: a reply at once, or the person's say.
 enum Answer {
     Say(String),
-    Ask(String),
+    Ask(String, Base),
 }
 
 /// Whether the music is as it was, whatever has been done to the mixer or the view since.
@@ -100,13 +111,14 @@ impl App {
         match answer {
             Ok(Answer::Say(text)) => request.reply(&Ok(text)),
             Err(why) => request.reply(&Err(why)),
-            Ok(Answer::Ask(done)) => {
+            Ok(Answer::Ask(done, base)) => {
+                let new = matches!(base, Base::NewChart);
                 self.link.asked = Some(Asked {
                     request,
                     done,
                     title: self.open_title(),
-                    path: self.doc.path.clone(),
-                    song: self.doc.song.clone(),
+                    path: self.doc.path.clone().filter(|_| !new),
+                    base,
                 });
                 ctx.send_viewport_cmd(egui::ViewportCommand::RequestUserAttention(
                     egui::UserAttentionType::Informational,
@@ -116,37 +128,50 @@ impl App {
         }
     }
 
-    /// What the score showing is called.
+    /// What the file showing is called.
     fn open_title(&self) -> String {
         self.doc
             .path
             .as_ref()
             .and_then(|p| p.file_name())
-            .map_or_else(
-                || self.doc.song.title.clone(),
-                |n| n.to_string_lossy().into_owned(),
-            )
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_else(|| match &self.doc.chart {
+                Some(chart) => chart.doc.title.clone(),
+                None => self.doc.song.title.clone(),
+            })
     }
 
     /// Runs a tool on the file showing. A change is only tried out, on a copy.
     fn consider(&self, request: &link::Request) -> Result<Answer, String> {
         let (tool, arguments) = (request.tool.as_str(), &request.arguments);
-        if self.open.tabs.is_empty() {
-            return Err("No score is open in Adua.".into());
-        }
-        if let Some(chart) = &self.doc.chart {
-            return if tool == "read_chart" {
-                Ok(Answer::Say(score::chart_text(&chart.doc)))
+        let waiting = || {
+            if self.link.asked.is_some() {
+                Err("Adua is still asking the person about an earlier change.".to_string())
             } else {
-                Err(
-                    "The tab showing in Adua is a chord chart: read it with read_chart. Charts \
-                     can't be changed."
-                        .into(),
-                )
-            };
+                Ok(())
+            }
+        };
+        let unchanged = |why: String| format!("{why} Nothing was changed.");
+        // A new chart needs nothing open.
+        if chart::wants_new(tool, arguments) {
+            waiting()?;
+            let (_, done) = chart::make(arguments).map_err(unchanged)?;
+            return Ok(Answer::Ask(done, Base::NewChart));
         }
-        if tool == "read_chart" {
-            return Err("The tab showing in Adua isn't a chord chart.".into());
+        if self.open.tabs.is_empty() {
+            return Err("Nothing is open in Adua.".into());
+        }
+        if let Some(open) = &self.doc.chart {
+            if tool == "read_chart" {
+                return Ok(Answer::Say(score::chart_text(&open.doc)));
+            }
+            waiting()?;
+            let mut copy = open.doc.clone();
+            let done = chart::change(&mut copy, tool, arguments).map_err(unchanged)?;
+            return Ok(Answer::Ask(done, Base::Chart(Box::new(open.doc.clone()))));
+        }
+        if tool == "read_chart" || tool == chart::NAME {
+            return Err("The tab showing in Adua is a score, not a chord chart.".into());
         }
         if score::has(tool) {
             let text = score::answer(&self.doc.song, tool, arguments)?;
@@ -155,13 +180,13 @@ impl App {
                 self.open_title()
             )));
         }
-        if self.link.asked.is_some() {
-            return Err("Adua is still asking the person about an earlier change.".into());
-        }
+        waiting()?;
         let mut copy = self.doc.song.clone();
-        let (done, _) = write::change(&mut copy, tool, arguments)
-            .map_err(|why| format!("{why} Nothing was changed."))?;
-        Ok(Answer::Ask(done))
+        let (done, _) = write::change(&mut copy, tool, arguments).map_err(unchanged)?;
+        Ok(Answer::Ask(
+            done,
+            Base::Score(Box::new(self.doc.song.clone())),
+        ))
     }
 
     /// Cancel: nothing changes, and the AI app is told.
@@ -186,50 +211,82 @@ impl App {
         asked.request.reply(&said);
     }
 
-    fn make_change(&mut self, asked: &Asked) -> Result<String, String> {
-        let is_it = |d: &super::document::Document| {
-            d.chart.is_none() && d.path == asked.path && same_music(&d.song, &asked.song)
-        };
+    /// Shows the tab holding what the change was asked about, if it is still as it was.
+    fn go_to(&mut self, is_it: impl Fn(&Document) -> bool) -> Result<(), String> {
         if !is_it(&self.doc) {
             let parked = self
                 .open
                 .tabs
                 .iter()
-                .position(|d| d.as_ref().is_some_and(is_it));
+                .position(|d| d.as_ref().is_some_and(&is_it));
             let Some(tab) = parked else {
                 return Err(
-                    "The score was changed or closed after this was asked for, so nothing was \
+                    "What was open was changed or closed after this was asked for, so nothing was \
                      changed. Ask again."
                         .into(),
                 );
             };
             self.switch_to(tab);
         }
-        // Made again on the song as it is, which keeps what the mixer has been set to since.
-        let mut song = self.doc.song.clone();
-        let (done, changed) =
-            write::change(&mut song, &asked.request.tool, &asked.request.arguments)
-                .map_err(|why| format!("{why} Nothing was changed."))?;
-        song.normalize();
         self.browse.show = false;
-        // A window working on the old notes mustn't put them back; a question stays.
+        // A window working on what was there mustn't put it back; a question stays.
         if self.pending.is_none() {
             self.close_doc_windows();
         }
-        self.snapshot();
-        self.doc.song = song;
-        // Show what changed.
-        let cursor = &mut self.doc.cursor;
-        cursor.track = changed.first().copied().unwrap_or(cursor.track);
-        cursor.bar = first_bar(&asked.request.arguments);
-        (cursor.beat, cursor.string, cursor.voice) = (0, 0, 0);
-        (cursor.sel_anchor, cursor.std) = (None, None);
-        self.doc.clamp_cursor();
-        self.play.total_secs = self.song_seconds();
-        self.view.scroll_to_cursor = true;
+        Ok(())
+    }
+
+    fn make_change(&mut self, asked: &Asked) -> Result<String, String> {
+        let (tool, arguments) = (asked.request.tool.as_str(), &asked.request.arguments);
+        let unchanged = |why: String| format!("{why} Nothing was changed.");
+        let done = match &asked.base {
+            Base::NewChart => {
+                let (new, done) = chart::make(arguments).map_err(unchanged)?;
+                self.begin_new_doc();
+                self.doc.chart = Some(ChartState::new(new));
+                self.doc.path = None;
+                self.doc.dirty = true;
+                self.browse.show = false;
+                done
+            }
+            Base::Chart(was) => {
+                self.go_to(|d| {
+                    d.path == asked.path && d.chart.as_ref().is_some_and(|c| c.doc == **was)
+                })?;
+                let Some(open) = &mut self.doc.chart else {
+                    return Err("The chart is gone, so nothing was changed.".into());
+                };
+                let mut next = open.doc.clone();
+                let done = chart::change(&mut next, tool, arguments).map_err(unchanged)?;
+                open.replace(next);
+                self.doc.dirty = true;
+                done
+            }
+            Base::Score(was) => {
+                self.go_to(|d| {
+                    d.chart.is_none() && d.path == asked.path && same_music(&d.song, was)
+                })?;
+                // Made again on the song as it is, which keeps what the mixer has been set to.
+                let mut song = self.doc.song.clone();
+                let (done, changed) =
+                    write::change(&mut song, tool, arguments).map_err(unchanged)?;
+                song.normalize();
+                self.snapshot();
+                self.doc.song = song;
+                // Show what changed.
+                let cursor = &mut self.doc.cursor;
+                cursor.track = changed.first().copied().unwrap_or(cursor.track);
+                cursor.bar = first_bar(arguments);
+                (cursor.beat, cursor.string, cursor.voice) = (0, 0, 0);
+                (cursor.sel_anchor, cursor.std) = (None, None);
+                self.doc.clamp_cursor();
+                self.play.total_secs = self.song_seconds();
+                self.view.scroll_to_cursor = true;
+                done
+            }
+        };
         Ok(format!(
-            "{done}\nThe person pressed Apply. The change is in the open score, which is not saved \
-             yet."
+            "{done}\nThe person pressed Apply. It is in Adua now, not saved yet."
         ))
     }
 
@@ -247,10 +304,11 @@ impl App {
             .show(ctx, |ui| {
                 ui.set_width(460.0);
                 let text = |t: String| RichText::new(t).size(15.5);
-                ui.label(text(format!(
-                    "An AI app asks to change \"{}\":",
-                    asked.title
-                )));
+                let what = match asked.base {
+                    Base::NewChart => "An AI app asks to make a new chord chart:".to_string(),
+                    _ => format!("An AI app asks to change \"{}\":", asked.title),
+                };
+                ui.label(text(what));
                 ui.add_space(6.0);
                 egui::ScrollArea::vertical()
                     .max_height(220.0)
@@ -259,10 +317,12 @@ impl App {
                     });
                 ui.add_space(6.0);
                 ui.label(
-                    RichText::new(
+                    RichText::new(if matches!(asked.base, Base::NewChart) {
+                        "Apply opens it in a new tab. Nothing is saved until you save."
+                    } else {
                         "Apply makes it one step, which Undo takes back. Nothing is saved until \
-                         you save.",
-                    )
+                         you save."
+                    })
                     .size(13.5)
                     .color(Color32::from_gray(170)),
                 );

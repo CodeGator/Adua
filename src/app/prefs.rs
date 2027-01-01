@@ -441,14 +441,14 @@ fn mcp_page(ui: &mut Ui, on: &mut bool, write: &mut bool, open: &mut bool) {
     });
     note(
         ui,
-        "They can set chord names, transpose, add a track and rewrite bars. Each change is saved as a new file beside the score; your file is never written.",
+        "They can set chord names, transpose, add a track, rewrite bars, and make or change chord charts. A change is saved as a new file beside yours; your file is never written.",
     );
     row_w(ui, LABEL_W, "Let them use the open score:", |ui| {
         ui.add_enabled_ui(*on, |ui| switch(ui, open));
     });
     note(
         ui,
-        "They can read the score showing in Adua, unsaved changes too, and ask to change it. Adua shows each change and does nothing until you press Apply.",
+        "They can read the score or chart showing in Adua, unsaved changes too, and ask to change it. Adua shows each change and does nothing until you press Apply.",
     );
     if *on {
         let program =

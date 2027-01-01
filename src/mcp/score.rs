@@ -65,7 +65,7 @@ pub fn list() -> Value {
         tool(
             "read_chart",
             "Read a chord chart",
-            "An Adua chord chart (.gcx): its title, key, capo, tempo, the order its sections are played, each section's words with chord names, and the capo frets with the easiest shapes. Charts can't be changed through these tools.",
+            "An Adua chord chart (.gcx): its title, key, capo, tempo, the order its sections are played, each section's words with chord names, and the capo frets with the easiest shapes. write_chart changes one.",
             json!({ "path": { "type": "string", "description": "Full path of the .gcx file, or \"open\" for the chart showing in Adua." } }),
         ),
     ])
@@ -90,7 +90,7 @@ pub fn answer(song: &Song, name: &str, args: &Value) -> Result<String, String> {
 }
 
 /// The file asked for, once it is safe to open.
-fn file_of(args: &Value) -> Result<&Path, String> {
+pub(super) fn file_of(args: &Value) -> Result<&Path, String> {
     let path = args["path"]
         .as_str()
         .filter(|p| !p.trim().is_empty())
@@ -112,7 +112,7 @@ fn file_of(args: &Value) -> Result<&Path, String> {
 pub(super) fn load(args: &Value) -> Result<Song, String> {
     let path = file_of(args)?;
     if is_chart_path(path) {
-        return Err("That is a chord chart: read it with read_chart.".into());
+        return Err("That is a chord chart: read it with read_chart, and change it with write_chart or transpose.".into());
     }
     crate::fileio::load_song(path).map_err(|e| e.to_string())
 }

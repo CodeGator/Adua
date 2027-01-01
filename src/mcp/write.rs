@@ -2,10 +2,11 @@
 //! refuses anything that would not be right as music, and saves the result as a new `.gp` file
 //! beside the original, which is never written. Nothing is half done: a refusal leaves no file.
 
+use super::chart;
 use super::notes::{beat_of, mark_words, tuplets_whole};
 use super::score::{load, note_text, number, range, track_number};
 use crate::app::addtrack;
-use crate::chart::transpose_chord;
+use crate::chart::{is_chart_path, transpose_chord};
 use crate::chordname::split_chord;
 use crate::model::*;
 use crate::num;
@@ -13,7 +14,13 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-const NAMES: [&str; 4] = ["set_chords", "transpose", "add_track", "write_bars"];
+const NAMES: [&str; 5] = [
+    "set_chords",
+    "transpose",
+    "add_track",
+    "write_bars",
+    chart::NAME,
+];
 
 /// The most chord names one call sets.
 const MOST_CHORDS: usize = 256;
@@ -69,7 +76,7 @@ pub fn list() -> Vec<Value> {
                 "description": note_help },
         }, "required": ["length"] } },
     }, "required": ["bar", "beats"] } });
-    vec![
+    let mut tools = vec![
         tool(
             "set_chords",
             "Set chord names",
@@ -92,7 +99,8 @@ pub fn list() -> Vec<Value> {
             "Transpose",
             "Moves notes and chord names up or down by half steps. Without \"track\", every track \
              but the drums, and the key signatures with them; without \"from\" and \"to\", the \
-             whole song. Refused if any note would not fit on its instrument.",
+             whole song. Refused if any note would not fit on its instrument. A chord chart \
+             (.gcx) is moved as a whole, into a new .gcx file.",
             json!({
                 "path": path,
                 "semitones": { "type": "integer", "minimum": -24, "maximum": 24,
@@ -130,11 +138,19 @@ pub fn list() -> Vec<Value> {
             }),
             json!(["path", "bars"]),
         ),
-    ]
+    ];
+    tools.push(chart::tool());
+    tools
 }
 
 /// Runs a tool on a file: what it did and where the new file is, or why nothing was saved.
 pub fn call(name: &str, args: &Value) -> Result<String, String> {
+    let for_chart = args["path"]
+        .as_str()
+        .is_some_and(|p| is_chart_path(Path::new(p)));
+    if name == chart::NAME || (name == "transpose" && for_chart) {
+        return chart::call(name, args);
+    }
     let mut song = load(args)?;
     let (done, changed) =
         change(&mut song, name, args).map_err(|why| format!("{why} Nothing was saved."))?;
@@ -166,7 +182,7 @@ pub fn change(song: &mut Song, name: &str, args: &Value) -> Done {
 // ------------------------------------------------------------------ chord names
 
 /// Whether a name reads as a chord: a root, and nothing after it but what chord names are made of.
-fn is_chord(name: &str) -> bool {
+pub(super) fn is_chord(name: &str) -> bool {
     let Some((_, rest, _)) = split_chord(name) else {
         return false;
     };
@@ -717,7 +733,7 @@ fn music(song: &Song, ti: usize) -> Music {
 }
 
 /// Takes the first free name for a changed copy of `source`, and makes the empty file.
-fn free_name(source: &Path) -> Result<PathBuf, String> {
+pub(super) fn free_name(source: &Path, extension: &str) -> Result<PathBuf, String> {
     let stem = source
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -729,9 +745,9 @@ fn free_name(source: &Path) -> Result<PathBuf, String> {
     };
     for n in 1..=MOST_COPIES {
         let name = if n == 1 {
-            format!("{stem} (edited).gp")
+            format!("{stem} (edited).{extension}")
         } else {
-            format!("{stem} (edited {n}).gp")
+            format!("{stem} (edited {n}).{extension}")
         };
         let path = source.with_file_name(name);
         match std::fs::OpenOptions::new()
@@ -754,7 +770,7 @@ fn free_name(source: &Path) -> Result<PathBuf, String> {
 /// Saves the changed song beside `source`, then reads it back: a file that doesn't hold the
 /// changed tracks as they were meant is removed again.
 fn save_copy(song: &Song, source: &Path, changed: &[usize]) -> Result<PathBuf, String> {
-    let path = free_name(source)?;
+    let path = free_name(source, "gp")?;
     let checked = crate::fileio::save_song(song, &path)
         .and_then(|()| crate::fileio::load_song(&path))
         .map_err(|e| format!("The new file couldn't be saved: {e}. Nothing was saved."))

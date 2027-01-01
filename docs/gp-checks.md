@@ -309,6 +309,9 @@ bars 5 and 7 (Am7, Cmaj7); the whole song transposed up 2 half steps (notes, cho
 signatures); a piano track added with a held chord in each of bars 5 to 8. All three looked right.
 To repeat it, see "The MCP server" in `docs/development.md` and save the copies in `shots/`.
 
+Also checked that day, from the tools added in 0.41.0: a drum track added (crash, hi-hat, kick and
+snare), and two bass bars rewritten with palm mutes, accents and a slide. Both looked right.
+
 ## How to repeat the check against real files
 
 The readers and writers were first tested only on files Adua wrote itself, which hid faults (a

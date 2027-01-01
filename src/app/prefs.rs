@@ -438,7 +438,7 @@ fn mcp_page(ui: &mut Ui, on: &mut bool, write: &mut bool) {
     });
     note(
         ui,
-        "They can set chord names, transpose and add a track. Each change is saved as a new file beside the score; your file is never written.",
+        "They can set chord names, transpose, add a track and rewrite bars. Each change is saved as a new file beside the score; your file is never written.",
     );
     if *on {
         let program =

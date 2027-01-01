@@ -195,7 +195,7 @@ On Windows, Adua is a windowed app, so a terminal doesn't wait for it: its messa
 ### The MCP server
 
 `adua --mcp` (`src/mcp.rs`; the reading tools in `src/mcp/score.rs`, the writing ones in
-`src/mcp/write.rs`) lets the person's own AI app read scores and save changed copies. It opens no window and writes only protocol messages to standard output, which is why
+`src/mcp/write.rs`, how a note and its marks are written in `src/mcp/notes.rs`) lets the person's own AI app read scores and save changed copies. It opens no window and writes only protocol messages to standard output, which is why
 `main` branches off to it before anything else. The messages are few, so they are handled with
 `serde_json` rather than an SDK, which would bring an async runtime. Both forms of the protocol are
 spoken: 2026-07-28 (no handshake; each request says its version) and the older `initialize` one.
@@ -206,6 +206,9 @@ spoken: 2026-07-28 (no handshake; each request says its version) and the older `
 - A writing tool changes the song in memory, refuses anything not right as music, saves to a new
   `(edited).gp` name beside the source (never over a file), reads that back and removes it if the
   changed tracks differ. A new tool keeps to this: narrow, checked, nothing half done.
+- `read_bars` writes a note with the words the writing tools take (`notes.rs` has the one list).
+  A note left where it was keeps what no word says, such as its grace note; a rewritten bar keeps
+  chord names, lyrics and text at the same time in the bar.
 - A transposed note is placed with `place_near` (`adua-model`), as the window's Transpose does; the
   server refuses where the window drops a note, and moves chord names, which the window doesn't.
 - Network and device paths are refused before the file is touched, as opening one signs in to that

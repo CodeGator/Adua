@@ -245,16 +245,17 @@ saved at all, so it needs no file format.
 ## MCP server
 
 - [ ] The MCP server, what is left. It lets the person's own AI client work with a score. Built
-  (`adua --mcp`, see `docs/development.md`): reading a score's overview, a track's bars and what
-  Adua works out from them; and, behind a second switch, saving changed copies with chord names set,
-  notes transposed or a track added. The owner wants both asking about songs and having them changed
+  (`adua --mcp`, see `docs/development.md`): reading a score's overview, a track's bars, what Adua
+  works out from them and a chord chart; and, behind a second switch, saving changed copies with
+  chord names set, notes transposed, a track added or bars rewritten, drums and note marks included. The owner wants both asking about songs and having them changed
   (2027-01-01). Still to do:
-  - **Further narrow writes**, such as adding or changing notes in bars a track already has, drum
-    tracks, and effects on new notes. Every one is checked and refused rather than half applied.
+  - **Further narrow writes**: second voices, grace notes, beat effects (strokes, tremolo
+    picking, fades) and loudness, the song's own things (title, tempo, section names), and changing
+    chord charts. Every one is checked and refused rather than half applied.
   - **Changing the open window** as one undo step (decided 2026-12-20). The server is a program apart
     from the window, so this needs a link between them (a named pipe, say).
-  - **Reading chord charts**, and more of the Chords & Scales and key tools (now scales, chords and
-    capo frets).
+  - **More of the Chords & Scales and key tools** (now scales, chords and capo frets), such as
+    chord shapes for a tuning.
   - **Never the AI assistant:** no tool calls `ai_send` or any provider (Ollama, Claude Code, a key),
     and none reads the panel's history. The model is the caller's own, under the caller's own
     account and terms; Adua must not act as a gateway to someone's Claude sign-in. Don't add it.

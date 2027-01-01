@@ -8,6 +8,7 @@
 //! Both forms of the protocol are spoken: the one of 2026-07-28, where every request says its
 //! version itself, and the older one that begins with `initialize`.
 
+mod notes;
 mod score;
 mod write;
 
@@ -27,9 +28,10 @@ const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05
 
 /// What the AI app may tell its model about the server.
 const INSTRUCTIONS: &str = "Reads music scores on this computer with Adua: Guitar Pro, MusicXML, \
-MIDI and text tab files. Give each tool the full path of a file. Start with score_overview, then \
-read_bars or analyse. set_chords, transpose and add_track never change that file: each saves a new \
-.gp copy beside it.";
+MIDI and text tab files, and Adua's chord charts. Give each tool the full path of a file. Start with \
+score_overview, then read_bars or analyse; read a chord chart with read_chart. set_chords, \
+transpose, add_track and write_bars never change the file given: each saves a new .gp copy beside \
+it.";
 
 /// What a tool answers while Preferences doesn't allow reading.
 const SWITCHED_OFF: &str = "Reading scores is switched off in Adua. Ask the person to open Adua \
@@ -299,16 +301,18 @@ mod tests {
                 "score_overview",
                 "read_bars",
                 "analyse",
+                "read_chart",
                 "set_chords",
                 "transpose",
-                "add_track"
+                "add_track",
+                "write_bars"
             ]
         );
         let reads: Vec<bool> = tools
             .iter()
             .map(|t| t["annotations"]["readOnlyHint"] == true)
             .collect();
-        assert_eq!(reads, [true, true, true, false, false, false]);
+        assert_eq!(reads, [true, true, true, true, false, false, false, false]);
         assert_eq!(got[1]["result"]["cacheScope"], "public");
     }
 

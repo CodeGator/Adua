@@ -31,7 +31,9 @@ git history if a detail is missed.
   stays so until its eye is clicked.
 - **Preferences** is a list of pages in groups (Program, Sound, AI, Keys); `prefs::Page` names
   them, and `--show prefs4` opens the fifth.
-- **The MCP server** reads scores and saves changed copies, tried with Claude Code from a
+- **The MCP server** reads scores and chord charts and saves changed copies. In 0.41.0: rewriting
+  bars, drum tracks, note marks and reading charts (the owner checked drums and rewritten bass bars
+  in Guitar Pro 8). Before that it was tried with Claude Code from a
   development build (the owner tried reading, and checked all three changes in Guitar Pro 8). Not
   tried: from an installed copy, Claude Desktop, and "Update now" while an AI app has it running. The
   owner's Claude Code has the development build registered for all folders; a session using it holds

@@ -47,7 +47,7 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 - **Adjust how a score is laid out** in Design mode: stretch or shrink bars, drag beats sideways and choose how many bars go on each line, with a layout kept for each view.
 - **Arrange your workspace** with panels you can move, float or pop out into their own windows.
 - **Ask an assistant** (optional) about your music or about Adua, or for chords to go with your lyrics.
-- **Use your own AI app with a score** (optional, over MCP): ask Claude Code or another app that speaks it about the keys, chords, hard passages and capo frets of your files, or have it set chord names, transpose or add a track in a new copy. Your file is never written.
+- **Use your own AI app with a score** (optional, over MCP): ask Claude Code or another app that speaks it about the keys, chords, hard passages and capo frets of your files, or have it set chord names, transpose, add a track or write a chord chart. Changes go in a new copy, or wait for your Apply in the open file.
 
 The assistant uses Ollama or Claude, and nothing is sent until you ask. With Claude, your question and the related parts of your song or chart go to Anthropic; Claude Code also adds your account's email address, your operating system, the date and the top folder of your system drive. Other AI apps can't reach your scores until you switch that on; what they read goes to that app and to whoever provides its model.
 

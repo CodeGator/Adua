@@ -934,11 +934,11 @@ pub fn transpose_text(text: &str, semis: i32, flats: bool) -> String {
             out.push_str(&rest[..=open]);
             match rest[open + 1..].find(']') {
                 Some(close) => {
-                    out.push_str(&transpose_chord(
-                        &rest[open + 1..open + 1 + close],
-                        semis,
-                        flats,
-                    ));
+                    // "[[E]]" is one chord: the extra bracket stays, the chord moves.
+                    let inner = &rest[open + 1..open + 1 + close];
+                    let name = inner.trim_start_matches('[');
+                    out.push_str(&inner[..inner.len() - name.len()]);
+                    out.push_str(&transpose_chord(name, semis, flats));
                     out.push(']');
                     rest = &rest[open + 1 + close + 1..];
                 }

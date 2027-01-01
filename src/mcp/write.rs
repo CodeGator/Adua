@@ -2,9 +2,11 @@
 //! refuses anything that would not be right as music, and saves the result as a new `.gp` file
 //! beside the original, which is never written. Nothing is half done: a refusal leaves no file.
 
-use super::score::{load, number, range, track_number};
+use super::chart;
+use super::notes::{beat_of, mark_words, tuplets_whole};
+use super::score::{load, note_text, number, range, track_number};
 use crate::app::addtrack;
-use crate::chart::transpose_chord;
+use crate::chart::{is_chart_path, transpose_chord};
 use crate::chordname::split_chord;
 use crate::model::*;
 use crate::num;
@@ -12,14 +14,18 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-const NAMES: [&str; 3] = ["set_chords", "transpose", "add_track"];
+const NAMES: [&str; 5] = [
+    "set_chords",
+    "transpose",
+    "add_track",
+    "write_bars",
+    chart::NAME,
+];
 
 /// The most chord names one call sets.
 const MOST_CHORDS: usize = 256;
 /// The most beats one bar of a new track is given.
 const MOST_BEATS: usize = 64;
-/// The widest stretch between fretted notes struck together, in frets.
-const MOST_SPAN: u8 = 5;
 /// The most notes of copies made of one file.
 const MOST_COPIES: u32 = 999;
 
@@ -31,7 +37,8 @@ pub fn has(name: &str) -> bool {
 /// The tools, as `tools/list` describes them.
 pub fn list() -> Vec<Value> {
     let path = json!({ "type": "string", "description":
-        "Full path of the score file to start from. It is not changed." });
+        "Full path of the score file to start from, which is not changed; or \"open\" to change the \
+         score showing in Adua, which the person is asked to apply." });
     let bar = json!({ "type": "integer", "minimum": 1, "description": "Bar, counted from 1." });
     let tool = |name: &str, title: &str, description: &str, properties: Value, required: Value| {
         json!({
@@ -39,7 +46,8 @@ pub fn list() -> Vec<Value> {
             "title": title,
             "description": format!(
                 "{description} Saves a new .gp file beside the original, which is left as it is; \
-                 give that new path to change it further."
+                 give that new path to change it further. With \"open\" no file is saved: Adua \
+                 shows the change and makes it in the open score if the person agrees."
             ),
             "inputSchema": { "type": "object", "properties": properties, "required": required },
             "annotations": {
@@ -48,7 +56,27 @@ pub fn list() -> Vec<Value> {
         })
     };
     let instruments: Vec<&str> = offered().map(addtrack::default_name).collect();
-    vec![
+    let note_help = format!(
+        "Sounding pitches such as \"E2\" or \"F#3\" (middle C is C4); on a stringed instrument \
+         also \"string:fret\"; on drums, names such as \"Kick\", \"Snare\", \"Hi-Hat (closed)\". \
+         Marks may follow, as read_bars writes them: \"E2 palm mute accent\". The marks: {}. \
+         None for a rest.",
+        mark_words()
+    );
+    let bars = json!({ "type": "array", "items": { "type": "object", "properties": {
+        "bar": bar,
+        "beats": { "type": "array", "items": { "type": "object", "properties": {
+            "length": { "type": "integer", "enum": [1, 2, 4, 8, 16, 32, 64],
+                "description": "1 whole, 4 quarter, 8 eighth and so on." },
+            "dotted": { "type": "boolean" },
+            "double_dotted": { "type": "boolean" },
+            "tuplet": { "type": "integer", "enum": [3, 5, 6],
+                "description": "3 for a beat of a triplet." },
+            "notes": { "type": "array", "items": { "type": "string" },
+                "description": note_help },
+        }, "required": ["length"] } },
+    }, "required": ["bar", "beats"] } });
+    let mut tools = vec![
         tool(
             "set_chords",
             "Set chord names",
@@ -71,7 +99,8 @@ pub fn list() -> Vec<Value> {
             "Transpose",
             "Moves notes and chord names up or down by half steps. Without \"track\", every track \
              but the drums, and the key signatures with them; without \"from\" and \"to\", the \
-             whole song. Refused if any note would not fit on its instrument.",
+             whole song. Refused if any note would not fit on its instrument. A chord chart \
+             (.gcx) is moved as a whole, into a new .gcx file.",
             json!({
                 "path": path,
                 "semitones": { "type": "integer", "minimum": -24, "maximum": 24,
@@ -91,34 +120,40 @@ pub fn list() -> Vec<Value> {
                 "path": path,
                 "instrument": { "type": "string", "enum": instruments },
                 "name": { "type": "string", "description": "The track's name (default: the instrument's)." },
-                "bars": { "type": "array", "items": { "type": "object", "properties": {
-                    "bar": bar,
-                    "beats": { "type": "array", "items": { "type": "object", "properties": {
-                        "length": { "type": "integer", "enum": [1, 2, 4, 8, 16, 32, 64],
-                            "description": "1 whole, 4 quarter, 8 eighth and so on." },
-                        "dotted": { "type": "boolean" },
-                        "triplet": { "type": "boolean" },
-                        "notes": { "type": "array", "items": { "type": "string" }, "description":
-                            "Sounding pitches such as \"E2\" or \"F#3\" (middle C is C4); on a \
-                             stringed instrument also \"string:fret\". None for a rest." },
-                    }, "required": ["length"] } },
-                }, "required": ["bar", "beats"] } },
+                "bars": bars,
             }),
             json!(["path", "instrument", "bars"]),
         ),
-    ]
+        tool(
+            "write_bars",
+            "Write bars",
+            "Replaces the notes and rhythm of bars of a track that is there already; read them \
+             first with read_bars. Give every beat of each bar, with the marks the notes are to \
+             keep. Chord names, lyrics and text stay where they are in time, so a beat must still \
+             start there.",
+            json!({
+                "path": path,
+                "track": { "type": "integer", "minimum": 1, "description": "Track number (default 1)." },
+                "bars": bars,
+            }),
+            json!(["path", "bars"]),
+        ),
+    ];
+    tools.push(chart::tool());
+    tools
 }
 
-/// Runs a tool: what it did and where the new file is, or why nothing was saved.
+/// Runs a tool on a file: what it did and where the new file is, or why nothing was saved.
 pub fn call(name: &str, args: &Value) -> Result<String, String> {
-    let mut song = load(args)?;
-    let (done, changed) = match name {
-        "set_chords" => set_chords(&mut song, args),
-        "transpose" => transpose(&mut song, args),
-        "add_track" => add_track(&mut song, args),
-        _ => Err(format!("Unknown tool: {name}")),
+    let for_chart = args["path"]
+        .as_str()
+        .is_some_and(|p| is_chart_path(Path::new(p)));
+    if name == chart::NAME || (name == "transpose" && for_chart) {
+        return chart::call(name, args);
     }
-    .map_err(|why| format!("{why} Nothing was saved."))?;
+    let mut song = load(args)?;
+    let (done, changed) =
+        change(&mut song, name, args).map_err(|why| format!("{why} Nothing was saved."))?;
     // `load` has checked it.
     let source = Path::new(args["path"].as_str().unwrap_or_default());
     let saved = save_copy(&song, source, &changed)?;
@@ -132,10 +167,22 @@ pub fn call(name: &str, args: &Value) -> Result<String, String> {
 /// What a tool did, in words, and the tracks it changed.
 type Done = Result<(String, Vec<usize>), String>;
 
+/// Makes one tool's change to a song in memory. A refusal can leave the song half changed, so it
+/// is given a copy.
+pub fn change(song: &mut Song, name: &str, args: &Value) -> Done {
+    match name {
+        "set_chords" => set_chords(song, args),
+        "transpose" => transpose(song, args),
+        "add_track" => add_track(song, args),
+        "write_bars" => write_bars(song, args),
+        _ => Err(format!("Unknown tool: {name}")),
+    }
+}
+
 // ------------------------------------------------------------------ chord names
 
 /// Whether a name reads as a chord: a root, and nothing after it but what chord names are made of.
-fn is_chord(name: &str) -> bool {
+pub(super) fn is_chord(name: &str) -> bool {
     let Some((_, rest, _)) = split_chord(name) else {
         return false;
     };
@@ -220,21 +267,32 @@ fn set_chords(song: &mut Song, args: &Value) -> Done {
 
 // ------------------------------------------------------------------- transpose
 
-/// The tied notes that don't follow the same note: (bar, voice, beat, string).
-fn broken_ties(track: &Track) -> BTreeSet<(usize, usize, usize, u8)> {
+/// The notes joined to another that isn't there: a tie that doesn't follow the same note, and a
+/// hammer-on or slide with no note next on its string. Each is (bar, voice, beat, string).
+fn broken_links(track: &Track) -> BTreeSet<(usize, usize, usize, u8)> {
     let mut broken = BTreeSet::new();
     for v in 0..STORED_VOICES {
         let mut before: Vec<(u8, u8)> = vec![];
+        let mut onward: Vec<(usize, usize, usize, u8)> = vec![];
         for (bi, bar) in track.bars.iter().enumerate() {
             for (j, beat) in bar.voice(v).iter().enumerate() {
+                broken.extend(
+                    onward
+                        .drain(..)
+                        .filter(|from| !beat.notes.iter().any(|n| n.string == from.3)),
+                );
                 for n in &beat.notes {
                     if n.tie && !before.contains(&(n.string, n.fret)) {
                         broken.insert((bi, v, j, n.string));
+                    }
+                    if n.hammer || n.slide {
+                        onward.push((bi, v, j, n.string));
                     }
                 }
                 before = beat.notes.iter().map(|n| (n.string, n.fret)).collect();
             }
         }
+        broken.extend(onward);
     }
     broken
 }
@@ -299,7 +357,7 @@ fn transpose_track(
             ));
         }
     }
-    let broken_before = broken_ties(track);
+    let broken_before = broken_links(track);
     let open = track.open_pitches();
     let frets = track.frets;
     let mut changed = 0;
@@ -340,9 +398,9 @@ fn transpose_track(
             }
         }
     }
-    if let Some((bi, ..)) = broken_ties(track).difference(&broken_before).next() {
+    if let Some((bi, ..)) = broken_links(track).difference(&broken_before).next() {
         return Err(format!(
-            "A tied note in bar {} of \"{name}\" would no longer match the one it is tied to. \
+            "A tie, hammer-on or slide in bar {} of \"{name}\" would no longer join two notes. \
              Include both bars in the range.",
             bi + 1
         ));
@@ -414,204 +472,171 @@ fn transpose(song: &mut Song, args: &Value) -> Done {
     ))
 }
 
-// ------------------------------------------------------------------- new track
+// ------------------------------------------------------------------ whole bars
 
 /// The instruments a track can be added for.
 fn offered() -> impl Iterator<Item = Instrument> {
     InstrumentType::ALL
         .into_iter()
-        .filter(|k| *k != InstrumentType::Drums)
         .flat_map(addtrack::groups)
         .flat_map(|g| g.1)
         .map(|entry| entry.0)
 }
 
-/// A pitch such as "E2" or "F#3" as a MIDI number (middle C, C4, is 60).
-fn pitch_of(text: &str) -> Option<i32> {
-    let mut chars = text.chars();
-    let base = match chars.next()?.to_ascii_uppercase() {
-        'C' => 0,
-        'D' => 2,
-        'E' => 4,
-        'F' => 5,
-        'G' => 7,
-        'A' => 9,
-        'B' => 11,
-        _ => return None,
-    };
-    let rest = chars.as_str();
-    let (bend, octave) = if let Some(o) = rest.strip_prefix(['#', '\u{266F}']) {
-        (1, o)
-    } else if let Some(o) = rest.strip_prefix(['b', '\u{266D}']) {
-        (-1, o)
-    } else {
-        (0, rest)
-    };
-    let octave: i32 = octave.parse().ok().filter(|o| (-1..=9).contains(o))?;
-    Some((octave + 1) * 12 + base + bend)
-}
-
-/// A note as asked for: a pitch, a string and fret, or both as `read_bars` writes them.
-#[derive(Clone, Copy)]
-struct Asked {
-    pitch: Option<i32>,
-    place: Option<(usize, i32)>,
-}
-
-fn asked(text: &str) -> Option<Asked> {
-    let place = |t: &str| {
-        let (s, f) = t.split_once(':')?;
-        Some((
-            s.trim().parse::<usize>().ok()?,
-            f.trim().parse::<i32>().ok()?,
-        ))
-    };
-    let text = text.trim();
-    if let Some((pitch, rest)) = text.split_once('(') {
-        return Some(Asked {
-            pitch: Some(pitch_of(pitch.trim())?),
-            place: Some(place(rest.strip_suffix(')')?)?),
-        });
+/// The beats of one bar as asked for, checked against the bar's length. `old` is what the bar
+/// holds now.
+fn bar_of(
+    track: &Track,
+    master: &MasterBar,
+    bar: usize,
+    entry: &Value,
+    old: &[Beat],
+) -> Result<Vec<Beat>, String> {
+    let specs = entry["beats"]
+        .as_array()
+        .filter(|b| !b.is_empty() && b.len() <= MOST_BEATS)
+        .ok_or_else(|| format!("Bar {bar} needs from 1 to {MOST_BEATS} \"beats\"."))?;
+    let mut beats: Vec<Beat> = vec![];
+    let mut total = 0;
+    for spec in specs {
+        let beat = beat_of(track, spec, old, total).map_err(|why| format!("Bar {bar}: {why}"))?;
+        total += beat.ticks();
+        beats.push(beat);
     }
-    match place(text) {
-        Some(p) => Some(Asked {
-            pitch: None,
-            place: Some(p),
-        }),
-        None => pitch_of(text).map(|p| Asked {
-            pitch: Some(p),
-            place: None,
-        }),
-    }
-}
-
-/// Puts each pitch on a string of its own, lowest frets first, with the fretted notes within
-/// reach of each other when `reach` says so. `tries` bounds the search.
-fn fingering(
-    open: &[i32],
-    frets: u8,
-    pitches: &[i32],
-    reach: bool,
-    taken: &mut Vec<(u8, u8)>,
-    tries: &mut u32,
-) -> bool {
-    let Some((&pitch, rest)) = pitches.split_first() else {
-        return !reach || within_reach(taken);
-    };
-    let mut strings: Vec<(i32, usize)> = (0..open.len())
-        .map(|s| (pitch - open[s], s))
-        .filter(|&(f, s)| {
-            (0..=i32::from(frets)).contains(&f) && !taken.iter().any(|t| usize::from(t.0) == s)
-        })
-        .collect();
-    strings.sort_unstable();
-    for (fret, string) in strings {
-        if *tries == 0 {
-            return false;
-        }
-        *tries -= 1;
-        taken.push((num::fit::<u8>(string), num::fit::<u8>(fret)));
-        if fingering(open, frets, rest, reach, taken, tries) {
-            return true;
-        }
-        taken.pop();
-    }
-    false
-}
-
-fn within_reach(places: &[(u8, u8)]) -> bool {
-    let fretted = places.iter().map(|p| p.1).filter(|&f| f > 0);
-    match (fretted.clone().min(), fretted.max()) {
-        (Some(low), Some(high)) => high - low <= MOST_SPAN,
-        _ => true,
-    }
-}
-
-/// The notes of one beat of a new track, placed on its strings.
-fn place_beat(track: &Track, names: &[&str]) -> Result<Vec<Note>, String> {
-    let open = track.open_pitches();
-    let frets = track.frets;
-    let stringed = track.has_strings();
-    let mut places: Vec<(u8, u8)> = vec![];
-    let mut loose = vec![];
-    for &name in names {
-        let a = asked(name)
-            .ok_or_else(|| format!("\"{name}\" isn't a note (write a pitch such as \"E2\")."))?;
-        match a.place.filter(|_| stringed) {
-            Some((string, fret)) => {
-                let s = string
-                    .checked_sub(1)
-                    .filter(|&s| s < open.len() && (0..=i32::from(frets)).contains(&fret))
-                    .ok_or_else(|| format!("There is no string {string} fret {fret}."))?;
-                if a.pitch.is_some_and(|p| p != open[s] + fret) {
-                    return Err(format!(
-                        "\"{name}\": that string and fret sound another pitch."
-                    ));
-                }
-                if places.iter().any(|p| usize::from(p.0) == s) {
-                    return Err(format!("Two notes are on string {string} at once."));
-                }
-                places.push((num::fit::<u8>(s), num::fit::<u8>(fret)));
-            }
-            None => loose.push(a.pitch.ok_or_else(|| {
-                format!("\"{name}\": give a pitch, as this instrument has no frets.")
-            })?),
-        }
-    }
-    loose.sort_unstable_by(|a, b| b.cmp(a));
-    let mut tries = 10_000;
-    if names.len() > open.len()
-        || !fingering(&open, frets, &loose, stringed, &mut places, &mut tries)
-        || (stringed && !within_reach(&places))
-    {
+    // A pickup bar may be short.
+    let fits = total == master.ticks() || (master.pickup && total < master.ticks());
+    if !fits {
         return Err(format!(
-            "{} can't be played together on this instrument.",
-            names.join(" + ")
+            "Bar {bar} is in {}/{}, but its beats are {} that.",
+            master.num,
+            master.den,
+            if total > master.ticks() {
+                "longer than"
+            } else {
+                "shorter than"
+            }
         ));
     }
-    let mut notes: Vec<Note> = places.into_iter().map(|(s, f)| Note::new(s, f)).collect();
-    notes.sort_by_key(|n| n.string);
-    Ok(notes)
-}
-
-fn beat_of(track: &Track, spec: &Value) -> Result<Beat, String> {
-    let dur = match spec["length"].as_u64() {
-        Some(1) => Dur::Whole,
-        Some(2) => Dur::Half,
-        Some(4) => Dur::Quarter,
-        Some(8) => Dur::Eighth,
-        Some(16) => Dur::Sixteenth,
-        Some(32) => Dur::ThirtySecond,
-        Some(64) => Dur::SixtyFourth,
-        _ => return Err("Every beat needs a \"length\": 1, 2, 4, 8, 16, 32 or 64.".into()),
-    };
-    let mut beat = Beat::rest(dur);
-    beat.dotted = spec["dotted"].as_bool().unwrap_or(false);
-    if spec["triplet"].as_bool().unwrap_or(false) {
-        beat.tuplet = 3;
+    if !tuplets_whole(&beats) {
+        return Err(format!("Bar {bar} has a tuplet that isn't complete."));
     }
-    let names: Vec<&str> = match &spec["notes"] {
-        Value::Null => vec![],
-        notes => notes
-            .as_array()
-            .and_then(|a| a.iter().map(Value::as_str).collect())
-            .ok_or("\"notes\" is a list of pitches, such as [\"E2\"].")?,
-    };
-    beat.notes = place_beat(track, &names)?;
-    Ok(beat)
+    Ok(beats)
 }
 
-/// Whether every run of triplet beats fills a whole number of its shortest value's pairs, as a
-/// complete triplet does.
-fn triplets_whole(beats: &[Beat]) -> bool {
-    beats.split(|b| b.tuplet != 3).all(|run| {
-        let total: u32 = run.iter().map(Beat::ticks).sum();
-        run.iter()
-            .map(|b| b.dur.ticks())
-            .min()
-            .is_none_or(|shortest| total.is_multiple_of(2 * shortest))
-    })
+/// The bars given, each with its number, none twice.
+fn given_bars(args: &Value, bars: usize) -> Result<Vec<(usize, &Value)>, String> {
+    let given = args["bars"]
+        .as_array()
+        .filter(|b| !b.is_empty() && b.len() <= bars)
+        .ok_or_else(|| format!("Give \"bars\": from 1 to {bars} of them."))?;
+    let mut seen = BTreeSet::new();
+    let mut out = vec![];
+    for entry in given {
+        let bar = number(entry, "bar")?.ok_or("Every bar needs its number, \"bar\".")?;
+        if bar > bars {
+            return Err(format!("There is no bar {bar}: the score has {bars}."));
+        }
+        if !seen.insert(bar) {
+            return Err(format!("Bar {bar} is given twice."));
+        }
+        out.push((bar, entry));
+    }
+    Ok(out)
 }
+
+/// The first thing written over a beat of `old` that the new beats have no place for.
+fn left_out(old: &[Beat], new: &[Beat]) -> Option<(usize, &'static str)> {
+    let mut starts = BTreeSet::new();
+    let mut tick = 0;
+    for beat in new {
+        starts.insert(tick);
+        tick += beat.ticks();
+    }
+    let mut tick = 0;
+    for (j, beat) in old.iter().enumerate() {
+        let what = if beat.chord.is_some() {
+            Some("a chord name")
+        } else if beat.lyric.is_some() {
+            Some("a word of the lyrics")
+        } else if beat.text.is_some() {
+            Some("text")
+        } else if beat.fx.mix.is_some() {
+            Some("a change of volume or effects")
+        } else {
+            None
+        };
+        if let Some(what) = what.filter(|_| !starts.contains(&tick)) {
+            return Some((j + 1, what));
+        }
+        tick += beat.ticks();
+    }
+    None
+}
+
+fn write_bars(song: &mut Song, args: &Value) -> Done {
+    let (number_of, ti) = track_number(song, args)?;
+    let track = &song.tracks[ti];
+    let given = given_bars(args, song.bar_count())?;
+    let mut written = vec![];
+    for (bar, entry) in given {
+        let target = &track.bars[bar - 1];
+        if target.simile != Simile::None {
+            return Err(format!(
+                "Bar {bar} is a repeat sign, so it has no beats of its own."
+            ));
+        }
+        if (1..STORED_VOICES).any(|v| target.voice_used(v)) {
+            return Err(format!(
+                "Bar {bar} has a second voice, which this tool can't rewrite."
+            ));
+        }
+        let beats = bar_of(track, &song.master[bar - 1], bar, entry, &target.beats)?;
+        if let Some((beat, what)) = left_out(&target.beats, &beats) {
+            return Err(format!(
+                "Bar {bar} has {what} on beat {beat}, so a beat must still start there."
+            ));
+        }
+        written.push((bar, beats));
+    }
+
+    let before = broken_links(track);
+    let track = &mut song.tracks[ti];
+    let mut notes = 0;
+    let mut bars = vec![];
+    for (bar, beats) in written {
+        notes += beats.iter().map(|b| b.notes.len()).sum::<usize>();
+        track.bars[bar - 1].beats = beats;
+        bars.push(bar);
+    }
+    if let Some((bi, ..)) = broken_links(track).difference(&before).next() {
+        return Err(format!(
+            "A tie, hammer-on or slide in bar {} would not join two notes: the note it leads from \
+             or to isn't there on the same string. Write both as string:fret to say which.",
+            bi + 1
+        ));
+    }
+    let listed: Vec<String> = bars.iter().map(usize::to_string).collect();
+    let mut done = format!(
+        "Rewrote bar {} of track {number_of} \"{}\": {notes} notes.",
+        listed.join(", "),
+        track.name
+    );
+    let repeats: Vec<String> = (0..track.bars.len())
+        .filter(|&k| {
+            track.bars[k].simile != Simile::None && bars.contains(&(source_of(track, k) + 1))
+        })
+        .map(|k| (k + 1).to_string())
+        .collect();
+    if !repeats.is_empty() {
+        done.push_str(&format!(
+            " Bar {} repeats one of them with a sign, so it plays the new notes too.",
+            repeats.join(", ")
+        ));
+    }
+    Ok((done, vec![ti]))
+}
+
+// ------------------------------------------------------------------- new track
 
 fn add_track(song: &mut Song, args: &Value) -> Done {
     let wanted = args["instrument"].as_str().unwrap_or_default().trim();
@@ -643,50 +668,20 @@ fn add_track(song: &mut Song, args: &Value) -> Done {
     track.color = TRACK_COLORS[song.tracks.len() % TRACK_COLORS.len()];
     track.bars = (0..bars).map(|_| Bar::empty()).collect();
 
-    let given = args["bars"]
-        .as_array()
-        .filter(|b| !b.is_empty() && b.len() <= bars)
-        .ok_or_else(|| format!("Give \"bars\": from 1 to {bars} of them."))?;
-    let mut seen = BTreeSet::new();
     let mut notes = 0;
-    for entry in given {
-        let bar = number(entry, "bar")?.ok_or("Every bar needs its number, \"bar\".")?;
-        if bar > bars {
-            return Err(format!("There is no bar {bar}: the score has {bars}."));
-        }
-        if !seen.insert(bar) {
-            return Err(format!("Bar {bar} is given twice."));
-        }
-        let beats = entry["beats"]
-            .as_array()
-            .filter(|b| !b.is_empty() && b.len() <= MOST_BEATS)
-            .ok_or_else(|| format!("Bar {bar} needs from 1 to {MOST_BEATS} \"beats\"."))?;
-        let beats: Vec<Beat> = beats
-            .iter()
-            .map(|b| beat_of(&track, b))
-            .collect::<Result<_, _>>()
-            .map_err(|why| format!("Bar {bar}: {why}"))?;
-        let master = &song.master[bar - 1];
-        let total: u32 = beats.iter().map(Beat::ticks).sum();
-        // A pickup bar may be short.
-        let fits = total == master.ticks() || (master.pickup && total < master.ticks());
-        if !fits {
-            return Err(format!(
-                "Bar {bar} is in {}/{}, but its beats are {} that.",
-                master.num,
-                master.den,
-                if total > master.ticks() {
-                    "longer than"
-                } else {
-                    "shorter than"
-                }
-            ));
-        }
-        if !triplets_whole(&beats) {
-            return Err(format!("Bar {bar} has a triplet that isn't complete."));
-        }
+    let mut filled = 0;
+    for (bar, entry) in given_bars(args, bars)? {
+        let beats = bar_of(&track, &song.master[bar - 1], bar, entry, &[])?;
         notes += beats.iter().map(|b| b.notes.len()).sum::<usize>();
+        filled += 1;
         track.bars[bar - 1] = Bar::new(beats);
+    }
+    if let Some((bi, ..)) = broken_links(&track).first() {
+        return Err(format!(
+            "A tie, hammer-on or slide in bar {} doesn't join two notes on one string. Write both \
+             as string:fret to say which.",
+            bi + 1
+        ));
     }
     if notes == 0 {
         return Err("The new track would have no notes.".into());
@@ -699,7 +694,7 @@ fn add_track(song: &mut Song, args: &Value) -> Done {
             "Added track {} \"{name}\" ({}), {notes} notes in {} bars.",
             ti + 1,
             instrument.name(),
-            seen.len()
+            filled
         ),
         vec![ti],
     ))
@@ -707,8 +702,9 @@ fn add_track(song: &mut Song, args: &Value) -> Done {
 
 // ---------------------------------------------------------------------- saving
 
-/// A beat's place (bar, voice, ticks from the bar's start) and what is there (pitches, chord name).
-type Music = BTreeMap<(usize, usize, u32), (Vec<u8>, Option<String>)>;
+/// A beat's place (bar, voice, ticks from the bar's start) and what is there: each note's pitch
+/// and how it is written out, and the chord name.
+type Music = BTreeMap<(usize, usize, u32), (Vec<(u8, String)>, Option<String>)>;
 
 /// What of a track must be in the saved file: each beat with notes or a chord name.
 fn music(song: &Song, ti: usize) -> Music {
@@ -721,9 +717,13 @@ fn music(song: &Song, ti: usize) -> Music {
             let mut tick = 0;
             for beat in bar.voice(v) {
                 if !beat.notes.is_empty() || beat.chord.is_some() {
-                    let mut pitches: Vec<u8> = beat.notes.iter().map(|n| track.pitch(n)).collect();
-                    pitches.sort_unstable();
-                    out.insert((bi, v, tick), (pitches, beat.chord.clone()));
+                    let mut notes: Vec<(u8, String)> = beat
+                        .notes
+                        .iter()
+                        .map(|n| (track.pitch(n), note_text(track, n, false)))
+                        .collect();
+                    notes.sort_unstable();
+                    out.insert((bi, v, tick), (notes, beat.chord.clone()));
                 }
                 tick += beat.ticks();
             }
@@ -733,7 +733,7 @@ fn music(song: &Song, ti: usize) -> Music {
 }
 
 /// Takes the first free name for a changed copy of `source`, and makes the empty file.
-fn free_name(source: &Path) -> Result<PathBuf, String> {
+pub(super) fn free_name(source: &Path, extension: &str) -> Result<PathBuf, String> {
     let stem = source
         .file_stem()
         .map(|s| s.to_string_lossy().into_owned())
@@ -745,9 +745,9 @@ fn free_name(source: &Path) -> Result<PathBuf, String> {
     };
     for n in 1..=MOST_COPIES {
         let name = if n == 1 {
-            format!("{stem} (edited).gp")
+            format!("{stem} (edited).{extension}")
         } else {
-            format!("{stem} (edited {n}).gp")
+            format!("{stem} (edited {n}).{extension}")
         };
         let path = source.with_file_name(name);
         match std::fs::OpenOptions::new()
@@ -770,7 +770,7 @@ fn free_name(source: &Path) -> Result<PathBuf, String> {
 /// Saves the changed song beside `source`, then reads it back: a file that doesn't hold the
 /// changed tracks as they were meant is removed again.
 fn save_copy(song: &Song, source: &Path, changed: &[usize]) -> Result<PathBuf, String> {
-    let path = free_name(source)?;
+    let path = free_name(source, "gp")?;
     let checked = crate::fileio::save_song(song, &path)
         .and_then(|()| crate::fileio::load_song(&path))
         .map_err(|e| format!("The new file couldn't be saved: {e}. Nothing was saved."))
@@ -823,7 +823,11 @@ mod tests {
     }
 
     fn pitches(song: &Song, ti: usize) -> Vec<u8> {
-        music(song, ti).into_values().flat_map(|m| m.0).collect()
+        music(song, ti)
+            .into_values()
+            .flat_map(|m| m.0)
+            .map(|n| n.0)
+            .collect()
     }
 
     #[test]
@@ -892,7 +896,7 @@ mod tests {
         });
         let args = json!({ "path": path, "semitones": 2, "track": 1, "from": 2, "to": 2 });
         let why = call("transpose", &args).unwrap_err();
-        assert!(why.contains("tied note in bar 2"), "{why}");
+        assert!(why.contains("in bar 2"), "{why}");
         let args = json!({ "path": path, "semitones": 2, "track": 1, "from": 1, "to": 2 });
         call("transpose", &args).unwrap();
         let _ = std::fs::remove_dir_all(folder);
@@ -969,6 +973,108 @@ mod tests {
             assert!(why.contains(says), "{why}");
         }
         assert_eq!(files(&folder), ["Song.gp"]);
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// A whole bar of quarters, each with one note as written.
+    fn quarters(bar: usize, notes: [&str; 4]) -> Value {
+        let beats: Vec<Value> = notes
+            .iter()
+            .map(|n| json!({ "length": 4, "notes": [n] }))
+            .collect();
+        json!({ "bar": bar, "beats": beats })
+    }
+
+    #[test]
+    fn bars_are_rewritten_and_keep_what_is_written_over_them() {
+        let (folder, path) = saved("rewrite", |song| {
+            let mut first = Beat::rest(Dur::Half);
+            first.notes = vec![Note::new(2, 2)];
+            first.notes[0].grace = Some(0);
+            first.chord = Some("Am".into());
+            first.dynamic = Dynamic::Ff;
+            let mut second = Beat::rest(Dur::Half);
+            second.notes = vec![Note::new(2, 4)];
+            second.lyric = Some("walk".into());
+            song.tracks[0].bars[0] = Bar::new(vec![first, second]);
+        });
+        let args = json!({ "path": path, "bars": [quarters(1,
+            ["A3(3:2) accent", "3:4 hammer-on/pull-off", "3:5", "C4 let ring"])] });
+        let said = call("write_bars", &args).unwrap();
+        assert!(said.contains("Rewrote bar 1 of track 1"), "{said}");
+        let back = crate::fileio::load_song(&folder.join("Song (edited).gp")).unwrap();
+        let beats = &back.tracks[0].bars[0].beats;
+        // The note that stayed put kept its grace note; the marks are as given.
+        assert_eq!(beats[0].notes[0].grace, Some(0));
+        assert!(beats[0].notes[0].accent && beats[1].notes[0].hammer);
+        assert!(beats[3].notes[0].let_ring);
+        assert_eq!(beats[0].chord.as_deref(), Some("Am"));
+        assert_eq!(beats[2].lyric.as_deref(), Some("walk"));
+        // A beat takes the loudness the bar had at that point.
+        let loud: Vec<Dynamic> = beats.iter().map(|b| b.dynamic).collect();
+        assert_eq!(loud, [Dynamic::Ff, Dynamic::Ff, Dynamic::Mf, Dynamic::Mf]);
+
+        let one = json!({ "length": 1, "notes": ["3:2"] });
+        for (bars, says) in [
+            (
+                json!([{ "bar": 1, "beats": [one] }]),
+                "a word of the lyrics on beat 2",
+            ),
+            (
+                json!([quarters(2, ["3:2", "3:4", "3:5 slide", "2:5"])]),
+                "would not join",
+            ),
+            (
+                json!([quarters(2, ["3:2", "3:4", "3:5", "3:7 tie"])]),
+                "would not join",
+            ),
+            (
+                json!([quarters(2, ["3:1 harmonic", "3:4", "3:5", "3:7"])]),
+                "no natural harmonic at fret 1",
+            ),
+        ] {
+            let why = call("write_bars", &json!({ "path": path, "bars": bars })).unwrap_err();
+            assert!(why.contains(says), "{why}");
+        }
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    #[test]
+    fn a_drum_track_is_added_and_rewritten() {
+        let (folder, path) = saved("drums", |_| {});
+        let beat = |notes: Value| json!({ "length": 4, "notes": notes });
+        let groove = json!([{ "bar": 1, "beats": [
+            beat(json!(["Kick", "Hi-Hat (closed)"])),
+            beat(json!(["Snare accent", "Hi-Hat (closed)"])),
+            beat(json!(["Kick (hit)", "Hi-Hat (open)"])),
+            beat(json!(["Snare (side stick) ghost", "Crash"])),
+        ] }]);
+        let args = json!({ "path": path, "instrument": "Drums", "bars": groove });
+        call("add_track", &args).unwrap();
+        let copy = folder.join("Song (edited).gp");
+        let back = crate::fileio::load_song(&copy).unwrap();
+        assert_eq!(back.tracks[2].instrument, Instrument::Drums);
+        let mut struck = pitches(&back, 2);
+        struck.sort_unstable();
+        assert_eq!(struck, [36, 36, 37, 38, 42, 42, 46, 49]);
+
+        let args = json!({ "path": copy, "track": 3, "bars": [{ "bar": 1,
+            "beats": [{ "length": 1, "notes": ["Kick", "Ride (bell)"] }] }] });
+        call("write_bars", &args).unwrap();
+        let back = crate::fileio::load_song(&folder.join("Song (edited 2).gp")).unwrap();
+        let mut struck = pitches(&back, 2);
+        struck.sort_unstable();
+        assert_eq!(struck, [36, 53]);
+        for (notes, says) in [
+            (json!(["Cowbell"]), "isn't a drum sound"),
+            (json!(["Kick", "Kick"]), "twice"),
+            (json!(["Kick palm mute"]), "isn't something a drum note"),
+        ] {
+            let args = json!({ "path": copy, "track": 3,
+                "bars": [{ "bar": 1, "beats": [{ "length": 1, "notes": notes }] }] });
+            let why = call("write_bars", &args).unwrap_err();
+            assert!(why.contains(says), "{why}");
+        }
         let _ = std::fs::remove_dir_all(folder);
     }
 }

@@ -52,6 +52,20 @@ pub struct ChartState {
 }
 
 impl ChartState {
+    /// Puts another chart in this one's place, as one step of Undo.
+    pub fn replace(&mut self, mut next: ChordChart) {
+        next.sync_sections();
+        self.undo.push(std::mem::replace(&mut self.doc, next));
+        if self.undo.len() > 200 {
+            self.undo.remove(0);
+        }
+        self.redo.clear();
+        self.sel = self.sel.min(self.doc.sections.len().saturating_sub(1));
+        // Windows and typing begun on the old chart don't carry on into the new one.
+        (self.map_sel, self.last_field) = (None, None);
+        (self.xpose, self.suggest, self.sig) = (None, None, None);
+    }
+
     pub fn new(mut doc: ChordChart) -> ChartState {
         // The sections list shows the playing order.
         doc.sync_sections();

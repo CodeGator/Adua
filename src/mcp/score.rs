@@ -1,8 +1,9 @@
 //! The MCP server's tools: a score's outline, its bars written out note by note, and what Adua
 //! works out from the notes. They open a file, read it and answer in words; none changes it.
 
+use super::notes::marks_text;
 use crate::app::{aifacts, aitext, popups};
-use crate::chart::transpose_chord;
+use crate::chart::{ChordChart, is_chart_path, transpose_chord};
 use crate::model::*;
 use crate::num;
 use crate::{drums, keyfit};
@@ -15,7 +16,7 @@ const MOST_BARS: usize = 32;
 /// How many it gives when not told where to stop.
 const USUAL_BARS: usize = 8;
 
-const NAMES: [&str; 3] = ["score_overview", "read_bars", "analyse"];
+const NAMES: [&str; 4] = ["score_overview", "read_bars", "analyse", "read_chart"];
 
 /// Whether there is a tool of this name.
 pub fn has(name: &str) -> bool {
@@ -25,7 +26,7 @@ pub fn has(name: &str) -> bool {
 /// The tools, as `tools/list` describes them.
 pub fn list() -> Value {
     let path = json!({ "type": "string", "description":
-        "Full path of the score file (.gp, .gpx, .gp3, .gp4, .gp5, .musicxml, .mxl, .mid, .ptb, .tef or text tab)." });
+        "Full path of the score file (.gp, .gpx, .gp3, .gp4, .gp5, .musicxml, .mxl, .mid, .ptb, .tef or text tab), or \"open\" for the score showing in Adua now, unsaved changes included." });
     let track = json!({ "type": "integer", "minimum": 1, "description":
         "The track's number as score_overview lists it (default 1)." });
     let from =
@@ -61,21 +62,35 @@ pub fn list() -> Value {
             "What Adua works out from one track's notes: notes used, the scales that fit, chords spelled in the bars given by \"from\" and \"to\", and on a guitar with chord names the capo frets with the easiest shapes.",
             json!({ "path": path, "track": track, "from": from, "to": to }),
         ),
+        tool(
+            "read_chart",
+            "Read a chord chart",
+            "An Adua chord chart (.gcx): its title, key, capo, tempo, the order its sections are played, each section's words with chord names, and the capo frets with the easiest shapes. write_chart changes one.",
+            json!({ "path": { "type": "string", "description": "Full path of the .gcx file, or \"open\" for the chart showing in Adua." } }),
+        ),
     ])
 }
 
 /// Runs a tool: its answer, or why there is none.
 pub fn call(name: &str, args: &Value) -> Result<String, String> {
-    let song = load(args)?;
+    if name == "read_chart" {
+        return read_chart(args);
+    }
+    answer(&load(args)?, name, args)
+}
+
+/// What a tool that reads a score says about one.
+pub fn answer(song: &Song, name: &str, args: &Value) -> Result<String, String> {
     match name {
-        "score_overview" => Ok(overview(&song)),
-        "read_bars" => read_bars(&song, args),
-        "analyse" => analyse(&song, args),
+        "score_overview" => Ok(overview(song)),
+        "read_bars" => read_bars(song, args),
+        "analyse" => analyse(song, args),
         _ => Err(format!("Unknown tool: {name}")),
     }
 }
 
-pub(super) fn load(args: &Value) -> Result<Song, String> {
+/// The file asked for, once it is safe to open.
+pub(super) fn file_of(args: &Value) -> Result<&Path, String> {
     let path = args["path"]
         .as_str()
         .filter(|p| !p.trim().is_empty())
@@ -90,6 +105,14 @@ pub(super) fn load(args: &Value) -> Result<Song, String> {
     }
     if !path.is_absolute() {
         return Err("Give the file's full path, not a relative one.".into());
+    }
+    Ok(path)
+}
+
+pub(super) fn load(args: &Value) -> Result<Song, String> {
+    let path = file_of(args)?;
+    if is_chart_path(path) {
+        return Err("That is a chord chart: read it with read_chart, and change it with write_chart or transpose.".into());
     }
     crate::fileio::load_song(path).map_err(|e| e.to_string())
 }
@@ -240,8 +263,8 @@ fn value_number(dur: Dur) -> u32 {
     Dur::Whole.ticks() / dur.ticks()
 }
 
-/// One note as `read_bars` writes it.
-fn note_text(track: &Track, n: &Note, flats: bool) -> String {
+/// One note as `read_bars` writes it, and as the changing tools take it.
+pub(super) fn note_text(track: &Track, n: &Note, flats: bool) -> String {
     let pitch = track.pitch(n);
     let mut out = if track.instrument == Instrument::Drums {
         drums::drum_name(pitch).to_string()
@@ -250,29 +273,7 @@ fn note_text(track: &Track, n: &Note, flats: bool) -> String {
     } else {
         pitch_text(pitch, flats)
     };
-    let mut mark = |on: bool, word: &str| {
-        if on {
-            out.push(' ');
-            out.push_str(word);
-        }
-    };
-    mark(n.tie, "tie");
-    mark(n.dead, "dead");
-    mark(n.ghost, "ghost");
-    mark(n.hammer, "hammer-on/pull-off");
-    mark(n.slide, "slide");
-    mark(n.slide_in, "slide-in");
-    mark(n.slide_out, "slide-out");
-    mark(n.bend > 0, &format!("bend {} quarter tones", n.bend));
-    mark(n.vibrato, "vibrato");
-    mark(n.wide_vibrato, "wide vibrato");
-    mark(n.palm_mute, "palm mute");
-    mark(n.let_ring, "let ring");
-    mark(n.harmonic, "harmonic");
-    mark(n.pinch_harmonic, "pinch harmonic");
-    mark(n.accent || n.heavy_accent, "accent");
-    mark(n.staccato, "staccato");
-    mark(n.trill > 0, "trill");
+    out.push_str(&marks_text(n));
     out
 }
 
@@ -413,15 +414,19 @@ fn capo_facts(track: &Track) -> Option<String> {
             }
         }
     }
-    let choices = keyfit::capo_choices(&chords, track.capo);
+    capo_text(&chords, track.capo)
+}
+
+/// The easiest capo frets for these chord names, written for a capo on fret `now`.
+fn capo_text(chords: &[String], now: u8) -> Option<String> {
+    let choices = keyfit::capo_choices(chords, now);
     if choices.first()?.chords == 0 {
         return None;
     }
     let mut out = format!(
-        "Capo frets with the easiest shapes for the chord names written on this track \
-         (now capo {}). The song sounds the same with every one of these: only the shapes \
-         fingered change, so a capo here never changes the key.",
-        track.capo
+        "Capo frets with the easiest shapes for the chord names written here (now capo {now}). The \
+         song sounds the same with every one of these: only the shapes fingered change, so a capo \
+         here never changes the key."
     );
     for c in choices.iter().take(3) {
         let shapes: Vec<String> = chords
@@ -437,6 +442,72 @@ fn capo_facts(track: &Track) -> Option<String> {
         ));
     }
     Some(out)
+}
+
+fn read_chart(args: &Value) -> Result<String, String> {
+    let path = file_of(args)?;
+    if !is_chart_path(path) {
+        return Err("That isn't a chord chart (.gcx): start with score_overview.".into());
+    }
+    Ok(chart_text(
+        &ChordChart::load(path).map_err(|e| e.to_string())?,
+    ))
+}
+
+/// A chord chart, written out.
+pub fn chart_text(chart: &ChordChart) -> String {
+    let mut out = format!("Title: {}\n", chart.title);
+    for (what, value) in [
+        ("Artist", &chart.artist),
+        ("Key, as the chords are written", &chart.key),
+        ("Capo", &chart.capo),
+        ("Tuning", &chart.tuning),
+        ("Time", &chart.time),
+    ] {
+        if !value.trim().is_empty() {
+            out.push_str(&format!("{what}: {value}\n"));
+        }
+    }
+    if let Some(key) = chart.sounding_key() {
+        out.push_str(&format!("With the capo it sounds in {key}.\n"));
+    }
+    out.push_str(&format!("Tempo {} beats a minute.\n", chart.bpm));
+
+    let mut order = vec![];
+    for entry in &chart.map {
+        let Some(section) = chart.section(entry.section) else {
+            continue;
+        };
+        let mut said = section.name.clone();
+        if entry.repeat > 1 {
+            said.push_str(&format!(" (x{})", entry.repeat));
+        }
+        if let Some(tempo) = entry.tempo {
+            said.push_str(&format!(" at tempo {tempo}"));
+        }
+        order.push(said);
+    }
+    out.push_str(&format!("Played in this order: {}.\n", order.join(", ")));
+    let chords = chart.chords_used();
+    if !chords.is_empty() {
+        out.push_str(&format!("Chords used: {}.\n", chords.join(" ")));
+    }
+    out.push_str(
+        "\nIn the sections, a chord name in [brackets] stands before the syllable it is played on, \
+         and a line starting with \"|\" is a line of bars.\n",
+    );
+    for section in &chart.sections {
+        out.push_str(&format!(
+            "\n== {} ==\n{}\n",
+            section.name,
+            section.text.trim_end()
+        ));
+    }
+    let now = keyfit::capo_fret(&chart.capo).unwrap_or(0);
+    if let Some(capo) = capo_text(&chords, now) {
+        out.push_str(&format!("\n{capo}\n"));
+    }
+    out.trim_end().to_string()
 }
 
 fn analyse(song: &Song, args: &Value) -> Result<String, String> {
@@ -550,6 +621,24 @@ mod tests {
             text.contains("capo 3: 3 of 3 are open shapes (G C D)"),
             "{text}"
         );
+        let _ = std::fs::remove_file(path);
+    }
+
+    #[test]
+    fn a_chord_chart_is_read_with_its_order_and_words() {
+        let chart = ChordChart::sample();
+        let path = std::env::temp_dir().join(format!("adua-mcp-chart-{}.gcx", std::process::id()));
+        chart.save(&path).unwrap();
+        let args = json!({ "path": path });
+        let text = call("read_chart", &args).unwrap();
+        assert!(text.contains(&format!("Title: {}", chart.title)), "{text}");
+        assert!(text.contains("Played in this order: "), "{text}");
+        assert!(text.contains("Chords used: "), "{text}");
+        for section in &chart.sections {
+            assert!(text.contains(section.text.trim_end()), "{text}");
+        }
+        let why = call("score_overview", &args).unwrap_err();
+        assert!(why.contains("read_chart"), "{why}");
         let _ = std::fs::remove_file(path);
     }
 

@@ -9,9 +9,10 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.40.0, 2027-01-01 (https://github.com/CodeGator/Adua/releases/tag/v0.40.0): the
-  MCP server (`adua --mcp`), and Preferences as a list of pages. v0.39.0 brought fixes from an
-  architecture and security audit; v0.38.0 the Built-in / MIDI switch and the violin view.
+- **Released:** v0.41.0, 2027-01-01 (https://github.com/CodeGator/Adua/releases/tag/v0.41.0): the
+  MCP server works on the score or chart open in Adua, rewrites bars, writes drum tracks and note
+  marks, and reads and writes chord charts. v0.40.0 brought the MCP server (`adua --mcp`) and
+  Preferences as a list of pages; v0.39.0 fixes from an architecture and security audit.
   Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from `%APPDATA%\Adua` or
   `%APPDATA%\GuitarCraft` (the owner chose this: they are the only user). Releases 0.16.0 and later
   are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip, not
@@ -20,7 +21,7 @@ git history if a detail is missed.
   another computer without encryption, ignoring relative folders when looking for the AI programs, an
   update download that can outlive Adua, wiping the API key from memory, and a test that reads
   damaged `ptb`, `tef` and `txt` files.
-- **Not tried:** a real update through the installer re-check (an installed 0.39.0 updating to 0.40.0 would try it);
+- **Not tried:** a real update through the installer re-check (an installed 0.40.0 updating to 0.41.0 would try it);
   the Built-in / MIDI switch by ear, in Adua or Guitar Pro 8; a MIDI track with a real
   device; steel, nylon and bass with no pedals in Guitar Pro 8; the longer `.gp5` warning on screen;
   the violin view's clicks and line settings by hand (by me), and its fingering against a published
@@ -31,13 +32,16 @@ git history if a detail is missed.
   stays so until its eye is clicked.
 - **Preferences** is a list of pages in groups (Program, Sound, AI, Keys); `prefs::Page` names
   them, and `--show prefs4` opens the fifth.
-- **The MCP server** reads scores and saves changed copies, tried with Claude Code from a
+- **The MCP server** reads scores and chord charts, saves changed copies, and works on the score
+  open in Adua (each change waits for Apply; the owner tried one in the real window). In 0.41.0: the open score, rewriting bars, drum
+  tracks, note marks, and reading and writing chord charts (writing charts is not yet tried with an AI app or in the real window; the owner checked drums and rewritten bass bars
+  in Guitar Pro 8). Before that it was tried with Claude Code from a
   development build (the owner tried reading, and checked all three changes in Guitar Pro 8). Not
   tried: from an installed copy, Claude Desktop, and "Update now" while an AI app has it running. The
   owner's Claude Code has the development build registered for all folders; a session using it holds
   `adua.exe` and blocks a rebuild.
-- **Working branch:** `0.40.0`, made from `main` after 0.39.0; version bumped to 0.40.0.
-  **Branches on GitHub:** `main`, `release`, `0.40.0`.
+- **Working branch:** `0.41.0`, made from `main` after 0.40.0; version bumped to 0.41.0.
+  **Branches on GitHub:** `main`, `release`, `0.41.0`.
 - **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
   `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
   `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,

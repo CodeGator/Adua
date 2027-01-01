@@ -14,7 +14,7 @@ mod audionotes;
 mod automation;
 mod batch;
 mod bottom;
-mod chartstyle;
+pub(crate) mod chartstyle;
 mod chartsuggest;
 mod chartui;
 mod chartxpose;
@@ -44,6 +44,7 @@ mod keyfitui;
 mod keys;
 mod kitview;
 mod markupui;
+mod mcplink;
 mod menus;
 mod notice;
 mod palette;
@@ -220,6 +221,8 @@ pub struct App {
     tools: state::ToolWindows,
     /// The first-run tour.
     tour: tour::Tour,
+    /// What an AI app asks about the score showing.
+    link: mcplink::Link,
 }
 
 /// A file's name, without its folders.
@@ -504,6 +507,7 @@ impl App {
                 set_list: None,
             },
             tour: Default::default(),
+            link: Default::default(),
         };
         if own_settings {
             let layout = dock::load();

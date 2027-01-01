@@ -3,18 +3,25 @@
 //! and reads the replies from its output, which nothing else may be written to.
 //!
 //! Its tools read a score (`mcp/score.rs`) or save a changed copy of one (`mcp/write.rs`), each
-//! only while Preferences allows it. It never calls any AI provider: the model is the caller's.
+//! only while Preferences allows it. Asked for the score that is open in Adua, it passes the
+//! request to the window (`mcp/link.rs`). It never calls any AI provider: the model is the
+//! caller's.
 //!
 //! Both forms of the protocol are spoken: the one of 2026-07-28, where every request says its
 //! version itself, and the older one that begins with `initialize`.
 
-mod score;
-mod write;
+pub(crate) mod chart;
+pub(crate) mod link;
+mod notes;
+pub(crate) mod score;
+pub(crate) mod write;
 
 use crate::surroundings::settings_dir;
+use link::Unanswered;
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 /// The argument that starts the server.
@@ -27,9 +34,11 @@ const LEGACY: [&str; 4] = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05
 
 /// What the AI app may tell its model about the server.
 const INSTRUCTIONS: &str = "Reads music scores on this computer with Adua: Guitar Pro, MusicXML, \
-MIDI and text tab files. Give each tool the full path of a file. Start with score_overview, then \
-read_bars or analyse. set_chords, transpose and add_track never change that file: each saves a new \
-.gp copy beside it.";
+MIDI and text tab files, and Adua's chord charts. Give each tool the full path of a file. Start with \
+score_overview, then read_bars or analyse; read a chord chart with read_chart. set_chords, \
+transpose, add_track, write_bars and write_chart never change the file given: each saves a new \
+copy beside it (write_chart can also make a new chart). Give \"open\" as the path for the score the person has open in Adua: then a change is shown to \
+them and made there if they press Apply, and nothing is saved.";
 
 /// What a tool answers while Preferences doesn't allow reading.
 const SWITCHED_OFF: &str = "Reading scores is switched off in Adua. Ask the person to open Adua \
@@ -39,12 +48,29 @@ and turn on Preferences > Other AI Apps > Let them read scores, then try again."
 const NOT_SAVING: &str = "Adua may read scores but not save changed copies. Ask the person to open \
 Adua and turn on Preferences > Other AI Apps > Let them make changed copies, then try again.";
 
-/// What Preferences allows, each step including those before it.
-#[derive(Clone, Copy, PartialEq, PartialOrd, Debug)]
-enum Allowed {
-    Nothing,
-    Reading,
-    Copies,
+/// What a tool answers while Preferences doesn't allow work on the open score.
+const NOT_OPEN: &str = "Working with the score open in Adua is switched off. Ask the person to turn \
+on Preferences > Other AI Apps > Let them use the open score, then try again.";
+
+/// What a tool answers when no window is there to ask.
+const NO_WINDOW: &str = "No Adua window is answering. Ask the person to start Adua and open the \
+score, with Preferences > Other AI Apps > Let them use the open score switched on.";
+
+/// What a change answers while the person hasn't pressed Apply or Cancel.
+const STILL_ASKING: &str = "Adua is showing the change and waiting for the person to press Apply or \
+Cancel. Nothing has changed yet. Ask them which they pressed, or read the open score to see.";
+
+/// How long the window has to answer a question, and the person to answer a change. An AI app
+/// gives up on a tool that takes about a minute.
+const QUICK: Duration = Duration::from_secs(20);
+const PERSON: Duration = Duration::from_secs(50);
+
+/// What Preferences allows. Saving copies and working on the open score each need reading.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+struct Allowed {
+    reading: bool,
+    copies: bool,
+    open: bool,
 }
 
 /// The file, in the settings folder, whose change tells running servers to end.
@@ -56,7 +82,12 @@ pub fn run() {
         end_when_asked(dir.join(STOP));
     }
     // An error here means the other end has gone, which ends the server either way.
-    let _ = serve(std::io::stdin().lock(), std::io::stdout().lock(), &allowed);
+    let _ = serve(
+        std::io::stdin().lock(),
+        std::io::stdout().lock(),
+        &allowed,
+        &ask_window,
+    );
 }
 
 /// Asks every running server to end, so that the installer can replace the program.
@@ -95,18 +126,48 @@ fn allowed() -> Allowed {
         .and_then(|dir| std::fs::read(dir.join("preferences.json")).ok())
         .and_then(|data| serde_json::from_slice::<Value>(&data).ok())
         .unwrap_or_default();
-    match (&prefs["mcp_on"], &prefs["mcp_write"]) {
-        (Value::Bool(true), Value::Bool(true)) => Allowed::Copies,
-        (Value::Bool(true), _) => Allowed::Reading,
-        _ => Allowed::Nothing,
+    let on = |name: &str| prefs[name] == true;
+    let reading = on("mcp_on");
+    Allowed {
+        reading,
+        copies: reading && on("mcp_write"),
+        open: reading && on("mcp_open"),
     }
 }
+
+/// Runs a tool on the score open in an Adua window.
+fn ask_window(tool: &str, arguments: &Value) -> Result<String, String> {
+    static ASKED: AtomicU32 = AtomicU32::new(0);
+    let asker = format!(
+        "{}-{}",
+        std::process::id(),
+        ASKED.fetch_add(1, Ordering::Relaxed)
+    );
+    let dir = link::folder().ok_or(NO_WINDOW)?;
+    let changes = write::has(tool);
+    let wait = if changes { PERSON } else { QUICK };
+    match link::ask(&dir, &asker, tool, arguments, wait) {
+        Ok(said) => said,
+        Err(Unanswered::NoWindow) => Err(NO_WINDOW.into()),
+        Err(Unanswered::Closed) => Err("Adua was closed, or the switch turned off, before it \
+                                        answered. Nothing was changed."
+            .into()),
+        Err(Unanswered::Waiting) if changes => Ok(STILL_ASKING.into()),
+        Err(Unanswered::Waiting) => {
+            Err("Adua didn't answer in time. Ask the person whether it is busy.".into())
+        }
+    }
+}
+
+/// How a request for the open score is passed on.
+type Window<'a> = &'a dyn Fn(&str, &Value) -> Result<String, String>;
 
 /// Reads requests from `input`, one a line, and writes the replies to `output`.
 fn serve(
     input: impl BufRead,
     mut output: impl Write,
     on: &dyn Fn() -> Allowed,
+    window: Window,
 ) -> std::io::Result<()> {
     let mut server = Server::default();
     for line in input.split(b'\n') {
@@ -114,7 +175,7 @@ fn serve(
         if line.iter().all(u8::is_ascii_whitespace) {
             continue;
         }
-        if let Some(reply) = server.answer(&line, on) {
+        if let Some(reply) = server.answer(&line, on, window) {
             serde_json::to_writer(&mut output, &reply)?;
             output.write_all(b"\n")?;
             output.flush()?;
@@ -144,7 +205,7 @@ struct Server {
 
 impl Server {
     /// The reply to one line, or `None` when it wants none.
-    fn answer(&mut self, line: &[u8], on: &dyn Fn() -> Allowed) -> Option<Value> {
+    fn answer(&mut self, line: &[u8], on: &dyn Fn() -> Allowed, window: Window) -> Option<Value> {
         let Ok(message) = serde_json::from_slice::<Value>(line) else {
             return Some(failed(Value::Null, -32700, "Parse error", None));
         };
@@ -216,29 +277,32 @@ impl Server {
             }
             "tools/call" => {
                 let name = params["name"].as_str().unwrap_or_default();
-                let needs = if score::has(name) {
-                    Allowed::Reading
-                } else if write::has(name) {
-                    Allowed::Copies
-                } else {
+                let changes = write::has(name);
+                if !changes && !score::has(name) {
                     return Some(failed(id, -32602, &format!("Unknown tool: {name}"), None));
-                };
+                }
+                let arguments = &params["arguments"];
                 let allowed = on();
-                let said = if allowed >= needs {
+                let said = if !allowed.reading {
+                    Err(SWITCHED_OFF.into())
+                } else if link::wants_open(arguments) {
+                    if allowed.open {
+                        window(name, arguments)
+                    } else {
+                        Err(NOT_OPEN.into())
+                    }
+                } else if changes && !allowed.copies {
+                    Err(NOT_SAVING.into())
+                } else {
                     // A file that trips a reader mustn't end the server.
                     std::panic::catch_unwind(|| {
-                        let arguments = &params["arguments"];
-                        if needs == Allowed::Copies {
+                        if changes {
                             write::call(name, arguments)
                         } else {
                             score::call(name, arguments)
                         }
                     })
                     .unwrap_or_else(|_| Err("Adua couldn't work with that file.".into()))
-                } else if allowed == Allowed::Nothing {
-                    Err(SWITCHED_OFF.into())
-                } else {
-                    Err(NOT_SAVING.into())
                 };
                 let (text, is_error) = match said {
                     Ok(text) => (text, false),
@@ -269,10 +333,25 @@ mod tests {
         json!({ "jsonrpc": "2.0", "id": 1, "method": method, "params": params }).to_string()
     }
 
+    const NOTHING: Allowed = Allowed {
+        reading: false,
+        copies: false,
+        open: false,
+    };
+    const READING: Allowed = Allowed {
+        reading: true,
+        ..NOTHING
+    };
+    const COPIES: Allowed = Allowed {
+        copies: true,
+        ..READING
+    };
+
     /// The replies to these lines.
     fn replies(lines: &[String], on: Allowed) -> Vec<Value> {
         let mut out = vec![];
-        serve(lines.join("\n").as_bytes(), &mut out, &|| on).unwrap();
+        let window = |tool: &str, _: &Value| Ok(format!("the window ran {tool}"));
+        serve(lines.join("\n").as_bytes(), &mut out, &|| on, &window).unwrap();
         String::from_utf8(out)
             .unwrap()
             .lines()
@@ -287,7 +366,7 @@ mod tests {
                 modern("server/discover", json!({})),
                 modern("tools/list", json!({})),
             ],
-            Allowed::Nothing,
+            NOTHING,
         );
         assert_eq!(got[0]["result"]["supportedVersions"][0], MODERN);
         assert_eq!(got[0]["result"]["resultType"], "complete");
@@ -299,16 +378,22 @@ mod tests {
                 "score_overview",
                 "read_bars",
                 "analyse",
+                "read_chart",
                 "set_chords",
                 "transpose",
-                "add_track"
+                "add_track",
+                "write_bars",
+                "write_chart"
             ]
         );
         let reads: Vec<bool> = tools
             .iter()
             .map(|t| t["annotations"]["readOnlyHint"] == true)
             .collect();
-        assert_eq!(reads, [true, true, true, false, false, false]);
+        assert_eq!(
+            reads,
+            [true, true, true, true, false, false, false, false, false]
+        );
         assert_eq!(got[1]["result"]["cacheScope"], "public");
     }
 
@@ -323,7 +408,7 @@ mod tests {
                 json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }).to_string(),
                 json!({ "jsonrpc": "2.0", "id": 2, "method": "ping" }).to_string(),
             ],
-            Allowed::Nothing,
+            NOTHING,
         );
         // The notification got no reply.
         assert_eq!(got.len(), 3);
@@ -345,7 +430,7 @@ mod tests {
                 modern("resources/list", json!({})),
                 modern("tools/call", json!({ "name": "delete_everything" })),
             ],
-            Allowed::Copies,
+            COPIES,
         );
         let codes: Vec<i64> = got
             .iter()
@@ -360,7 +445,7 @@ mod tests {
             "tools/call",
             json!({ "name": "score_overview", "arguments": { "path": "C:\\no.gp" } }),
         );
-        let got = replies(&[call], Allowed::Nothing);
+        let got = replies(&[call], NOTHING);
         assert_eq!(got[0]["result"]["isError"], true);
         assert_eq!(got[0]["result"]["content"][0]["text"], SWITCHED_OFF);
     }
@@ -371,9 +456,31 @@ mod tests {
             "tools/call",
             json!({ "name": "transpose", "arguments": { "path": "C:\\no.gp", "semitones": 1 } }),
         );
-        let got = replies(&[call], Allowed::Reading);
+        let got = replies(&[call], READING);
         assert_eq!(got[0]["result"]["isError"], true);
         assert_eq!(got[0]["result"]["content"][0]["text"], NOT_SAVING);
+    }
+
+    #[test]
+    fn the_open_score_has_a_switch_of_its_own() {
+        let call = modern(
+            "tools/call",
+            json!({ "name": "transpose", "arguments": { "path": "open", "semitones": 1 } }),
+        );
+        let said = |on| {
+            let got = replies(std::slice::from_ref(&call), on);
+            got[0]["result"]["content"][0]["text"]
+                .as_str()
+                .unwrap()
+                .to_string()
+        };
+        // Saving copies doesn't allow it, and it doesn't need saving copies.
+        assert_eq!(said(COPIES), NOT_OPEN);
+        let open = Allowed {
+            open: true,
+            ..READING
+        };
+        assert_eq!(said(open), "the window ran transpose");
     }
 
     #[test]

@@ -47,8 +47,9 @@ Adua started as a clean-room clone of Guitar Pro 8, made with the [Craft Anythin
 - **Adjust how a score is laid out** in Design mode: stretch or shrink bars, drag beats sideways and choose how many bars go on each line, with a layout kept for each view.
 - **Arrange your workspace** with panels you can move, float or pop out into their own windows.
 - **Ask an assistant** (optional) about your music or about Adua, or for chords to go with your lyrics.
+- **Let your own AI app read a score** (optional, over MCP): ask Claude Code or another app that speaks it about the keys, chords, hard passages and capo frets of your files. It can't change them.
 
-The assistant uses Ollama or Claude, and nothing is sent until you ask. With Claude, your question and the related parts of your song or chart go to Anthropic; Claude Code also adds your account's email address, your operating system, the date and the top folder of your system drive.
+The assistant uses Ollama or Claude, and nothing is sent until you ask. With Claude, your question and the related parts of your song or chart go to Anthropic; Claude Code also adds your account's email address, your operating system, the date and the top folder of your system drive. An AI app you let read scores is off until you switch it on; what it reads goes to that app and to whoever provides its model.
 
 Opens Power Tab files (.ptb, versions 1.5 and 1.7) and TablEdit files (.tef, from TablEdit 2.x on). Not planned for now: Guitar Pro's recorded sound banks and effects, the pedalboard, audio tracks and line-in.
 

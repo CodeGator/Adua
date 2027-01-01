@@ -249,6 +249,8 @@ impl App {
         let cancel = Arc::new(AtomicBool::new(false));
         let (tx, rx) = channel();
         self.help.update.problem = None;
+        // A server an AI app is running holds the program file, as an open window does.
+        crate::mcp::ask_to_stop();
         self.help.update.download = Some(Download {
             size: package.size,
             got: 0,
@@ -293,7 +295,8 @@ impl App {
             Err(why) => self.help.update.problem = Some(why.to_string()),
             Ok(_) if updater::others_running() => {
                 self.help.update.problem = Some(
-                    "Another Adua window is open. Close it, then click Update now again.".into(),
+                    "Another Adua window, or an AI app using Adua, is still open. Close it, then click Update now again."
+                        .into(),
                 );
             }
             Ok(_) if self.job.is_some() => {

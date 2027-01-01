@@ -31,6 +31,9 @@ git history if a detail is missed.
   instruments' diagrams in Guitar Pro 8. The companion-file format for lyric colour is written in
   `docs/development.md` but not built. A `.gp` file Guitar Pro has saved with the first track hidden
   stays so until its eye is clicked.
+- **In 0.40.0:** the read-only MCP server (`adua --mcp`; the rest is in the roadmap), tried with
+  Claude Code from a development build, by the owner too. Not tried: from an installed copy, Claude Desktop, and
+  "Update now" while an AI app has it running.
 - **Working branch:** `0.40.0`, made from `main` after 0.39.0; version bumped to 0.40.0.
   **Branches on GitHub:** `main`, `release`, `0.40.0`.
 - **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from

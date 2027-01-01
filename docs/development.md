@@ -186,10 +186,31 @@ A few options help with checking and converting:
 | `--screenshot <file.png>` | Draws the app, saves a picture and exits |
 | `--width <pixels>`, `--height <pixels>` | With `--screenshot`, the window's size (900 by 600 at least): narrower to see how the ribbon folds its groups, taller to fit a whole panel |
 | `--show <names>` | With `--screenshot`, opens panels and windows first, e.g. `chart` or `band,drums,single` (see `src/app.rs`) |
+| `--mcp` | Runs as an MCP server on standard input and output (see below) |
 | `--gp-tests <folder>` | Writes the demo song as several `.gp` test files |
 | `--gpx-tests <folder>` | Writes `.gpx` test files, made from the demo song and from a `.gpx` saved by Guitar Pro 8 |
 
 On Windows, Adua is a windowed app, so a terminal doesn't wait for it: its messages appear after the prompt returns. To wait for a run and get its exit code, use `Start-Process -Wait` in PowerShell or `start /wait` in cmd.
+
+### The MCP server
+
+`adua --mcp` (`src/mcp.rs`, its tools in `src/mcp/score.rs`) lets the person's own AI app read
+scores. It opens no window and writes only protocol messages to standard output, which is why
+`main` branches off to it before anything else. The messages are few, so they are handled with
+`serde_json` rather than an SDK, which would bring an async runtime. Both forms of the protocol are
+spoken: 2026-07-28 (no handshake; each request says its version) and the older `initialize` one.
+
+- The switch is `mcp_on` in `preferences.json`, off by default, read at each tool call. The server
+  never writes the preferences.
+- Network and device paths are refused before the file is touched, as opening one signs in to that
+  computer.
+- A running server holds `adua.exe`, and the updater would count it as another open Adua. "Update
+  now" writes `mcp-stop` in the settings folder, and every server ends when that file changes. A
+  manual install needs the AI app closed.
+- It never calls an AI provider: the model is the caller's.
+
+To try it without touching your own settings, point `APPDATA` at a folder holding
+`CodeGator/Adua/preferences.json` with `{"mcp_on": true}`, and send it one JSON message a line.
 
 ### Retaking the pictures
 

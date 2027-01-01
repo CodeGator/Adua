@@ -273,6 +273,10 @@ pub struct Prefs {
     pub claude_on: bool,
     /// The Claude model to use with the API key.
     pub claude_model: String,
+    // ----- Other AI apps -----
+    /// An AI app may read scores through `adua --mcp` (see `mcp.rs`, which reads this from the
+    /// file under this name).
+    pub mcp_on: bool,
     // ----- Shortcuts -----
     /// The keys the person changed, by action name (see `shortcuts::Keymap::to_saved`).
     pub shortcuts: std::collections::BTreeMap<String, Vec<String>>,
@@ -341,6 +345,7 @@ impl Default for Prefs {
             claude_code_model: super::aicode::MODEL.into(),
             claude_on: false,
             claude_model: super::ai::CLAUDE_MODEL.into(),
+            mcp_on: false,
             shortcuts: Default::default(),
         }
     }
@@ -361,6 +366,42 @@ pub(super) fn write_json<T: Serialize + ?Sized>(f: Option<PathBuf>, v: &T) {
     }
     if let Ok(s) = serde_json::to_string_pretty(v) {
         let _ = crate::safefile::write(&f, s);
+    }
+}
+
+/// The AI tab's part about other AI apps reading scores (see `mcp.rs`).
+fn mcp_section(ui: &mut Ui, on: &mut bool) {
+    heading(ui, "Other AI apps (MCP)");
+    note(
+        ui,
+        "Lets an AI app on this computer, such as Claude Code, read the scores you name to it. It can't change or save anything. What it reads goes to that app and to whoever provides its model.",
+    );
+    ui.add_space(6.0);
+    row_w(ui, LABEL_W, "Let them read scores:", |ui| {
+        switch(ui, on);
+    });
+    if *on {
+        let program =
+            std::env::current_exe().map_or_else(|_| "adua.exe".into(), |e| e.display().to_string());
+        let command = format!(
+            "claude mcp add --scope user adua -- \"{program}\" {}",
+            crate::mcp::ARG
+        );
+        note(
+            ui,
+            "To add Adua to Claude Code, run this once in a terminal:",
+        );
+        ui.add(egui::Label::new(RichText::new(&command).monospace()).wrap());
+        if ui.button("Copy command").clicked() {
+            ui.ctx().copy_text(command);
+        }
+        note(
+            ui,
+            &format!(
+                "Other apps: give them the program above and the one argument {}.",
+                crate::mcp::ARG
+            ),
+        );
     }
 }
 
@@ -969,6 +1010,7 @@ impl App {
                 p.claude_code_model = d.claude_code_model;
                 p.claude_on = d.claude_on;
                 p.claude_model = d.claude_model;
+                p.mcp_on = d.mcp_on;
             }
             _ => {
                 p.shortcuts.clear();
@@ -1339,6 +1381,8 @@ impl App {
             ui,
             "The key is kept in the Windows Credential Manager, never in Adua's preferences file.",
         );
+        ui.add_space(14.0);
+        mcp_section(ui, &mut p.mcp_on);
     }
 
     fn user_tab(&mut self, ui: &mut Ui) {

@@ -244,21 +244,22 @@ saved at all, so it needs no file format.
 
 ## MCP server
 
-- [ ] An MCP server (a separate stdio mode, such as `adua --mcp`, so the window and its tests are
-  untouched) that lets the person's own AI client work with a score. Not built; nothing in the code
-  is started. Decided with the owner (2026-12-20):
-  - **Read and analyse first:** open a file, list tracks, bars, chords and key, run the Chords &
-    Scales, key and capo tools, and the Guitar Pro compatibility checks.
-  - **Then validated writes, never garbage:** narrow operations (add notes, set a chord, transpose a
+- [ ] The MCP server, what is left. It lets the person's own AI client work with a score. The
+  read-only part is built (`adua --mcp`, see `docs/development.md`): a score's overview, a track's
+  bars and what Adua works out from them. It doesn't read chord charts, and of the Chords & Scales
+  and key tools it gives the scales, chords and capo frets only. The owner wants both asking about
+  songs and having them changed (2027-01-01). Still to do, as decided (2026-12-20):
+  - ** validated writes, never garbage:** narrow operations (add notes, set a chord, transpose a
     range), not "here is a whole file". Each goes through the checks AI answers already get (parse,
     then validate against the model) plus musical ones (bar lengths add up, notes in range and
     playable on the tuning and capo, ties consistent). A failure is refused with a plain message the
     caller can act on; nothing is half-applied. Work on a copy and save only when every check passes;
     with Adua open the change is one undo step, with it closed a new file is written beside the
-    original. Prove two or three operations on `samples/Morning Walk.gp`, opened in Guitar Pro 8,
+    original. The server is a program apart from the window, so the undo step needs a link between
+    them (a named pipe, say); write to files first. Prove two or three operations on `samples/Morning Walk.gp`, opened in Guitar Pro 8,
     before adding more.
-  - **Off by default:** a Preferences switch for the server, and a separate one for writes; the
-    README, the guide and the privacy policy must say what it exposes.
+  - **Off by default:** a separate Preferences switch for writes (reading has its own); the
+    README and the guide must say what it exposes.
   - **Never the AI assistant:** no tool calls `ai_send` or any provider (Ollama, Claude Code, a key),
     and none reads the panel's history. The model is the caller's own, under the caller's own
     account and terms; Adua must not act as a gateway to someone's Claude sign-in. Don't add it.

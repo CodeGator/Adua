@@ -18,6 +18,7 @@ mod fretboard;
 mod harmony;
 mod keyfit;
 mod markup;
+mod mcp;
 mod pitch;
 mod programs;
 mod progressions;
@@ -60,8 +61,14 @@ use std::sync::Arc;
 fn main() -> eframe::Result {
     // The copy of Adua that installs an update does only that.
     let mut raw = std::env::args_os().skip(1);
-    if raw.next().is_some_and(|a| a == updater::FINISH) {
+    let first = raw.next();
+    if first.as_ref().is_some_and(|a| a == updater::FINISH) {
         updater::finish(&raw.collect::<Vec<_>>());
+        return Ok(());
+    }
+    // An AI app reading scores: no window, and nothing but the protocol on standard output.
+    if first.is_some_and(|a| a == mcp::ARG) {
+        mcp::run();
         return Ok(());
     }
     attach_parent_console();

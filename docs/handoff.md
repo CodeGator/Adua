@@ -9,9 +9,10 @@ git history if a detail is missed.
 
 ## Where things stand
 
-- **Released:** v0.40.0, 2027-01-01 (https://github.com/CodeGator/Adua/releases/tag/v0.40.0): the
-  MCP server (`adua --mcp`), and Preferences as a list of pages. v0.39.0 brought fixes from an
-  architecture and security audit; v0.38.0 the Built-in / MIDI switch and the violin view.
+- **Released:** v0.41.0, 2027-01-01 (https://github.com/CodeGator/Adua/releases/tag/v0.41.0): the
+  MCP server works on the score or chart open in Adua, rewrites bars, writes drum tracks and note
+  marks, and reads and writes chord charts. v0.40.0 brought the MCP server (`adua --mcp`) and
+  Preferences as a list of pages; v0.39.0 fixes from an architecture and security audit.
   Settings are in `%APPDATA%\CodeGator\Adua`; nothing is copied from `%APPDATA%\Adua` or
   `%APPDATA%\GuitarCraft` (the owner chose this: they are the only user). Releases 0.16.0 and later
   are published; 0.1.0 to 0.15.0 are unpublished drafts (tags kept). MSI and portable zip, not
@@ -20,7 +21,7 @@ git history if a detail is missed.
   another computer without encryption, ignoring relative folders when looking for the AI programs, an
   update download that can outlive Adua, wiping the API key from memory, and a test that reads
   damaged `ptb`, `tef` and `txt` files.
-- **Not tried:** a real update through the installer re-check (an installed 0.39.0 updating to 0.40.0 would try it);
+- **Not tried:** a real update through the installer re-check (an installed 0.40.0 updating to 0.41.0 would try it);
   the Built-in / MIDI switch by ear, in Adua or Guitar Pro 8; a MIDI track with a real
   device; steel, nylon and bass with no pedals in Guitar Pro 8; the longer `.gp5` warning on screen;
   the violin view's clicks and line settings by hand (by me), and its fingering against a published

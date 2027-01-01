@@ -38,8 +38,6 @@ git history if a detail is missed.
   `adua.exe` and blocks a rebuild.
 - **Working branch:** `0.41.0`, made from `main` after 0.40.0; version bumped to 0.41.0.
   **Branches on GitHub:** `main`, `release`, `0.41.0`.
-- **CI's dependency check fails** on RUSTSEC-2026-0752 (`zbus` 5.19.2, fixed in 5.19.3). `zbus` is
-  only in Linux builds (`accesskit_unix`), so the Windows downloads don't have it.
 - **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
   `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
   `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,

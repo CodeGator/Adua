@@ -40,8 +40,8 @@ git history if a detail is missed.
   tried: from an installed copy, Claude Desktop, and "Update now" while an AI app has it running. The
   owner's Claude Code has the development build registered for all folders; a session using it holds
   `adua.exe` and blocks a rebuild.
-- **Working branch:** `0.41.0`, made from `main` after 0.40.0; version bumped to 0.41.0.
-  **Branches on GitHub:** `main`, `release`, `0.41.0`.
+- **Working branch:** `0.42.0`, made from `main` after 0.41.0; version bumped to 0.42.0.
+  **Branches on GitHub:** `main`, `release`, `0.42.0`.
 - **Guitar Pro 8's pedals and presets, as our notes:** which saved number is which control, from
   `tools/capture-gp8-pedals.ps1`. The probe songs for its audio exports were made by scripts in
   `target/` (git-ignored); the export itself is by hand (its window resists automation): WAV,
